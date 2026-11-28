@@ -369,7 +369,7 @@ const appStorage = createHydrationGatedStorage<PersistedAppState>(
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      showSyncStatusBar: true,
+      showSyncStatusBar: false,
       setShowSyncStatusBar: visible => set({ showSyncStatusBar: visible }),
       themeMode: 'system' as ThemeMode,
       setThemeMode: mode => set({ themeMode: mode }),
