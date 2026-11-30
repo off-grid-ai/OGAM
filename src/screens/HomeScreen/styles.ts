@@ -18,7 +18,7 @@ const createLayoutStyles = (colors: ThemeColors) => ({
   },
   header: {
     gap: SPACING.sm,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   // The gap covers the crown's -4 pt pulled-back frame, so neighbours meet but never overlap.
   // The icons centre on the title's line, and the crown's glyph ends where New chat ends below it, so
