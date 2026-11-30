@@ -8,6 +8,7 @@ import { llmService } from '../../services';
 import { createStyles } from './styles';
 import { ConversationActionsSection } from './ConversationActionsSection';
 import { ThinkingEffortSelector } from '../settings/ThinkingEffortSelector';
+import { NextMessageSuggestionToggle } from '../settings/NextMessageSuggestionToggle';
 
 interface GenerationSettingsModalProps {
   visible: boolean;
@@ -89,6 +90,7 @@ export const GenerationSettingsModal: React.FC<
         {/* Thinking effort is the active model's own (kept per model), so it sits with the chat. */}
         <View style={styles.settingGroup}>
           <ThinkingEffortSelector />
+          <NextMessageSuggestionToggle />
         </View>
 
         {/* The model settings live in one place, Settings > Model settings, and this row opens it.

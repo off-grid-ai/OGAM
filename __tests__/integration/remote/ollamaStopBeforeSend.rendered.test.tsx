@@ -72,7 +72,7 @@ async function launch() {
   await storage.setItem('@local_llm/downloaded_models', JSON.stringify([model]));
   await storage.setItem('local-llm-app-storage', JSON.stringify({ state: {
     hasCompletedOnboarding: true, checklistDismissed: true, downloadedModels: [model],
-    devProDisabled: true, settings: { autoDiscoverRemoteModels: false },
+    devProDisabled: true, settings: { autoDiscoverRemoteModels: false, chatSuggestions: false },
   }, version: 0 }));
   const React = require('react');
   const rtl = requireRTL();

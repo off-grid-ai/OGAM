@@ -71,6 +71,8 @@ import { shownMessages } from '../../utils/chatThread';
 import { hasSearchableKnowledge, toolsForTurn } from '../../services/documents/searchableKnowledge';
 import { resolveSystemPrompt, withReplyLanguage } from '../../utils/systemPrompt';
 import { useLocaleStore } from '../../stores/localeStore';
+import { cancelNextMessageSuggestion, suggestNextMessage } from '../../services/nextMessageSuggestion';
+import { useNextMessageStore } from '../../stores/nextMessageStore';
 type SetState<T> = Dispatch<SetStateAction<T>>;
 const FALLBACK_RECENT_MESSAGE_COUNT = 2;
 
@@ -788,6 +790,9 @@ export async function startGenerationFn(
   let turnStopped = false;
   const { setDebugInfo, targetConversationId, messageText, assistantEnabled } = call;
   if (!deps.hasActiveModel) return;
+  // A suggestion still being written gives the engine back before this turn needs it.
+  const stopping = cancelNextMessageSuggestion();
+  if (stopping) await stopping;
   // Pure text executor — image-vs-text routing happens upstream in dispatchGenerationFn.
   const turn = generationSession.begin(targetConversationId);
   // For remote models, skip local model loading
@@ -969,6 +974,16 @@ export async function startGenerationFn(
     });
   }
   generationSession.end('done', turn);
+  // A finished reply, with nothing waiting to go next, gets a suggested next message.
+  if (
+    !turnStopped &&
+    !generationService.wasAborted() &&
+    lastMsg?.role === 'assistant' &&
+    lastMsg.turnStatus !== 'failed' &&
+    generationService.getState().queuedMessages.length === 0
+  ) {
+    suggestNextMessage(targetConversationId, messageText, lastMsg);
+  }
 }
 let _msgIdSeq = 0;
 const nextMsgId = () => `${Date.now()}-${(++_msgIdSeq).toString(36)}`;
@@ -1110,6 +1125,9 @@ async function dispatchGenerationFn(
   ) => Promise<void>,
 ): Promise<void> {
   const { text, attachments, conversationId, imageMode = 'auto', assistantEnabled } = call;
+  const stopping = cancelNextMessageSuggestion();
+  if (stopping) await stopping;
+  if (conversationId) useNextMessageStore.getState().clear(conversationId);
   const messageTextForRoute = text;
   // [ROUTE-SM]: confirms the turn reached the router (esp. the voice path) + the
   // final routed destination — so a "pipeline never triggered" is visible in logs.
@@ -1397,6 +1415,9 @@ export async function regenerateResponseFn(
   call: RegenerateCall,
 ): Promise<void> {
   const { setDebugInfo, userMessage, recordedKind, assistantEnabled } = call;
+  const stopping = cancelNextMessageSuggestion();
+  if (stopping) await stopping;
+  if (deps.activeConversationId) useNextMessageStore.getState().clear(deps.activeConversationId);
   logger.log(
     `[RESEND-SM] regenerate start userMsg=${userMessage.id} conv=${
       deps.activeConversationId

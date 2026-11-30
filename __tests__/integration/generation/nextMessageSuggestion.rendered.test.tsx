@@ -1,0 +1,65 @@
+/**
+ * After a reply, the phone offers one thing to ask next, as Desktop does (the shared request and cleanup
+ * live in @offgrid/models chat-next-message). It shows above the composer; a tap puts it in the message box,
+ * the cross sets it aside, and with "Suggest a next message" off in Chat settings no suggestion is asked for.
+ *
+ * Real ChatScreen, real composer, real generation and suggestion services; only llama.rn is faked.
+ */
+import { setupChatScreen } from '../../harness/chatHarness';
+
+jest.unmock('@react-navigation/native');
+
+type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
+
+const inputValue = (h: Harness): string =>
+  String((h.view!.getByTestId('chat-input') as unknown as { props: { value?: string } }).props.value ?? '');
+
+async function askWithSuggestion(h: Harness) {
+  h.boundary.llama!.scriptCompletions([
+    { text: 'Compound interest earns interest on interest.' },
+    { text: 'Show me the monthly compounding formula' },
+  ]);
+  await h.tapSend('Explain compound interest');
+  await h.rtl.waitFor(() => expect(h.view!.queryByText(/interest on interest/)).not.toBeNull());
+}
+
+describe('suggested next message', () => {
+  it('appears after the reply and a tap puts it in the message box', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    await askWithSuggestion(h);
+
+    const chip = await h.rtl.waitFor(() => h.view!.getByTestId('next-message-suggestion'));
+    expect(h.view!.getByText('Show me the monthly compounding formula')).toBeTruthy();
+    expect(h.boundary.llama!.calls.completion.length).toBe(2);
+
+    await h.rtl.act(async () => {
+      h.rtl.fireEvent.press(chip);
+    });
+    expect(inputValue(h)).toBe('Show me the monthly compounding formula');
+    expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
+  });
+
+  it('the cross sets it aside and leaves the message box empty', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    await askWithSuggestion(h);
+
+    const dismiss = await h.rtl.waitFor(() => h.view!.getByTestId('next-message-suggestion-dismiss'));
+    await h.rtl.act(async () => {
+      h.rtl.fireEvent.press(dismiss);
+    });
+    expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
+    expect(inputValue(h)).toBe('');
+  });
+
+  it('with the setting off, the reply is the only call and nothing is offered', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: false });
+    h.render();
+    await askWithSuggestion(h);
+    await h.settle(500);
+
+    expect(h.boundary.llama!.calls.completion.length).toBe(1);
+    expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
+  });
+});

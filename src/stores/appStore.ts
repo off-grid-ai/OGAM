@@ -158,6 +158,9 @@ export type AppSettings = {
   /** What a model nobody has chosen for yet starts with: the app-wide values from before thinking
    *  was kept per model. Captured on the first model swap. */
   thinkingFallback?: ModelThinking;
+  /** Offer a suggested next message after each reply (chat settings). Optional: absent means on, so
+   *  installs saved before it need no migration. */
+  chatSuggestions?: boolean;
   /** Where each modality runs, as Fastest settings measured or decided it (npu / gpu / cpu).
    *  Optional: absent means each loader keeps its own default. */
   modalityBackends?: Partial<Record<ModalityName, ProcessorPlace>>;
