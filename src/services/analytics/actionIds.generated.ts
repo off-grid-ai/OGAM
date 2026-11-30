@@ -941,6 +941,7 @@ export const TEMPLATE_ACTION_IDS: ReadonlyArray<readonly [string, string]> = [
   ["^sync-forget-.+$", "sync-forget"],
   ["^sync-paired-.+$", "sync-paired"],
   ["^sync-repair-.+$", "sync-repair"],
+  ["^type-filter-.+$", "type-filter"],
   ["^voice-model-.+$", "voice-model"],
   ["^.+-more-right$", "more-right"],
   ["^.+-voice-hint$", "voice-hint"],
