@@ -184,7 +184,7 @@ export function speedHint(capabilities?: ModelCardCapabilities): string | undefi
 /** The badge row: what makes a model fast for its size first, then what it can do. Each badge names
  *  itself in a word: an eye, a wrench and a bolt alone meant nothing to a new user. One tone, no
  *  colour-coding (brand: emerald is the only accent). */
-const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; isVisionModel: boolean }> = ({ capabilities, isVisionModel }) => {
+export const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; isVisionModel: boolean }> = ({ capabilities, isVisionModel }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const vision = capabilities?.vision || isVisionModel;

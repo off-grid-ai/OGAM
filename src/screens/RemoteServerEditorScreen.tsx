@@ -23,6 +23,18 @@ import { RemoteModelField } from '../components/RemoteServerEditor/RemoteModelFi
 import { createStyles } from '../components/RemoteServerEditor/styles';
 import { BOOST_SERVER } from '@offgrid/models';
 import { useOpenBoost } from '../hooks/useOpenBoost';
+import type { RemoteModel } from '../types';
+
+/** What the server says a text model can do, in the shape the model cards' badges read. */
+function textModelCapabilities(models: RemoteModel[], id: string) {
+  const model = models.find(item => item.id === id);
+  if (!model) return undefined;
+  return {
+    vision: model.capabilities.supportsVision,
+    tools: model.capabilities.supportsToolCalling,
+    thinking: model.capabilities.supportsThinking,
+  };
+}
 
 // Private-LAN model servers use HTTP by design. Public addresses show an explicit warning.
 const PRIVATE_LAN_ENDPOINT_EXAMPLE = 'http://192.168.1.50:7878'; // NOSONAR
@@ -198,6 +210,7 @@ export const RemoteServerEditorScreen: React.FC = () => {
           label="Text model"
           value={form.textModelId}
           options={form.discoveredModels}
+          capabilitiesOf={option => textModelCapabilities(form.discoveredModels, option.id)}
           onChange={form.setTextModelId}
           placeholder="llama3.2"
           testID="server-text-model"
