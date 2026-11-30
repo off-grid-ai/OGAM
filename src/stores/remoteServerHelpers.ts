@@ -93,6 +93,17 @@ function modelCategories(model: {
   return outputs.includes('text') ? ['text'] : [];
 }
 
+/** True when a /v1/models entry says what it takes (input modalities or supported parameters). */
+function declaresCapabilities(model: {
+  architecture?: { input_modalities?: string[] };
+  supported_parameters?: string[];
+}): boolean {
+  return (
+    Array.isArray(model.architecture?.input_modalities) ||
+    Array.isArray(model.supported_parameters)
+  );
+}
+
 function declaredCapability(
   capabilities: unknown,
   capability: 'vision' | 'tools',
@@ -414,7 +425,9 @@ export async function fetchModelsFromServer(
             supported_parameters?: string[];
             reasoning?: { mandatory?: boolean };
           }) =>
-            isOpenRouter
+            // A server that declares what each model takes (OpenRouter's fields, which other
+            // gateways copy) is believed; only a server that says nothing is probed.
+            isOpenRouter || declaresCapabilities(model)
               ? {
                   contextLength: model.context_length ?? 4096,
                   supportsVision: model.architecture?.input_modalities?.includes('image') === true,
