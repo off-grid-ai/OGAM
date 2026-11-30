@@ -45,7 +45,13 @@ import {
   isSuspiciousRecoveredImageModel,
 } from '../utils/modelSelectorFilters';
 import { migratePersistedState } from './appStoreMigrations';
-import type { Picks } from '@offgrid/features';
+import {
+  DEFAULT_FEATURE_SWITCHES,
+  withFeatureSwitch,
+  type FeatureSwitches,
+  type Picks,
+  type SwitchableFeature,
+} from '@offgrid/features';
 import { repairedTextSelection } from '../services/activeModelService/selectedTextModel';
 import { defaultImageSteps } from '../utils/imageGenAdvice';
 
@@ -179,6 +185,9 @@ export interface AppState extends ProAccessSlice {
    *  or set up before onboarding asked): the app then looks as it always did. */
   onboardingPicks: Picks | null;
   setOnboardingPicks: (picks: Picks | null) => void;
+  /** Features turned off in Settings (Vault, Scribe). On unless the person turned one off. */
+  featureSwitches: FeatureSwitches;
+  setFeatureSwitch: (id: SwitchableFeature, on: boolean) => void;
   onboardingChecklist: OnboardingChecklist;
   checklistDismissed: boolean;
   completeChecklistStep: (key: string) => void;
@@ -381,6 +390,9 @@ export const useAppStore = create<AppState>()(
         set({ hasCompletedOnboarding: complete }),
       onboardingPicks: null,
       setOnboardingPicks: picks => set({ onboardingPicks: picks }),
+      featureSwitches: DEFAULT_FEATURE_SWITCHES,
+      setFeatureSwitch: (id, on) =>
+        set(state => ({ featureSwitches: withFeatureSwitch(state.featureSwitches, id, on) })),
       onboardingChecklist: { ...DEFAULT_CHECKLIST },
       checklistDismissed: false,
       completeChecklistStep: key =>
@@ -650,6 +662,7 @@ function persistedAppState(state: AppState) {
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     onboardingPicks: state.onboardingPicks,
+    featureSwitches: state.featureSwitches,
     onboardingChecklist: state.onboardingChecklist,
     checklistDismissed: state.checklistDismissed,
     activeModelId: state.activeModelId,

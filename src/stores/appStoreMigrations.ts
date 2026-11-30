@@ -18,6 +18,7 @@ interface PersistedStateMigrationContext {
   documentsPath?: string;
 }
 import { Platform } from 'react-native';
+import { parseFeatureSwitches } from '@offgrid/features';
 import { withoutReasoning } from '../utils/messageContent';
 import { INFERENCE_BACKENDS } from '../types';
 
@@ -84,6 +85,8 @@ export function migratePersistedState<TState>(
   if (picks != null && !(Array.isArray(picks.groups) && Array.isArray(picks.parts))) {
     merged.onboardingPicks = null;
   }
+  // Only a stored `false` turns a feature off; anything else (missing, broken) reads as on.
+  merged.featureSwitches = parseFeatureSwitches(merged.featureSwitches);
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;
   delete merged.imageModelDownloading;

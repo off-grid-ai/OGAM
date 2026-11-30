@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FEATURE_NAMES } from '@offgrid/features';
+import { DEFAULT_FEATURE_SWITCHES, FEATURE_NAMES, type FeatureSwitches } from '@offgrid/features';
 import { AppState, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
@@ -72,12 +72,20 @@ const SHOWCASE_GUIDE_TOPIC: Record<string, string> = {
   sync: 'phone-sync',
 };
 
+/** Cards of a feature that can be turned off in Settings: off, the card is gone. */
+const SWITCHED_BY: Record<string, keyof FeatureSwitches> = { improve: 'scribe', vault: 'vault' };
+
 /**
  * Everything Off Grid AI does, free and Pro side by side, in the words of what you get. Home is the
  * one place Pro is offered (brand Mobile profile), so a Pro card opens Pro for someone without it.
  * What you have not tried comes first.
  */
-export function showcaseFeatures(use: FeatureUse, open: FeatureOpeners, isPro: boolean): ShowcaseFeature[] {
+export function showcaseFeatures(
+  use: FeatureUse,
+  open: FeatureOpeners,
+  isPro: boolean,
+  switches: FeatureSwitches = DEFAULT_FEATURE_SWITCHES,
+): ShowcaseFeature[] {
   // What you get, in plain words, across the phone, Pro and the Mac app. What this phone does free
   // comes first, so the row reads as discovery before any Pro or Mac card (hand test 82). Copy in
   // Mac's voice: the outcome first, nothing to unlock (Mac, 2026-11-06).
@@ -103,9 +111,10 @@ export function showcaseFeatures(use: FeatureUse, open: FeatureOpeners, isPro: b
   ];
   // Free phone features lead, then Pro and Mac; inside each group, what has not been tried yet first.
   const isFree = (f: { pro?: boolean; mac?: boolean }) => !f.pro && !f.mac;
+  const shown = all.filter(f => !(f.key in SWITCHED_BY) || switches[SWITCHED_BY[f.key]]);
   const ordered = [
-    ...all.filter(f => isFree(f) && !f.tried), ...all.filter(f => isFree(f) && f.tried),
-    ...all.filter(f => !isFree(f) && !f.tried), ...all.filter(f => !isFree(f) && f.tried),
+    ...shown.filter(f => isFree(f) && !f.tried), ...shown.filter(f => isFree(f) && f.tried),
+    ...shown.filter(f => !isFree(f) && !f.tried), ...shown.filter(f => !isFree(f) && f.tried),
   ];
   return ordered.map(({ tried: _tried, ...feature }) => {
     // A Mac feature opens the Mac app's page. Without Pro, a phone Pro feature opens its page in the

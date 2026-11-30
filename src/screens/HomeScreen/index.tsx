@@ -106,6 +106,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const notesUnlocked = useHasRegisteredScreen('Notes');
   // Vault is Pro too, reached the same way.
   const vaultUnlocked = useHasRegisteredScreen('Vault');
+  // Turned off in Settings: its card is gone, upgrade offer included.
+  const featureSwitches = useAppStore(s => s.featureSwitches);
   const isProActive = useIsProActive();
   const openProTools = useOpenProTools();
 
@@ -223,6 +225,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       boost: openBoost,
     },
     isProActive,
+    featureSwitches,
   );
 
   // Stash an action and close the manager; the action runs from the manager's
@@ -466,28 +469,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </AnimatedPressable>
               {/* Vault is Pro: the same row as Notes; without Pro the crown says why it opens the upgrade page. */}
-              <AnimatedPressable
-                style={styles.galleryCard}
-                onPress={() =>
-                  vaultUnlocked
-                    ? navigation.navigate('Vault' as never)
-                    : getPro('home-vault')
-                }
-                hapticType="selection"
-                testID="home-vault-card"
-                accessibilityRole="button"
-                accessibilityLabel={vaultUnlocked ? 'Vault' : 'Vault, part of Off Grid AI Pro'}
-              >
-                <Icon name="lock" size={18} color={colors.textSecondary} />
-                <View style={styles.galleryCardInfo}>
-                  <Text style={styles.galleryCardTitle}>Vault</Text>
-                  <Text style={styles.galleryCardMeta} numberOfLines={1}>Your passwords, sealed on this phone.</Text>
-                </View>
-                {vaultUnlocked ? null : (
-                  <IconMC name="crown" size={14} color={colors.textMuted} />
-                )}
-                <Icon name="chevron-right" size={16} color={colors.textMuted} />
-              </AnimatedPressable>
+              {featureSwitches.vault ? (
+                <AnimatedPressable
+                  style={styles.galleryCard}
+                  onPress={() =>
+                    vaultUnlocked
+                      ? navigation.navigate('Vault' as never)
+                      : getPro('home-vault')
+                  }
+                  hapticType="selection"
+                  testID="home-vault-card"
+                  accessibilityRole="button"
+                  accessibilityLabel={vaultUnlocked ? 'Vault' : 'Vault, part of Off Grid AI Pro'}
+                >
+                  <Icon name="lock" size={18} color={colors.textSecondary} />
+                  <View style={styles.galleryCardInfo}>
+                    <Text style={styles.galleryCardTitle}>Vault</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={1}>Your passwords, sealed on this phone.</Text>
+                  </View>
+                  {vaultUnlocked ? null : (
+                    <IconMC name="crown" size={14} color={colors.textMuted} />
+                  )}
+                  <Icon name="chevron-right" size={16} color={colors.textMuted} />
+                </AnimatedPressable>
+              ) : null}
               {/* A row like its neighbours, not a row with a button in it (design philosophy: rhythm). */}
               <AnimatedPressable
                 style={styles.galleryCard}
