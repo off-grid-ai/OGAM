@@ -90,7 +90,7 @@ export const LanguageScreen: React.FC = () => {
           <View style={styles.row}>
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Reply in my language</Text>
-              <Text style={styles.rowSubtitle}>The AI answers in the app language unless you write in another language.</Text>
+              <Text style={styles.rowSubtitle}>The AI always answers in the app language, even when you write in another language.</Text>
             </View>
             <AppSwitch
               testID="language-reply-toggle"
