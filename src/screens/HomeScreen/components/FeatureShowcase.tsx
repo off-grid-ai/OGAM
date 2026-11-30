@@ -266,6 +266,7 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
                 jumpTo(i);
               }}
               style={[styles.pipTarget, pipWidth ? { width: pipWidth } : null]}
+              hitSlop={PIP_SLOP}
               accessibilityRole="tab"
               accessibilityLabel={item.title}
             >
@@ -277,6 +278,9 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
     </View>
   );
 };
+
+/** Grows the 20 pt pip row's targets to 44 pt. */
+const PIP_SLOP = { top: SPACING.md, bottom: SPACING.md };
 
 const createStyles = (colors: ThemeColors) => ({
   showcase: {
@@ -308,8 +312,9 @@ const createStyles = (colors: ThemeColors) => ({
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
   },
+  // Card title and line use the doc's card roles (h3, bodySmall), not the screen title's.
   title: {
-    ...TYPOGRAPHY.h2,
+    ...TYPOGRAPHY.h3,
     color: colors.text,
   },
   lineRow: {
@@ -318,7 +323,7 @@ const createStyles = (colors: ThemeColors) => ({
     gap: SPACING.sm,
   },
   line: {
-    ...TYPOGRAPHY.body,
+    ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     flexShrink: 1,
   },
@@ -326,9 +331,9 @@ const createStyles = (colors: ThemeColors) => ({
     flexDirection: 'row' as const,
     justifyContent: 'center' as const,
   },
-  // A 44 pt tall target around each small pip.
+  // A short row; hitSlop (in the markup) keeps each pip's target 44 pt tall.
   pipTarget: {
-    height: 44,
+    height: 20,
     paddingHorizontal: SPACING.xs,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
