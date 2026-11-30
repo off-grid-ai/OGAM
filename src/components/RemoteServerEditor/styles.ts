@@ -22,7 +22,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     content: {
       // The 24 pt gutter every pushed screen uses; 16 put the fields almost at the glass edge.
       paddingHorizontal: SPACING.xl,
-      paddingVertical: SPACING.lg,
+      paddingTop: SPACING.sm,
       paddingBottom: SPACING.xxl,
     },
 
@@ -33,7 +33,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       color: colors.textMuted,
       marginBottom: SPACING.sm,
       // Room above each label so it does not read as the end of the help text before it.
-      marginTop: SPACING.xl,
+      marginTop: SPACING.lg,
     },
     input: {
       ...TYPOGRAPHY.body,
@@ -42,8 +42,9 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 8,
+      minHeight: 44,
       paddingHorizontal: SPACING.md,
-      paddingVertical: SPACING.md,
+      paddingVertical: SPACING.sm,
     },
     inputError: {
       borderColor: colors.error,
@@ -144,10 +145,10 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       flex: 1,
     },
 
+    // A section title reads above the field labels inside it, not as one more label.
     sectionHeader: {
-      ...TYPOGRAPHY.label,
-      textTransform: 'uppercase' as const,
-      color: colors.textMuted,
+      ...TYPOGRAPHY.h3,
+      color: colors.text,
       marginTop: SPACING.xl,
       marginBottom: SPACING.xs,
     },
