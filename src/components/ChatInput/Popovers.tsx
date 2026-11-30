@@ -1,4 +1,7 @@
 import React from 'react';
+import { REASONING_BUDGET_AUTO, thinkingEffortOf, thinkingEffortsFor } from '@offgrid/models';
+import { useThinkingSupport } from '../../hooks/useThinkingSupport';
+import { thinkingBudgetSteps } from '../settings/textGenAdvancedSections';
 import { FEATURE_NAMES } from '@offgrid/features';
 import { View, Text, StyleSheet, Modal, TouchableWithoutFeedback, Dimensions } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
@@ -134,7 +137,19 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
 }) => {
   const { colors, shadows } = useTheme();
   const thinkingEnabled = useAppStore(state => state.settings.thinkingEnabled);
+  const reasoningBudget = useAppStore(state => state.settings.reasoningBudget);
+  const maxTokens = useAppStore(state => state.settings.maxTokens);
   const updateSettings = useAppStore(state => state.updateSettings);
+  // The switch is the active model's own; the badge names its effort level when one fits.
+  const { support: thinkingSupport } = useThinkingSupport();
+  const thinkingLevels = thinkingEffortsFor(thinkingSupport, thinkingBudgetSteps(maxTokens));
+  const thinkingEffort = thinkingEffortOf(
+    thinkingLevels,
+    thinkingEnabled,
+    reasoningBudget ?? REASONING_BUDGET_AUTO,
+  );
+  const thinkingLevel = thinkingLevels.find(level => level.effort === thinkingEffort);
+  const thinkingBadge = thinkingEnabled ? (thinkingLevel?.label ?? 'ON').toUpperCase() : 'OFF';
   const toolCountHintDismissed = useAppStore(state => state.toolCountHintDismissed);
 
   if (!visible) return null;
@@ -252,7 +267,7 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
                   >
                     Thinking
                   </Text>
-                  <QuickBadge tone={thinkingEnabled ? 'on' : 'off'} label={thinkingEnabled ? 'ON' : 'OFF'} />
+                  <QuickBadge tone={thinkingEnabled ? 'on' : 'off'} label={thinkingBadge} />
                 </TouchableOpacity>
               )}
 

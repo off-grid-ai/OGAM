@@ -148,6 +148,12 @@ const createSliderStyles = (colors: ThemeColors) => ({
 
 const createActionStyles = (colors: ThemeColors) => ({
   // The sheet's actions are rows with a hairline between them, not separate boxes.
+  // Chat's own settings (thinking effort, suggestions): room above, the rows' hairline below.
+  settingGroup: {
+    paddingTop: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+  },
   actionRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,

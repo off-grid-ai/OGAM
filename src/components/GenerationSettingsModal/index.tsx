@@ -7,6 +7,7 @@ import { useTheme, useThemedStyles } from '../../theme';
 import { llmService } from '../../services';
 import { createStyles } from './styles';
 import { ConversationActionsSection } from './ConversationActionsSection';
+import { ThinkingEffortSelector } from '../settings/ThinkingEffortSelector';
 
 interface GenerationSettingsModalProps {
   visible: boolean;
@@ -52,7 +53,7 @@ export const GenerationSettingsModal: React.FC<
       onClose={onClose}
       // A fixed short height for its few rows. Dynamic sizing measured the scroll view as zero and
       // opened the sheet as a bare header (hand test 72).
-      snapPoints={['34%']}
+      snapPoints={['52%']}
       title="Chat settings"
     >
       {performanceStats.lastTokensPerSecond > 0 && (
@@ -84,6 +85,11 @@ export const GenerationSettingsModal: React.FC<
           conversationImageCount={conversationImageCount}
           activeProjectName={activeProjectName}
         />
+
+        {/* Thinking effort is the active model's own (kept per model), so it sits with the chat. */}
+        <View style={styles.settingGroup}>
+          <ThinkingEffortSelector />
+        </View>
 
         {/* The model settings live in one place, Settings > Model settings, and this row opens it.
             The sheet used to copy every section (screen review). */}

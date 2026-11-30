@@ -36,6 +36,7 @@ import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
 import { startBundledModel } from './src/services/bundledModel';
 import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
+import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -338,6 +339,8 @@ function App() {
       // manager (single owner of the runtime load policy) now that settings are
       // hydrated, and keep it in sync for the app's lifetime.
       startLoadPolicySync();
+      // Thinking is each model's own: swap in the active model's switch and budget, now and on change.
+      startModelThinkingSync();
 
       // Download-state recovery runs OFF the boot gate (fire-and-forget, order preserved
       // inside recoverDownloadState below): with many WorkManager downloads mid-flight the
