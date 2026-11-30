@@ -75,6 +75,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     /* Scan and Add sit side by side: they are two ways to do one job, not a ranked pair. */
     actionRow: {
       flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
       gap: SPACING.sm,
       alignItems: 'center' as const,
     },

@@ -80,6 +80,18 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       marginTop: SPACING.sm,
       lineHeight: 18,
     },
+    // Boost: where the key comes from, with the link to get one on the same line.
+    boostKeyRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'baseline' as const,
+      gap: SPACING.sm,
+    },
+    boostKeyLine: { flexShrink: 1 },
+    boostKeyLink: {
+      ...TYPOGRAPHY.bodySmall,
+      color: colors.primary,
+      marginTop: SPACING.sm,
+    },
 
     buttonRow: {
       flexDirection: 'row' as const,

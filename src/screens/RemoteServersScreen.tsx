@@ -276,6 +276,15 @@ export const RemoteServersScreen: React.FC = () => {
             testID="add-server"
             icon={<Icon name="plus" size={14} color={theme.colors.text} />}
           />
+          {/* Boost is filled in already: only the person's key is left. */}
+          <Button
+            title="Set up Boost"
+            variant="ghost"
+            size="small"
+            onPress={() => navigation.navigate('RemoteServerEditor', { preset: 'boost' })}
+            testID="add-boost-server"
+            icon={<Icon name="cloud" size={14} color={theme.colors.text} />}
+          />
         </View>
         {isScanning ? (
           <View>
