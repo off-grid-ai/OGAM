@@ -238,13 +238,13 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
             testID={`feature-showcase-${feature.key}`}
             style={[styles.card, { width: cardWidth }]}
           >
+            {feature.pro || feature.mac ? (
+              <Text style={styles.proTag}>{[feature.mac ? 'On your computer' : null, feature.pro ? 'Pro' : null].filter(Boolean).join(' · ')}</Text>
+            ) : null}
             <View style={styles.cardTop}>
-              <Icon name={feature.icon} size={18} color={colors.textSecondary} />
-              {feature.pro || feature.mac ? (
-                <Text style={styles.proTag}>{[feature.mac ? 'On your computer' : null, feature.pro ? 'Pro' : null].filter(Boolean).join(' · ')}</Text>
-              ) : null}
+              <Icon name={feature.icon} size={ICON} color={colors.textSecondary} style={styles.icon} />
+              <Text style={styles.title} numberOfLines={2}>{feature.title}</Text>
             </View>
-            <Text style={styles.title} numberOfLines={2}>{feature.title}</Text>
             <View style={styles.lineRow}>
               <Text style={styles.line} numberOfLines={1}>{feature.line}</Text>
               <Icon name="arrow-right" size={16} color={colors.primary} />
@@ -279,6 +279,9 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
   );
 };
 
+const ICON = 16;
+const TITLE_LINE = 18;
+
 /** Grows the 20 pt pip row's targets to 44 pt. */
 const PIP_SLOP = { top: SPACING.md, bottom: SPACING.md };
 
@@ -300,13 +303,17 @@ const createStyles = (colors: ThemeColors) => ({
     ...cardSurface(colors),
     padding: SPACING.lg,
     gap: SPACING.xs,
+    // The row is as tall as its tallest card (one with a tag); the rest centre, not sit high.
+    justifyContent: 'center' as const,
   },
+  // The icon sits on the title's first line; the line below runs the card's full width.
   cardTop: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    marginBottom: SPACING.xs,
+    alignItems: 'flex-start' as const,
+    gap: SPACING.sm,
   },
+  // Centred on the title's first line: the line is TITLE_LINE tall, the icon ICON.
+  icon: { marginTop: (TITLE_LINE - ICON) / 2 },
   proTag: {
     ...TYPOGRAPHY.label,
     textTransform: 'uppercase' as const,
@@ -315,7 +322,9 @@ const createStyles = (colors: ThemeColors) => ({
   // Card title and line use the doc's card roles (h3, bodySmall), not the screen title's.
   title: {
     ...TYPOGRAPHY.h3,
+    lineHeight: TITLE_LINE,
     color: colors.text,
+    flex: 1,
   },
   lineRow: {
     flexDirection: 'row' as const,
