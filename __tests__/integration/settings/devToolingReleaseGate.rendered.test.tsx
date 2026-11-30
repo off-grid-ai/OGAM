@@ -79,11 +79,12 @@ describe('developer tooling release gate (rendered, real App)', () => {
     view.unmount();
   });
 
-  it('a developer build shows the sync strip and both developer controls in Settings', async () => {
+  it('a developer build starts with the sync strip off, and its switch in Settings turns it on and off', async () => {
     const { view, rtl } = await bootReturningUser(true);
 
     expect(view.queryByText('Report a problem')).toBeNull();
-    expect(view.getByTestId('dev-sync-strip')).toBeTruthy();
+    // Off by default in dev builds too: it is a debugging aid, switched on when wanted.
+    expect(view.queryByTestId('dev-sync-strip')).toBeNull();
 
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
     await rtl.waitFor(() => expect(view.getByText('Report a problem')).toBeTruthy());
@@ -92,7 +93,11 @@ describe('developer tooling release gate (rendered, real App)', () => {
     expect(view.getByText('Load demo data')).toBeTruthy();
     expect(view.getByLabelText('Show sync status bar')).toBeTruthy();
 
-    // The switch really drives the strip: turning it off removes the strip from the screen.
+    // The switch really drives the strip: on puts it on screen, off takes it away.
+    await rtl.act(async () => {
+      rtl.fireEvent(view.getByLabelText('Show sync status bar'), 'valueChange', true);
+    });
+    await rtl.waitFor(() => expect(view.getByTestId('dev-sync-strip')).toBeTruthy());
     await rtl.act(async () => {
       rtl.fireEvent(view.getByLabelText('Show sync status bar'), 'valueChange', false);
     });
