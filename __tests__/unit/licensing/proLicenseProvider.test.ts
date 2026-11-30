@@ -986,25 +986,53 @@ describe('the licence this phone holds', () => {
   });
 
   describe('the licence being taken away from elsewhere', () => {
-    it('clears the credential when another device revokes this one', async () => {
+    // OGAD#276: a peer ending Sync membership used to delete the key, so people typed it again and again.
+    // The membership is not the licence: the licence server decides, and the key always stays.
+    it('keeps Pro and the key when another device revokes this one but the seat still exists', async () => {
       const provider = load();
       provider.setDirectEntitlementActivationOwner(activationOwner().owner);
       await provider.proLicenseProvider.activate!(LICENCE_KEY);
-      const providerCalls = keygen.calls.length;
 
-      await provider.clearProAfterRemoteMembershipRevocation();
+      await expect(
+        provider.revalidateProAfterRemoteMembershipRevocation(),
+      ).resolves.toBe(true);
 
-      // The authenticated peer is authoritative. The local provider still answers VALID, but the removed device
-      // must close Pro and remove its credential without waiting for another provider request.
       await expect(provider.proLicenseProvider.readActive()).resolves.toBe(
-        false,
+        true,
       );
       await expect(
         provider.proLicenseProvider.getInfo(),
-      ).resolves.toMatchObject({
-        credentialSaved: false,
-      });
-      expect(keygen.calls).toHaveLength(providerCalls);
+      ).resolves.toMatchObject({ credentialSaved: true });
+    });
+
+    it('closes Pro but keeps the key when the revocation came with the seat removed', async () => {
+      const provider = load();
+      provider.setDirectEntitlementActivationOwner(activationOwner().owner);
+      await provider.proLicenseProvider.activate!(LICENCE_KEY);
+      keygen.forget(FINGERPRINT);
+
+      await expect(
+        provider.revalidateProAfterRemoteMembershipRevocation(),
+      ).resolves.toBe(false);
+
+      await expect(provider.proLicenseProvider.readActive()).resolves.toBe(
+        false,
+      );
+      // Activate on this phone reclaims the seat without typing the key again.
+      await expect(
+        provider.proLicenseProvider.getInfo(),
+      ).resolves.toMatchObject({ credentialSaved: true });
+    });
+
+    it('keeps Pro offline when another device revokes this one', async () => {
+      const provider = load();
+      provider.setDirectEntitlementActivationOwner(activationOwner().owner);
+      await provider.proLicenseProvider.activate!(LICENCE_KEY);
+      keygen.setOffline(true);
+
+      await expect(
+        provider.revalidateProAfterRemoteMembershipRevocation(),
+      ).resolves.toBe(true);
     });
 
     it('can be reset for testing without leaving anything behind', async () => {
