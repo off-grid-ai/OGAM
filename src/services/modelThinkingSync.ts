@@ -10,7 +10,7 @@ import { useAppStore, useRemoteServerStore } from '../stores';
 
 /** The active text model's key in settings.thinkingByModel; remote preferred over local, the same
  *  rule as useActiveTextModel. */
-export function modelThinkingKey(i: {
+function modelThinkingKey(i: {
   activeServerId: string | null;
   activeRemoteTextModelId: string | null;
   activeModelId: string | null;

@@ -21,7 +21,7 @@ let running: Promise<void> | null = null;
 let generation = 0;
 
 /** Suggestions are on unless turned off in chat settings. */
-export function nextMessageSuggestionsOn(): boolean {
+function nextMessageSuggestionsOn(): boolean {
   return useAppStore.getState().settings.chatSuggestions !== false;
 }
 

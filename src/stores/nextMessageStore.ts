@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** One chat's suggested next message: the reply it follows and the words to offer. */
-export type NextMessage = { messageId: string; answer: string; text: string };
+type NextMessage = { messageId: string; answer: string; text: string };
 
 interface NextMessageState {
   byConversation: Record<string, NextMessage>;
