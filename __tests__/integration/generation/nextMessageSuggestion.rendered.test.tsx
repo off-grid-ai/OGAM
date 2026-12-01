@@ -53,6 +53,48 @@ describe('suggested next message', () => {
     expect(inputValue(h)).toBe('');
   });
 
+  it('a model that thinks anyway gets its thought back and writes the suggestion next', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    h.boundary.llama!.scriptCompletions([
+      { text: 'Compound interest earns interest on interest.' },
+      { text: '<think>They may want the formula for monthly compounding.' },
+      { text: 'Show me the monthly compounding formula' },
+    ]);
+    await h.tapSend('Explain compound interest');
+
+    await h.rtl.waitFor(() => expect(h.view!.getByTestId('next-message-suggestion')).toBeTruthy());
+    expect(h.view!.getByText('Show me the monthly compounding formula')).toBeTruthy();
+    const calls = h.boundary.llama!.calls.completion;
+    expect(calls.length).toBe(3);
+    // The retry starts the reply with the model's own thought, closed, so the line comes next.
+    const retry = calls[2][0] as { prompt?: string };
+    expect(retry.prompt).toMatch(
+      /<\|im_start\|>assistant\n<think>They may want the formula for monthly compounding\.<\/think>\n\n$/,
+    );
+  });
+
+  it('a model that thinks even after its thought is skipped on the next reply', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    h.boundary.llama!.scriptCompletions([
+      { text: 'Compound interest earns interest on interest.' },
+      { text: '<think>They may want the formula.' },
+      { text: '<think>Still thinking about it.' },
+      { text: 'Simple interest only earns on the principal.' },
+    ]);
+    await h.tapSend('Explain compound interest');
+    await h.rtl.waitFor(() => expect(h.boundary.llama!.calls.completion.length).toBe(3));
+    await h.settle(300);
+    expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
+
+    await h.tapSend('And simple interest?');
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/only earns on the principal/)).not.toBeNull());
+    await h.settle(500);
+    expect(h.boundary.llama!.calls.completion.length).toBe(4);
+    expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
+  });
+
   it('with the setting off, the reply is the only call and nothing is offered', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: false });
     h.render();

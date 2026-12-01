@@ -364,7 +364,39 @@ export async function generateStandalone(
   onToken?: (token: string) => void,
   options: { maxTokens?: number } = {},
 ): Promise<string> {
-  return parseModelOutput(await standaloneRaw(messages, onToken, options)).answer.trim();
+  return (await generateStandaloneOutput(messages, onToken, options)).answer;
+}
+
+/** generateStandalone's answer, plus the reasoning a model wrote anyway (empty when it wrote none). */
+export async function generateStandaloneOutput(
+  messages: Message[],
+  onToken?: (token: string) => void,
+  options: { maxTokens?: number } = {},
+): Promise<{ answer: string; thought: string }> {
+  const { answer, reasoning } = parseModelOutput(await standaloneRaw(messages, onToken, options));
+  return { answer: answer.trim(), thought: (reasoning ?? '').trim() };
+}
+
+/**
+ * Let the active text model carry on a reply whose start is already written: the last message is the
+ * assistant's own opening, and only what the model adds after it comes back. llama builds the template's
+ * prompt and appends the opening; a remote server continues a last assistant message itself. LiteRT
+ * sessions take one user turn only, so there it returns '' and the caller keeps what it had.
+ */
+export async function continueStandalone(
+  messages: Message[],
+  options: { maxTokens: number },
+): Promise<string> {
+  const opening = messages.at(-1);
+  if (opening?.role !== 'assistant' || typeof opening.content !== 'string') return '';
+  if (isRemoteTextModelActive() && getActiveEngineService() !== liteRTService) {
+    return standaloneRaw(messages, undefined, options);
+  }
+  if (getActiveEngineService() === liteRTService) return '';
+  return trackStandalone(
+    () => llmService.stopGeneration(),
+    () => llmService.continueAfter(messages.slice(0, -1), opening.content as string, options.maxTokens),
+  );
 }
 
 async function standaloneRaw(
@@ -387,16 +419,22 @@ async function standaloneRaw(
     }
     return trackStandalone(() => provider.stopGeneration(), async () => {
       let content = '';
+      let reasoning = '';
       await provider.generate(
         messages,
         { enableThinking: false, maxTokens: options.maxTokens },
         {
           onToken: (t: string) => { content += t; onToken?.(t); },
-          onComplete: (result) => { if (result?.content) content = result.content; },
+          // A server that reasons anyway streams it apart; keep it, so a caller can see the thought.
+          onReasoning: (t: string) => { reasoning += t; },
+          onComplete: (result) => {
+            if (result?.content) content = result.content;
+            if (result?.reasoningContent) reasoning = result.reasoningContent;
+          },
           onError: (err) => { throw err instanceof Error ? err : new Error(String(err)); },
         },
       );
-      return content;
+      return reasoning ? `<think>${reasoning}</think>\n${content}` : content;
     });
   }
   if (getActiveEngineService() === liteRTService) {

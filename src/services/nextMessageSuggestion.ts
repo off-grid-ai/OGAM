@@ -1,14 +1,21 @@
 import {
   cleanSuggestion,
   NEXT_MESSAGE_MAX_TOKENS,
+  suggestionAfterThought,
   suggestionMessages,
 } from '@offgrid/models';
 import { useAppStore } from '../stores/appStore';
 import { useChatStore } from '../stores/chatStore';
 import { useNextMessageStore } from '../stores/nextMessageStore';
+import { useRemoteServerStore } from '../stores/remoteServerStore';
 import type { Message } from '../types';
 import logger from '../utils/logger';
-import { generateStandalone, stopStandalone } from './engines';
+import {
+  continueStandalone,
+  generateStandaloneOutput,
+  isRemoteTextModelActive,
+  stopStandalone,
+} from './engines';
 
 /**
  * The suggested next message after a reply (shared request and cleanup: @offgrid/models
@@ -19,6 +26,50 @@ import { generateStandalone, stopStandalone } from './engines';
 let running: Promise<void> | null = null;
 /** Bumped by every new request and every cancel, so a stopped request never offers its result. */
 let generation = 0;
+
+/** Models that reasoned even when handed their own thought, so asking them again only burns time. */
+const thinksAnyway = new Set<string>();
+
+/** The text model a suggestion runs on right now. */
+function textModelKey(): string {
+  return isRemoteTextModelActive()
+    ? `remote:${useRemoteServerStore.getState().activeRemoteTextModelId ?? ''}`
+    : `local:${useAppStore.getState().activeModelId ?? ''}`;
+}
+
+/** Turn the shared request shape into chat messages for the engine. */
+function asMessages(
+  request: readonly { role: Message['role']; content: string }[],
+  now: number,
+): Message[] {
+  return request.map((message, index) => ({
+    id: `next-message-${now}-${index}`,
+    role: message.role,
+    content: message.content,
+    timestamp: now,
+  }));
+}
+
+/**
+ * The suggestion text, or null. Some small models (LFM3 1.7B) reason even with thinking off; they get
+ * their own thought back as the finished start of the reply, so they write the line next. A model that
+ * still gives nothing is skipped from then on.
+ */
+async function writeSuggestion(asked: string, answer: string, mine: number): Promise<string | null> {
+  const model = textModelKey();
+  if (thinksAnyway.has(model)) return null;
+  const now = Date.now();
+  const request = suggestionMessages({ asked, answer, surface: 'mobile' });
+  const options = { maxTokens: NEXT_MESSAGE_MAX_TOKENS };
+  const first = await generateStandaloneOutput(asMessages(request, now), undefined, options);
+  const text = cleanSuggestion(first.answer);
+  if (text || !first.thought || mine !== generation) return text;
+  const retry = cleanSuggestion(
+    await continueStandalone(asMessages(suggestionAfterThought(request, first.thought), now), options),
+  );
+  if (!retry) thinksAnyway.add(model);
+  return retry;
+}
 
 /** Suggestions are on unless turned off in chat settings. */
 function nextMessageSuggestionsOn(): boolean {
@@ -33,20 +84,8 @@ export function suggestNextMessage(
 ): void {
   if (!nextMessageSuggestionsOn() || !asked.trim() || !reply.content.trim()) return;
   const mine = ++generation;
-  const now = Date.now();
-  const messages: Message[] = suggestionMessages({
-    asked,
-    answer: reply.content,
-    surface: 'mobile',
-  }).map((message, index) => ({
-    id: `next-message-${now}-${index}`,
-    role: message.role,
-    content: message.content,
-    timestamp: now,
-  }));
-  running = generateStandalone(messages, undefined, { maxTokens: NEXT_MESSAGE_MAX_TOKENS })
-    .then(raw => {
-      const text = cleanSuggestion(raw);
+  running = writeSuggestion(asked, reply.content, mine)
+    .then(text => {
       if (!text || mine !== generation || !nextMessageSuggestionsOn()) return;
       // Offer it only while the reply it follows is still the chat's last message, unchanged.
       const latest = useChatStore

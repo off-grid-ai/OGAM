@@ -567,6 +567,30 @@ class LLMService {
     this.activeCompletionPromise = completionWork.then(() => { }, () => { });
     try { await completionWork; return fullResponse.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
   }
+  /**
+   * Carry on an assistant reply whose start is already written: the chat template's prompt with
+   * thinking off, then `opening`, and the model writes on from there. Returns only the new text.
+   * (A completion from messages always closes a last assistant message, so the prompt is built here.)
+   */
+  async continueAfter(messages: Message[], opening: string, maxTokens: number): Promise<string> {
+    const ctx = this.stopAware(this.usableContext());
+    if (this.isGenerating) throw new Error('Generation already in progress');
+    this.isGenerating = true;
+    this.stopRequested = false;
+    let written = '';
+    const completionWork = this.trackNativeWork((async () => {
+      const oaiMessages = this.convertToOAIMessages(await this.dropMissingImageAttachments(messages));
+      const chat = await ctx.getFormattedChat(oaiMessages, null, { jinja: true, add_generation_prompt: true, enable_thinking: false });
+      const { settings } = useAppStore.getState();
+      const cr = await safeCompletion(ctx, () => ctx.completion(
+        { prompt: `${chat.prompt}${opening}`, ...buildCompletionParams(settings, { disableCtxShift: this.shouldDisableCtxShift() }), n_predict: maxTokens },
+        (data) => { if (this.isGenerating && data.token) written += data.token; },
+      ), 'continueAfter');
+      this.recordCompletionEnd(cr);
+    })());
+    this.activeCompletionPromise = completionWork.then(() => { }, () => { });
+    try { await completionWork; return written.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
+  }
   /** Ephemeral, tools-free routing pass for two-pass tool selection (not user-facing). */
   async generateToolSelection(systemPrompt: string, userText: string): Promise<string> {
     const messages: Message[] = [
