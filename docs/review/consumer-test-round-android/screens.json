@@ -129,5 +129,24 @@
       }
     ],
     "platform": "Android"
+  },
+  {
+    "id": "m-keyboard-android",
+    "name": "Text field above the keyboard",
+    "group": "Settings",
+    "step": "keyboard",
+    "what": "Tapping a field low on a long page (Default instructions in Model settings) now scrolls it above the keyboard. Every vertical scroll view in the app does this, and lint refuses React Native's plain ScrollView so a new screen can't bring it back.",
+    "file": "screens/keyboard-android.jpg",
+    "clip": "screens/keyboard-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T07:50:00Z",
+        "file": "screens/keyboard-android.jpg",
+        "clip": "screens/keyboard-android.mp4"
+      }
+    ],
+    "platform": "Android"
   }
 ]

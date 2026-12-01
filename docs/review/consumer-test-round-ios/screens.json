@@ -93,5 +93,24 @@
       }
     ],
     "platform": "iPhone"
+  },
+  {
+    "id": "m-keyboard-iphone",
+    "name": "Text field above the keyboard",
+    "group": "Settings",
+    "step": "keyboard",
+    "what": "Tapping a field low on a long page (Default instructions in Model settings) now scrolls it above the keyboard. Every vertical scroll view in the app does this, and lint refuses React Native's plain ScrollView so a new screen can't bring it back.",
+    "file": "screens/keyboard-ios.jpg",
+    "clip": "screens/keyboard-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T07:50:00Z",
+        "file": "screens/keyboard-ios.jpg",
+        "clip": "screens/keyboard-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
   }
 ]
