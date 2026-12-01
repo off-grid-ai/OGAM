@@ -9,7 +9,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Button } from '../components/Button';
-import { CustomAlert, AlertState, initialAlertState, showAlert } from '../components/CustomAlert';
+import {
+  CustomAlert,
+  AlertState,
+  initialAlertState,
+  showAlert,
+} from '../components/CustomAlert';
 import { remoteServerManager } from '../services/remoteServerManager';
 import { useRemoteServerStore } from '../stores';
 import { useTheme, useThemedStyles } from '../theme';
@@ -65,30 +70,35 @@ export const RemoteServerEditorScreen: React.FC = () => {
   // Remove lives here, beside Test connection, so the list keeps one action per row (hand test 64).
   const confirmRemove = () => {
     if (!server) return;
-    setRemoveAlert(showAlert(
-      'Remove this server',
-      `"${server.name}" will be removed from this phone. The server itself is not touched.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            const { activeServerId, setActiveServerId } = useRemoteServerStore.getState();
-            if (activeServerId === server.id) setActiveServerId(null);
-            await remoteServerManager.removeServer(server.id);
-            close();
+    setRemoveAlert(
+      showAlert(
+        'Remove this server',
+        `"${server.name}" will be removed from this phone. The server itself is not touched.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: async () => {
+              const { activeServerId, setActiveServerId } =
+                useRemoteServerStore.getState();
+              if (activeServerId === server.id) setActiveServerId(null);
+              await remoteServerManager.removeServer(server.id);
+              close();
+            },
           },
-        },
-      ],
-    ));
+        ],
+      ),
+    );
   };
   const apiKeyInput = useRef<TextInput>(null);
   // autoFocus during the push animation marks the field focused but leaves the iOS keyboard
   // down, so the key field takes focus once the screen has finished arriving.
   useEffect(() => {
     if (!needsKey) return undefined;
-    return navigation.addListener('transitionEnd', () => apiKeyInput.current?.focus());
+    return navigation.addListener('transitionEnd', () =>
+      apiKeyInput.current?.focus(),
+    );
   }, [navigation, needsKey]);
 
   return (
@@ -148,13 +158,20 @@ export const RemoteServerEditorScreen: React.FC = () => {
         </Text>
         {boost ? (
           <View style={styles.boostKeyRow}>
-            <Text style={[styles.helperText, styles.boostKeyLine]} testID="server-boost-key">
+            <Text
+              style={[styles.helperText, styles.boostKeyLine]}
+              testID="server-boost-key"
+            >
               {boostOffline
                 ? 'You are offline. Connect to get a key.'
                 : 'Paste the key from your Boost account.'}
             </Text>
             <TouchableOpacity
-              onPress={openBoost}
+              onPress={() => {
+                // A retry starts clean: the offline line comes back only if this one fails too.
+                setBoostOffline(false);
+                openBoost();
+              }}
               accessibilityRole="link"
               testID="server-boost-get-key"
             >
@@ -208,7 +225,9 @@ export const RemoteServerEditorScreen: React.FC = () => {
           label="Text model"
           value={form.textModelId}
           options={form.discoveredModels}
-          capabilitiesOf={option => textModelCapabilities(form.discoveredModels, option.id)}
+          capabilitiesOf={option =>
+            textModelCapabilities(form.discoveredModels, option.id)
+          }
           onChange={form.setTextModelId}
           placeholder="llama3.2"
           testID="server-text-model"
@@ -310,7 +329,10 @@ export const RemoteServerEditorScreen: React.FC = () => {
         ) : null}
       </ScrollView>
       <CustomAlert {...form.alertState} onClose={form.dismissAlert} />
-      <CustomAlert {...removeAlert} onClose={() => setRemoveAlert(initialAlertState)} />
+      <CustomAlert
+        {...removeAlert}
+        onClose={() => setRemoveAlert(initialAlertState)}
+      />
     </AliveScreen>
   );
 };
