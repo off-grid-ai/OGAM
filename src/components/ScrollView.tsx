@@ -3,25 +3,37 @@
 // under the keyboard, because React Native's own ScrollView never moves for it. Lint refuses
 // React Native's ScrollView everywhere else, so a new screen cannot bring the problem back.
 import React, { forwardRef } from 'react';
-import { ScrollView as NativeScrollView, type ScrollViewProps } from 'react-native';
+import {
+  ScrollView as NativeScrollView,
+  type ScrollViewProps,
+} from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 /** Space kept between the focused field and the top of the keyboard. */
 const ABOVE_KEYBOARD = 24;
 
-export const ScrollView = forwardRef<NativeScrollView, ScrollViewProps>((props, ref) =>
-  // A horizontal row (chips, cards) never holds the field the keyboard covers.
-  props.horizontal ? (
-    <NativeScrollView ref={ref} {...props} />
-  ) : (
-    <KeyboardAwareScrollView
-      ref={ref as React.Ref<never>}
-      bottomOffset={ABOVE_KEYBOARD}
-      // A tap on Save or a row while typing acts at once instead of only closing the keyboard.
-      keyboardShouldPersistTaps="handled"
-      {...props}
-    />
-  ),
+export type AppScrollViewProps = ScrollViewProps & {
+  /**
+   * False inside a view that already moves for the keyboard (a KeyboardAvoidingView around the
+   * screen): adding the keyboard's height again would leave a keyboard-tall gap under the content.
+   */
+  readonly keyboardAware?: boolean;
+};
+
+export const ScrollView = forwardRef<NativeScrollView, AppScrollViewProps>(
+  ({ keyboardAware = true, ...props }, ref) =>
+    // A horizontal row (chips, cards) never holds the field the keyboard covers.
+    props.horizontal || !keyboardAware ? (
+      <NativeScrollView ref={ref} {...props} />
+    ) : (
+      <KeyboardAwareScrollView
+        ref={ref as React.Ref<never>}
+        bottomOffset={ABOVE_KEYBOARD}
+        // A tap on Save or a row while typing acts at once instead of only closing the keyboard.
+        keyboardShouldPersistTaps="handled"
+        {...props}
+      />
+    ),
 );
 ScrollView.displayName = 'ScrollView';
 
