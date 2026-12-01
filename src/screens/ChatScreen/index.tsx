@@ -20,7 +20,10 @@ import {
   ProAhaSheet,
 } from '../../components';
 import { useEjectAllModels } from '../../hooks/useEjectAllModels';
-import { subscribeSharePrompt, type ShareVariant } from '../../utils/sharePrompt';
+import {
+  subscribeSharePrompt,
+  type ShareVariant,
+} from '../../utils/sharePrompt';
 import { subscribeProPrompt } from '../../services/proPrompt';
 import type { Message } from '../../types';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -29,7 +32,10 @@ import { useChatScreen } from './useChatScreen';
 import { MessageRenderer } from './MessageRenderer';
 import { unansweredQuestionId } from '../../utils/unansweredQuestion';
 import { NoModelScreen, ChatHeader } from './ChatScreenComponents';
-import { openDocumentPage, useChatDocumentsSheet } from '../../components/ChatDocumentsSheet';
+import {
+  openDocumentPage,
+  useChatDocumentsSheet,
+} from '../../components/ChatDocumentsSheet';
 import { ChatModalSection } from './ChatModalSection';
 import { ChatMessageArea } from './ChatMessageArea';
 import {
@@ -46,6 +52,7 @@ import { transcriptionModelName } from '../../services/whisperModels';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabels';
 import { useChatStore } from '../../stores';
+import { useNextMessageStore } from '../../stores/nextMessageStore';
 import { useIsFocused } from '@react-navigation/native';
 import { LivingField } from '../../components/LivingField';
 import { useGetPro } from '../../hooks/useGetPro';
@@ -69,7 +76,10 @@ export const ChatScreen: React.FC = () => {
   const chat = useChatScreen();
   // Counted once per change to the chat, not on every render: opening a sheet re-renders this screen.
   const activeMessages = chat.activeConversation?.messages;
-  const imageCount = useMemo(() => countConversationImages(activeMessages), [activeMessages]);
+  const imageCount = useMemo(
+    () => countConversationImages(activeMessages),
+    [activeMessages],
+  );
   const [assistantSelected, setAssistantSelected] = useState(false);
   // Historical message rows are memoized. Their Retry callback must read the latest composer
   // selection even when the row itself has not re-rendered since Assistant was tapped.
@@ -84,7 +94,10 @@ export const ChatScreen: React.FC = () => {
     'text' | 'image' | 'video' | 'search'
   >('text');
   const [whisperOpen, setWhisperOpen] = useState(false);
-  const documents = useChatDocumentsSheet(chat.activeConversation, rootNavigation);
+  const documents = useChatDocumentsSheet(
+    chat.activeConversation,
+    rootNavigation,
+  );
   const [voiceOpen, setVoiceOpen] = useState(false);
   const returnToModelsRef = useRef(false);
   const reopenModelsAfterChildClose = () => {
@@ -98,7 +111,9 @@ export const ChatScreen: React.FC = () => {
   useWithRemoteCatalog('transcription', WHISPER_MODELS);
   const remoteLabels = useActiveRemoteModelLabels();
   const videoLabel = useAppStore(s => {
-    const model = s.downloadedVideoModels.find(m => m.id === s.activeVideoModelId);
+    const model = s.downloadedVideoModels.find(
+      m => m.id === s.activeVideoModelId,
+    );
     return model ? videoModelDisplayName(model.id, model.name) : '—';
   });
   const searchLabel = useSearchModelLabel();
@@ -156,7 +171,12 @@ export const ChatScreen: React.FC = () => {
     );
   };
   const openModelRowNow = (type: ModelRowType) => {
-    if (type === 'text' || type === 'image' || type === 'video' || type === 'search') {
+    if (
+      type === 'text' ||
+      type === 'image' ||
+      type === 'video' ||
+      type === 'search'
+    ) {
       setModelSelectorTab(type);
       chat.setShowModelSelector(true);
     } else if (type === 'speech') setWhisperOpen(true);
@@ -175,17 +195,25 @@ export const ChatScreen: React.FC = () => {
   // previously lived here floated the input mid-screen, so it was removed.
 
   const [sharePromptVisible, setSharePromptVisible] = useState(false);
-  const [sharePromptTrigger, setSharePromptTrigger] = useState<ShareVariant>('text');
-  useEffect(() => subscribeSharePrompt(t => { setSharePromptTrigger(t); setSharePromptVisible(true); }), []);
+  const [sharePromptTrigger, setSharePromptTrigger] =
+    useState<ShareVariant>('text');
+  useEffect(
+    () =>
+      subscribeSharePrompt(t => {
+        setSharePromptTrigger(t);
+        setSharePromptVisible(true);
+      }),
+    [],
+  );
 
   const [proAhaVisible, setProAhaVisible] = useState(false);
   const proAhaShownThisSession = useRef(false);
   useEffect(
     () =>
       subscribeProPrompt(() => {
-    if (proAhaShownThisSession.current) return;
-    proAhaShownThisSession.current = true;
-    setProAhaVisible(true);
+        if (proAhaShownThisSession.current) return;
+        proAhaShownThisSession.current = true;
+        setProAhaVisible(true);
       }),
     [],
   );
@@ -222,7 +250,7 @@ export const ChatScreen: React.FC = () => {
         scrollToContentEnd(flatListRef.current, false);
       }, 300);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interfaceMode]);
 
   const alertEl = (
@@ -282,7 +310,11 @@ export const ChatScreen: React.FC = () => {
       imageModelLoaded={chat.imageModelLoaded}
       isStreaming={chat.isStreaming}
       isGeneratingImage={chat.isGeneratingImage}
-      isBusy={chat.isThinking || chat.isCompacting || chat.isGeneratingForThisConversation}
+      isBusy={
+        chat.isThinking ||
+        chat.isCompacting ||
+        chat.isGeneratingForThisConversation
+      }
       showTryAgain={item.id === unansweredId}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
@@ -294,8 +326,15 @@ export const ChatScreen: React.FC = () => {
       onEdit={chat.handleEditMessage}
       onSelectVersion={(message, direction) => {
         const conversationId = chat.activeConversation?.id;
-        if (conversationId)
-          useChatStore.getState().selectMessageVersion(conversationId, message, direction);
+        // The suggested next message follows the reply it was written for: another version
+        // shown means it no longer fits.
+        if (
+          conversationId &&
+          useChatStore
+            .getState()
+            .selectMessageVersion(conversationId, message, direction)
+        )
+          useNextMessageStore.getState().clear(conversationId);
       }}
       onTranscribeAgain={chat.handleTranscribeAgain}
       onGenerateImage={chat.handleGenerateImageFromMessage}
