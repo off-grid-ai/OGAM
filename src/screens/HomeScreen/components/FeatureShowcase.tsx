@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_FEATURE_SWITCHES, FEATURE_NAMES, type FeatureSwitches } from '@offgrid/features';
+import {
+  DEFAULT_FEATURE_SWITCHES,
+  FEATURE_NAMES,
+  type FeatureSwitches,
+} from '@offgrid/features';
 import { AppState, Text, View, useWindowDimensions } from 'react-native';
 import { ScrollView } from '../../../components/ScrollView';
 import { useIsFocused } from '@react-navigation/native';
@@ -74,7 +78,10 @@ const SHOWCASE_GUIDE_TOPIC: Record<string, string> = {
 };
 
 /** Cards of a feature that can be turned off in Settings: off, the card is gone. */
-const SWITCHED_BY: Record<string, keyof FeatureSwitches> = { improve: 'scribe', vault: 'vault' };
+const SWITCHED_BY: Record<string, keyof FeatureSwitches> = {
+  improve: 'scribe',
+  vault: 'vault',
+};
 
 /**
  * Everything Off Grid AI does, free and Pro side by side, in the words of what you get. Home is the
@@ -91,31 +98,165 @@ export function showcaseFeatures(
   // comes first, so the row reads as discovery before any Pro or Mac card (hand test 82). Copy in
   // Mac's voice: the outcome first, nothing to unlock (Mac, 2026-11-06).
   const all: Array<ShowcaseFeature & { tried: boolean }> = [
-    { key: 'image', icon: 'image', tried: use.imagesMade > 0, title: 'Describe a picture and watch it appear.', line: 'Made on this phone, with no internet.', onPress: open.image },
-    { key: 'speech', icon: 'mic', tried: use.hasSpeech, title: 'Talk instead of typing.', line: 'Your words turn to text right here.', onPress: open.speech },
-    { key: 'documents', icon: 'file-text', tried: false, title: 'Ask your own files.', line: 'Add a PDF to a project, then ask it.', onPress: open.documents },
+    {
+      key: 'image',
+      icon: 'image',
+      tried: use.imagesMade > 0,
+      title: 'Describe a picture and watch it appear.',
+      line: 'Made on this phone, with no internet.',
+      onPress: open.image,
+    },
+    {
+      key: 'speech',
+      icon: 'mic',
+      tried: use.hasSpeech,
+      title: 'Talk instead of typing.',
+      line: 'Your words turn to text right here.',
+      onPress: open.speech,
+    },
+    {
+      key: 'documents',
+      icon: 'file-text',
+      tried: false,
+      title: 'Ask your own files.',
+      line: 'Add a PDF to a project, then ask it.',
+      onPress: open.documents,
+    },
     ...(use.showBoost
-      ? [{ key: 'boost', icon: 'cloud', tried: false, title: BOOST_COPY.title, line: BOOST_COPY.line, onPress: open.boost }]
+      ? [
+          {
+            key: 'boost',
+            icon: 'cloud',
+            tried: false,
+            title: BOOST_COPY.title,
+            line: BOOST_COPY.line,
+            onPress: open.boost,
+          },
+        ]
       : []),
-    { key: 'video', icon: 'film', pro: true, tried: use.videosMade > 0, title: 'Turn a line into a clip.', line: 'Short videos, made on this phone.', onPress: open.video },
-    { key: 'mac-models', icon: 'monitor', mac: true, tried: false, title: 'Smarter answers from your computer.', line: 'Your phone uses its bigger models.', onPress: open.desktop },
-    { key: 'voice', icon: 'volume-2', pro: true, tried: use.hasVoice, title: 'Hear every answer.', line: 'Replies read aloud in a voice you pick.', onPress: open.voice },
-    { key: 'mac-dictation', icon: 'type', mac: true, pro: true, tried: false, title: 'Talk, and it types where you are.', line: 'Hold one shortcut in any app on your computer.', onPress: open.desktop },
-    { key: 'tools', icon: 'calendar', pro: true, tried: false, title: 'Have it draft your emails.', line: 'It writes them. You check and send.', onPress: open.tools },
-    { key: 'notes', icon: 'file-text', pro: true, tried: false, title: 'Notes that stay on your phone.', line: 'Folders, headings with /, and help rewriting.', onPress: open.notes },
-    { key: 'improve', icon: 'edit-3', pro: true, tried: false, title: 'Clearer writing in any app.', line: 'Share your text to Off Grid AI. It comes back better.', onPress: open.improve },
-    { key: 'vault', icon: 'lock', pro: true, tried: false, title: 'Your passwords, locked on this phone.', line: 'Open with your face or fingerprint.', onPress: open.vault },
-    { key: 'mac-recall', icon: 'search', mac: true, pro: true, tried: false, title: 'Find anything that was on your screen.', line: 'Search what your computer saw, meetings too.', onPress: open.desktop },
-    { key: 'sync', icon: 'refresh-cw', pro: true, tried: false, title: FEATURE_NAMES.sync, line: 'Start on your computer, finish here.', onPress: open.sync },
-    { key: 'mac-meetings', icon: 'users', mac: true, pro: true, tried: false, title: 'Meetings, written up for you.', line: 'With Off Grid AI on your Mac: recorded and written up there.', onPress: open.desktop },
-    { key: 'mac-clipboard', icon: 'clipboard', mac: true, pro: true, tried: false, title: 'Everything you copy, saved.', line: 'Paste any of it back on your computer.', onPress: open.desktop },
+    {
+      key: 'video',
+      icon: 'film',
+      pro: true,
+      tried: use.videosMade > 0,
+      title: 'Turn a line into a clip.',
+      line: 'Short videos, made on this phone.',
+      onPress: open.video,
+    },
+    {
+      key: 'mac-models',
+      icon: 'monitor',
+      mac: true,
+      tried: false,
+      title: 'Smarter answers from your computer.',
+      line: 'Your phone uses its bigger models.',
+      onPress: open.desktop,
+    },
+    {
+      key: 'voice',
+      icon: 'volume-2',
+      pro: true,
+      tried: use.hasVoice,
+      title: 'Hear every answer.',
+      line: 'Replies read aloud in a voice you pick.',
+      onPress: open.voice,
+    },
+    {
+      key: 'mac-dictation',
+      icon: 'type',
+      mac: true,
+      pro: true,
+      tried: false,
+      title: 'Talk, and it types where you are.',
+      line: 'Hold one shortcut in any app on your computer.',
+      onPress: open.desktop,
+    },
+    {
+      key: 'tools',
+      icon: 'calendar',
+      pro: true,
+      tried: false,
+      title: 'Have it draft your emails.',
+      line: 'It writes them. You check and send.',
+      onPress: open.tools,
+    },
+    {
+      key: 'notes',
+      icon: 'file-text',
+      pro: true,
+      tried: false,
+      title: 'Notes that stay on your phone.',
+      line: 'Folders, headings with /, and help rewriting.',
+      onPress: open.notes,
+    },
+    {
+      key: 'improve',
+      icon: 'edit-3',
+      pro: true,
+      tried: false,
+      title: 'Clearer writing in any app.',
+      line: 'Share your text to Off Grid AI. It comes back better.',
+      onPress: open.improve,
+    },
+    {
+      key: 'vault',
+      icon: 'lock',
+      pro: true,
+      tried: false,
+      title: 'Your passwords, locked on this phone.',
+      line: 'Open with your face or fingerprint.',
+      onPress: open.vault,
+    },
+    {
+      key: 'mac-recall',
+      icon: 'search',
+      mac: true,
+      pro: true,
+      tried: false,
+      title: 'Find anything that was on your screen.',
+      line: 'Search what your computer saw, meetings too.',
+      onPress: open.desktop,
+    },
+    {
+      key: 'sync',
+      icon: 'refresh-cw',
+      pro: true,
+      tried: false,
+      title: FEATURE_NAMES.sync,
+      line: 'Start on your computer, finish here.',
+      onPress: open.sync,
+    },
+    {
+      key: 'mac-meetings',
+      icon: 'users',
+      mac: true,
+      pro: true,
+      tried: false,
+      title: 'Meetings, written up for you.',
+      line: 'With Off Grid AI on your Mac: recorded and written up there.',
+      onPress: open.desktop,
+    },
+    {
+      key: 'mac-clipboard',
+      icon: 'clipboard',
+      mac: true,
+      pro: true,
+      tried: false,
+      title: 'Everything you copy, saved.',
+      line: 'Paste any of it back on your computer.',
+      onPress: open.desktop,
+    },
   ];
   // Free phone features lead, then Pro and Mac; inside each group, what has not been tried yet first.
   const isFree = (f: { pro?: boolean; mac?: boolean }) => !f.pro && !f.mac;
-  const shown = all.filter(f => !(f.key in SWITCHED_BY) || switches[SWITCHED_BY[f.key]]);
+  const shown = all.filter(
+    f => !(f.key in SWITCHED_BY) || switches[SWITCHED_BY[f.key]],
+  );
   const ordered = [
-    ...shown.filter(f => isFree(f) && !f.tried), ...shown.filter(f => isFree(f) && f.tried),
-    ...shown.filter(f => !isFree(f) && !f.tried), ...shown.filter(f => !isFree(f) && f.tried),
+    ...shown.filter(f => isFree(f) && !f.tried),
+    ...shown.filter(f => isFree(f) && f.tried),
+    ...shown.filter(f => !isFree(f) && !f.tried),
+    ...shown.filter(f => !isFree(f) && f.tried),
   ];
   return ordered.map(({ tried: _tried, ...feature }) => {
     // A Mac feature opens the Mac app's page. Without Pro, a phone Pro feature opens its page in the
@@ -124,7 +265,11 @@ export function showcaseFeatures(
     const explain = !feature.mac && feature.pro && !isPro;
     return {
       ...feature,
-      onPress: explain ? (topic ? () => open.explain(topic) : open.pro) : feature.onPress,
+      onPress: explain
+        ? topic
+          ? () => open.explain(topic)
+          : open.pro
+        : feature.onPress,
     };
   });
 }
@@ -133,10 +278,10 @@ export function showcaseFeatures(
  * The top of Home: a row of cards you can swipe, moving on by itself every few seconds while Home is
  * in view and you are not touching it. Pips show where you are and jump to a card.
  */
-export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: boolean }> = ({
-  features,
-  active: uncovered,
-}) => {
+export const FeatureShowcase: React.FC<{
+  features: ShowcaseFeature[];
+  active: boolean;
+}> = ({ features, active: uncovered }) => {
   // Home's focus is read here, so a tab switch re-renders only the row, not all of Home.
   const active = useIsFocused() && uncovered;
   const { colors } = useTheme();
@@ -157,7 +302,9 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
   // tap (hand test 88: a timer overdue while the app was away fired on return and swapped the card).
   const [holdSince, setHoldSince] = useState(0);
   const hold = useCallback(() => setHoldSince(Date.now()), []);
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [appActive, setAppActive] = useState(
+    AppState.currentState === 'active',
+  );
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       setAppActive(state === 'active');
@@ -167,14 +314,21 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
   }, [hold]);
   const last = features.length - 1;
 
-  const jumpTo = useCallback((i: number) => {
-    indexRef.current = i;
-    scroller.current?.scrollTo({ x: i * step, animated: true });
-  }, [step]);
+  const jumpTo = useCallback(
+    (i: number) => {
+      indexRef.current = i;
+      scroller.current?.scrollTo({ x: i * step, animated: true });
+    },
+    [step],
+  );
 
   useEffect(() => {
-    if (!active || !appActive || touching || features.length < 2) return undefined;
-    const timer = setInterval(() => jumpTo((indexRef.current + 1) % features.length), SHOWCASE_MS);
+    if (!active || !appActive || touching || features.length < 2)
+      return undefined;
+    const timer = setInterval(
+      () => jumpTo((indexRef.current + 1) % features.length),
+      SHOWCASE_MS,
+    );
     return () => clearInterval(timer);
   }, [active, appActive, touching, features.length, jumpTo, holdSince]);
 
@@ -204,7 +358,8 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
     setTouching(false);
   };
   // Each pip gets an equal share of the row, up to 44 pt, so the targets are as wide as the row allows.
-  const pipWidth = rowWidth > 0 ? Math.min(44, rowWidth / features.length) : undefined;
+  const pipWidth =
+    rowWidth > 0 ? Math.min(44, rowWidth / features.length) : undefined;
 
   return (
     <View style={styles.showcase} testID="feature-showcase">
@@ -235,19 +390,37 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
               feature.onPress();
             }}
             accessibilityRole="button"
-            accessibilityLabel={`${feature.title} ${feature.line}${feature.mac ? ' On your computer.' : ''}${feature.pro ? ' Pro.' : ''}`}
+            accessibilityLabel={`${feature.title} ${feature.line}${
+              feature.mac ? ' On your computer.' : ''
+            }${feature.pro ? ' Pro.' : ''}`}
             testID={`feature-showcase-${feature.key}`}
             style={[styles.card, { width: cardWidth }]}
           >
             {feature.pro || feature.mac ? (
-              <Text style={styles.proTag}>{[feature.mac ? 'On your computer' : null, feature.pro ? 'Pro' : null].filter(Boolean).join(' · ')}</Text>
+              <Text style={styles.proTag}>
+                {[
+                  feature.mac ? 'On your computer' : null,
+                  feature.pro ? 'Pro' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
             ) : null}
             <View style={styles.cardTop}>
-              <Icon name={feature.icon} size={ICON} color={colors.textSecondary} style={styles.icon} />
-              <Text style={styles.title} numberOfLines={2}>{feature.title}</Text>
+              <Icon
+                name={feature.icon}
+                size={ICON}
+                color={colors.textSecondary}
+                style={styles.icon}
+              />
+              <Text style={styles.title} numberOfLines={2}>
+                {feature.title}
+              </Text>
             </View>
             <View style={styles.lineRow}>
-              <Text style={styles.line} numberOfLines={1}>{feature.line}</Text>
+              <Text style={styles.line} numberOfLines={1}>
+                {feature.line}
+              </Text>
               <Icon name="arrow-right" size={16} color={colors.primary} />
             </View>
           </AnimatedPressable>
@@ -271,7 +444,10 @@ export const FeatureShowcase: React.FC<{ features: ShowcaseFeature[]; active: bo
               accessibilityRole="tab"
               accessibilityLabel={item.title}
             >
-              <View style={[styles.pip, i === index && styles.pipOn]} accessibilityState={{ selected: i === index }} />
+              <View
+                style={[styles.pip, i === index && styles.pipOn]}
+                accessibilityState={{ selected: i === index }}
+              />
             </AnimatedPressable>
           ))}
         </View>
@@ -299,7 +475,11 @@ const createStyles = (colors: ThemeColors) => ({
   // Full bleed to the screen edge so the next card peeks in; the track keeps the page gutter.
   scroller: { marginHorizontal: -SPACING.xl },
   // The extra right padding lets the last card snap to the gutter like the others, so its index is exact.
-  track: { paddingLeft: SPACING.xl, paddingRight: SPACING.xl + PEEK, gap: SPACING.sm },
+  track: {
+    paddingLeft: SPACING.xl,
+    paddingRight: SPACING.xl + PEEK,
+    gap: SPACING.sm,
+  },
   card: {
     ...cardSurface(colors),
     padding: SPACING.lg,
@@ -337,9 +517,13 @@ const createStyles = (colors: ThemeColors) => ({
     color: colors.textSecondary,
     flexShrink: 1,
   },
+  // The row reaches as far as each pip's hitSlop (a touch outside its parent never lands), and the
+  // negative margin gives the space back, so the row still looks 20 pt tall.
   pips: {
     flexDirection: 'row' as const,
     justifyContent: 'center' as const,
+    paddingVertical: SPACING.md,
+    marginVertical: -SPACING.md,
   },
   // A short row; hitSlop (in the markup) keeps each pip's target 44 pt tall.
   pipTarget: {
