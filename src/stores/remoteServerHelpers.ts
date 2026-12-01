@@ -69,16 +69,24 @@ const gatewayCategory = (kind: unknown): RemoteModelCategory | null => {
   return null;
 };
 
-function modelCategories(model: {
-  kind?: unknown;
-  architecture?: { input_modalities?: unknown; output_modalities?: unknown };
-}, isOpenRouter = false): RemoteModelCategory[] {
+function modelCategories(
+  model: {
+    kind?: unknown;
+    architecture?: { input_modalities?: unknown; output_modalities?: unknown };
+  },
+  isOpenRouter = false,
+): RemoteModelCategory[] {
   // Computer Use specialists (a grounder, a decider) are never chat or media models.
-  if (model.kind === 'grounding_specialist' || model.kind === 'decision_specialist') return [];
+  if (
+    model.kind === 'grounding_specialist' ||
+    model.kind === 'decision_specialist'
+  )
+    return [];
   const declared = gatewayCategory(model.kind);
   if (declared) return [declared];
   const outputs = Array.isArray(model.architecture?.output_modalities)
-    ? model.architecture.output_modalities : [];
+    ? model.architecture.output_modalities
+    : [];
   if (outputs.includes('decisions')) return [];
   const inputs = Array.isArray(model.architecture?.input_modalities)
     ? model.architecture.input_modalities
@@ -89,19 +97,37 @@ function modelCategories(model: {
   if (outputs.includes('speech')) return ['voice'];
   if (isOpenRouter) return outputs.includes('text') ? ['text'] : [];
   if (outputs.includes('audio')) return ['voice'];
-  if (inputs.includes('audio') && outputs.includes('text')) return ['transcription'];
+  if (inputs.includes('audio') && outputs.includes('text'))
+    return ['transcription'];
   return outputs.includes('text') ? ['text'] : [];
 }
 
 /** True when a /v1/models entry says what it takes (input modalities or supported parameters). */
-function declaresCapabilities(model: {
+function declaresAllCapabilities(model: {
   architecture?: { input_modalities?: string[] };
   supported_parameters?: string[];
 }): boolean {
   return (
-    Array.isArray(model.architecture?.input_modalities) ||
+    Array.isArray(model.architecture?.input_modalities) &&
     Array.isArray(model.supported_parameters)
   );
+}
+
+/** Only the capabilities a model's own fields declare; an explicit empty list still means "no". */
+function declaredCapabilities(model: {
+  architecture?: { input_modalities?: string[] };
+  supported_parameters?: string[];
+}): { supportsVision?: boolean; supportsToolCalling?: boolean } {
+  return {
+    ...(Array.isArray(model.architecture?.input_modalities)
+      ? {
+          supportsVision: model.architecture.input_modalities.includes('image'),
+        }
+      : {}),
+    ...(Array.isArray(model.supported_parameters)
+      ? { supportsToolCalling: model.supported_parameters.includes('tools') }
+      : {}),
+  };
 }
 
 function declaredCapability(
@@ -129,7 +155,11 @@ async function fetchGatewayModelCatalog(
     DISCOVERY_FETCH_TIMEOUT_MS,
   );
   try {
-    const modelListUrl = `${url}${url.endsWith('/v1') ? '' : '/v1'}/models${isOpenRouter ? '?output_modalities=text,image,video,transcription,speech' : ''}`;
+    const modelListUrl = `${url}${url.endsWith('/v1') ? '' : '/v1'}/models${
+      isOpenRouter
+        ? '?output_modalities=text,image,video,transcription,speech'
+        : ''
+    }`;
     const response = await fetch(modelListUrl, {
       headers,
       signal: controller.signal,
@@ -194,7 +224,12 @@ function isTextModel(model: {
   const kind = typeof model.kind === 'string' ? model.kind : null;
   if (kind) return kind === 'chat' || kind === 'vision';
   const outputs = model.architecture?.output_modalities;
-  if (Array.isArray(outputs)) return outputs.includes('text') && !outputs.includes('image') && !outputs.includes('audio');
+  if (Array.isArray(outputs))
+    return (
+      outputs.includes('text') &&
+      !outputs.includes('image') &&
+      !outputs.includes('audio')
+    );
   return isGenerativeModel(model.id ?? model.name ?? '');
 }
 
@@ -392,10 +427,13 @@ export async function fetchModelsFromServer(
 
   // Try OpenAI-compatible endpoint first
   try {
-    const response = await fetchForDiscovery(`${url}${url.endsWith('/v1') ? '' : '/v1'}/models`, {
-      method: 'GET',
-      headers,
-    });
+    const response = await fetchForDiscovery(
+      `${url}${url.endsWith('/v1') ? '' : '/v1'}/models`,
+      {
+        method: 'GET',
+        headers,
+      },
+    );
 
     // A refused key is an authentication failure, not "this server has no models".
     if (response.status === 401 || response.status === 403) {
@@ -418,24 +456,38 @@ export async function fetchModelsFromServer(
           (model: { id: string; kind?: unknown }) => isTextModel(model),
         );
         const modelInfos = await Promise.all(
-          generativeModels.map((model: {
-            id: string;
-            context_length?: number;
-            architecture?: { input_modalities?: string[] };
-            supported_parameters?: string[];
-            reasoning?: { mandatory?: boolean };
-          }) =>
-            // A server that declares what each model takes (OpenRouter's fields, which other
-            // gateways copy) is believed; only a server that says nothing is probed.
-            isOpenRouter || declaresCapabilities(model)
-              ? {
-                  contextLength: model.context_length ?? 4096,
-                  supportsVision: model.architecture?.input_modalities?.includes('image') === true,
-                  supportsToolCalling: model.supported_parameters?.includes('tools') === true,
-                  supportsThinking: !!model.reasoning,
-                  thinkingLevelsOnly: model.reasoning?.mandatory === true,
-                }
-              : fetchModelCapabilities(probeBase, model.id, nameDetect, server.apiKey),
+          generativeModels.map(
+            (model: {
+              id: string;
+              context_length?: number;
+              architecture?: { input_modalities?: string[] };
+              supported_parameters?: string[];
+              reasoning?: { mandatory?: boolean };
+            }) =>
+              // A server that declares what each model takes (OpenRouter's fields, which other
+              // gateways copy) is believed for what it declares; anything it leaves out is probed,
+              // so a gateway that lists only input modalities still gets its tools found.
+              isOpenRouter || declaresAllCapabilities(model)
+                ? {
+                    contextLength: model.context_length ?? 4096,
+                    supportsVision:
+                      model.architecture?.input_modalities?.includes(
+                        'image',
+                      ) === true,
+                    supportsToolCalling:
+                      model.supported_parameters?.includes('tools') === true,
+                    supportsThinking: !!model.reasoning,
+                    thinkingLevelsOnly: model.reasoning?.mandatory === true,
+                  }
+                : fetchModelCapabilities(
+                    probeBase,
+                    model.id,
+                    nameDetect,
+                    server.apiKey,
+                  ).then(probed => ({
+                    ...probed,
+                    ...declaredCapabilities(model),
+                  })),
           ),
         );
         return generativeModels.map(
