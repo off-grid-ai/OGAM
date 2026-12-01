@@ -55,17 +55,28 @@ function asMessages(
  * their own thought back as the finished start of the reply, so they write the line next. A model that
  * still gives nothing is skipped from then on.
  */
-async function writeSuggestion(asked: string, answer: string, mine: number): Promise<string | null> {
+async function writeSuggestion(
+  asked: string,
+  answer: string,
+  mine: number,
+): Promise<string | null> {
   const model = textModelKey();
   if (thinksAnyway.has(model)) return null;
   const now = Date.now();
   const request = suggestionMessages({ asked, answer, surface: 'mobile' });
   const options = { maxTokens: NEXT_MESSAGE_MAX_TOKENS };
-  const first = await generateStandaloneOutput(asMessages(request, now), undefined, options);
+  const first = await generateStandaloneOutput(
+    asMessages(request, now),
+    undefined,
+    options,
+  );
   const text = cleanSuggestion(first.answer);
   if (text || !first.thought || mine !== generation) return text;
   const retry = cleanSuggestion(
-    await continueStandalone(asMessages(suggestionAfterThought(request, first.thought), now), options),
+    await continueStandalone(
+      asMessages(suggestionAfterThought(request, first.thought), now),
+      options,
+    ),
   );
   if (!retry) thinksAnyway.add(model);
   return retry;
@@ -82,7 +93,8 @@ export function suggestNextMessage(
   asked: string,
   reply: Pick<Message, 'id' | 'content'>,
 ): void {
-  if (!nextMessageSuggestionsOn() || !asked.trim() || !reply.content.trim()) return;
+  if (!nextMessageSuggestionsOn() || !asked.trim() || !reply.content.trim())
+    return;
   const mine = ++generation;
   running = writeSuggestion(asked, reply.content, mine)
     .then(text => {
@@ -99,21 +111,33 @@ export function suggestNextMessage(
         text,
       });
     })
-    .catch(error => logger.log('[NextMessage] no suggestion:', error?.message ?? error))
+    .catch(error =>
+      logger.log('[NextMessage] no suggestion:', error?.message ?? error),
+    )
     .finally(() => {
       if (mine === generation) running = null;
     });
 }
 
+// A stop still unwinding: every caller waits for it, even one that comes after the stop began
+// (a send right after Settings turned suggestions off), so no turn starts on a busy engine.
+let stopping: Promise<void> | null = null;
+
 /**
  * Stop a suggestion still being written, before the person's own turn uses the engine. Returns the wait
- * only when one was running, so an idle call costs the turn nothing (not even a tick before its first
- * feedback): `const stopping = cancelNextMessageSuggestion(); if (stopping) await stopping;`
+ * only when one is running or still stopping, so an idle call costs the turn nothing (not even a tick
+ * before its first feedback): `const stopping = cancelNextMessageSuggestion(); if (stopping) await stopping;`
  */
 export function cancelNextMessageSuggestion(): Promise<void> | null {
-  if (!running) return null;
+  if (!running) return stopping;
   generation++;
   const pending = running;
   running = null;
-  return stopStandalone().then(() => pending.catch(() => {}));
+  const wait: Promise<void> = stopStandalone()
+    .then(() => pending.catch(() => {}))
+    .finally(() => {
+      if (stopping === wait) stopping = null;
+    });
+  stopping = wait;
+  return wait;
 }
