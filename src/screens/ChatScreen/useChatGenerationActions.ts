@@ -4,7 +4,10 @@ import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
 import { mediaStyle } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
-import type { MediaStyleIds, QueuedMessage } from '../../services/generationService';
+import type {
+  MediaStyleIds,
+  QueuedMessage,
+} from '../../services/generationService';
 /* eslint-disable max-lines -- cohesive generation-action orchestrator (send/regenerate/dispatch/route share the same GenerationDeps + session state); splitting it would scatter tightly-coupled turn logic. */
 import { Dispatch, SetStateAction } from 'react';
 import { AlertState, showAlert, hideAlert } from '../../components';
@@ -57,8 +60,15 @@ import {
 } from '../../types';
 import logger from '../../utils/logger';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
-import { featureUsed, messageSent, track } from '../../services/analytics/analytics';
-import { deleteChatImages, imagesNotDeletedAlert } from '../../services/chatImageCleanup';
+import {
+  featureUsed,
+  messageSent,
+  track,
+} from '../../services/analytics/analytics';
+import {
+  deleteChatImages,
+  imagesNotDeletedAlert,
+} from '../../services/chatImageCleanup';
 import { ModelReadyOutcome, ensureReadyOrAlert } from './modelReadiness';
 import { describeTurnStatus } from '@offgrid/rag/documents';
 import {
@@ -68,10 +78,19 @@ import {
 } from '../../services/documents/chatTurn';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
 import { shownMessages } from '../../utils/chatThread';
-import { hasSearchableKnowledge, toolsForTurn } from '../../services/documents/searchableKnowledge';
-import { resolveSystemPrompt, withReplyLanguage } from '../../utils/systemPrompt';
+import {
+  hasSearchableKnowledge,
+  toolsForTurn,
+} from '../../services/documents/searchableKnowledge';
+import {
+  resolveSystemPrompt,
+  withReplyLanguage,
+} from '../../utils/systemPrompt';
 import { useLocaleStore } from '../../stores/localeStore';
-import { cancelNextMessageSuggestion, suggestNextMessage } from '../../services/nextMessageSuggestion';
+import {
+  cancelNextMessageSuggestion,
+  suggestNextMessage,
+} from '../../services/nextMessageSuggestion';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
 type SetState<T> = Dispatch<SetStateAction<T>>;
 const FALLBACK_RECENT_MESSAGE_COUNT = 2;
@@ -192,18 +211,26 @@ function blockedImageForNonVisionModel(
     deps.setAlertState(
       showAlert(
         t('Vision File Missing'),
-        t('This model supports vision, but its vision file has not been installed.\n\nOpen Downloads and tap the wrench next to the model to download it.'),
+        t(
+          'This model supports vision, but its vision file has not been installed.\n\nOpen Downloads and tap the wrench next to the model to download it.',
+        ),
       ),
     );
     return true;
   }
   // Same line and step as the composer: the picture needs a model that can see.
-  deps.setAlertState(readinessAlert(modelReadiness({ need: 'vision', ready: false }), deps.navigation));
+  deps.setAlertState(
+    readinessAlert(
+      modelReadiness({ need: 'vision', ready: false }),
+      deps.navigation,
+    ),
+  );
   return true;
 }
 /** The model said the request did not fit its context window. */
 function isContextOverflowError(error: unknown): boolean {
-  const msg = (error as { message?: string } | null)?.message || String(error ?? '');
+  const msg =
+    (error as { message?: string } | null)?.message || String(error ?? '');
   return (
     contextCompactionService.isContextFullError(error) ||
     msg.includes('too long') ||
@@ -213,17 +240,24 @@ function isContextOverflowError(error: unknown): boolean {
 }
 
 /** The answer's [S#] tags resolve against the passages it was given: keep them on the reply. */
-function attachDocumentSources(conversationId: string, sources: DocumentCitation[]): void {
+function attachDocumentSources(
+  conversationId: string,
+  sources: DocumentCitation[],
+): void {
   if (!sources.length) return;
   useChatStore.setState(state => ({
     conversations: state.conversations.map(conversation => {
       if (conversation.id !== conversationId) return conversation;
-      const lastIndex = conversation.messages.map(message => message.role).lastIndexOf('assistant');
+      const lastIndex = conversation.messages
+        .map(message => message.role)
+        .lastIndexOf('assistant');
       if (lastIndex < 0) return conversation;
       return {
         ...conversation,
         messages: conversation.messages.map((message, index) =>
-          index === lastIndex ? { ...message, documentSources: sources } : message,
+          index === lastIndex
+            ? { ...message, documentSources: sources }
+            : message,
         ),
       };
     }),
@@ -261,9 +295,7 @@ export type TurnKind = 'text' | 'image' | 'video';
 /** Did this assistant reply produce an image? An image turn's final assistant message carries an
  *  image attachment (imageGenerationService), so that message IS the owning record of the turn's
  *  modality. Read it instead of re-deriving from the prompt + current settings. */
-function messageHasImageOutput(
-  message: Message | undefined | null,
-): boolean {
+function messageHasImageOutput(message: Message | undefined | null): boolean {
   return !!message?.attachments?.some(a => a.type === 'image');
 }
 
@@ -322,7 +354,11 @@ async function resolveTurnKind(
   // "Create a video of…" makes a video in auto mode, as "draw a…" makes an image. Checked before the
   // image rule, which would read "make a video of a sunset scene" as a picture. Manual mode leaves it
   // to the video toggle, and free builds (no video) fall through to the image/text rule.
-  if (deps.settings.imageGenerationMode !== 'manual' && videoSeam.available() && isVideoRequest(input.text)) {
+  if (
+    deps.settings.imageGenerationMode !== 'manual' &&
+    videoSeam.available() &&
+    isVideoRequest(input.text)
+  ) {
     logger.log('[ROUTE-SM] → video: the message asks for a video');
     return 'video';
   }
@@ -475,7 +511,13 @@ export async function handleImageGenerationFn(
   >,
   call: ImageGenCall,
 ): Promise<void> {
-  const { prompt, conversationId, skipUserMessage = false, attachments, styleId } = call;
+  const {
+    prompt,
+    conversationId,
+    skipUserMessage = false,
+    attachments,
+    styleId,
+  } = call;
   if (!deps.activeImageModel) {
     deps.setAlertState(showAlert('Error', 'No image model loaded.'));
     return;
@@ -549,7 +591,10 @@ async function prepareContext(
     ) {
       await llmService.clearKVCache(false).catch(() => {});
     }
-    const contextWindowTokens = contextDebug.maxContextLength || useAppStore.getState().settings.contextLength || APP_CONFIG.maxContextLength;
+    const contextWindowTokens =
+      contextDebug.maxContextLength ||
+      useAppStore.getState().settings.contextLength ||
+      APP_CONFIG.maxContextLength;
     return {
       contextPromptTokens:
         contextDebug.estimatedTokens || estimatedPromptTokens,
@@ -557,7 +602,9 @@ async function prepareContext(
       contextEstimate: true,
     };
   } catch {
-    const contextWindowTokens = useAppStore.getState().settings.contextLength || APP_CONFIG.maxContextLength;
+    const contextWindowTokens =
+      useAppStore.getState().settings.contextLength ||
+      APP_CONFIG.maxContextLength;
     return {
       contextPromptTokens: estimatedPromptTokens,
       contextWindowTokens,
@@ -583,7 +630,11 @@ async function generateWithCompactionRetry(
     0,
   );
   logger.log(
-    `[GEN-SM] generateWithCompactionRetry conv=${opts.id} msgs=${opts.messages.length} tools=${enabledTools.length} ext=${extCount} assistant=${opts.assistantEnabled === true}`,
+    `[GEN-SM] generateWithCompactionRetry conv=${opts.id} msgs=${
+      opts.messages.length
+    } tools=${enabledTools.length} ext=${extCount} assistant=${
+      opts.assistantEnabled === true
+    }`,
   );
   const capabilityIssue = remoteToolCapabilityIssue(
     enabledTools.length + extCount,
@@ -618,15 +669,19 @@ async function generateWithCompactionRetry(
     estimatedPromptTokens >= contextWindowTokens * 0.8 &&
     opts.messages.filter(m => m.role !== 'system').length > 1
   ) {
-    const conversation = useChatStore.getState().conversations.find(c => c.id === opts.id);
-    messagesForFirstAttempt = await contextCompactionService.compact({
-      conversationId: opts.id,
-      systemPrompt: opts.prompt,
-      allMessages: opts.messages,
-      previousSummary: conversation?.compactionSummary,
-      contextLength: contextWindowTokens,
-      summarize: summarizeWithActiveEngine,
-    }).catch(() => opts.messages);
+    const conversation = useChatStore
+      .getState()
+      .conversations.find(c => c.id === opts.id);
+    messagesForFirstAttempt = await contextCompactionService
+      .compact({
+        conversationId: opts.id,
+        systemPrompt: opts.prompt,
+        allMessages: opts.messages,
+        previousSummary: conversation?.compactionSummary,
+        contextLength: contextWindowTokens,
+        summarize: summarizeWithActiveEngine,
+      })
+      .catch(() => opts.messages);
     if (!generationSession.isGeneratingFor(opts.id)) return true;
   }
   let turnInterrupted = false; // PER-TURN stop truth from the loop outcome (returned to the caller)
@@ -724,7 +779,11 @@ async function generateWithTurnDocuments(opts: {
   try {
     stopped = await run();
   } catch (error) {
-    if (!turnSources(opts.conversationId).length || !isContextOverflowError(error)) throw error;
+    if (
+      !turnSources(opts.conversationId).length ||
+      !isContextOverflowError(error)
+    )
+      throw error;
     stopped = await run(0.75);
   }
   attachDocumentSources(opts.conversationId, turnSources(opts.conversationId));
@@ -788,7 +847,8 @@ export async function startGenerationFn(
   // PER-TURN stop truth (from the tool loop's outcome) — never the service's shared abort flag,
   // which the NEXT turn's prepare resets (the race that mislabeled a stopped turn 'No response').
   let turnStopped = false;
-  const { setDebugInfo, targetConversationId, messageText, assistantEnabled } = call;
+  const { setDebugInfo, targetConversationId, messageText, assistantEnabled } =
+    call;
   if (!deps.hasActiveModel) return;
   // A suggestion still being written gives the engine back before this turn needs it.
   const stopping = cancelNextMessageSuggestion();
@@ -800,7 +860,9 @@ export async function startGenerationFn(
     !deps.activeModelInfo?.isRemote &&
     deps.activeModel &&
     !(await ensureReadyOrAlert(deps, 'startGeneration', () => {
-      void (deps.nextRender?.() ?? Promise.resolve(deps)).then(d => startGenerationFn(d, call));
+      void (deps.nextRender?.() ?? Promise.resolve(deps)).then(d =>
+        startGenerationFn(d, call),
+      );
     }))
   ) {
     generationSession.end('not-ready');
@@ -828,7 +890,10 @@ export async function startGenerationFn(
 
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId));
+  const activeTools = toolsForTurn(
+    enabledTools,
+    await hasSearchableKnowledge(targetConversationId),
+  );
   // Text hint only when the LOCAL engine lacks native tool-calling (llama without Jinja); LiteRT
   // and remote pass tools natively, so injecting a hint would double-inject. localToolSupport is
   // the engine-registry answer — no engine === 'litert' branch here.
@@ -865,7 +930,9 @@ export async function startGenerationFn(
             prompt: promptWithDocuments,
             messages: buildMessagesForContext(
               targetConversationId,
-              documents?.turn ? `${documents.turn}\n\n${messageText}` : messageText,
+              documents?.turn
+                ? `${documents.turn}\n\n${messageText}`
+                : messageText,
               promptWithDocuments,
             ),
             setDebugInfo,
@@ -1007,7 +1074,9 @@ type ResolvedDispatch =
  */
 /** The video failure card on screen now, if any (Pro reports a clip that ran and failed there). */
 const videoFailureShown = () =>
-  useModelFailureStore.getState().failures.find(failure => failure.modelType === 'video');
+  useModelFailureStore
+    .getState()
+    .failures.find(failure => failure.modelType === 'video');
 
 async function dispatchResolvedTurn(
   deps: GenerationDeps,
@@ -1058,7 +1127,10 @@ async function dispatchResolvedTurn(
       logger.warn('[ROUTE-SM] video turn did not run:', error);
       if (videoFailureShown() === shownBefore)
         deps.setAlertState(
-          showAlert('Could not make the video', error instanceof Error ? error.message : String(error)),
+          showAlert(
+            'Could not make the video',
+            error instanceof Error ? error.message : String(error),
+          ),
         );
     } finally {
       generationService.drainQueue();
@@ -1124,7 +1196,13 @@ async function dispatchGenerationFn(
     assistantEnabled?: boolean,
   ) => Promise<void>,
 ): Promise<void> {
-  const { text, attachments, conversationId, imageMode = 'auto', assistantEnabled } = call;
+  const {
+    text,
+    attachments,
+    conversationId,
+    imageMode = 'auto',
+    assistantEnabled,
+  } = call;
   const stopping = cancelNextMessageSuggestion();
   if (stopping) await stopping;
   if (conversationId) useNextMessageStore.getState().clear(conversationId);
@@ -1132,7 +1210,9 @@ async function dispatchGenerationFn(
   // [ROUTE-SM]: confirms the turn reached the router (esp. the voice path) + the
   // final routed destination — so a "pipeline never triggered" is visible in logs.
   logger.log(
-    `[ROUTE-SM] dispatch text=${text.length}ch imageMode=${imageMode} hasImageModel=${!!deps.activeImageModel}`,
+    `[ROUTE-SM] dispatch text=${
+      text.length
+    }ch imageMode=${imageMode} hasImageModel=${!!deps.activeImageModel}`,
   );
   // ONE decision seam (resolveTurnKind); a NEW turn has no recorded kind so the route rule decides.
   const kind = await resolveTurnKind(deps, {
@@ -1147,7 +1227,12 @@ async function dispatchGenerationFn(
     attachments,
     conversationId,
     imageSkipsUserMessage: false,
-    styleId: kind === 'text' ? undefined : call.styleIds ? call.styleIds[kind] : chatStyleId(conversationId, kind),
+    styleId:
+      kind === 'text'
+        ? undefined
+        : call.styleIds
+        ? call.styleIds[kind]
+        : chatStyleId(conversationId, kind),
     onTextModelUnavailable: () => {
       deps.setPendingMessage?.(text, attachments);
     },
@@ -1159,7 +1244,11 @@ async function dispatchGenerationFn(
     attachments,
     turnKind: kind,
   });
-  await startTextGeneration(conversationId, result.messageText, assistantEnabled);
+  await startTextGeneration(
+    conversationId,
+    result.messageText,
+    assistantEnabled,
+  );
 }
 export type SendCall = {
   text: string;
@@ -1168,21 +1257,34 @@ export type SendCall = {
   assistantEnabled?: boolean;
   /** While a reply runs: stop it and send this message at once instead of queueing it. */
   sendNow?: boolean;
-  startGeneration: (convId: string, text: string, assistantEnabled?: boolean) => Promise<void>;
+  startGeneration: (
+    convId: string,
+    text: string,
+    assistantEnabled?: boolean,
+  ) => Promise<void>;
   setDebugInfo: SetState<any>;
 };
 function reportMessageSent(attachments: MediaAttachment[] | undefined): void {
-  const hasImage = !!attachments?.some(attachment => attachment.type === 'image');
+  const hasImage = !!attachments?.some(
+    attachment => attachment.type === 'image',
+  );
   messageSent({
     hasImage,
-    hasDocument: !!attachments?.some(attachment => attachment.type === 'document'),
-    toolsEnabled: (useAppStore.getState().settings.enabledTools?.length ?? 0) > 0,
+    hasDocument: !!attachments?.some(
+      attachment => attachment.type === 'document',
+    ),
+    toolsEnabled:
+      (useAppStore.getState().settings.enabledTools?.length ?? 0) > 0,
   });
   if (hasImage) featureUsed('vision');
 }
 /** A new chat for the first message: it takes the draft's styles and becomes the open chat. */
 function startConversation(deps: GenerationDeps, modelId: string): string {
-  const conversationId = deps.createConversation(modelId, undefined, deps.pendingProjectId);
+  const conversationId = deps.createConversation(
+    modelId,
+    undefined,
+    deps.pendingProjectId,
+  );
   adoptDraftStyles(conversationId);
   deps.setActiveConversation(conversationId);
   return conversationId;
@@ -1216,7 +1318,11 @@ function queuedVoiceTurn(): { voiceTurn?: number } {
 export async function handleQueuedSendFn(
   deps: GenerationDeps,
   item: QueuedMessage,
-  startGeneration: (convId: string, text: string, assistantEnabled?: boolean) => Promise<void>,
+  startGeneration: (
+    convId: string,
+    text: string,
+    assistantEnabled?: boolean,
+  ) => Promise<void>,
 ): Promise<void> {
   try {
     await dispatchGenerationFn(
@@ -1232,7 +1338,8 @@ export async function handleQueuedSendFn(
       startGeneration,
     );
   } finally {
-    if (item.voiceTurn !== undefined) releaseVoiceTurnWithoutReply(item.voiceTurn);
+    if (item.voiceTurn !== undefined)
+      releaseVoiceTurnWithoutReply(item.voiceTurn);
   }
 }
 
@@ -1253,13 +1360,25 @@ async function sendTurn(
   deps: GenerationDeps,
   call: SendCall,
 ): Promise<'queued' | 'sent'> {
-  const { text, attachments, imageMode = 'auto', assistantEnabled, startGeneration } = call;
+  const {
+    text,
+    attachments,
+    imageMode = 'auto',
+    assistantEnabled,
+    startGeneration,
+  } = call;
   abortPreload(); // user acted — stop background warming so it can't block them
   // The first chat model is still downloading: the message waits in this chat's queue and goes when
   // the model arrives. A picture or a clip the person asked for goes the usual way.
   const arriving = deps.arrivingTextModel;
-  if (arriving && deps.hasTextModel === false && imageMode !== 'force' && imageMode !== 'video') {
-    const conversationId = deps.activeConversationId || startConversation(deps, arriving.modelId);
+  if (
+    arriving &&
+    deps.hasTextModel === false &&
+    imageMode !== 'force' &&
+    imageMode !== 'video'
+  ) {
+    const conversationId =
+      deps.activeConversationId || startConversation(deps, arriving.modelId);
     reportMessageSent(attachments);
     generationService.enqueueMessage({
       id: nextMsgId(),
@@ -1269,14 +1388,22 @@ async function sendTurn(
       messageText: text,
       imageMode,
       assistantEnabled,
-      styleIds: { image: chatStyleId(conversationId, 'image'), video: chatStyleId(conversationId, 'video') },
+      styleIds: {
+        image: chatStyleId(conversationId, 'image'),
+        video: chatStyleId(conversationId, 'video'),
+      },
       waitsForModel: true,
       ...queuedVoiceTurn(),
     });
     return 'queued';
   }
   if (!deps.hasActiveModel) {
-    deps.setAlertState(readinessAlert(modelReadiness({ need: 'chat', ready: false }), deps.navigation));
+    deps.setAlertState(
+      readinessAlert(
+        modelReadiness({ need: 'chat', ready: false }),
+        deps.navigation,
+      ),
+    );
     return 'sent';
   }
   // Vision gate (shared with resend): never send an image to a model that can't do vision.
@@ -1399,7 +1526,9 @@ export async function executeDeleteConversationFn(
   deps.setActiveConversation(null);
   if (notDeleted > 0) {
     // Say so before leaving, or the user never learns some images stayed in the Gallery.
-    deps.setAlertState(imagesNotDeletedAlert(notDeleted, () => deps.navigation.goBack()));
+    deps.setAlertState(
+      imagesNotDeletedAlert(notDeleted, () => deps.navigation.goBack()),
+    );
     return;
   }
   deps.navigation.goBack();
@@ -1417,7 +1546,8 @@ export async function regenerateResponseFn(
   const { setDebugInfo, userMessage, recordedKind, assistantEnabled } = call;
   const stopping = cancelNextMessageSuggestion();
   if (stopping) await stopping;
-  if (deps.activeConversationId) useNextMessageStore.getState().clear(deps.activeConversationId);
+  if (deps.activeConversationId)
+    useNextMessageStore.getState().clear(deps.activeConversationId);
   logger.log(
     `[RESEND-SM] regenerate start userMsg=${userMessage.id} conv=${
       deps.activeConversationId
@@ -1478,7 +1608,9 @@ export async function regenerateResponseFn(
     !deps.activeModelInfo?.isRemote &&
     deps.activeModel &&
     !(await ensureReadyOrAlert(deps, 'regenerate', () => {
-      void (deps.nextRender?.() ?? Promise.resolve(deps)).then(d => regenerateResponseFn(d, call));
+      void (deps.nextRender?.() ?? Promise.resolve(deps)).then(d =>
+        regenerateResponseFn(d, call),
+      );
     }))
   ) {
     generationSession.end('not-ready');
@@ -1509,7 +1641,10 @@ export async function regenerateResponseFn(
   );
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId));
+  const activeTools = toolsForTurn(
+    enabledTools,
+    await hasSearchableKnowledge(targetConversationId),
+  );
   const useTextHint = !isRemote && !localToolSupport && activeTools.length > 0;
   // MCP/extension hints come solely from augmentSystemPromptForTools in the tool loop
   // (see the send path above) — adding them here too would double-inject.
@@ -1520,10 +1655,12 @@ export async function regenerateResponseFn(
     deps.activeModel,
     { isRemote },
   );
+  // Whether the resent reply finished on its own (not stopped, no error): only then a suggestion follows.
+  let replied = false;
   try {
     // Same documents as send: the project's knowledge base and the chat's attachments, rebuilt for
     // this question, with the same retry and the same [S#] links on the reply.
-    await generateWithTurnDocuments({
+    const stopped = await generateWithTurnDocuments({
       conversationId: targetConversationId,
       projectId: conversation?.projectId,
       question: messageText,
@@ -1560,6 +1697,7 @@ export async function regenerateResponseFn(
         );
       },
     });
+    replied = !stopped;
   } catch (error: any) {
     const msg = error?.message || 'Failed to generate response';
     const isContextOverflow = isContextOverflowError(error);
@@ -1614,6 +1752,20 @@ export async function regenerateResponseFn(
     }
   }
   generationSession.end('done', resendTurn);
+  // Like send: a finished reply, with nothing waiting to go next, gets a suggested next message.
+  const lastMsg = useChatStore
+    .getState()
+    .conversations.find(c => c.id === targetConversationId)
+    ?.messages.at(-1);
+  if (
+    replied &&
+    !generationService.wasAborted() &&
+    lastMsg?.role === 'assistant' &&
+    lastMsg.turnStatus !== 'failed' &&
+    generationService.getState().queuedMessages.length === 0
+  ) {
+    suggestNextMessage(targetConversationId, messageText, lastMsg);
+  }
 }
 export type SelectProjectDeps = {
   activeConversationId: string | null | undefined;
