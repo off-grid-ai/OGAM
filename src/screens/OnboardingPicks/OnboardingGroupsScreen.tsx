@@ -3,7 +3,8 @@
  * @offgrid/features; the picks are kept in the app store, so a restart resumes with them.
  */
 import React, { useEffect } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   DEFAULT_PICKS,

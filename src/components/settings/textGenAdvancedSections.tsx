@@ -205,17 +205,24 @@ export const ModelLoadingModeSelector: React.FC = () => {
 
 // ─── Thinking Budget ─────────────────────────────────────────────────────────
 
+/** The thinking budgets a reply of `maxTokens` can hold: Auto, the shared options under the cap, and
+ *  the cap itself. Thinking budget and Thinking effort both offer only these, so one ceiling applies. */
+export function thinkingBudgetSteps(maxTokensSetting: number): number[] {
+  const maxTokens = Math.max(1, maxTokensSetting);
+  return [
+    REASONING_BUDGET_AUTO,
+    ...REASONING_BUDGET_OPTIONS.filter(value => value < maxTokens),
+    maxTokens,
+  ];
+}
+
 /** llama.rn path only: the cap rides the completion request as thinking_budget_tokens
  *  (shared rule: @offgrid/models thinkingBudgetPayload). LiteRT has no thinking channel. */
 export const ThinkingBudgetSelector: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
   const { settings, updateSettings } = useAppStore();
   const maxTokens = Math.max(1, settings.maxTokens);
-  const steps = [
-    REASONING_BUDGET_AUTO,
-    ...REASONING_BUDGET_OPTIONS.filter(value => value < maxTokens),
-    maxTokens,
-  ];
+  const steps = thinkingBudgetSteps(settings.maxTokens);
   const budget = settings.reasoningBudget ?? REASONING_BUDGET_AUTO;
   const shownBudget = budget > 0 ? Math.min(budget, maxTokens) : REASONING_BUDGET_AUTO;
   const selectedStep = steps.indexOf(shownBudget);

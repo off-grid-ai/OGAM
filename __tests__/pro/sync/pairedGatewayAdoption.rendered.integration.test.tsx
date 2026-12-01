@@ -80,7 +80,7 @@ describe('paired Desktop gateway adoption', () => {
       events: new SyncEventRegistry(),
       publishConnectedDevices: () => {},
       announceLocalRoutes: async () => {},
-      clearCredentialAfterRemoteRevocation: async () => {},
+      revalidateAfterRemoteRevocation: async () => true,
     });
     const view = render(withNavigator(<RemoteServersScreen />));
     const stop = startPairedGatewayAdoption();

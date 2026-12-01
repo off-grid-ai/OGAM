@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
-} from 'react-native';
+import { View, Text, TextInput } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import {

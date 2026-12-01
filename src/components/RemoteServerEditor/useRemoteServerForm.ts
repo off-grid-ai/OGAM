@@ -14,6 +14,8 @@ import { flowStarted, flowStep } from '../../services/analytics/analytics';
 
 interface FormOptions {
   server?: RemoteServer;
+  /** A new server starts filled in from this (Boost: everything but the person's key). */
+  preset?: { name: string; endpoint: string };
   visible: boolean;
   onSave?: (server: RemoteServer) => void;
   onClose: () => void;
@@ -53,6 +55,7 @@ function applyDiscoveredModelIds(
 // eslint-disable-next-line max-lines-per-function
 export function useRemoteServerForm({
   server,
+  preset,
   visible,
   onSave,
   onClose,
@@ -105,8 +108,8 @@ export function useRemoteServerForm({
     } else {
       // Reset form for new server. The flow starts only when the editor opens, not when it hides.
       if (visible) flowStarted('remote_server', 'opened');
-      setName('');
-      setEndpoint('');
+      setName(preset?.name ?? '');
+      setEndpoint(preset?.endpoint ?? '');
       setApiKey('');
       setNotes('');
       setTextModelId('');
@@ -124,7 +127,7 @@ export function useRemoteServerForm({
     return () => {
       cancelled = true;
     };
-  }, [server, visible]);
+  }, [server, preset, visible]);
 
   const validateForm = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
@@ -144,6 +147,16 @@ export function useRemoteServerForm({
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   }, [name, endpoint]);
+
+  // Editing a field clears its error, so a fixed field never keeps saying it is missing.
+  const editName = useCallback((value: string) => {
+    setName(value);
+    setErrors(({ name: _cleared, ...rest }) => rest);
+  }, []);
+  const editEndpoint = useCallback((value: string) => {
+    setEndpoint(value);
+    setErrors(({ endpoint: _cleared, ...rest }) => rest);
+  }, []);
 
   const applySuccessfulConnection = useCallback((result: ServerTestResult) => {
     const modelCount =
@@ -385,9 +398,9 @@ export function useRemoteServerForm({
 
   return {
     name,
-    setName,
+    setName: editName,
     endpoint,
-    setEndpoint,
+    setEndpoint: editEndpoint,
     apiKey,
     setApiKey,
     notes,

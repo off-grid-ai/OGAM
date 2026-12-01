@@ -1,6 +1,11 @@
 # Indian languages in the apps: plan
 
-Status: building the 11 left-to-right languages. Urdu is parked (see "Decided calls").
+Status: built, local commits, 28 Nov 2026. Urdu is parked (see "Decided calls").
+
+- Shared: 11 catalogs (every mobile, desktop and extension key), the 11 locales, 0-9 digits (`-u-nu-latn`). Tags are the bare codes (`hi`, not `hi-IN`): Intl still groups in lakhs.
+- Mobile: catalog map, iOS `CFBundleLocalizations`, Android `values-<code>/`, 3 checklist rows.
+- Desktop: the picker and catalogs follow `LOCALES` with no change; a `:lang()` font rule puts each script's system font after Geist and sets tracking to normal.
+- Not built yet: the mobile line-height factor (`fontFor`, a new design abstraction: waits for the device check), Android `locales_config.xml`, and the extension's language picker. The extension catalogs exist; the extension is out of scope for this build.
 Date: 25 Nov 2026.
 
 ## In short

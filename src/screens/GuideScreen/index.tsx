@@ -9,14 +9,13 @@
  * The words come from @offgrid/models, so this page and the desktop's guide never disagree.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Text, TextInput, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import {
-  Platform,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+  useNavigation,
+  useRoute,
+  type RouteProp,
+} from '@react-navigation/native';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from 'react-native-vector-icons/Feather';
@@ -56,7 +55,12 @@ import { selectHasProAccess } from '../../stores/proAccessSlice';
 import type { RootStackParamList } from '../../navigation/types';
 import { askGuide, type GuideTurn } from '../../services/guideAsk';
 import { guideQuestionVector } from '../../services/guideVector';
-import { GUIDE_GROUPS, firstLookTopics, mobileGuideTopics, type MobileGuideTopic } from './guideTopics';
+import {
+  GUIDE_GROUPS,
+  firstLookTopics,
+  mobileGuideTopics,
+  type MobileGuideTopic,
+} from './guideTopics';
 import { GuidePicture } from './GuidePicture';
 
 /** The flows this phone has: an iPhone is not offered Android's steps. */
@@ -82,40 +86,58 @@ export const GuideScreen: React.FC = () => {
   const topics = useMemo(() => mobileGuideTopics(), []);
   const show = (id: string) => navigation.navigate('GuideTopic', { id });
   // A feature's "Ask more" comes back here with its question: it asks it on the Ask tab.
-  const pending = params?.ask ? { question: params.ask, at: params.at ?? 0 } : null;
+  const pending = params?.ask
+    ? { question: params.ask, at: params.at ?? 0 }
+    : null;
   useEffect(() => {
     if (pending) setTab('ask');
   }, [pending?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <AliveScreen style={styles.container} edges={['top', 'bottom']} testID="guide-screen">
+    <AliveScreen
+      style={styles.container}
+      edges={['top', 'bottom']}
+      testID="guide-screen"
+    >
       {/* The keyboard view wraps the whole screen, as in Chat: it measures from its parent, so deeper
           down it lifts the Ask box by less than the keyboard and leaves it covered on iPhone. */}
-      <KeyboardAvoidingView style={styles.pane} behavior="padding" keyboardVerticalOffset={0}>
+      <KeyboardAvoidingView
+        style={styles.pane}
+        behavior="padding"
+        keyboardVerticalOffset={0}
+      >
         <ScreenHeader
           title="What it does for you"
           onBack={() => navigation.goBack()}
           barBelow
-          right={tab === 'ask' && asked ? (
-            <TouchableOpacity
-              onPress={() => {
-                setConversation(n => n + 1);
-                setAsked(false);
-                navigation.setParams({ ask: undefined, at: undefined });
-              }}
-              style={styles.newButton}
-              accessibilityRole="button"
-              accessibilityLabel="New question"
-              testID="guide-new"
-            >
-              <Icon name="edit" size={20} color={colors.text} />
-            </TouchableOpacity>
-          ) : undefined}
+          right={
+            tab === 'ask' && asked ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setConversation(n => n + 1);
+                  setAsked(false);
+                  navigation.setParams({ ask: undefined, at: undefined });
+                }}
+                style={styles.newButton}
+                accessibilityRole="button"
+                accessibilityLabel="New question"
+                testID="guide-new"
+              >
+                <Icon name="edit" size={20} color={colors.text} />
+              </TouchableOpacity>
+            ) : undefined
+          }
         />
         <UnderlineTabs tabs={TABS} active={tab} onChange={setTab} />
         {/* Both stay mounted, so a conversation is still there after a look at the features. */}
         <View style={[styles.pane, tab !== 'ask' && styles.hidden]}>
-          <AskPane key={conversation} topics={topics} onShow={show} pending={pending} onAsked={() => setAsked(true)} />
+          <AskPane
+            key={conversation}
+            topics={topics}
+            onShow={show}
+            pending={pending}
+            onAsked={() => setAsked(true)}
+          />
         </View>
         <View style={[styles.pane, tab !== 'features' && styles.hidden]}>
           <FeaturesPane topics={topics} onShow={show} />
@@ -138,17 +160,25 @@ const AskPane: React.FC<{
   const [draft, setDraft] = useState('');
   const [waiting, setWaiting] = useState(false);
   // Why the last question has no answer, so the next step sits right under it.
-  const [missed, setMissed] = useState<{ why: 'no-model' | 'busy' | 'failed'; question: string } | null>(null);
+  const [missed, setMissed] = useState<{
+    why: 'no-model' | 'busy' | 'failed';
+    question: string;
+  } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const firstLook = firstLookTopics(topics, GUIDE_FIRST_LOOK.mobile);
-  const toEnd = () => requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  const toEnd = () =>
+    requestAnimationFrame(() =>
+      scrollRef.current?.scrollToEnd({ animated: true }),
+    );
 
   /** Ask a question; a retry resends the last one, already on screen, without a second copy. A
    * pick from a "Which one?" list asks with that flow's id, so its steps come back exactly. */
   const ask = async (question: string, retry = false, flowId?: string) => {
     const text = question.trim();
     if (!text || waiting) return;
-    const history: GuideTurn[] = retry ? turns : [...turns, { role: 'user', content: text }];
+    const history: GuideTurn[] = retry
+      ? turns
+      : [...turns, { role: 'user', content: text }];
     if (!retry) setDraft('');
     onAsked();
     // A new question, answered or not, replaces any earlier failure and its Try again.
@@ -157,8 +187,8 @@ const AskPane: React.FC<{
     const instant = retry
       ? null
       : flowId
-        ? guideFlowAnswerById('mobile', flowId, topics, PLATFORM)
-        : guideStarterAnswer('mobile', text, topics);
+      ? guideFlowAnswerById('mobile', flowId, topics, PLATFORM)
+      : guideStarterAnswer('mobile', text, topics);
     if (instant) {
       setTurns([...history, { role: 'assistant', content: instant }]);
       toEnd();
@@ -171,8 +201,16 @@ const AskPane: React.FC<{
     // built-in search model can say it, else by its words; the model answers what no flow fits.
     const vector = await guideQuestionVector(text);
     // A follow-up ("what if we're not on the same Wi-Fi?") is read against the flow just shown.
-    const after = guideLastFlowId(turns.filter(t => t.role === 'assistant').map(t => t.content));
-    const steps = retry ? null : guideFlowAnswer('mobile', text, topics, { platform: PLATFORM, vector, after });
+    const after = guideLastFlowId(
+      turns.filter(t => t.role === 'assistant').map(t => t.content),
+    );
+    const steps = retry
+      ? null
+      : guideFlowAnswer('mobile', text, topics, {
+          platform: PLATFORM,
+          vector,
+          after,
+        });
     if (steps) {
       setWaiting(false);
       setTurns([...history, { role: 'assistant', content: steps }]);
@@ -180,9 +218,13 @@ const AskPane: React.FC<{
       return;
     }
     // Only the topics this conversation is about: a small model answers better reading less.
-    const result = await askGuide(guideGrounding('mobile', topics, history, { platform: PLATFORM, vector }), guideTurnsToSend(history));
+    const result = await askGuide(
+      guideGrounding('mobile', topics, history, { platform: PLATFORM, vector }),
+      guideTurnsToSend(history),
+    );
     setWaiting(false);
-    if ('answer' in result) setTurns([...history, { role: 'assistant', content: result.answer }]);
+    if ('answer' in result)
+      setTurns([...history, { role: 'assistant', content: result.answer }]);
     else setMissed({ why: result.error, question: text });
     toEnd();
   };
@@ -199,6 +241,8 @@ const AskPane: React.FC<{
       <ScrollView
         {...SCROLL_DEPTH_PROPS}
         ref={scrollRef}
+        // The screen's KeyboardAvoidingView already lifts this pane above the keyboard.
+        keyboardAware={false}
         style={styles.pane}
         contentContainerStyle={styles.askContent}
         keyboardShouldPersistTaps="handled"
@@ -207,14 +251,17 @@ const AskPane: React.FC<{
           <View style={styles.intro}>
             <Text style={styles.introTitle}>Ask about Off Grid AI</Text>
             <Text style={styles.introBody}>
-              What it can do on this phone, your computer or your browser. Answered by the chat model on this phone.
+              What it can do on this phone, your computer or your browser.
+              Answered by the chat model on this phone.
             </Text>
             <View style={styles.starters}>
               {GUIDE_STARTERS.mobile.map(s => (
                 <TouchableOpacity
                   key={s}
                   style={styles.starter}
-                  onPress={() => { ask(s).catch(() => undefined); }}
+                  onPress={() => {
+                    ask(s).catch(() => undefined);
+                  }}
                   accessibilityRole="button"
                   testID={`guide-starter-${s}`}
                 >
@@ -224,7 +271,10 @@ const AskPane: React.FC<{
             </View>
             {firstLook.length > 0 ? (
               <>
-                <SectionLabel title="A first look" style={styles.firstLookLabel} />
+                <SectionLabel
+                  title="A first look"
+                  style={styles.firstLookLabel}
+                />
                 <View style={styles.grid}>
                   {firstLook.map(t => (
                     <TouchableOpacity
@@ -235,8 +285,14 @@ const AskPane: React.FC<{
                       accessibilityLabel={`Show ${t.label}`}
                       testID={`guide-first-look-${t.id}`}
                     >
-                      <GuidePicture media={t.media!} label={t.label} height={150} />
-                      <Text style={styles.gridLabel} numberOfLines={1}>{t.label}</Text>
+                      <GuidePicture
+                        media={t.media!}
+                        label={t.label}
+                        height={150}
+                      />
+                      <Text style={styles.gridLabel} numberOfLines={1}>
+                        {t.label}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -252,79 +308,116 @@ const AskPane: React.FC<{
             </View>
           ) : (
             <View key={i} style={styles.answer} testID="guide-answer">
-              <TypedAnswer blocks={guideAnswerBlocks(guideAnswerParts(turn.content, topics))} onGrow={toEnd}>
-                {blocks => blocks.map((block, j) =>
-                  block.kind === 'text' ? (
-                    <MarkdownText key={j}>{block.text}</MarkdownText>
-                  ) : block.kind === 'picks' ? (
-                    <View key={j} style={styles.picks}>
-                      {block.picks.map(pick => (
-                        <TouchableOpacity
-                          key={pick.id}
-                          style={styles.pickRow}
-                          onPress={() => { ask(pick.label, false, pick.id).catch(() => undefined); }}
-                          disabled={waiting}
-                          accessibilityRole="button"
-                          accessibilityLabel={pick.label}
-                          testID={`guide-pick-${pick.id}`}
-                        >
-                          <Text style={styles.pickText}>{pick.label}</Text>
-                          <Icon name="chevron-right" size={16} color={colors.textMuted} />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  ) : block.kind === 'nexts' ? (
-                    <View key={j} style={styles.nexts} accessibilityLabel="Follow-ups">
-                      {block.nexts.map(next => (
-                        <TouchableOpacity
-                          key={next.id}
-                          style={styles.nextChip}
-                          onPress={() => { ask(next.label, false, next.id).catch(() => undefined); }}
-                          disabled={waiting}
-                          accessibilityRole="button"
-                          accessibilityLabel={next.label}
-                          testID={`guide-next-${next.id}`}
-                        >
-                          <Text style={styles.nextText}>{next.label}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  ) : block.topics.length === 1 ? (
-                    <AnswerCard key={j} topic={block.topics[0]} onShow={onShow} />
-                  ) : (
-                    <View key={j} style={styles.tileGrid}>
-                      {block.topics.map(t => (
-                        <AnswerTile key={t.id} topic={t} onShow={onShow} />
-                      ))}
-                    </View>
-                  ),
+              <TypedAnswer
+                blocks={guideAnswerBlocks(
+                  guideAnswerParts(turn.content, topics),
                 )}
+                onGrow={toEnd}
+              >
+                {blocks =>
+                  blocks.map((block, j) =>
+                    block.kind === 'text' ? (
+                      <MarkdownText key={j}>{block.text}</MarkdownText>
+                    ) : block.kind === 'picks' ? (
+                      <View key={j} style={styles.picks}>
+                        {block.picks.map(pick => (
+                          <TouchableOpacity
+                            key={pick.id}
+                            style={styles.pickRow}
+                            onPress={() => {
+                              ask(pick.label, false, pick.id).catch(
+                                () => undefined,
+                              );
+                            }}
+                            disabled={waiting}
+                            accessibilityRole="button"
+                            accessibilityLabel={pick.label}
+                            testID={`guide-pick-${pick.id}`}
+                          >
+                            <Text style={styles.pickText}>{pick.label}</Text>
+                            <Icon
+                              name="chevron-right"
+                              size={16}
+                              color={colors.textMuted}
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : block.kind === 'nexts' ? (
+                      <View
+                        key={j}
+                        style={styles.nexts}
+                        accessibilityLabel="Follow-ups"
+                      >
+                        {block.nexts.map(next => (
+                          <TouchableOpacity
+                            key={next.id}
+                            style={styles.nextChip}
+                            onPress={() => {
+                              ask(next.label, false, next.id).catch(
+                                () => undefined,
+                              );
+                            }}
+                            disabled={waiting}
+                            accessibilityRole="button"
+                            accessibilityLabel={next.label}
+                            testID={`guide-next-${next.id}`}
+                          >
+                            <Text style={styles.nextText}>{next.label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : block.topics.length === 1 ? (
+                      <AnswerCard
+                        key={j}
+                        topic={block.topics[0]}
+                        onShow={onShow}
+                      />
+                    ) : (
+                      <View key={j} style={styles.tileGrid}>
+                        {block.topics.map(t => (
+                          <AnswerTile key={t.id} topic={t} onShow={onShow} />
+                        ))}
+                      </View>
+                    ),
+                  )
+                }
               </TypedAnswer>
             </View>
           ),
         )}
 
         {waiting ? (
-          <View style={styles.status} accessibilityRole="progressbar" accessibilityLabel="Thinking">
+          <View
+            style={styles.status}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Thinking"
+          >
             <LoadingDots size={6} />
             <Text style={styles.statusText}>Thinking…</Text>
           </View>
         ) : null}
         {missed ? (
-          <View style={styles.missed} accessibilityLiveRegion="polite" testID="guide-missed">
+          <View
+            style={styles.missed}
+            accessibilityLiveRegion="polite"
+            testID="guide-missed"
+          >
             <Text style={styles.statusText}>
               {missed.why === 'no-model'
                 ? 'No chat model on this phone yet. Download one, then ask again.'
                 : missed.why === 'busy'
-                  ? 'The model is still answering a chat. Try again when it is done.'
-                  : 'No answer came back.'}
+                ? 'The model is still answering a chat. Try again when it is done.'
+                : 'No answer came back.'}
             </Text>
             {missed.why === 'no-model' ? (
               <Button
                 title="Open Models"
                 variant="outline"
                 size="small"
-                onPress={() => navigation.navigate('Main', { screen: 'ModelsTab' } as never)}
+                onPress={() =>
+                  navigation.navigate('Main', { screen: 'ModelsTab' } as never)
+                }
                 style={styles.missedButton}
               />
             ) : (
@@ -332,7 +425,9 @@ const AskPane: React.FC<{
                 title="Try again"
                 variant="outline"
                 size="small"
-                onPress={() => { ask(missed.question, true).catch(() => undefined); }}
+                onPress={() => {
+                  ask(missed.question, true).catch(() => undefined);
+                }}
                 style={styles.missedButton}
                 testID="guide-retry"
               />
@@ -349,20 +444,28 @@ const AskPane: React.FC<{
           placeholderTextColor={colors.textMuted}
           style={styles.input}
           returnKeyType="send"
-          onSubmitEditing={() => { ask(draft).catch(() => undefined); }}
+          onSubmitEditing={() => {
+            ask(draft).catch(() => undefined);
+          }}
           accessibilityLabel="Your question"
           testID="guide-input"
         />
         <TouchableOpacity
           style={[styles.send, !canSend && styles.sendDisabled]}
-          onPress={() => { ask(draft).catch(() => undefined); }}
+          onPress={() => {
+            ask(draft).catch(() => undefined);
+          }}
           disabled={!canSend}
           accessibilityRole="button"
           accessibilityLabel="Ask"
           accessibilityState={{ disabled: !canSend }}
           testID="guide-send"
         >
-          <Icon name="arrow-up" size={18} color={canSend ? colors.onPrimary : colors.textMuted} />
+          <Icon
+            name="arrow-up"
+            size={18}
+            color={canSend ? colors.onPrimary : colors.textMuted}
+          />
         </TouchableOpacity>
       </View>
     </View>
@@ -406,10 +509,15 @@ const TypedAnswer: React.FC<{
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [total, reducedMotion]);
-  return <>{children(shown >= total ? blocks : guideAnswerReveal(blocks, shown))}</>;
+  return (
+    <>{children(shown >= total ? blocks : guideAnswerReveal(blocks, shown))}</>
+  );
 };
 
-const AnswerTile: React.FC<{ topic: MobileGuideTopic; onShow: (id: string) => void }> = ({ topic, onShow }) => {
+const AnswerTile: React.FC<{
+  topic: MobileGuideTopic;
+  onShow: (id: string) => void;
+}> = ({ topic, onShow }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   return (
@@ -421,13 +529,20 @@ const AnswerTile: React.FC<{ topic: MobileGuideTopic; onShow: (id: string) => vo
       testID={`guide-answer-topic-${topic.id}`}
     >
       <Icon name={topic.icon} size={16} color={colors.primary} />
-      <Text style={styles.rowTitle} numberOfLines={2}>{topic.label}</Text>
-      <Text style={styles.rowLine} numberOfLines={2}>{topic.tagline}</Text>
+      <Text style={styles.rowTitle} numberOfLines={2}>
+        {topic.label}
+      </Text>
+      <Text style={styles.rowLine} numberOfLines={2}>
+        {topic.tagline}
+      </Text>
     </TouchableOpacity>
   );
 };
 
-const AnswerCard: React.FC<{ topic: MobileGuideTopic; onShow: (id: string) => void }> = ({ topic, onShow }) => {
+const AnswerCard: React.FC<{
+  topic: MobileGuideTopic;
+  onShow: (id: string) => void;
+}> = ({ topic, onShow }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   return (
@@ -438,12 +553,18 @@ const AnswerCard: React.FC<{ topic: MobileGuideTopic; onShow: (id: string) => vo
       accessibilityLabel={`Show ${topic.label}`}
       testID={`guide-answer-topic-${topic.id}`}
     >
-      {topic.media ? <GuidePicture media={topic.media} label={topic.label} height={180} /> : null}
+      {topic.media ? (
+        <GuidePicture media={topic.media} label={topic.label} height={180} />
+      ) : null}
       <View style={styles.answerCardRow}>
         <Icon name={topic.icon} size={16} color={colors.textSecondary} />
         <View style={styles.rowText}>
-          <Text style={styles.rowTitle} numberOfLines={1}>{topic.label}</Text>
-          <Text style={styles.rowLine} numberOfLines={1}>{topic.tagline}</Text>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {topic.label}
+          </Text>
+          <Text style={styles.rowLine} numberOfLines={1}>
+            {topic.tagline}
+          </Text>
         </View>
         <Icon name="chevron-right" size={16} color={colors.textMuted} />
       </View>
@@ -451,14 +572,22 @@ const AnswerCard: React.FC<{ topic: MobileGuideTopic; onShow: (id: string) => vo
   );
 };
 
-const FeaturesPane: React.FC<{ topics: MobileGuideTopic[]; onShow: (id: string) => void }> = ({ topics, onShow }) => {
+const FeaturesPane: React.FC<{
+  topics: MobileGuideTopic[];
+  onShow: (id: string) => void;
+}> = ({ topics, onShow }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const hasPro = useAppStore(selectHasProAccess);
   return (
-    <ScrollView {...SCROLL_DEPTH_PROPS} style={styles.pane} contentContainerStyle={styles.featuresContent}>
+    <ScrollView
+      {...SCROLL_DEPTH_PROPS}
+      style={styles.pane}
+      contentContainerStyle={styles.featuresContent}
+    >
       <Text style={styles.introBody}>
-        Everything runs on your own phone and computer. Pick one to see what it does.
+        Everything runs on your own phone and computer. Pick one to see what it
+        does.
       </Text>
       {GUIDE_GROUPS.map(group => {
         const inGroup = topics.filter(t => t.group === group.id);
@@ -470,7 +599,10 @@ const FeaturesPane: React.FC<{ topics: MobileGuideTopic[]; onShow: (id: string) 
               {inGroup.map((t, i) => (
                 <TouchableOpacity
                   key={t.id}
-                  style={[styles.row, i === inGroup.length - 1 && styles.lastRow]}
+                  style={[
+                    styles.row,
+                    i === inGroup.length - 1 && styles.lastRow,
+                  ]}
                   onPress={() => onShow(t.id)}
                   accessibilityRole="button"
                   accessibilityLabel={t.label}
@@ -478,13 +610,26 @@ const FeaturesPane: React.FC<{ topics: MobileGuideTopic[]; onShow: (id: string) 
                 >
                   <Icon name={t.icon} size={18} color={colors.textSecondary} />
                   <View style={styles.rowText}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>{t.label}</Text>
-                    <Text style={styles.rowLine} numberOfLines={1}>{t.tagline}</Text>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {t.label}
+                    </Text>
+                    <Text style={styles.rowLine} numberOfLines={1}>
+                      {t.tagline}
+                    </Text>
                   </View>
                   {t.pro && !hasPro ? (
-                    <Icon name="lock" size={12} color={colors.textMuted} accessibilityLabel="Pro" />
+                    <Icon
+                      name="lock"
+                      size={12}
+                      color={colors.textMuted}
+                      accessibilityLabel="Pro"
+                    />
                   ) : null}
-                  <Icon name="chevron-right" size={16} color={colors.textMuted} />
+                  <Icon
+                    name="chevron-right"
+                    size={16}
+                    color={colors.textMuted}
+                  />
                 </TouchableOpacity>
               ))}
             </View>
@@ -496,15 +641,28 @@ const FeaturesPane: React.FC<{ topics: MobileGuideTopic[]; onShow: (id: string) 
 };
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
-  newButton: { minWidth: 44, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const },
+  newButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
   container: { flex: 1, backgroundColor: colors.background },
   pane: { flex: 1 },
   hidden: { display: 'none' as const },
-  askContent: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.lg, gap: SPACING.lg },
+  askContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.lg,
+    gap: SPACING.lg,
+  },
   intro: { gap: SPACING.md },
   introTitle: { ...TYPOGRAPHY.h2, color: colors.text },
   introBody: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
-  starters: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm },
+  starters: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.sm,
+  },
   starter: {
     ...cardSurface(colors),
     borderRadius: 999,
@@ -515,7 +673,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   starterText: { ...TYPOGRAPHY.bodySmall, color: colors.text },
   firstLookLabel: { marginTop: SPACING.sm, marginBottom: 0 },
-  grid: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.md },
+  grid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.md,
+  },
   gridItem: { width: '47%' as const, gap: SPACING.xs },
   gridLabel: { ...TYPOGRAPHY.bodySmall, color: colors.text },
   userBubble: {
@@ -538,7 +700,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingVertical: SPACING.sm + 2,
   },
   pickText: { ...TYPOGRAPHY.bodySmall, flex: 1, color: colors.text },
-  nexts: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm },
+  nexts: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.sm,
+  },
   nextChip: {
     minHeight: 44,
     justifyContent: 'center' as const,
@@ -548,10 +714,28 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderColor: colors.border,
   },
   nextText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
-  tileGrid: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm },
-  tile: { ...cardSurface(colors), width: '48.5%' as const, padding: SPACING.md, gap: SPACING.xs },
-  answerCardRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.sm, paddingHorizontal: SPACING.xs },
-  status: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.sm },
+  tileGrid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.sm,
+  },
+  tile: {
+    ...cardSurface(colors),
+    width: '48.5%' as const,
+    padding: SPACING.md,
+    gap: SPACING.xs,
+  },
+  answerCardRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
+  },
+  status: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: SPACING.sm,
+  },
   statusText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   missed: { gap: SPACING.sm, alignItems: 'flex-start' as const },
   missedButton: { alignSelf: 'flex-start' as const },
@@ -566,7 +750,12 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingRight: SPACING.xs,
     paddingVertical: SPACING.xs,
   },
-  input: { ...TYPOGRAPHY.body, flex: 1, color: colors.text, paddingVertical: SPACING.sm },
+  input: {
+    ...TYPOGRAPHY.body,
+    flex: 1,
+    color: colors.text,
+    paddingVertical: SPACING.sm,
+  },
   send: {
     width: 36,
     height: 36,
@@ -576,7 +765,12 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
   },
   sendDisabled: { backgroundColor: colors.surfaceLight },
-  featuresContent: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: SPACING.xxl, gap: SPACING.xs },
+  featuresContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xxl,
+    gap: SPACING.xs,
+  },
   groupLabel: { marginTop: SPACING.lg, marginLeft: SPACING.xs },
   card: { ...cardSurface(colors), paddingHorizontal: SPACING.md },
   row: {

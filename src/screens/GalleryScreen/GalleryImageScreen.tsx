@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, Image, ScrollView, StatusBar } from 'react-native';
+import { View, Text, Image, StatusBar } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';

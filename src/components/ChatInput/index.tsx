@@ -36,6 +36,9 @@ import { AppSheet } from '../AppSheet';
 import { Button } from '../Button';
 import { StyleRow } from '../MediaStyles/StyleRow';
 import { NEW_CHAT_STYLE_KEY, useMediaStyleStore } from '../../stores/mediaStyleStore';
+import { useNextMessageStore } from '../../stores/nextMessageStore';
+import { useChatStore } from '../../stores/chatStore';
+import { NextMessageChip } from './NextMessageChip';
 
 type AssistantAvailability = 'no-pro' | 'needs-sync' | 'unavailable' | 'ready';
 
@@ -215,6 +218,18 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [message, setMessage] = useState('');
+  // The suggested next message for this chat, while it still follows the chat's last reply.
+  const suggestionsOn = useAppStore(state => state.settings.chatSuggestions !== false);
+  const nextMessage = useNextMessageStore(state =>
+    conversationId ? state.byConversation[conversationId] : undefined,
+  );
+  // Read the chat's last message only while there is a suggestion to check, so the composer never
+  // touches a long chat's messages otherwise.
+  const lastMessageId = useChatStore(state =>
+    conversationId && nextMessage
+      ? state.conversations.find(conversation => conversation.id === conversationId)?.messages.at(-1)?.id
+      : undefined,
+  );
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   // A Scribe fix or Improve pick rewrites the text in code, where the field reports no new
   // selection: move ours to the caret it hands back, or a later Improve acts on a stale range.
@@ -754,6 +769,25 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       {/* Scribe's fix for the word at the caret, or Improve for a selection: inside the box it acts on. */}
       {ScribeBar && !showVoiceStatus ? (
         <ScribeBar text={message} selection={selection} onChangeText={applyScribeChange} />
+      ) : null}
+      {suggestionsOn &&
+      nextMessage &&
+      conversationId &&
+      nextMessage.messageId === lastMessageId &&
+      !message &&
+      !isGenerating &&
+      !showVoiceStatus &&
+      imageMode === 'auto' &&
+      attachments.length === 0 ? (
+        <NextMessageChip
+          text={nextMessage.text}
+          onUse={() => {
+            setMessage(nextMessage.text);
+            useNextMessageStore.getState().clear(conversationId);
+            inputRef.current?.focus();
+          }}
+          onDismiss={() => useNextMessageStore.getState().clear(conversationId)}
+        />
       ) : null}
       <View style={styles.mainRow}>
         <View style={[styles.pill, styles.pillInComposer]} testID="composer-pill" accessibilityState={{ selected: isFocused }}>

@@ -30,6 +30,17 @@
 		<string>ru</string>
 		<string>ja</string>
 		<string>zh-Hans</string>
+		<string>hi</string>
+		<string>mr</string>
+		<string>gu</string>
+		<string>te</string>
+		<string>ta</string>
+		<string>kn</string>
+		<string>ml</string>
+		<string>bn</string>
+		<string>pa</string>
+		<string>or</string>
+		<string>as</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>

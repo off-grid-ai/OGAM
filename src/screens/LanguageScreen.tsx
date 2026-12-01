@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
 import { LOCALES, resolveLocale } from '@offgrid/i18n';
@@ -90,7 +91,7 @@ export const LanguageScreen: React.FC = () => {
           <View style={styles.row}>
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Reply in my language</Text>
-              <Text style={styles.rowSubtitle}>The AI answers in the app language unless you write in another language.</Text>
+              <Text style={styles.rowSubtitle}>The AI always answers in the app language, even when you write in another language.</Text>
             </View>
             <AppSwitch
               testID="language-reply-toggle"

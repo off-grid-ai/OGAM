@@ -16,7 +16,15 @@ import {
   DEFAULT_SILENCE_AFTER_SPEECH_MS,
   DEFAULT_SPEAKER_DRAIN_MS,
 } from '@offgrid/speech';
-import { DEFAULT_MAX_TOOL_CALLS, MOBILE_MTP_DRAFT_TOKENS, REASONING_BUDGET_AUTO } from '@offgrid/models';
+import {
+  DEFAULT_MAX_TOOL_CALLS,
+  MOBILE_MTP_DRAFT_TOKENS,
+  REASONING_BUDGET_AUTO,
+  modelThinkingOf,
+  withModelThinking,
+  type ModelThinking,
+  type ModelThinkingMap,
+} from '@offgrid/models';
 import { APP_CONFIG } from '../constants';
 import type { ChatGroupBy, ChatSortBy } from '../utils/chatGrouping';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
@@ -45,7 +53,13 @@ import {
   isSuspiciousRecoveredImageModel,
 } from '../utils/modelSelectorFilters';
 import { migratePersistedState } from './appStoreMigrations';
-import type { Picks } from '@offgrid/features';
+import {
+  DEFAULT_FEATURE_SWITCHES,
+  withFeatureSwitch,
+  type FeatureSwitches,
+  type Picks,
+  type SwitchableFeature,
+} from '@offgrid/features';
 import { repairedTextSelection } from '../services/activeModelService/selectedTextModel';
 import { defaultImageSteps } from '../utils/imageGenAdvice';
 
@@ -137,6 +151,16 @@ export type AppSettings = {
    *  answer still streams after the cap closes the thinking block. Optional so installs persisted
    *  before this setting read as auto. */
   reasoningBudget?: number;
+  /** Each text model's own thinking switch and budget, keyed by modelThinkingKey. thinkingEnabled and
+   *  reasoningBudget above are the ACTIVE model's values, swapped in on a model change. Optional so
+   *  installs persisted before it read as empty. */
+  thinkingByModel?: ModelThinkingMap;
+  /** What a model nobody has chosen for yet starts with: the app-wide values from before thinking
+   *  was kept per model. Captured on the first model swap. */
+  thinkingFallback?: ModelThinking;
+  /** Offer a suggested next message after each reply (chat settings). Optional: absent means on, so
+   *  installs saved before it need no migration. */
+  chatSuggestions?: boolean;
   /** Where each modality runs, as Fastest settings measured or decided it (npu / gpu / cpu).
    *  Optional: absent means each loader keeps its own default. */
   modalityBackends?: Partial<Record<ModalityName, ProcessorPlace>>;
@@ -179,6 +203,9 @@ export interface AppState extends ProAccessSlice {
    *  or set up before onboarding asked): the app then looks as it always did. */
   onboardingPicks: Picks | null;
   setOnboardingPicks: (picks: Picks | null) => void;
+  /** Features turned off in Settings (Vault, Scribe). On unless the person turned one off. */
+  featureSwitches: FeatureSwitches;
+  setFeatureSwitch: (id: SwitchableFeature, on: boolean) => void;
   onboardingChecklist: OnboardingChecklist;
   checklistDismissed: boolean;
   completeChecklistStep: (key: string) => void;
@@ -202,6 +229,11 @@ export interface AppState extends ProAccessSlice {
    *  activeModelId). Not persisted (a relaunch has nothing loaded). */
   loadedTextModelId: string | null;
   setLoadedTextModelId: (modelId: string | null) => void;
+  /** The active text model's key in settings.thinkingByModel. Not persisted. */
+  thinkingModelKey: string | null;
+  /** Make `key` the active text model for thinking: its own thinking switch and budget become the
+   *  live ones. Called by modelThinkingSync only. */
+  setThinkingModel: (key: string | null) => void;
   /** The image model in memory now, the same projection as loadedTextModelId. Not persisted. */
   loadedImageModelId: string | null;
   setLoadedImageModelId: (modelId: string | null) => void;
@@ -372,7 +404,7 @@ const appStorage = createHydrationGatedStorage<PersistedAppState>(
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      showSyncStatusBar: true,
+      showSyncStatusBar: false,
       setShowSyncStatusBar: visible => set({ showSyncStatusBar: visible }),
       themeMode: 'system' as ThemeMode,
       setThemeMode: mode => set({ themeMode: mode }),
@@ -381,6 +413,9 @@ export const useAppStore = create<AppState>()(
         set({ hasCompletedOnboarding: complete }),
       onboardingPicks: null,
       setOnboardingPicks: picks => set({ onboardingPicks: picks }),
+      featureSwitches: DEFAULT_FEATURE_SWITCHES,
+      setFeatureSwitch: (id, on) =>
+        set(state => ({ featureSwitches: withFeatureSwitch(state.featureSwitches, id, on) })),
       onboardingChecklist: { ...DEFAULT_CHECKLIST },
       checklistDismissed: false,
       completeChecklistStep: key =>
@@ -433,6 +468,28 @@ export const useAppStore = create<AppState>()(
       setActiveModelId: modelId => set({ activeModelId: modelId }),
       loadedTextModelId: null,
       setLoadedTextModelId: modelId => set({ loadedTextModelId: modelId }),
+      thinkingModelKey: null,
+      setThinkingModel: key => {
+        const state = get();
+        if (key === state.thinkingModelKey) return;
+        const before = state.settings;
+        const fallback = before.thinkingFallback ?? {
+          thinking: before.thinkingEnabled,
+          budget: before.reasoningBudget ?? REASONING_BUDGET_AUTO,
+        };
+        const live = modelThinkingOf(before.thinkingByModel ?? {}, key, {
+          thinking: fallback.thinking ?? false,
+          budget: fallback.budget ?? REASONING_BUDGET_AUTO,
+        });
+        const after = {
+          ...before,
+          thinkingFallback: fallback,
+          thinkingEnabled: live.thinking ?? false,
+          reasoningBudget: live.budget,
+        };
+        set({ thinkingModelKey: key, settings: after });
+        emitChangedModelSettings(before, after);
+      },
       loadedImageModelId: null,
       setLoadedImageModelId: modelId => set({ loadedImageModelId: modelId }),
       textModelEvicted: false,
@@ -448,6 +505,18 @@ export const useAppStore = create<AppState>()(
       updateSettings: newSettings => {
         const before = get().settings;
         const after = { ...before, ...newSettings };
+        // A thinking choice belongs to the active model: keep it in that model's own entry too.
+        const patch: ModelThinking = {
+          ...(newSettings.thinkingEnabled !== undefined && { thinking: newSettings.thinkingEnabled }),
+          ...(newSettings.reasoningBudget !== undefined && { budget: newSettings.reasoningBudget }),
+        };
+        if (Object.keys(patch).length > 0) {
+          after.thinkingByModel = withModelThinking(
+            before.thinkingByModel ?? {},
+            get().thinkingModelKey,
+            patch,
+          );
+        }
         set({ settings: after });
         emitChangedModelSettings(before, after);
       },
@@ -650,6 +719,7 @@ function persistedAppState(state: AppState) {
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     onboardingPicks: state.onboardingPicks,
+    featureSwitches: state.featureSwitches,
     onboardingChecklist: state.onboardingChecklist,
     checklistDismissed: state.checklistDismissed,
     activeModelId: state.activeModelId,

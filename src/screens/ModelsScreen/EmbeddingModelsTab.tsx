@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button, ModelCard } from '../../components';
 import { CustomAlert, initialAlertState, showAlert, hideAlert } from '../../components/CustomAlert';

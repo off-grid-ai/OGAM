@@ -3,7 +3,8 @@
  * what is picked gets set up; a Pro pick offers Pro here.
  */
 import React, { useEffect } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   DEFAULT_PICKS,

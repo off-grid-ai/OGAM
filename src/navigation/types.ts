@@ -31,7 +31,7 @@ export type RootStackParamList = {
   ModelSettings: undefined;
   RemoteServers: undefined;
   /** `needsKey`: the scan found Off Grid AI Desktop, and it asks for an API key. */
-  RemoteServerEditor: { serverId?: string; needsKey?: boolean } | undefined;
+  RemoteServerEditor: { serverId?: string; needsKey?: boolean; preset?: 'boost' } | undefined;
   DeviceInfo: undefined;
   StorageSettings: undefined;
   SearchModel: undefined;

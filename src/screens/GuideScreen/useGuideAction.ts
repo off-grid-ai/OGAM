@@ -3,6 +3,7 @@
  * lives (the desktop app, the browser extension). A topic with nowhere to go has no button.
  */
 import { useOpenScribe } from '../../hooks/useOpenScribe';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -57,6 +58,11 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
   const openTools = useOpenProTools();
   const openScribe = useOpenScribe();
   const otherProduct = useOtherProduct('guide');
+  // Turned off in Settings: its guide page has no button.
+  const off: Partial<Record<GuideOpen, boolean>> = {
+    vault: !useFeatureOn('vault'),
+    improve: !useFeatureOn('scribe'),
+  };
   const registered: Record<string, boolean> = {
     Notes: useHasRegisteredScreen('Notes'),
     Vault: useHasRegisteredScreen('Vault'),
@@ -107,6 +113,7 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
   return topic => {
     if (topic.open) {
       const open = topic.open;
+      if (off[open]) return null;
       const locked = topic.pro && !hasPro;
       return {
         label: locked ? 'Get Pro' : OPEN_LABEL[open],

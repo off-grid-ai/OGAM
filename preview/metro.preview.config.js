@@ -10,6 +10,8 @@ const stub = path.resolve(__dirname, 'native-stub.js');
 const keychain = path.resolve(__dirname, 'keychain.js');
 // The licence server client, always offline (see keygen-offline.js).
 const keygenOffline = path.resolve(__dirname, 'keygen-offline.js');
+// The keyboard library's views as plain web views, so scrolling screens scroll (see keyboard-controller.js).
+const keyboardController = path.resolve(__dirname, 'keyboard-controller.js');
 // The browser's <video>, so guide clips play (see video.js).
 const video = path.resolve(__dirname, 'video.js');
 
@@ -69,6 +71,8 @@ module.exports = {
         return { type: 'sourceFile', filePath: keychain };
       if (moduleName === 'react-native-video')
         return { type: 'sourceFile', filePath: video };
+      if (moduleName === 'react-native-keyboard-controller')
+        return { type: 'sourceFile', filePath: keyboardController };
       if (/(^|\/)keygenClient$/.test(moduleName))
         return { type: 'sourceFile', filePath: keygenOffline };
       if (isNativeOnly(moduleName))

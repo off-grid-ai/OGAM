@@ -184,37 +184,34 @@ export function speedHint(capabilities?: ModelCardCapabilities): string | undefi
 /** The badge row: what makes a model fast for its size first, then what it can do. Each badge names
  *  itself in a word: an eye, a wrench and a bolt alone meant nothing to a new user. One tone, no
  *  colour-coding (brand: emerald is the only accent). */
-const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; isVisionModel: boolean }> = ({ capabilities, isVisionModel }) => {
+export const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; isVisionModel: boolean }> = ({ capabilities, isVisionModel }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const vision = capabilities?.vision || isVisionModel;
   if (!vision && !capabilities?.tools && !capabilities?.thinking && !capabilities?.moeActiveB && !capabilities?.mtp) return null;
-  // Words while they fit; with three or more badges the row keeps one line by showing the icons alone,
-  // each still named for screen readers (hand test 90: "Thin" and "Tools ·" were cut off at the edge).
-  const count = [vision, capabilities?.tools, capabilities?.thinking, capabilities?.moeActiveB, capabilities?.mtp]
-    .filter(Boolean).length;
-  const words = count < 3;
+  // Always an icon and a short word, so every row reads the same way (Mac, 2026-11-30: icons alone on
+  // some rows and words on others read as a bug). The words are short so three fit on one line.
   return (
     <View style={styles.capabilityRow}>
       {!!capabilities?.moeActiveB && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ moeActiveB: capabilities.moeActiveB })[0]}>
         <Icon name="layers" size={13} color={colors.textSecondary} />
-        {words && <Text style={styles.capabilityText}>{`MoE ${capabilities.moeActiveB}B`}</Text>}
+        <Text style={styles.capabilityText}>{`MoE ${capabilities.moeActiveB}B`}</Text>
       </View>}
       {capabilities?.mtp && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ mtp: true })[0]}>
         <Icon name="fast-forward" size={13} color={colors.textSecondary} />
-        {words && <Text style={styles.capabilityText}>MTP</Text>}
+        <Text style={styles.capabilityText}>MTP</Text>
       </View>}
       {vision && <View style={styles.capabilityBadge} accessibilityLabel="Vision">
         <Icon name="eye" size={13} color={colors.textSecondary} />
-        {words && <Text style={styles.capabilityText}>Sees images</Text>}
+        <Text style={styles.capabilityText}>Vision</Text>
       </View>}
       {capabilities?.tools && <View style={styles.capabilityBadge} accessibilityLabel={capabilities.predicted ? 'Tool calling likely' : 'Tool calling'}>
         <Icon name="tool" size={13} color={colors.textSecondary} />
-        {words && <Text style={styles.capabilityText}>Tools</Text>}
+        <Text style={styles.capabilityText}>Tools</Text>
       </View>}
       {capabilities?.thinking && <View style={styles.capabilityBadge} accessibilityLabel={capabilities.predicted ? 'Thinking likely' : 'Thinking'}>
         <Icon name="zap" size={13} color={colors.textSecondary} />
-        {words && <Text style={styles.capabilityText}>Thinks</Text>}
+        <Text style={styles.capabilityText}>Thinking</Text>
       </View>}
     </View>
   );

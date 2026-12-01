@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { TouchableOpacity } from '../components/Touchable';
 import { AliveScreen } from '../components/AliveScreen';
 import Icon from 'react-native-vector-icons/Feather';
@@ -13,7 +9,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Button } from '../components/Button';
-import { CustomAlert, AlertState, initialAlertState, showAlert } from '../components/CustomAlert';
+import {
+  CustomAlert,
+  AlertState,
+  initialAlertState,
+  showAlert,
+} from '../components/CustomAlert';
 import { remoteServerManager } from '../services/remoteServerManager';
 import { useRemoteServerStore } from '../stores';
 import { useTheme, useThemedStyles } from '../theme';
@@ -21,6 +22,20 @@ import type { RootStackParamList } from '../navigation/types';
 import { useRemoteServerForm } from '../components/RemoteServerEditor/useRemoteServerForm';
 import { RemoteModelField } from '../components/RemoteServerEditor/RemoteModelField';
 import { createStyles } from '../components/RemoteServerEditor/styles';
+import { BOOST_SERVER } from '@offgrid/models';
+import { useOpenBoost } from '../hooks/useOpenBoost';
+import type { RemoteModel } from '../types';
+
+/** What the server says a text model can do, in the shape the model cards' badges read. */
+function textModelCapabilities(models: RemoteModel[], id: string) {
+  const model = models.find(item => item.id === id);
+  if (!model) return undefined;
+  return {
+    vision: model.capabilities.supportsVision,
+    tools: model.capabilities.supportsToolCalling,
+    thinking: model.capabilities.supportsThinking,
+  };
+}
 
 // Private-LAN model servers use HTTP by design. Public addresses show an explicit warning.
 const PRIVATE_LAN_ENDPOINT_EXAMPLE = 'http://192.168.1.50:7878'; // NOSONAR
@@ -42,41 +57,54 @@ export const RemoteServerEditorScreen: React.FC = () => {
   const [showApiKey, setShowApiKey] = useState(false);
   const [removeAlert, setRemoveAlert] = useState<AlertState>(initialAlertState);
   const close = () => navigation.goBack();
-  const form = useRemoteServerForm({ server, visible: true, onClose: close });
-  const needsKey = route.params?.needsKey === true;
+  const boost = !server && route.params?.preset === 'boost';
+  const form = useRemoteServerForm({
+    server,
+    preset: boost ? BOOST_SERVER : undefined,
+    visible: true,
+    onClose: close,
+  });
+  const needsKey = route.params?.needsKey === true || boost;
+  const [boostOffline, setBoostOffline] = useState(false);
+  const openBoost = useOpenBoost('remote_servers', () => setBoostOffline(true));
   // Remove lives here, beside Test connection, so the list keeps one action per row (hand test 64).
   const confirmRemove = () => {
     if (!server) return;
-    setRemoveAlert(showAlert(
-      'Remove this server',
-      `"${server.name}" will be removed from this phone. The server itself is not touched.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            const { activeServerId, setActiveServerId } = useRemoteServerStore.getState();
-            if (activeServerId === server.id) setActiveServerId(null);
-            await remoteServerManager.removeServer(server.id);
-            close();
+    setRemoveAlert(
+      showAlert(
+        'Remove this server',
+        `"${server.name}" will be removed from this phone. The server itself is not touched.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: async () => {
+              const { activeServerId, setActiveServerId } =
+                useRemoteServerStore.getState();
+              if (activeServerId === server.id) setActiveServerId(null);
+              await remoteServerManager.removeServer(server.id);
+              close();
+            },
           },
-        },
-      ],
-    ));
+        ],
+      ),
+    );
   };
   const apiKeyInput = useRef<TextInput>(null);
   // autoFocus during the push animation marks the field focused but leaves the iOS keyboard
   // down, so the key field takes focus once the screen has finished arriving.
   useEffect(() => {
     if (!needsKey) return undefined;
-    return navigation.addListener('transitionEnd', () => apiKeyInput.current?.focus());
+    return navigation.addListener('transitionEnd', () =>
+      apiKeyInput.current?.focus(),
+    );
   }, [navigation, needsKey]);
 
   return (
     <AliveScreen style={styles.screen} edges={['top']}>
       <ScreenHeader
-        title={server ? 'Edit server' : 'Add a server'}
+        title={server ? 'Edit server' : boost ? 'Set up Boost' : 'Add a server'}
         onBack={close}
       />
       <ScrollView
@@ -128,7 +156,29 @@ export const RemoteServerEditorScreen: React.FC = () => {
         <Text style={styles.label}>
           {needsKey ? 'API key' : 'API key (optional)'}
         </Text>
-        {needsKey ? (
+        {boost ? (
+          <View style={styles.boostKeyRow}>
+            <Text
+              style={[styles.helperText, styles.boostKeyLine]}
+              testID="server-boost-key"
+            >
+              {boostOffline
+                ? 'You are offline. Connect to get a key.'
+                : 'Paste the key from your Boost account.'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                // A retry starts clean: the offline line comes back only if this one fails too.
+                setBoostOffline(false);
+                openBoost();
+              }}
+              accessibilityRole="link"
+              testID="server-boost-get-key"
+            >
+              <Text style={styles.boostKeyLink}>Get a key</Text>
+            </TouchableOpacity>
+          </View>
+        ) : needsKey ? (
           <Text style={styles.helperText} testID="server-needs-key">
             This computer asks for a key. Copy one from Off Grid AI Desktop,
             Gateway, API keys.
@@ -161,7 +211,9 @@ export const RemoteServerEditorScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
         <Text style={styles.helperText}>
-          The key stays in Keychain on this phone.
+          {Platform.OS === 'ios'
+            ? 'The key stays in Keychain on this phone.'
+            : 'The key stays in Android Keystore on this phone.'}
         </Text>
 
         <Text style={styles.sectionHeader}>Remote media</Text>
@@ -173,6 +225,9 @@ export const RemoteServerEditorScreen: React.FC = () => {
           label="Text model"
           value={form.textModelId}
           options={form.discoveredModels}
+          capabilitiesOf={option =>
+            textModelCapabilities(form.discoveredModels, option.id)
+          }
           onChange={form.setTextModelId}
           placeholder="llama3.2"
           testID="server-text-model"
@@ -274,7 +329,10 @@ export const RemoteServerEditorScreen: React.FC = () => {
         ) : null}
       </ScrollView>
       <CustomAlert {...form.alertState} onClose={form.dismissAlert} />
-      <CustomAlert {...removeAlert} onClose={() => setRemoveAlert(initialAlertState)} />
+      <CustomAlert
+        {...removeAlert}
+        onClose={() => setRemoveAlert(initialAlertState)}
+      />
     </AliveScreen>
   );
 };

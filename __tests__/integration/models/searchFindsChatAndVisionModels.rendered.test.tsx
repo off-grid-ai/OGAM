@@ -99,7 +99,8 @@ describe('Models search: chat models, with the ones that read images', () => {
     // (c) Type → Vision keeps the two that read images and drops the plain chat model.
     fireEvent.press(models.getByTestId('text-filter-toggle'));
     fireEvent.press(models.getByText(/^Type/));
-    fireEvent.press(models.getByText('Vision'));
+    // The Type menu's Vision option: the cards' own Vision badges carry the same word.
+    fireEvent.press(models.getByTestId('type-filter-vision'));
     await waitFor(() => expect(models.queryByText(nameOf(PLAIN))).toBeNull());
     expect(models.getByText(nameOf(GEMMA))).toBeTruthy();
     expect(models.getByText(nameOf(QWEN))).toBeTruthy();

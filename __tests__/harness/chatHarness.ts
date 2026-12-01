@@ -40,6 +40,9 @@ export interface ChatHarnessOptions {
    * and declares no navigation mock; Home, the model picker and Chat are reached as a person reaches them.
    */
   navigation?: 'real';
+  /** Suggest a next message after each reply (Chat settings). Off unless a test is about it: it is one
+   *  more model call after every reply, and the other tests count and read the chat's own calls. */
+  nextMessageSuggestions?: boolean;
   /** 'ios' surfaces the Metal accelerator path for llama; default 'android'. */
   platform?: 'ios' | 'android';
   ram?: RamProfile;
@@ -310,6 +313,8 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
   // gesture in tests. The tour is unrelated to any behavior under test, so mark it done up front.
 
   useAppStore.setState({ checklistDismissed: true });
+  // Boundary: the suggested next message is a setting a person turns on or off; it stays off unless asked.
+  useAppStore.getState().updateSettings({ chatSuggestions: opts.nextMessageSuggestions === true });
 
   // Activate PRO (audio/voice mode header toggle, audio layout, TTS, MCP) via the real bootstrap BEFORE any
   // screen mounts, so pro slots render in Home + ChatScreen. Reusable seam (proHarness.installPro).

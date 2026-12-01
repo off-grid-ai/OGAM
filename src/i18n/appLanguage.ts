@@ -17,6 +17,17 @@ const CATALOGS: Record<string, () => Strings> = {
   ru: () => require('@offgrid/i18n/catalogs/ru/mobile.json'),
   ja: () => require('@offgrid/i18n/catalogs/ja/mobile.json'),
   zh: () => require('@offgrid/i18n/catalogs/zh/mobile.json'),
+  hi: () => require('@offgrid/i18n/catalogs/hi/mobile.json'),
+  mr: () => require('@offgrid/i18n/catalogs/mr/mobile.json'),
+  gu: () => require('@offgrid/i18n/catalogs/gu/mobile.json'),
+  te: () => require('@offgrid/i18n/catalogs/te/mobile.json'),
+  ta: () => require('@offgrid/i18n/catalogs/ta/mobile.json'),
+  kn: () => require('@offgrid/i18n/catalogs/kn/mobile.json'),
+  ml: () => require('@offgrid/i18n/catalogs/ml/mobile.json'),
+  bn: () => require('@offgrid/i18n/catalogs/bn/mobile.json'),
+  pa: () => require('@offgrid/i18n/catalogs/pa/mobile.json'),
+  or: () => require('@offgrid/i18n/catalogs/or/mobile.json'),
+  as: () => require('@offgrid/i18n/catalogs/as/mobile.json'),
 };
 
 /** The phone's language as a BCP 47 tag (Hermes Intl follows the system locale on iOS and Android). */

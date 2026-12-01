@@ -6,6 +6,7 @@ import {
   Platform,
 } from 'react-native';
 import logger from '../utils/logger';
+import { useAppStore } from '../stores/appStore';
 
 /**
  * "Improve" from outside the app: Android's text-selection menu (PROCESS_TEXT) and iOS Share.
@@ -96,6 +97,11 @@ export async function openPendingImprove(): Promise<void> {
   if (!request) return;
   // A request still open on screen is answered with nothing, so its caller is never left waiting.
   if (current) await finishImprove(null);
+  // Scribe turned off in Settings: the text goes back unchanged and nothing opens.
+  if (!useAppStore.getState().featureSwitches.scribe) {
+    await native.finish(request.id, null);
+    return;
+  }
   const navigate = navigator.navigate.bind(navigator);
   if (!navigator.hasRoute('ScribeImprove')) {
     await native.finish(request.id, null);

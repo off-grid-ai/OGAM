@@ -1,10 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Linking,
-} from 'react-native';
+import { View, Text, Linking } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { LoadingDots } from '../components/LoadingDots';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components';

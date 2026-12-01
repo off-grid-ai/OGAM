@@ -1,0 +1,116 @@
+[
+  {
+    "id": "m-showcase-iphone",
+    "name": "Home: what Off Grid AI does on your computer",
+    "group": "Home",
+    "step": "showcase",
+    "what": "The \"What you can do\" carousel ends on cards for the computer app, marked On your computer \u00b7 Pro, with an arrow to learn more.",
+    "file": "screens/showcase-ios.jpg",
+    "clip": "screens/showcase-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/showcase-ios.jpg",
+        "clip": "screens/showcase-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  },
+  {
+    "id": "m-boost-iphone",
+    "name": "Set up Boost",
+    "group": "Remote servers",
+    "step": "boost",
+    "what": "Remote servers has Set up Boost. It fills the name and address, warns that prompts leave the phone, links Get a key, and says where the key is kept on this phone.",
+    "file": "screens/boost-ios.jpg",
+    "clip": "screens/boost-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/boost-ios.jpg",
+        "clip": "screens/boost-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  },
+  {
+    "id": "m-badges-iphone",
+    "name": "Remote text models show what they can do",
+    "group": "Remote servers",
+    "step": "badges",
+    "what": "After Test connection, each model the server offers shows Vision, Tools and Thinking badges, so you pick one that fits.",
+    "file": "screens/badges-ios.jpg",
+    "clip": "screens/badges-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/badges-ios.jpg",
+        "clip": "screens/badges-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  },
+  {
+    "id": "m-effort-iphone",
+    "name": "Thinking effort",
+    "group": "Chat",
+    "step": "effort",
+    "what": "Chat settings set how long the model thinks before it answers. The line under it says what the current model does at that level.",
+    "file": "screens/effort-ios.jpg",
+    "clip": "screens/effort-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/effort-ios.jpg",
+        "clip": "screens/effort-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  },
+  {
+    "id": "m-language-iphone",
+    "name": "App language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > Language lists every app language, now with Hindi, Marathi, Gujarati, Telugu, Tamil, Kannada, Malayalam, Bengali, Punjabi, Odia and Assamese. On desktop it also has Reply in my language and Check spelling.",
+    "file": "screens/language-ios.jpg",
+    "clip": "screens/language-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/language-ios.jpg",
+        "clip": "screens/language-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  },
+  {
+    "id": "m-keyboard-iphone",
+    "name": "Text field above the keyboard",
+    "group": "Settings",
+    "step": "keyboard",
+    "what": "Tapping a field low on a long page (Default instructions in Model settings) now scrolls it above the keyboard. Every vertical scroll view in the app does this, and lint refuses React Native's plain ScrollView so a new screen can't bring it back.",
+    "file": "screens/keyboard-ios.jpg",
+    "clip": "screens/keyboard-ios.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), iPhone",
+        "at": "2026-12-01T07:50:00Z",
+        "file": "screens/keyboard-ios.jpg",
+        "clip": "screens/keyboard-ios.mp4"
+      }
+    ],
+    "platform": "iPhone"
+  }
+]

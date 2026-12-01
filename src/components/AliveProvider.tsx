@@ -106,8 +106,17 @@ export const AliveProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const finger = event.allTouches[0];
           if (finger) aliveTouchMove(signals, finger.absoluteX, finger.absoluteY);
         })
-        .onTouchesUp(() => aliveTouchUp(signals))
-        .onTouchesCancelled(() => aliveTouchCancelled(signals)),
+        // A manual gesture stays open until it is told to finish. Left open, iOS keeps it holding the
+        // touch and every later tap misses the screen's buttons (the app looks frozen). So it fails as
+        // soon as the last finger lifts or the touch is taken, and the next touch starts fresh.
+        .onTouchesUp((event, manager) => {
+          aliveTouchUp(signals);
+          if (event.numberOfTouches === 0) manager.fail();
+        })
+        .onTouchesCancelled((_event, manager) => {
+          aliveTouchCancelled(signals);
+          manager.fail();
+        }),
     [signals, reducedMotion],
   );
 

@@ -10,12 +10,8 @@ import { wifiReadiness } from '@offgrid/features';
 import { isOnLocalNetwork } from '../utils/network';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { AppSwitch } from '../components/AppSwitch';
-import {
-  View,
-  Text,
-  ScrollView,
-  Linking,
-} from 'react-native';
+import { View, Text, Linking } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { ListGroup } from '../components/ListGroup';
 import { TouchableOpacity } from '../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
@@ -275,6 +271,15 @@ export const RemoteServersScreen: React.FC = () => {
             onPress={() => navigation.navigate('RemoteServerEditor')}
             testID="add-server"
             icon={<Icon name="plus" size={14} color={theme.colors.text} />}
+          />
+          {/* Boost is filled in already: only the person's key is left. */}
+          <Button
+            title="Set up Boost"
+            variant="ghost"
+            size="small"
+            onPress={() => navigation.navigate('RemoteServerEditor', { preset: 'boost' })}
+            testID="add-boost-server"
+            icon={<Icon name="cloud" size={14} color={theme.colors.text} />}
           />
         </View>
         {isScanning ? (

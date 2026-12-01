@@ -1,11 +1,7 @@
 import { AppSwitch } from '../components/AppSwitch';
 import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { View, Text, Alert } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { TouchableOpacity } from '../components/Touchable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
@@ -22,6 +18,7 @@ import { SettingsAppearanceRow } from './SettingsAppearanceRow';
 import { activeLocale, t } from '@offgrid/i18n';
 import { SettingsCommunitySections } from './SettingsCommunitySections';
 import { SettingsAnalyticsSection } from './SettingsAnalyticsSection';
+import { SettingsFeatureSwitchesSection } from './SettingsFeatureSwitchesSection';
 import { AnimatedEntry } from '../components/AnimatedEntry';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { MadeWithLove } from '../components/MadeWithLove';
@@ -325,6 +322,8 @@ export const SettingsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
+        {/* Features a person can turn off: Vault and Scribe. */}
+        <SettingsFeatureSwitchesSection focusTrigger={focusTrigger} styles={styles} colors={colors} />
 
         <SettingsCommunitySections
           focusTrigger={focusTrigger}

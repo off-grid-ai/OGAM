@@ -4,7 +4,8 @@
  * exactly where it was.
  */
 import React, { useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
 import { guideWhereLabel } from '@offgrid/models';
