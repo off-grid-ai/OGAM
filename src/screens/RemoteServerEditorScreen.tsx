@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -198,7 +199,9 @@ export const RemoteServerEditorScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
         <Text style={styles.helperText}>
-          The key stays in Keychain on this phone.
+          {Platform.OS === 'ios'
+            ? 'The key stays in Keychain on this phone.'
+            : 'The key stays in Android Keystore on this phone.'}
         </Text>
 
         <Text style={styles.sectionHeader}>Remote media</Text>
