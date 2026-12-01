@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Linking, ScrollView, Image, StyleSheet } from 'react-native';
+import { View, Text, Linking, Image, StyleSheet } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { AliveScreen } from '../components/AliveScreen';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { cardSurface } from '../theme/surface';

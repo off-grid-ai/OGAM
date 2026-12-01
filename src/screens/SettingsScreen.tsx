@@ -1,11 +1,7 @@
 import { AppSwitch } from '../components/AppSwitch';
 import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { View, Text, Alert } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { TouchableOpacity } from '../components/Touchable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';

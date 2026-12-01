@@ -9,13 +9,8 @@
  * The words come from @offgrid/models, so this page and the desktop's guide never disagree.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Platform,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';

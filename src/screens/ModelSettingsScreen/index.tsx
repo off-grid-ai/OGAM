@@ -1,6 +1,7 @@
 import { FastestSettingsButton } from '../../components/settings/FastestSettingsButton';
 import React, { useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useNavigation } from '@react-navigation/native';

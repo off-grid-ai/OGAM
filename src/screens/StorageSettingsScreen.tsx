@@ -8,11 +8,8 @@ import {
   searchModelBytes,
 } from '../services/storageBreakdown';
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-} from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { isClassifierModel } from '../services/classifierModel';
 import { TouchableOpacity } from '../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';

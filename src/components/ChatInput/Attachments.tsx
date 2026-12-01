@@ -2,14 +2,8 @@ import { permissionReadiness, type Readiness } from '@offgrid/features';
 import { askPermission, readPermission } from '../../services/osPermissions';
 import React, { useState, useRef } from 'react';
 
-import {
-  View,
-  Text,
-  Image,
-  ScrollView,
-  Platform,
-  ActionSheetIOS,
-} from 'react-native';
+import { View, Text, Image, Platform, ActionSheetIOS } from 'react-native';
+import { ScrollView } from '../ScrollView';
 import { TouchableOpacity } from '../Touchable';
 import {
   launchImageLibrary,

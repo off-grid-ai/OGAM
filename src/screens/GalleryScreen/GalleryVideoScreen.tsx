@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, ScrollView, StatusBar, Platform } from 'react-native';
+import { View, Text, StatusBar, Platform } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import Video from 'react-native-video';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -3,7 +3,8 @@
  * page (its own route, so Back returns here); then model setup, with your picks checked.
  */
 import React, { useEffect, useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { DEFAULT_PICKS } from '@offgrid/features';

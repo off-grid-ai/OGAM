@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from './ScrollView';
 import { TouchableOpacity } from './Touchable';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';

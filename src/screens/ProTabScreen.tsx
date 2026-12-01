@@ -4,7 +4,8 @@
  * and has Get Pro. The list is the guide's own (@offgrid/models), so the two never disagree.
  */
 import React, { useCallback, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { boostPromoCopy } from '@offgrid/models';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';

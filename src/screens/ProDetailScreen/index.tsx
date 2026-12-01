@@ -1,10 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FEATURE_NAMES } from '@offgrid/features';
-import {
-  View,
-  Text,
-  ScrollView,
-} from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';

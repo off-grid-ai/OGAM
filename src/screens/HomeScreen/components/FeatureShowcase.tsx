@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_FEATURE_SWITCHES, FEATURE_NAMES, type FeatureSwitches } from '@offgrid/features';
-import { AppState, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView } from '../../../components/ScrollView';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';

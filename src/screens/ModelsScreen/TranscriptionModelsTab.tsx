@@ -11,7 +11,8 @@
  * the active one.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { SearchField } from '../../components/SearchField';
 import { GROUPED_CARD_ROW, ListGroup } from '../../components/ListGroup';
 import { TouchableOpacity } from '../../components/Touchable';

@@ -3,7 +3,8 @@
  * a tap saves, Home follows at once, and model setup checks what the picks need.
  */
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   onboardingGroups,

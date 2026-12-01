@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import { AppSwitch } from '../components/AppSwitch';
-import {
-  View,
-  Text,
-  ScrollView,
-  Modal,
-} from 'react-native';
+import { View, Text, Modal } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../components/Button';
 import { useNavigation } from '@react-navigation/native';
