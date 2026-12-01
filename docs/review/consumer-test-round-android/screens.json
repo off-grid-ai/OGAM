@@ -1,0 +1,133 @@
+[
+  {
+    "id": "m-showcase-android",
+    "name": "Home: what Off Grid AI does on your computer",
+    "group": "Home",
+    "step": "showcase",
+    "what": "The \"What you can do\" carousel ends on cards for the computer app, marked On your computer \u00b7 Pro, with an arrow to learn more.",
+    "file": "screens/showcase-android.jpg",
+    "clip": "screens/showcase-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/showcase-android.jpg",
+        "clip": "screens/showcase-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-boost-android",
+    "name": "Set up Boost",
+    "group": "Remote servers",
+    "step": "boost",
+    "what": "Remote servers has Set up Boost. It fills the name and address, warns that prompts leave the phone, links Get a key, and says where the key is kept on this phone.",
+    "file": "screens/boost-android.jpg",
+    "clip": "screens/boost-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/boost-android.jpg",
+        "clip": "screens/boost-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-badges-android",
+    "name": "Remote text models show what they can do",
+    "group": "Remote servers",
+    "step": "badges",
+    "what": "After Test connection, each model the server offers shows Vision, Tools and Thinking badges, so you pick one that fits.",
+    "file": "screens/badges-android.jpg",
+    "clip": "screens/badges-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/badges-android.jpg",
+        "clip": "screens/badges-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-picker-android",
+    "name": "Model list in chat shows the same badges",
+    "group": "Chat",
+    "step": "picker",
+    "what": "The in-chat model list shows each remote model with its Vision, Tools and Thinking badges.",
+    "file": "screens/picker-android.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/picker-android.jpg"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-effort-android",
+    "name": "Thinking effort",
+    "group": "Chat",
+    "step": "effort",
+    "what": "Chat settings set how long the model thinks before it answers. The line under it says what the current model does at that level.",
+    "file": "screens/effort-android.jpg",
+    "clip": "screens/effort-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/effort-android.jpg",
+        "clip": "screens/effort-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-chip-android",
+    "name": "Suggested next message",
+    "group": "Chat",
+    "step": "chip",
+    "what": "After each reply, one short next message shows under it. Tap it to send it.",
+    "file": "screens/chip-android.jpg",
+    "clip": "screens/chip-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/chip-android.jpg",
+        "clip": "screens/chip-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  },
+  {
+    "id": "m-language-android",
+    "name": "App language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > Language lists every app language, now with Hindi, Marathi, Gujarati, Telugu, Tamil, Kannada, Malayalam, Bengali, Punjabi, Odia and Assamese. On desktop it also has Reply in my language and Check spelling.",
+    "file": "screens/language-android.jpg",
+    "clip": "screens/language-android.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Android",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/language-android.jpg",
+        "clip": "screens/language-android.mp4"
+      }
+    ],
+    "platform": "Android"
+  }
+]
