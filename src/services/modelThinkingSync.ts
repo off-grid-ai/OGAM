@@ -7,18 +7,20 @@
  * SINGLETON, like loadPolicySync: repeated calls return the same unsubscribe.
  */
 import { useAppStore, useRemoteServerStore } from '../stores';
+import { selectedTextModelIdOf } from './activeModelService/selectedTextModel';
 
-/** The active text model's key in settings.thinkingByModel; remote preferred over local, the same
- *  rule as useActiveTextModel. */
+/** The active text model's key in settings.thinkingByModel; remote preferred over local, and the
+ *  local id chosen the way useActiveTextModel chooses it (selectedTextModelIdOf), so the thinking
+ *  switch belongs to the model the chat shows. */
 function modelThinkingKey(i: {
   activeServerId: string | null;
   activeRemoteTextModelId: string | null;
-  activeModelId: string | null;
+  localModelId: string | null;
 }): string | null {
   if (i.activeServerId && i.activeRemoteTextModelId) {
     return `remote:${i.activeServerId}:${i.activeRemoteTextModelId}`;
   }
-  return i.activeModelId ? `local:${i.activeModelId}` : null;
+  return i.localModelId ? `local:${i.localModelId}` : null;
 }
 
 let activeUnsubscribe: (() => void) | null = null;
@@ -31,7 +33,7 @@ export function startModelThinkingSync(): () => void {
       modelThinkingKey({
         activeServerId: remote.activeServerId,
         activeRemoteTextModelId: remote.activeRemoteTextModelId,
-        activeModelId: useAppStore.getState().activeModelId,
+        localModelId: selectedTextModelIdOf(useAppStore.getState()),
       }),
     );
   };
