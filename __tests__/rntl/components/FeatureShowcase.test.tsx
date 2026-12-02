@@ -160,23 +160,25 @@ describe('FeatureShowcase', () => {
     expect(view.queryByTestId('feature-showcase')).toBeNull();
   });
 
-  it('shows the kicker, a card per feature with its words and tag, and a pip per card', () => {
+  it('shows the kicker, a card per feature with its words and Pro badge, and a pip per card', () => {
     const features = showcaseFeatures(fresh, openers(), true);
     const view = render(<FeatureShowcase features={features} active={false} />);
     expect(view.getByText('What you can do')).toBeTruthy();
     const card = (key: string) => view.getByTestId(`feature-showcase-${key}`);
     const of = (key: string) => features.find(f => f.key === key)!;
-    // A free phone card: its words, no tag.
+    // A free phone card: its words, no badge.
     expect(card('image')).toHaveTextContent(`${of('image').title}${of('image').line}`);
     expect(card('image').props.accessibilityLabel).toBe(`${of('image').title} ${of('image').line}`);
-    // A phone Pro card says Pro; a desktop card says On your computer; a desktop Pro card says both.
-    const tagOf = (key: string) => view.getAllByText(/^(Pro|On your computer|On your computer · Pro)$/).find(tag => card(key).findAll(n => n === tag).length > 0);
-    expect(tagOf('image')).toBeUndefined();
-    expect(tagOf('video')).toHaveTextContent('Pro');
+    // Pro is a crown badge on the corner, not a line of text; a computer card needs no badge (its icon
+    // says computer). Both still say so to a screen reader.
+    const badge = (key: string) => view.queryByTestId(`feature-showcase-${key}-pro`);
+    expect(view.queryByText(/^(Pro|On your computer|On your computer · Pro)$/)).toBeNull();
+    expect(badge('image')).toBeNull();
+    expect(badge('video')).toBeTruthy();
     expect(card('video').props.accessibilityLabel).toBe(`${of('video').title} ${of('video').line} Pro.`);
-    expect(tagOf('mac-models')).toHaveTextContent('On your computer');
+    expect(badge('mac-models')).toBeNull();
     expect(card('mac-models').props.accessibilityLabel).toBe(`${of('mac-models').title} ${of('mac-models').line} On your computer.`);
-    expect(tagOf('mac-recall')).toHaveTextContent('On your computer · Pro');
+    expect(badge('mac-recall')).toBeTruthy();
     expect(card('mac-recall').props.accessibilityLabel).toMatch(/ On your computer\. Pro\.$/);
     // A title may run to two lines, not be cut at one.
     expect(view.getByText(of('mac-dictation').title).props.numberOfLines).toBe(2);

@@ -42,6 +42,7 @@ export interface BuildSyncEngineArgs {
 export function buildSyncEngine(args: BuildSyncEngineArgs): {
   engine: SyncEngine;
   transport: MultiTransportBridge;
+  lanTransport: RnTcpTransport;
 } {
   const lanTransport = new RnTcpTransport(args.tcpModule, rnByteCodec);
   const additionalRoutes = args.additionalRoutes ?? [];
@@ -77,5 +78,5 @@ export function buildSyncEngine(args: BuildSyncEngineArgs): {
     onAppMessage: args.onAppMessage,
     cap: args.cap,
   });
-  return { engine, transport };
+  return { engine, transport, lanTransport };
 }

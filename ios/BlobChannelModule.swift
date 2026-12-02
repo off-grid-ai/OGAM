@@ -46,7 +46,9 @@ final class BlobChannelModule: RCTEventEmitter {
   ) {
     work.async {
       resolve(BlobChannelSupport.interfaceCandidates().map { candidate in
-        ["host": candidate.host, "interfaceName": candidate.interfaceName]
+        var entry: [String: Any] = ["host": candidate.host, "interfaceName": candidate.interfaceName]
+        if let prefix = candidate.prefixLength { entry["prefixLength"] = prefix }
+        return entry
       })
     }
   }
