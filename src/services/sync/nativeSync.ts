@@ -96,6 +96,14 @@ export interface NativeSync {
   setBrowsing(next: boolean): Promise<boolean>;
   isBrowsing(): boolean;
   pair(device: DeviceInfo, passphrase: string): Promise<PairedDevice>;
+  /** The device id listening at host:port, without pairing; undefined when nothing answers. */
+  identify(host: string, port: number, timeoutMs?: number): Promise<string | undefined>;
+  /** A licence member's address heard through mesh gossip: resume or join it as if mDNS found it. */
+  meetAnnounced(device: DiscoveredDevice): void;
+  /** Every private route a peer announced (Wi-Fi, Tailscale), so healing can reach it anywhere. */
+  noteRoutes(deviceId: string, routes: readonly { host: string; port: number }[]): void;
+  /** Listen again if the OS took the listening socket while the app was suspended. */
+  ensureListening(): Promise<boolean>;
   cancelPairing(deviceId: string): Promise<boolean>;
   listPairingAttempts(): PairingAttemptSnapshot[];
   dismissPairingAttempt(attemptId: string): boolean;
@@ -161,7 +169,7 @@ export function createNativeSync(
       );
     }
   }
-  const { engine, transport } = buildSyncEngine({
+  const { engine, transport, lanTransport } = buildSyncEngine({
     localDevice,
     tcpModule: TcpSocket as unknown as RnTcpModule,
     getPassphrase: cbs.getPassphrase,
@@ -422,6 +430,10 @@ export function createNativeSync(
     },
     isBrowsing: () => orchestrator.isBrowsing(),
     pair: (device, passphrase) => engine.pair(device, passphrase),
+    identify: (host, port, timeoutMs) => engine.identify(host, port, timeoutMs),
+    ensureListening: () => lanTransport.ensureListening(),
+    meetAnnounced: device => orchestrator.noteAnnounced(device),
+    noteRoutes: (deviceId, routes) => orchestrator.noteRoutes(deviceId, routes),
     cancelPairing: deviceId => engine.cancelPairing(deviceId),
     listPairingAttempts: () => engine.listPairingAttempts(),
     dismissPairingAttempt: attemptId => engine.dismissPairingAttempt(attemptId),
