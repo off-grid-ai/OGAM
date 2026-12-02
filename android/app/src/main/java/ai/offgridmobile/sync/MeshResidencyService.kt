@@ -32,8 +32,15 @@ class MeshResidencyService : Service() {
     /**
      * Wi-Fi stays up and multicast stays delivered while the mesh is resident. Without them Wi-Fi
      * power-save with the screen off drops mDNS and lets the link go quiet, and paired devices lose
-     * each other (OGAD#276). No CPU wake lock: the orchestrator heals the session whenever the phone
-     * wakes, and holding the CPU for hours is what Play's battery vitals flag.
+     * each other (OGAD#276).
+     *
+     * Before Android 14 the high-performance lock holds with the screen off. From Android 14 the
+     * same lock is low-latency mode, which holds only while the screen is on, so it no longer
+     * protects a screen-off link. There the recovery path is the rest of this service: the
+     * foreground service keeps the listener and process alive, the multicast lock keeps mDNS
+     * delivered, and the orchestrator heals a dropped session on every route the peer announced
+     * (Wi-Fi or Tailscale) as soon as the radio is back. No CPU wake lock: holding the CPU for hours
+     * is what Play's battery vitals flag.
      */
     private var wifiLock: WifiManager.WifiLock? = null
     private var multicastLock: WifiManager.MulticastLock? = null
