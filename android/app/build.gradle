@@ -218,6 +218,9 @@ dependencies {
     // Play AI packs: the state and location of the bundled chat model's packs (bundledmodel/).
     implementation("com.google.android.play:ai-delivery:0.2.0-beta01")
 
+    // Block Store: the device id and Pro licence outlive a reinstall on this phone (reinstall/).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
+
     // Coroutines for async operations (used by LocalDreamModule)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 

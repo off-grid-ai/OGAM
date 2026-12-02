@@ -51,6 +51,7 @@ class MainApplication : Application(), ReactApplication {
           add(BlobChannelPackage())
           add(EnginePackPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
+          add(ai.offgridmobile.reinstall.ReinstallStorePackage())
         },
       // A fatal JS error still crashes the app, as React Native's default does, but with its JS
       // stack as frames so Play Console can show and group it.

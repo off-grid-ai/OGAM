@@ -87,6 +87,58 @@ describe('deviceFingerprint', () => {
     expect(items.get('off-grid-device-fingerprint')).toBe(ids[0]);
   });
 
+  describe('after a reinstall on Android (the Keychain is wiped, Block Store is not)', () => {
+    /** Block Store as the phone keeps it: what was set comes back after the app is reinstalled. */
+    const blockStore = (items: Map<string, string>) => {
+      const rn = require('react-native');
+      rn.Platform.OS = 'android';
+      rn.NativeModules.ReinstallStore = {
+        get: async (key: string) => items.get(key) ?? null,
+        set: async (key: string, value: string) => {
+          items.set(key, value);
+          return true;
+        },
+        remove: async (key: string) => items.delete(key),
+      };
+    };
+    const emptyKeychain = (saved: Map<string, string>) => ({
+      getGenericPassword: jest.fn(async () => false),
+      setGenericPassword: jest.fn(
+        async (_user: string, password: string, { service }: { service: string }) => {
+          saved.set(service, password);
+          return true;
+        },
+      ),
+      ACCESSIBLE: { AFTER_FIRST_UNLOCK: 'AfterFirstUnlock' },
+    });
+
+    it('keeps the id the phone had, so the licence finds its own seat', async () => {
+      const kept = new Map([['ai.offgrid.device-fingerprint', 'kept-fp']]);
+      const keychain = new Map<string, string>();
+      jest.doMock('react-native-keychain', () => emptyKeychain(keychain));
+      blockStore(kept);
+      const {
+        getDeviceFingerprintStrict,
+      } = require('../../../pro/licensing/deviceFingerprint');
+
+      expect(await getDeviceFingerprintStrict()).toBe('kept-fp');
+      expect(keychain.get('off-grid-device-fingerprint')).toBe('kept-fp');
+    });
+
+    it('a first install keeps its new id for the next reinstall', async () => {
+      const kept = new Map<string, string>();
+      jest.doMock('react-native-keychain', () => emptyKeychain(new Map()));
+      blockStore(kept);
+      const {
+        getDeviceFingerprintStrict,
+      } = require('../../../pro/licensing/deviceFingerprint');
+
+      const fp = await getDeviceFingerprintStrict();
+
+      expect(kept.get('ai.offgrid.device-fingerprint')).toBe(fp);
+    });
+  });
+
   describe('after an OS update breaks the Keystore key (Android 17)', () => {
     const KEYSTORE_ERROR = 'Wrapped error: Keystore operation failed';
 
