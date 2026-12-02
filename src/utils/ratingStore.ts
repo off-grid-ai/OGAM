@@ -1,5 +1,5 @@
 import { Linking, Platform } from 'react-native';
-import { getInstallerPackageName } from 'react-native-device-info';
+import { getBundleId, getInstallerPackageName } from 'react-native-device-info';
 
 /**
  * Where a rating for this install counts: the store that installed the app.
@@ -9,7 +9,8 @@ import { getInstallerPackageName } from 'react-native-device-info';
  * known store (a website download, adb) keeps the Play listing.
  */
 
-const PACKAGE = 'ai.offgridmobile';
+/** This build's own package: co.getoffgridai from Google Play, ai.offgridmobile from every other store. */
+const PACKAGE = getBundleId();
 
 export type RatingStoreId = 'app_store' | 'play' | 'galaxy' | 'appgallery' | 'xiaomi';
 
