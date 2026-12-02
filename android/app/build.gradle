@@ -94,11 +94,15 @@ android {
     externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
     sourceSets.main.assets.srcDir("../../.video-build/hexagon-assets")
     defaultConfig {
-        applicationId "ai.offgridmobile"
+        // Google Play lists the app as co.getoffgridai (a new listing, 2 Dec 2026). The website, GitHub and every
+        // other store keep ai.offgridmobile so their installs still update. The Play AAB passes
+        // -PoffgridApplicationId=co.getoffgridai (fastlane android lanes, scripts/release.sh); everything else
+        // builds the default.
+        applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1796126982
-        versionName "0.0.128"
+        versionCode 1796218762
+        versionName "0.0.129"
         // An engine pack fits only the llama.rn Java/JS bridge this APK carries (see enginepack/).
         def llamaRn = new groovy.json.JsonSlurper().parse(file("../../node_modules/llama.rn/package.json"))
         buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaRn.offgrid?.engineBridge ?: ''}\""

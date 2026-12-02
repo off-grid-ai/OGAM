@@ -188,9 +188,12 @@ end
 # ── Android ────────────────────────────────────────────────────────────────
 
 platform :android do
+  # The Play AAB carries Play's package name (Appfile package_name); see android/app/build.gradle.
+  PLAY_BUILD = { "offgridApplicationId" => CredentialsManager::AppfileConfig.try_fetch_value(:package_name) }.freeze
+
   desc "Build a signed release AAB locally - NO upload. Artifact for testing the pipeline."
   lane :build do
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
     aab = File.join(REPO_ROOT, "android/app/build/outputs/bundle/release/app-release.aab")
     UI.user_error!("AAB not found at #{aab}") unless File.exist?(aab)
     UI.success("Built signed release AAB (no upload): #{aab}")
@@ -242,7 +245,7 @@ platform :android do
 
   desc "Build a dev/beta AAB and upload to Play open testing"
   lane :beta do
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
     upload_android_beta
   end
 
@@ -254,7 +257,7 @@ platform :android do
   desc "Build a production AAB and upload to the Play Store production track"
   lane :release do
     require_env("PLAY_STORE_JSON_KEY_PATH")
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
     upload_to_play_store(
       track: "production",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",

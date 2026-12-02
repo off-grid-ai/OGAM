@@ -37,6 +37,36 @@ describe('ratingStore - the installer picks the store', () => {
   });
 });
 
+describe('ratingStore - links name the package this build was installed as', () => {
+  beforeEach(() => setOS('android'));
+
+  const storeFor = async (bundleId: string, source: string) => {
+    let pick: typeof ratingStore = ratingStore;
+    jest.isolateModules(() => {
+      const deviceInfo = require('react-native-device-info');
+      deviceInfo.getBundleId.mockReturnValue(bundleId);
+      deviceInfo.getInstallerPackageName.mockResolvedValue(source);
+      pick = require('../../../src/utils/ratingStore').ratingStore;
+    });
+    return pick();
+  };
+
+  afterEach(() => (require('react-native-device-info').getBundleId as jest.Mock).mockReturnValue('ai.offgridmobile'));
+
+  it('sends a Google Play install to the co.getoffgridai listing', async () => {
+    await expect(storeFor('co.getoffgridai', 'com.android.vending')).resolves.toMatchObject({
+      appUrl: 'market://details?id=co.getoffgridai',
+      webUrl: 'https://play.google.com/store/apps/details?id=co.getoffgridai',
+    });
+  });
+
+  it('keeps an ai.offgridmobile install from another store on its own listing', async () => {
+    await expect(storeFor('ai.offgridmobile', 'com.sec.android.app.samsungapps')).resolves.toMatchObject({
+      appUrl: 'samsungapps://ProductDetail/ai.offgridmobile',
+    });
+  });
+});
+
 describe('openStoreListing - store app first, else the web page', () => {
   beforeEach(() => openURL.mockReset());
 
