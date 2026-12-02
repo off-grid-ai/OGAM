@@ -4,11 +4,18 @@ import {
   FEATURE_NAMES,
   type FeatureSwitches,
 } from '@offgrid/features';
-import { AppState, Text, View, useWindowDimensions } from 'react-native';
+import {
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { ScrollView } from '../../../components/ScrollView';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
+import IconMC from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { useTheme, useThemedStyles } from '../../../theme';
 import type { ThemeColors } from '../../../theme';
@@ -396,15 +403,16 @@ export const FeatureShowcase: React.FC<{
             testID={`feature-showcase-${feature.key}`}
             style={[styles.card, { width: cardWidth }]}
           >
-            {feature.pro || feature.mac ? (
-              <Text style={styles.proTag}>
-                {[
-                  feature.mac ? 'On your computer' : null,
-                  feature.pro ? 'Pro' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
+            {/* Pro is a crown badge on the card's corner, half on and half off (the crown Home uses for
+                Pro), not a line of its own: the tag ate a whole line (Mac, 2026-12-02). A computer card
+                needs no badge: its own icon says computer. */}
+            {feature.pro ? (
+              <View
+                style={styles.proBadge}
+                testID={`feature-showcase-${feature.key}-pro`}
+              >
+                <IconMC name="crown" size={BADGE} color={colors.primary} />
+              </View>
             ) : null}
             <View style={styles.cardTop}>
               <Icon
@@ -457,6 +465,10 @@ export const FeatureShowcase: React.FC<{
 };
 
 const ICON = 16;
+const BADGE = 12;
+const BADGE_BOX = 22;
+/** How far the badge reaches past the card's top and right edges: under the 8 pt gap between cards. */
+const BADGE_OUT = 7;
 const TITLE_LINE = 18;
 
 /** Grows the 20 pt pip row's targets to 44 pt. */
@@ -473,18 +485,23 @@ const createStyles = (colors: ThemeColors) => ({
     color: colors.textMuted,
   },
   // Full bleed to the screen edge so the next card peeks in; the track keeps the page gutter.
-  scroller: { marginHorizontal: -SPACING.xl },
+  scroller: { marginHorizontal: -SPACING.xl, marginTop: -BADGE_OUT },
   // The extra right padding lets the last card snap to the gutter like the others, so its index is exact.
+  // The top padding keeps the Pro badge's upper half inside the scroller, which clips its content;
+  // the scroller's negative margin gives that space back.
   track: {
+    paddingTop: BADGE_OUT,
     paddingLeft: SPACING.xl,
     paddingRight: SPACING.xl + PEEK,
     gap: SPACING.sm,
   },
   card: {
     ...cardSurface(colors),
-    padding: SPACING.lg,
+    // Tighter top and bottom than the sides: two short lines read lost in a tall card (Mac, 2026-12-02).
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
     gap: SPACING.xs,
-    // The row is as tall as its tallest card (one with a tag); the rest centre, not sit high.
+    // The row is as tall as its tallest card (a two-line title); the rest centre, not sit high.
     justifyContent: 'center' as const,
   },
   // The icon sits on the title's first line; the line below runs the card's full width.
@@ -495,10 +512,20 @@ const createStyles = (colors: ThemeColors) => ({
   },
   // Centred on the title's first line: the line is TITLE_LINE tall, the icon ICON.
   icon: { marginTop: (TITLE_LINE - ICON) / 2 },
-  proTag: {
-    ...TYPOGRAPHY.label,
-    textTransform: 'uppercase' as const,
-    color: colors.textMuted,
+  // Sits on the top-right corner itself, like a notification badge (Mac, 2026-12-02). It reaches
+  // BADGE_OUT past the right edge: less than the gap between cards, so it never covers the next one.
+  proBadge: {
+    position: 'absolute' as const,
+    top: -BADGE_OUT,
+    right: -BADGE_OUT,
+    width: BADGE_BOX,
+    height: BADGE_BOX,
+    borderRadius: BADGE_BOX / 2,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: colors.background,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.primary,
   },
   // Card title and line use the doc's card roles (h3, bodySmall), not the screen title's.
   title: {
