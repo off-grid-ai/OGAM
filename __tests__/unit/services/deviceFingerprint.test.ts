@@ -48,6 +48,45 @@ describe('deviceFingerprint', () => {
     expect(setSpy.mock.calls[0][1]).toBe(fp);
   });
 
+  it('gives every owner that asks at once on a fresh install the one id it saved', async () => {
+    // A keychain that holds what is saved, read back with a delay, as the first launch's oplog,
+    // Sync and licence all ask before any of them has saved (hand test 2 Dec 2026: Sync kept one id,
+    // the licence registered another, and Pro dropped).
+    const items = new Map<string, string>();
+    const later = <T,>(value: T) =>
+      new Promise<T>(resolve => setTimeout(() => resolve(value), 5));
+    jest.doMock('react-native-keychain', () => ({
+      getGenericPassword: jest.fn(({ service }: { service: string }) =>
+        later(
+          items.has(service)
+            ? { username: 'fingerprint', password: items.get(service) }
+            : false,
+        ),
+      ),
+      setGenericPassword: jest.fn(
+        (_username: string, password: string, { service }: { service: string }) => {
+          items.set(service, password);
+          return later(true);
+        },
+      ),
+      ACCESSIBLE: { AFTER_FIRST_UNLOCK: 'AfterFirstUnlock' },
+    }));
+    const {
+      getDeviceFingerprint,
+      getDeviceFingerprintStrict,
+    } = require('../../../pro/licensing/deviceFingerprint');
+
+    const ids = await Promise.all([
+      getDeviceFingerprintStrict(),
+      getDeviceFingerprintStrict(),
+      getDeviceFingerprint(),
+      getDeviceFingerprintStrict(),
+    ]);
+
+    expect(new Set(ids).size).toBe(1);
+    expect(items.get('off-grid-device-fingerprint')).toBe(ids[0]);
+  });
+
   describe('after an OS update breaks the Keystore key (Android 17)', () => {
     const KEYSTORE_ERROR = 'Wrapped error: Keystore operation failed';
 
