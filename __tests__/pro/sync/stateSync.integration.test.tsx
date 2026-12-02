@@ -792,7 +792,8 @@ describe('Pro mobile state sync journey', () => {
     }
     remoteState.requestSync(mobile.id);
     await waitFor(() => {
-      expect(ui!.getByText(/^(?:[1-9]\d?|100)%$/)).toBeTruthy();
+      // The percentage fills a ring around the bell and is read out in its label.
+      expect(ui!.getByTestId('home-notifications-syncing')).toBeTruthy();
       expect(
         ui!.getByLabelText(
           /^Syncing, (?:[1-9]\d?|100) percent\. Notifications$/,
