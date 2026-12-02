@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Handler
@@ -27,6 +28,40 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class MeshResidencyService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * Wi-Fi stays up and multicast stays delivered while the mesh is resident. Without them Wi-Fi
+     * power-save with the screen off drops mDNS and lets the link go quiet, and paired devices lose
+     * each other (OGAD#276). No CPU wake lock: the orchestrator heals the session whenever the phone
+     * wakes, and holding the CPU for hours is what Play's battery vitals flag.
+     */
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        wifiLock = runCatching {
+            @Suppress("DEPRECATION")
+            wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "offgrid:mesh").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        multicastLock = runCatching {
+            wifi.createMulticastLock("offgrid:mesh").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+    }
+
+    private fun releaseNetworkLocks() {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        runCatching { multicastLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
+        multicastLock = null
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val generation = intent?.getLongExtra(EXTRA_GENERATION, -1L) ?: -1L
@@ -76,6 +111,7 @@ class MeshResidencyService : Service() {
     }
 
     override fun onDestroy() {
+        releaseNetworkLocks()
         residencyRequested.set(false)
         markUnexpectedStop()
         super.onDestroy()
