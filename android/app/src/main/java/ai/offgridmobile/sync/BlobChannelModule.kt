@@ -45,6 +45,7 @@ class BlobChannelModule(
                     Arguments.createMap().apply {
                         putString("host", candidate.host)
                         putString("interfaceName", candidate.interfaceName)
+                        candidate.prefixLength?.let { putInt("prefixLength", it) }
                     },
                 )
             }
