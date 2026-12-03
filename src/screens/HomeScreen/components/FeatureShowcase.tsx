@@ -21,6 +21,7 @@ import { useTheme, useThemedStyles } from '../../../theme';
 import type { ThemeColors } from '../../../theme';
 import { cardSurface } from '../../../theme/surface';
 import { SPACING, TYPOGRAPHY } from '../../../constants';
+import { useWideLayout } from '../../../hooks/useWideLayout';
 import { boostPromoCopy } from '@offgrid/models';
 
 const BOOST_COPY = boostPromoCopy('phone');
@@ -43,6 +44,8 @@ export interface ShowcaseFeature {
 // Slow enough to read a card and look away; a fast turn read as a rotating ad (hand test 82).
 const SHOWCASE_MS = 8000;
 const PEEK = 28;
+/** The narrowest a card gets in the wide grid. */
+const GRID_CARD_MIN = 240;
 
 export interface FeatureUse {
   imagesMade: number;
@@ -294,6 +297,9 @@ export const FeatureShowcase: React.FC<{
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { width: windowWidth } = useWindowDimensions();
+  // A wide window (iPad, DeX) has room for every card at once: a grid, nothing hidden behind a swipe.
+  const { wide } = useWideLayout();
+  const [gridWidth, setGridWidth] = useState(0);
   // The row's own width, not the window's: on an iPad or a DeX window Home sits in a reading column.
   const [frameWidth, setFrameWidth] = useState(0);
   const cardWidth = (frameWidth || windowWidth) - SPACING.xl * 2 - PEEK;
@@ -332,14 +338,14 @@ export const FeatureShowcase: React.FC<{
   );
 
   useEffect(() => {
-    if (!active || !appActive || touching || features.length < 2)
+    if (wide || !active || !appActive || touching || features.length < 2)
       return undefined;
     const timer = setInterval(
       () => jumpTo((indexRef.current + 1) % features.length),
       SHOWCASE_MS,
     );
     return () => clearInterval(timer);
-  }, [active, appActive, touching, features.length, jumpTo, holdSince]);
+  }, [wide, active, appActive, touching, features.length, jumpTo, holdSince]);
 
   if (features.length === 0) return null;
 
@@ -370,6 +376,68 @@ export const FeatureShowcase: React.FC<{
   const pipWidth =
     rowWidth > 0 ? Math.min(44, rowWidth / features.length) : undefined;
 
+  const renderCard = (feature: ShowcaseFeature, style: object) => (
+    <AnimatedPressable
+      key={feature.key}
+      hapticType="selection"
+      onPress={() => {
+        if (Date.now() < movingUntil.current) return;
+        feature.onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${feature.title} ${feature.line}${
+        feature.mac ? ' On your computer.' : ''
+      }${feature.pro ? ' Pro.' : ''}`}
+      testID={`feature-showcase-${feature.key}`}
+      style={style}
+    >
+      {/* Pro is a crown badge on the card's corner, half on and half off (the crown Home uses for
+          Pro), not a line of its own: the tag ate a whole line (Mac, 2026-12-02). A computer card
+          needs no badge: its own icon says computer. */}
+      {feature.pro ? (
+        <View
+          style={styles.proBadge}
+          testID={`feature-showcase-${feature.key}-pro`}
+        >
+          <IconMC name="crown" size={BADGE} color={colors.primary} />
+        </View>
+      ) : null}
+      <View style={styles.cardTop}>
+        <Icon
+          name={feature.icon}
+          size={ICON}
+          color={colors.textSecondary}
+          style={styles.icon}
+        />
+        <Text style={styles.title} numberOfLines={2}>
+          {feature.title}
+        </Text>
+      </View>
+      <View style={styles.lineRow}>
+        {/* Wide cards are narrower than a phone's: the line gets a second line rather than an ellipsis. */}
+        <Text style={styles.line} numberOfLines={wide ? 2 : 1}>
+          {feature.line}
+        </Text>
+        <Icon name="arrow-right" size={16} color={colors.primary} />
+      </View>
+    </AnimatedPressable>
+  );
+
+  // As many columns as fit at GRID_CARD_MIN each, at least two; every card the same width, a short last row too.
+  const gridColumns = Math.max(2, Math.floor((gridWidth + SPACING.sm) / (GRID_CARD_MIN + SPACING.sm)));
+  const gridCardWidth = gridWidth > 0 ? (gridWidth - SPACING.sm * (gridColumns - 1)) / gridColumns : undefined;
+
+  if (wide) {
+    return (
+      <View style={styles.showcase} testID="feature-showcase">
+        <Text style={styles.kicker}>What you can do</Text>
+        <View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
+          {features.map(feature => renderCard(feature, [styles.card, { width: gridCardWidth }]))}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.showcase} testID="feature-showcase">
       <Text style={styles.kicker}>What you can do</Text>
@@ -391,51 +459,7 @@ export const FeatureShowcase: React.FC<{
         style={styles.scroller}
         onLayout={event => setFrameWidth(event.nativeEvent.layout.width)}
       >
-        {features.map(feature => (
-          <AnimatedPressable
-            key={feature.key}
-            hapticType="selection"
-            onPress={() => {
-              if (Date.now() < movingUntil.current) return;
-              feature.onPress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`${feature.title} ${feature.line}${
-              feature.mac ? ' On your computer.' : ''
-            }${feature.pro ? ' Pro.' : ''}`}
-            testID={`feature-showcase-${feature.key}`}
-            style={[styles.card, { width: cardWidth }]}
-          >
-            {/* Pro is a crown badge on the card's corner, half on and half off (the crown Home uses for
-                Pro), not a line of its own: the tag ate a whole line (Mac, 2026-12-02). A computer card
-                needs no badge: its own icon says computer. */}
-            {feature.pro ? (
-              <View
-                style={styles.proBadge}
-                testID={`feature-showcase-${feature.key}-pro`}
-              >
-                <IconMC name="crown" size={BADGE} color={colors.primary} />
-              </View>
-            ) : null}
-            <View style={styles.cardTop}>
-              <Icon
-                name={feature.icon}
-                size={ICON}
-                color={colors.textSecondary}
-                style={styles.icon}
-              />
-              <Text style={styles.title} numberOfLines={2}>
-                {feature.title}
-              </Text>
-            </View>
-            <View style={styles.lineRow}>
-              <Text style={styles.line} numberOfLines={1}>
-                {feature.line}
-              </Text>
-              <Icon name="arrow-right" size={16} color={colors.primary} />
-            </View>
-          </AnimatedPressable>
-        ))}
+        {features.map(feature => renderCard(feature, [styles.card, { width: cardWidth }]))}
       </ScrollView>
       {features.length > 1 ? (
         <View
@@ -492,6 +516,13 @@ const createStyles = (colors: ThemeColors) => ({
   // The extra right padding lets the last card snap to the gutter like the others, so its index is exact.
   // The top padding keeps the Pro badge's upper half inside the scroller, which clips its content;
   // the scroller's negative margin gives that space back.
+  // Wide: every card at once, two or more to a row as the column allows, each the same width.
+  grid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.sm,
+    paddingTop: BADGE_OUT,
+  },
   track: {
     paddingTop: BADGE_OUT,
     paddingLeft: SPACING.xl,
