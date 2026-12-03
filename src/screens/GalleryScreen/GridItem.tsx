@@ -7,7 +7,7 @@ import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { useThemedStyles } from '../../theme';
 import { GeneratedImage } from '../../types';
 import { resolveDocumentPath } from '../../utils/resolveDocumentPath';
-import { createStyles } from './styles';
+import { createStyles, useGalleryGrid } from './styles';
 
 interface GalleryGridItemProps {
   item: GeneratedImage;
@@ -29,6 +29,7 @@ export const GalleryGridItem: React.FC<GalleryGridItemProps> = ({
   onRemove,
 }) => {
   const styles = useThemedStyles(createStyles);
+  const { cellSize } = useGalleryGrid();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const imageState = failed ? 'unavailable' : loaded ? 'loaded' : 'loading';
@@ -42,7 +43,7 @@ export const GalleryGridItem: React.FC<GalleryGridItemProps> = ({
   return (
     <AnimatedEntry index={index} staggerMs={40} maxItems={15}>
       <TouchableOpacity
-        style={styles.gridItem}
+        style={[styles.gridItem, { width: cellSize, height: cellSize }]}
         onPress={failed && !isSelectMode ? onRemove : onPress}
         onLongPress={onLongPress}
         activeOpacity={0.8}
