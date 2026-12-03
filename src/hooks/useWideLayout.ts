@@ -1,9 +1,9 @@
 import { useWindowDimensions } from 'react-native';
 
 /** A window this wide or wider is a tablet, an iPad split, or a Samsung DeX window. */
-export const WIDE_LAYOUT_MIN_WIDTH = 768;
+const WIDE_LAYOUT_MIN_WIDTH = 768;
 /** The widest a reading column grows: chat, lists and settings stay easy to read on a big screen. */
-export const READING_COLUMN_MAX_WIDTH = 840;
+const READING_COLUMN_MAX_WIDTH = 840;
 
 export interface WideLayout {
   wide: boolean;
