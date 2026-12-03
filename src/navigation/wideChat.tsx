@@ -9,7 +9,7 @@ import { SPACING, TYPOGRAPHY } from '../constants';
 import { useWideLayout } from '../hooks/useWideLayout';
 
 /** The chats list beside the chat: wide enough for a title and its project tag. */
-export const CHATS_SIDEBAR_WIDTH = 340;
+const CHATS_SIDEBAR_WIDTH = 340;
 
 /**
  * Chats tab. On a phone, the list. On an iPad or a DeX window, the list beside an empty chat pane:
@@ -35,20 +35,26 @@ export const ChatsTabScreen: React.FC = () => {
   );
 };
 
-/** Chat route. On a wide window the chats list stays beside the conversation, and the conversation keeps a reading width. */
+/**
+ * Chat route. On a wide window the chats list stays beside the conversation, and the conversation keeps a
+ * reading width. The chat sits in the same place in the tree on every width, so crossing 768pt or the first
+ * send creating a chat never remounts it (a reply, queued messages and open pickers carry on).
+ */
 export const ChatRouteScreen: React.FC = () => {
   const { wide, width, columnInset } = useWideLayout();
   const styles = useThemedStyles(createStyles);
   const openConversationId = useChatStore(s => s.activeConversationId) ?? undefined;
   const hasChats = useChatStore(s => s.conversations.length > 0);
   // The first chat has nothing to sit beside: it takes the window until there is a list to pick from.
-  if (!wide || !hasChats) return <ChatScreen />;
+  const sidebar = wide && hasChats;
   return (
     <View style={styles.row}>
-      <View style={styles.sidebar}>
-        <ChatsListScreen openConversationId={openConversationId} />
-      </View>
-      <View style={[styles.detail, { paddingHorizontal: columnInset(width - CHATS_SIDEBAR_WIDTH) }]}>
+      {sidebar ? (
+        <View style={styles.sidebar}>
+          <ChatsListScreen openConversationId={openConversationId} />
+        </View>
+      ) : null}
+      <View style={[styles.detail, { paddingHorizontal: columnInset(sidebar ? width - CHATS_SIDEBAR_WIDTH : width) }]}>
         <ChatScreen />
       </View>
     </View>
