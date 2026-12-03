@@ -23,19 +23,29 @@ import { mobileGuideTopics } from './guideTopics';
 import { GuidePicture } from './GuidePicture';
 import { useGuideAction } from './useGuideAction';
 import { useWideLayout } from '../../hooks/useWideLayout';
+import { GuideTiles } from './GuideTiles';
+
+/** How many of the rest of a topic's group a wide page shows beside it. */
+const MORE_COUNT = 3;
 
 export const GuideTopicScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { params } = useRoute<RouteProp<RootStackParamList, 'GuideTopic'>>();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const topic = useMemo(() => mobileGuideTopics().find(t => t.id === params.id), [params.id]);
+  const topics = useMemo(() => mobileGuideTopics(), []);
+  const topic = useMemo(() => topics.find(t => t.id === params.id), [topics, params.id]);
+  // The rest of its group, for the wide page's "More like this".
+  const moreIds = useMemo(
+    () => (topic ? topics.filter(t => t.group === topic.group && t.id !== topic.id).slice(0, MORE_COUNT).map(t => t.id) : []),
+    [topics, topic],
+  );
   const actionFor = useGuideAction();
   const action = topic ? actionFor(topic) : null;
   const { wide } = useWideLayout();
   // Wide: the picture takes the window's height below the header, so the page is full top to bottom.
   const { height: windowHeight } = useWindowDimensions();
-  const widePictureHeight = Math.max(380, windowHeight - 200);
+  const widePictureHeight = Math.max(380, windowHeight - 140);
 
   const phonePictureHeight = topic?.media && topic.media.aspect > 1 ? 210 : 380;
   const pictureHeight = wide ? widePictureHeight : phonePictureHeight;
@@ -89,7 +99,7 @@ export const GuideTopicScreen: React.FC = () => {
                   </View>
                 )}
               </View>
-              <View style={wide ? styles.wideWords : styles.stack}>
+              <View style={wide ? [styles.wideWords, { height: widePictureHeight }] : styles.stack}>
                 {wide ? heading : null}
                 <Text style={styles.description}>{topic.description}</Text>
                 <View style={styles.highlights}>
@@ -101,6 +111,12 @@ export const GuideTopicScreen: React.FC = () => {
                   ))}
                 </View>
                 {wide ? <View style={styles.wideActions}>{actions}</View> : null}
+                {wide && moreIds.length > 0 ? (
+                  <View style={styles.more}>
+                    <Text style={styles.meta}>More like this</Text>
+                    <GuideTiles ids={moreIds} only onPick={id => navigation.push('GuideTopic', { id })} />
+                  </View>
+                ) : null}
               </View>
             </View>
           </ScrollView>
@@ -149,5 +165,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   wideRow: { flexDirection: 'row' as const, alignItems: 'flex-start' as const, gap: SPACING.xxl },
   widePicture: { flex: 3, minWidth: 0 },
   wideWords: { flex: 2, minWidth: 0, gap: SPACING.lg },
+  // Fills the words column below the actions: the page has no blank lower half.
+  more: { flex: 1, minHeight: 200, gap: SPACING.sm, marginTop: SPACING.md },
   wideActions: { flexDirection: 'row' as const, gap: SPACING.sm, marginTop: SPACING.sm },
 });
