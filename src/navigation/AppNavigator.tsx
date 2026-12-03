@@ -129,7 +129,7 @@ const mainTabsStyles = StyleSheet.create({
 /** On an iPad or a DeX window the tabs become a rail down the left edge. */
 const RAIL_WIDTH = 88;
 /** Tabs that lay out their own width beside the rail on a wide window. */
-const OWN_WIDTH_TABS = new Set(['HomeTab', 'ChatsTab']);
+const OWN_WIDTH_TABS = new Set(['HomeTab', 'ChatsTab', 'SettingsTab']);
 
 // Main Tab Navigator
 const MainTabs: React.FC = () => {

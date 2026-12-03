@@ -1,6 +1,7 @@
 import { AppSwitch } from '../components/AppSwitch';
 import React, { useEffect, useState } from 'react';
 import { View, Text, Alert } from 'react-native';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { ScrollView } from '../components/ScrollView';
 import { TouchableOpacity } from '../components/Touchable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -68,6 +69,7 @@ export const SettingsScreen: React.FC = () => {
   const focusTrigger = useFocusTrigger();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { wide } = useWideLayout();
   // Reactive: Pro sections registered at runtime (license-key activation re-runs
   // loadProFeatures) show up live without an app restart.
   const settingsSections = useSettingsSections();
@@ -174,6 +176,10 @@ export const SettingsScreen: React.FC = () => {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
+        {/* Wide (iPad, DeX): two columns that fill the window, Pro and the main settings on the left, the
+            rest on the right; a phone keeps the one list. */}
+        <View style={wide ? styles.wideColumns : undefined}>
+        <View style={wide ? styles.wideColumn : undefined}>
         {/* PRO Banner */}
         <ProUpsellBanner
           trigger={focusTrigger}
@@ -322,6 +328,8 @@ export const SettingsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
+        </View>
+        <View style={wide ? styles.wideColumn : undefined}>
         {/* Features a person can turn off: Vault and Scribe. */}
         <SettingsFeatureSwitchesSection focusTrigger={focusTrigger} styles={styles} colors={colors} />
 
@@ -431,6 +439,8 @@ export const SettingsScreen: React.FC = () => {
           </AnimatedEntry>
         )}
 
+        </View>
+        </View>
         <MadeWithLove />
         {__DEV__ && (
           <DebugLogsScreen

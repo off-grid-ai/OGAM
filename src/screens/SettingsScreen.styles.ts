@@ -10,6 +10,16 @@ import { cardSurface } from '../theme/surface';
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: { flex: 1, backgroundColor: colors.background },
   scrollView: { flex: 1 },
+  // Wide: two columns side by side that share the window.
+  wideColumns: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: SPACING.xl,
+  },
+  wideColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
   content: {
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.lg,
