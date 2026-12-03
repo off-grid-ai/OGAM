@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Dimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { AppSheet } from '../../components/AppSheet';
 import { VoiceModelsUpsell } from './VoiceModelsUpsell';
 import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
@@ -16,8 +16,9 @@ type Props = {
 };
 
 // The pro Voice panel is a ScrollView, which collapses to zero height inside a
-// content-sized sheet. Give the content a definite height so it renders.
-const PANEL_HEIGHT = Math.round(Dimensions.get('window').height * 0.6);
+// content-sized sheet. Give the content a definite height so it renders: 60% of the
+// window as it is now (iPad and DeX windows resize while the app runs).
+const PANEL_SHARE = 0.6;
 
 /**
  * Voice (TTS) model picker — reuses the pro Voice panel (engine selection +
@@ -31,6 +32,7 @@ export const VoiceModelsSheet: React.FC<Props> = ({
   onBackToModels,
 }) => {
   const styles = useThemedStyles(createStyles);
+  const { height: windowHeight } = useWindowDimensions();
   const getPro = useGetPro();
   // Reactive: picks up the pro Voice panel live when Pro is activated at runtime
   // (loadProFeatures registers the slot), without needing an app restart.
@@ -55,7 +57,7 @@ export const VoiceModelsSheet: React.FC<Props> = ({
       title="VOICE MODEL"
       enableDynamicSizing
     >
-      <View style={styles.content}>
+      <View style={[styles.content, { height: Math.round(windowHeight * PANEL_SHARE) }]}>
         {VoicePanel ? <VoicePanel /> : <VoiceModelsUpsell onGetPro={handleGetPro} />}
       </View>
     </AppSheet>
@@ -63,5 +65,5 @@ export const VoiceModelsSheet: React.FC<Props> = ({
 };
 
 const createStyles = (_colors: ThemeColors) => ({
-  content: { height: PANEL_HEIGHT },
+  content: {},
 });

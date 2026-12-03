@@ -1,4 +1,3 @@
-import { Dimensions } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { SPACING } from '../../constants';
 
@@ -24,9 +23,10 @@ export const createImageStyles = (colors: ThemeColors, _shadows: ThemeShadows) =
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
   },
+  // Shares of the viewer, not the window size at load: iPad and DeX windows resize while it is open.
   fullscreenImage: {
-    width: Dimensions.get('window').width,
-    height: Dimensions.get('window').height * 0.7,
+    width: '100%' as const,
+    height: '70%' as const,
   },
   // The actions share the screen's width: any number of them fits on the narrowest phone.
   imageViewerActions: {

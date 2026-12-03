@@ -20,7 +20,11 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     right: 0,
     bottom: 0,
   },
+  // On a wide window (iPad, DeX) a sheet keeps a comfortable width, centred, instead of spanning the screen.
   sheet: {
+    width: '100%' as const,
+    maxWidth: 640,
+    alignSelf: 'center' as const,
     overflow: 'hidden' as const,
     ...shadows.large,
   },
