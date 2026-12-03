@@ -293,8 +293,10 @@ export const FeatureShowcase: React.FC<{
   const active = useIsFocused() && uncovered;
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { width } = useWindowDimensions();
-  const cardWidth = width - SPACING.xl * 2 - PEEK;
+  const { width: windowWidth } = useWindowDimensions();
+  // The row's own width, not the window's: on an iPad or a DeX window Home sits in a reading column.
+  const [frameWidth, setFrameWidth] = useState(0);
+  const cardWidth = (frameWidth || windowWidth) - SPACING.xl * 2 - PEEK;
   const step = cardWidth + SPACING.sm;
   const scroller = useRef<ScrollView>(null);
   const [index, setIndex] = useState(0);
@@ -387,6 +389,7 @@ export const FeatureShowcase: React.FC<{
         scrollEventThrottle={32}
         contentContainerStyle={styles.track}
         style={styles.scroller}
+        onLayout={event => setFrameWidth(event.nativeEvent.layout.width)}
       >
         {features.map(feature => (
           <AnimatedPressable
