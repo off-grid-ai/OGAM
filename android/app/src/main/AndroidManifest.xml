@@ -16,6 +16,8 @@
     <!-- Requested only when the user opens the QR scanner. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Samsung DeX, Chromebooks and tablets with a keyboard and mouse have no touchscreen requirement. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- For haptic feedback -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -76,6 +78,10 @@
       tools:replace="android:appComponentFactory">
 
       <!-- GPU-accelerated LLM inference on Qualcomm SoCs -->
+      <!-- Samsung DeX: keep the app (and a loaded model) alive across the density change when DeX
+           starts or stops, and allow free-form windows. -->
+      <meta-data android:name="com.samsung.android.keepalive.density" android:value="true" />
+      <meta-data android:name="com.sec.android.support.multiwindow" android:value="true" />
       <uses-native-library android:name="libOpenCL.so" android:required="false" />
       <uses-native-library android:name="libvndksupport.so" android:required="false" />
       <uses-native-library android:name="libcdsprpc.so" android:required="false" />
@@ -83,7 +89,8 @@
         android:name=".MainActivity"
         android:supportsPictureInPicture="true"
         android:label="@string/app_name"
-        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+        android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode"
+        android:resizeableActivity="true"
         android:launchMode="singleTask"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/SplashTheme"

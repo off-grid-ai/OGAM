@@ -35,6 +35,7 @@ import { OFF_GRID_DESKTOP_URL } from '../constants';
 import { withUtm } from '../utils/utm';
 import { createStyles } from './RemoteServersScreen.styles';
 import { AliveScreen } from '../components/AliveScreen';
+import { WideAside } from './GuideScreen/WideAside';
 
 const DESKTOP_URL = withUtm(OFF_GRID_DESKTOP_URL, 'remote-servers');
 // Amber for a server not checked yet: the brand's palette has no amber, so it is named here.
@@ -185,215 +186,218 @@ export const RemoteServersScreen: React.FC = () => {
     <AliveScreen style={styles.container}>
       <ScreenHeader title="Remote servers" onBack={() => navigation.goBack()} />
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-      >
-        <Text style={styles.intro}>
-          Run models this phone cannot hold. Another machine on your network
-          does the work and the answer comes back here, over your own Wi-Fi.
-        </Text>
+      {/* Wide window: what this page gives you, beside it. */}
+      <WideAside pictureIds={['phone-sync', 'phone-models']}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.content}
+        >
+          <Text style={styles.intro}>
+            Run models this phone cannot hold. Another machine on your network
+            does the work and the answer comes back here, over your own Wi-Fi.
+          </Text>
 
-        <View style={styles.card}>
-          <View style={styles.cardRow}>
-            <View style={styles.cardTextCol}>
-              <Text style={styles.cardTitle}>Auto-discover on Wi-Fi</Text>
-              {/* Describes what is happening NOW, not what the default was: the old copy read
-                  "Off by default" while the switch was on. */}
-              <Text style={styles.cardDesc}>
-                {autoDiscover
-                  ? 'Looks for servers on your network each time you open this screen.'
-                  : 'Turn this on to find servers on your network without scanning by hand.'}
-              </Text>
-            </View>
-            <AppSwitch
-              testID="auto-discover-toggle"
-              value={autoDiscover}
-              onValueChange={v =>
-                updateSettings({ autoDiscoverRemoteModels: v })
-              }
-            />
-          </View>
-          {/* One surface for how servers are found (hand test 60: two stacked cards). */}
-          <View style={styles.cardDivider} />
-          <Text style={styles.cardTitle}>Scan for</Text>
-          {SCAN_KINDS.map(item => (
-            <View key={item.kind} style={styles.scanKindRow}>
-              <Text style={styles.cardDesc}>{item.label} ({item.port})</Text>
+          <View style={styles.card}>
+            <View style={styles.cardRow}>
+              <View style={styles.cardTextCol}>
+                <Text style={styles.cardTitle}>Auto-discover on Wi-Fi</Text>
+                {/* Describes what is happening NOW, not what the default was: the old copy read
+                    "Off by default" while the switch was on. */}
+                <Text style={styles.cardDesc}>
+                  {autoDiscover
+                    ? 'Looks for servers on your network each time you open this screen.'
+                    : 'Turn this on to find servers on your network without scanning by hand.'}
+                </Text>
+              </View>
               <AppSwitch
-                testID={`scan-kind-${item.kind}`}
-                accessibilityLabel={`Scan for ${item.label}`}
-                value={scanKinds.includes(item.kind)}
-                // The last one on is not greyed out (it read as broken, hand test 31): turning it off
-                // leaves nothing to scan for, and Scan network says so instead.
-                disabled={isScanning}
-                onValueChange={enabled => {
-                  const next = enabled
-                    ? [...scanKinds, item.kind]
-                    : scanKinds.filter(kind => kind !== item.kind);
-                  updateSettings({ remoteScanKinds: next });
-                }}
+                testID="auto-discover-toggle"
+                value={autoDiscover}
+                onValueChange={v =>
+                  updateSettings({ autoDiscoverRemoteModels: v })
+                }
               />
             </View>
-          ))}
-        </View>
+            {/* One surface for how servers are found (hand test 60: two stacked cards). */}
+            <View style={styles.cardDivider} />
+            <Text style={styles.cardTitle}>Scan for</Text>
+            {SCAN_KINDS.map(item => (
+              <View key={item.kind} style={styles.scanKindRow}>
+                <Text style={styles.cardDesc}>{item.label} ({item.port})</Text>
+                <AppSwitch
+                  testID={`scan-kind-${item.kind}`}
+                  accessibilityLabel={`Scan for ${item.label}`}
+                  value={scanKinds.includes(item.kind)}
+                  // The last one on is not greyed out (it read as broken, hand test 31): turning it off
+                  // leaves nothing to scan for, and Scan network says so instead.
+                  disabled={isScanning}
+                  onValueChange={enabled => {
+                    const next = enabled
+                      ? [...scanKinds, item.kind]
+                      : scanKinds.filter(kind => kind !== item.kind);
+                    updateSettings({ remoteScanKinds: next });
+                  }}
+                />
+              </View>
+            ))}
+          </View>
 
-        <View style={styles.actionRow}>
-          {/* No `loading` prop: it swaps the label for the platform spinner, and on Android that
-              glyph reads as a retry arrow - the same thing that made the chat loading bar look
-              like a failure. The dots below carry the waiting instead. */}
-          {/* While it scans, the same place stops it: a full sweep takes a while, and you may
-              already see the server you came for. */}
+          <View style={styles.actionRow}>
+            {/* No `loading` prop: it swaps the label for the platform spinner, and on Android that
+                glyph reads as a retry arrow - the same thing that made the chat loading bar look
+                like a failure. The dots below carry the waiting instead. */}
+            {/* While it scans, the same place stops it: a full sweep takes a while, and you may
+                already see the server you came for. */}
+            {isScanning ? (
+              <Button
+                title="Stop scan"
+                variant="secondary"
+                onPress={handleStopScan}
+                size="small"
+                testID="stop-scan"
+                icon={<Icon name="square" size={12} color={theme.colors.textSecondary} />}
+              />
+            ) : (
+              <Button
+                title="Scan network"
+                variant="secondary"
+                onPress={handleScanNetwork}
+                disabled={scanKinds.length === 0}
+                size="small"
+                testID="scan-network"
+                icon={<Icon name="wifi" size={14} color={theme.colors.textSecondary} />}
+              />
+            )}
+            <Button
+              title="Add manually"
+              variant="ghost"
+              size="small"
+              onPress={() => navigation.navigate('RemoteServerEditor')}
+              testID="add-server"
+              icon={<Icon name="plus" size={14} color={theme.colors.text} />}
+            />
+            {/* Boost is filled in already: only the person's key is left. */}
+            <Button
+              title="Set up Boost"
+              variant="ghost"
+              size="small"
+              onPress={() => navigation.navigate('RemoteServerEditor', { preset: 'boost' })}
+              testID="add-boost-server"
+              icon={<Icon name="cloud" size={14} color={theme.colors.text} />}
+            />
+          </View>
           {isScanning ? (
-            <Button
-              title="Stop scan"
-              variant="secondary"
-              onPress={handleStopScan}
-              size="small"
-              testID="stop-scan"
-              icon={<Icon name="square" size={12} color={theme.colors.textSecondary} />}
-            />
-          ) : (
-            <Button
-              title="Scan network"
-              variant="secondary"
-              onPress={handleScanNetwork}
-              disabled={scanKinds.length === 0}
-              size="small"
-              testID="scan-network"
-              icon={<Icon name="wifi" size={14} color={theme.colors.textSecondary} />}
-            />
-          )}
-          <Button
-            title="Add manually"
-            variant="ghost"
-            size="small"
-            onPress={() => navigation.navigate('RemoteServerEditor')}
-            testID="add-server"
-            icon={<Icon name="plus" size={14} color={theme.colors.text} />}
-          />
-          {/* Boost is filled in already: only the person's key is left. */}
-          <Button
-            title="Set up Boost"
-            variant="ghost"
-            size="small"
-            onPress={() => navigation.navigate('RemoteServerEditor', { preset: 'boost' })}
-            testID="add-boost-server"
-            icon={<Icon name="cloud" size={14} color={theme.colors.text} />}
-          />
-        </View>
-        {isScanning ? (
-          <View>
-            <ThinkingIndicator
-              text="Looking for servers on your Wi-Fi"
-              textStyle={styles.scanNote}
-            />
-            <Text style={styles.scanNote} accessibilityRole="text" testID="scan-progress">
-              {scanFound === 0 ? 'None found yet' : `${scanFound} found`} · {scanProgress.total > 0 ? Math.round((scanProgress.completed / scanProgress.total) * 100) : 0}% checked
-            </Text>
-          </View>
-        ) : null}
-        {!isScanning && scanKinds.length === 0 ? (
-          <Text style={styles.scanNote}>Turn on one server type to scan for it.</Text>
-        ) : null}
-        {!isScanning && scanNote ? (
-          <Text style={styles.scanNote}>{scanNote}</Text>
-        ) : null}
-
-        {servers.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No servers yet</Text>
-            <Text style={styles.emptyText}>
-              Off Grid AI Desktop serves your Mac&apos;s models to this phone.
-              Ollama and LM Studio work the same way.
-            </Text>
-            <TouchableOpacity
-              style={styles.desktopLink}
-              onPress={openDesktopUrl}
-              accessibilityRole="link"
-              accessibilityLabel="Get Off Grid AI Desktop"
-            >
-              <Icon name="monitor" size={14} color={theme.colors.primary} />
-              <Text style={styles.desktopLinkText}>
-                Get Off Grid AI Desktop
+            <View>
+              <ThinkingIndicator
+                text="Looking for servers on your Wi-Fi"
+                textStyle={styles.scanNote}
+              />
+              <Text style={styles.scanNote} accessibilityRole="text" testID="scan-progress">
+                {scanFound === 0 ? 'None found yet' : `${scanFound} found`} · {scanProgress.total > 0 ? Math.round((scanProgress.completed / scanProgress.total) * 100) : 0}% checked
               </Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.sectionLabel}>Servers</Text>
-            <ListGroup testID="server-list">
-            {servers.map(server => {
-              const isActive = activeServerId === server.id;
-              const health = serverHealth[server.id];
+            </View>
+          ) : null}
+          {!isScanning && scanKinds.length === 0 ? (
+            <Text style={styles.scanNote}>Turn on one server type to scan for it.</Text>
+          ) : null}
+          {!isScanning && scanNote ? (
+            <Text style={styles.scanNote}>{scanNote}</Text>
+          ) : null}
 
-              // The word says it; the dot lets a glance down the list find the one that works (Mac:
-              // green connected, amber not yet checked, red not answering).
-              // Every server is checked as this screen opens, so no answer yet means it is being checked.
-              let statusText = 'Checking';
-              let statusColor = STATUS_AMBER;
-              if (health?.isHealthy === true) { statusText = 'Connected'; statusColor = theme.colors.primary; }
-              else if (health?.isHealthy === false) { statusText = 'Not answering'; statusColor = theme.colors.error; }
+          {servers.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No servers yet</Text>
+              <Text style={styles.emptyText}>
+                Off Grid AI Desktop serves your Mac&apos;s models to this phone.
+                Ollama and LM Studio work the same way.
+              </Text>
+              <TouchableOpacity
+                style={styles.desktopLink}
+                onPress={openDesktopUrl}
+                accessibilityRole="link"
+                accessibilityLabel="Get Off Grid AI Desktop"
+              >
+                <Icon name="monitor" size={14} color={theme.colors.primary} />
+                <Text style={styles.desktopLinkText}>
+                  Get Off Grid AI Desktop
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.sectionLabel}>Servers</Text>
+              <ListGroup testID="server-list">
+              {servers.map(server => {
+                const isActive = activeServerId === server.id;
+                const health = serverHealth[server.id];
 
-              return (
-                <View
-                  key={server.id}
-                  style={styles.serverCard}
-                  testID={`server-${server.id}`}
-                >
-                  {/* Tapping the server chooses it. The store has always had an active server
-                      and this screen never let you set one, so the only way to pick was to go
-                      somewhere else. */}
-                  <TouchableOpacity
-                    style={styles.serverIdentity}
-                    onPress={() => handleUseServer(server)}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isActive
-                        ? `Stop using ${server.name}`
-                        : `Use ${server.name}`
-                    }
-                    accessibilityState={{ selected: isActive }}
-                    testID={`server-use-${server.id}`}
+                // The word says it; the dot lets a glance down the list find the one that works (Mac:
+                // green connected, amber not yet checked, red not answering).
+                // Every server is checked as this screen opens, so no answer yet means it is being checked.
+                let statusText = 'Checking';
+                let statusColor = STATUS_AMBER;
+                if (health?.isHealthy === true) { statusText = 'Connected'; statusColor = theme.colors.primary; }
+                else if (health?.isHealthy === false) { statusText = 'Not answering'; statusColor = theme.colors.error; }
+
+                return (
+                  <View
+                    key={server.id}
+                    style={styles.serverCard}
+                    testID={`server-${server.id}`}
                   >
-                    {/* A radio, as on Models: tap a row to use that server. It sits beside both lines,
-                        so the status lines up under the name, not under the circle. */}
-                    <Icon name={isActive ? 'check-circle' : 'circle'} size={16} color={isActive ? theme.colors.primary : theme.colors.textMuted} />
-                    <View style={styles.serverText}>
-                      <View style={styles.serverTopRow}>
-                        <Text style={styles.serverName} numberOfLines={1}>
-                          {server.name}
-                        </Text>
-                        {/* Only the chosen server is marked; tapping any row chooses it (its label says so). */}
-                        {isActive && <Text style={styles.activeBadge}>In use</Text>}
+                    {/* Tapping the server chooses it. The store has always had an active server
+                        and this screen never let you set one, so the only way to pick was to go
+                        somewhere else. */}
+                    <TouchableOpacity
+                      style={styles.serverIdentity}
+                      onPress={() => handleUseServer(server)}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isActive
+                          ? `Stop using ${server.name}`
+                          : `Use ${server.name}`
+                      }
+                      accessibilityState={{ selected: isActive }}
+                      testID={`server-use-${server.id}`}
+                    >
+                      {/* A radio, as on Models: tap a row to use that server. It sits beside both lines,
+                          so the status lines up under the name, not under the circle. */}
+                      <Icon name={isActive ? 'check-circle' : 'circle'} size={16} color={isActive ? theme.colors.primary : theme.colors.textMuted} />
+                      <View style={styles.serverText}>
+                        <View style={styles.serverTopRow}>
+                          <Text style={styles.serverName} numberOfLines={1}>
+                            {server.name}
+                          </Text>
+                          {/* Only the chosen server is marked; tapping any row chooses it (its label says so). */}
+                          {isActive && <Text style={styles.activeBadge}>In use</Text>}
+                        </View>
+                        <View style={styles.serverTopRow}>
+                          <View style={[styles.statusDot, { backgroundColor: statusColor }]} testID={`server-status-dot-${server.id}`} />
+                          <Text style={styles.serverEndpoint} numberOfLines={1}>
+                            {statusText} · {server.endpoint}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={styles.serverTopRow}>
-                        <View style={[styles.statusDot, { backgroundColor: statusColor }]} testID={`server-status-dot-${server.id}`} />
-                        <Text style={styles.serverEndpoint} numberOfLines={1}>
-                          {statusText} · {server.endpoint}
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
+                    </TouchableOpacity>
 
-                  {/* One action at the row's end (hand test 64): open the server. Its screen tests the
-                      connection and removes it; this screen checks every server when it opens. */}
-                  <TouchableOpacity
-                    style={styles.serverAction}
-                    onPress={() => navigation.navigate('RemoteServerEditor', { serverId: server.id })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Edit ${server.name}`}
-                    testID={`server-edit-${server.id}`}
-                  >
-                    <Icon name="chevron-right" size={18} color={theme.colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-            </ListGroup>
-          </>
-        )}
-      </ScrollView>
+                    {/* One action at the row's end (hand test 64): open the server. Its screen tests the
+                        connection and removes it; this screen checks every server when it opens. */}
+                    <TouchableOpacity
+                      style={styles.serverAction}
+                      onPress={() => navigation.navigate('RemoteServerEditor', { serverId: server.id })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${server.name}`}
+                      testID={`server-edit-${server.id}`}
+                    >
+                      <Icon name="chevron-right" size={18} color={theme.colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+              </ListGroup>
+            </>
+          )}
+        </ScrollView>
+      </WideAside>
 
       <CustomAlert
         {...alertState}

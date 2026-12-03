@@ -2,6 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "App.tsx",
+    "src/i18n/jsxRuntime.js",
+    "src/i18n/jsxDevRuntime.js",
     "__tests__/**/*.{ts,tsx}",
     "pro/**/*.{ts,tsx}",
     "scripts/lib/engines.js",

@@ -22,6 +22,7 @@ import { needsVisionRepair as checkNeedsVisionRepair } from '../../utils/visionR
 import { CREDIBILITY_LABELS } from '../../constants';
 import { ModelInfo, ModelFile } from '../../types';
 import { createStyles } from './styles';
+import { useWideLayout } from '../../hooks/useWideLayout';
 import { ModelsScreenViewModel } from './useModelsScreen';
 import { useDownloadStore, isActiveStatus, isQueuedStatus } from '../../stores/downloadStore';
 import { useAppStore } from '../../stores/appStore';
@@ -390,6 +391,8 @@ const SortPanel: React.FC<SortPanelProps> = ({ filterState, setSortOption, style
   </View>
 );
 
+const MODEL_TILE_MIN = 380;
+
 export const TextModelsTab: React.FC<Props> = (props) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
@@ -420,6 +423,9 @@ export const TextModelsTab: React.FC<Props> = (props) => {
 
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { wide, width } = useWideLayout();
+  // A tile is at least ~380pt wide, so a DeX window or an iPad in landscape gets three or more.
+  const modelColumns = Math.max(2, Math.floor(width / MODEL_TILE_MIN));
 
   const downloadRecommendedFile = async (item: ModelInfo) => {
     const files = await fetchModelFiles([item]);
@@ -443,9 +449,12 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     const isDownloaded = downloadedModels.some(isFamilyFile);
     // The model you talk to is marked "In use" on its row, the same way every other kind marks it.
     const isActive = downloadedModels.some(model => model.id === activeTextModelId && isFamilyFile(model));
-    return (
-      <ModelListItem item={item} index={index} focusTrigger={focusTrigger} isDownloaded={isDownloaded} isActive={isActive} isTrending={trendingAsModelInfo.some(t => t.id === item.id)} onPress={directDownload ?? (() => handleSelectModel(item))} onDownload={directDownload} rowStyle={[GROUPED_CARD_ROW, listGroupRowEnds(index, listData.length)]} />
+    // Wide: each model is its own tile in a grid; a phone keeps the one grouped list.
+    const row = (
+      <ModelListItem item={item} index={index} focusTrigger={focusTrigger} isDownloaded={isDownloaded} isActive={isActive} isTrending={trendingAsModelInfo.some(t => t.id === item.id)} onPress={directDownload ?? (() => handleSelectModel(item))} onDownload={directDownload} rowStyle={wide ? [GROUPED_CARD_ROW, styles.modelTile] : [GROUPED_CARD_ROW, listGroupRowEnds(index, listData.length)]} />
     );
+    // A fixed share of the row, so a last row with fewer models keeps its tiles the same size.
+    return wide ? <View style={[styles.tileCell, { width: `${100 / modelColumns}%` }]}>{row}</View> : row;
   };
 
   const onboardingLiteRTCards = onboarding && Platform.OS === 'android'
@@ -573,9 +582,14 @@ export const TextModelsTab: React.FC<Props> = (props) => {
       ) : (
         <FlatList
           {...LIST_CLIPPING_PROPS}
+          // A wide window lays models out as tiles across the width (columns change the list's shape,
+          // so the key remounts it when the window crosses the breakpoint).
+          key={wide ? `grid-${modelColumns}` : 'list'}
+          numColumns={wide ? modelColumns : 1}
+          columnWrapperStyle={wide ? styles.tileRow : undefined}
           data={listData}
           renderItem={renderModelItem}
-          ItemSeparatorComponent={ListGroupSeparator}
+          ItemSeparatorComponent={wide ? undefined : ListGroupSeparator}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.listContent}
           testID="models-list"

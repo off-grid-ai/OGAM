@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ScrollView } from '../components/ScrollView';
 import { Pressable, TouchableOpacity } from '../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -34,6 +33,8 @@ import { useGetPro } from '../hooks/useGetPro';
 import { takeChatModelOnHand, useChatModelOnHand } from '../services/arrivingChatModel';
 import { t } from '@offgrid/i18n';
 import { PickedChips } from './OnboardingPicks/PickedChips';
+import { PicksBody } from './OnboardingPicks/PicksBody';
+import { pickedTopics } from '../services/onboardingPicks';
 
 const productionSessionFactory = (): AutoSetupSession =>
   createAutoSetupSession();
@@ -68,6 +69,8 @@ export const AutoSetupScreen: React.FC<Props> = ({
   const { colors } = useTheme();
   const getPro = useGetPro();
   const styles = useThemedStyles(createStyles);
+  // What was picked in onboarding: the wide window shows pictures of it beside the choices.
+  const picks = useAppStore(s => s.onboardingPicks);
   const VoiceIndicator = useSlot(SLOTS.autoSetupVoiceIndicator);
   // A paired Off Grid AI Desktop makes videos for a phone that cannot run a video model itself.
   const pairedComputer = useRemoteServerStore(state =>
@@ -194,8 +197,10 @@ export const AutoSetupScreen: React.FC<Props> = ({
   return (
     <AliveScreen style={styles.container}>
       {openedFromApp && <ScreenHeader title="Choose models" onBack={navigation.goBack} />}
-      <ScrollView
-        contentContainerStyle={styles.content}
+      {/* Wide window: the choices on the left, pictures of what you picked on the right. */}
+      <PicksBody
+        contentStyle={styles.content}
+        pictureIds={pickedTopics(picks)}
         testID="auto-setup-screen"
       >
         {showPlans ? (
@@ -511,7 +516,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
           }}
           testID="auto-setup-skip"
         />
-      </ScrollView>
+      </PicksBody>
     </AliveScreen>
   );
 };

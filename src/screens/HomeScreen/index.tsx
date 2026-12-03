@@ -59,6 +59,7 @@ import { useGetPro } from '../../hooks/useGetPro';
 import { boostPromoVisible } from '@offgrid/models';
 import { boostPromo } from '../../services/analytics/analytics';
 import { useOpenBoost } from '../../hooks/useOpenBoost';
+import { useWideLayout } from '../../hooks/useWideLayout';
 
 /** The private cloud offer is one of Home's cards: counted shown with Home, like the Models card with Models. */
 const BoostShownOnFocus: React.FC<{ shown: boolean }> = ({ shown }) => {
@@ -97,6 +98,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const focusTrigger = useFocusTrigger();
   const scrollRef = useAliveScrollRef();
   const { colors, isDark } = useTheme();
+  const { wide, portrait } = useWideLayout();
+  // An upright iPad's columns are tall and narrow: your picks move beside what you can do, so the two
+  // columns end near the same line instead of one running on past a blank half.
+  const picksBeside = wide && portrait;
   const styles = useThemedStyles(createStyles);
   const SyncHomeCard = useSlot(SLOTS.homeSyncCard);
   const HomeNotificationsButton = useSlot(SLOTS.homeNotificationsButton);
@@ -268,6 +273,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     close();
   };
 
+  // The models and, with none chosen, how to get one: first on a phone, at the top of the side column on a wide window.
+  const modelsAndSetup = (
+    <>
+          {/* Collapsed Models summary — tap to open the manager sheet. Both the
+              text (1) and image (13) tour steps anchor here now. */}
+          <AnimatedEntry index={0} staggerMs={50} trigger={focusTrigger}>
+            <ModelsSummaryRow
+              labels={modelLabels}
+              counts={modelCounts}
+              isLoading={loadingState.isLoading}
+              onPress={() => setModelsManagerOpen(true)}
+              onPressType={presentModelSheet}
+            />
+          </AnimatedEntry>
+
+          {/* With no model there is nothing to chat with yet: say how to get one. */}
+          {activeTextModelId || activeImageModelId || remoteLabels.video || videoLabel ? null : (
+            <Card style={styles.setupCard} testID="setup-card">
+              <Text style={styles.setupText}>
+                {downloadedModels.length > 0 || remoteTextModels.length > 0
+                  ? 'Select a text, image, or video model to start'
+                  : 'Choose a model here or on your network.'}
+              </Text>
+              <View style={styles.setupActions}>
+                <Button
+                  title="Add Remote Server"
+                  variant="outline"
+                  size="small"
+                  onPress={() => navigation.navigate('RemoteServers')}
+                  testID="add-server-button"
+                />
+                <Button
+                  title={
+                    downloadedModels.length > 0 || remoteTextModels.length > 0
+                      ? 'Select Model'
+                      : 'Browse Models'
+                  }
+                  variant="outline"
+                  size="small"
+                  onPress={() =>
+                    downloadedModels.length > 0 || remoteTextModels.length > 0
+                      ? setPickerType('text')
+                      : navigation.navigate('ModelsTab', { initialTab: 'text' })
+                  }
+                  testID="browse-models-button"
+                />
+              </View>
+            </Card>
+          )}
+    </>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View testID="home-screen" style={styles.scrollView}>
@@ -341,6 +398,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             </View>
           </View>
 
+          {/* Wide (iPad, DeX): two columns that fill the window, what you do on the left and your places on
+              the right, never a phone column with blank bands beside it. A phone keeps the one stack. */}
+          <View style={wide ? styles.wideColumns : styles.stack}>
+          <View style={wide ? styles.wideMain : styles.stack}>
           {/* What you can do always leads Home (Mac, 2026-11-18). Still while a sheet covers Home:
               nothing moves where you cannot see it (hand test 89). */}
           <FeatureShowcase
@@ -349,54 +410,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           />
 
           {/* What you picked in onboarding comes next, one tap from each. */}
-          <HomePicks />
+          {picksBeside ? null : <HomePicks />}
 
-          {/* Collapsed Models summary — tap to open the manager sheet. Both the
-              text (1) and image (13) tour steps anchor here now. */}
-          <AnimatedEntry index={0} staggerMs={50} trigger={focusTrigger}>
-            <ModelsSummaryRow
-              labels={modelLabels}
-              counts={modelCounts}
-              isLoading={loadingState.isLoading}
-              onPress={() => setModelsManagerOpen(true)}
-              onPressType={presentModelSheet}
-            />
-          </AnimatedEntry>
-
-          {/* With no model there is nothing to chat with yet: say how to get one. */}
-          {activeTextModelId || activeImageModelId || remoteLabels.video || videoLabel ? null : (
-            <Card style={styles.setupCard} testID="setup-card">
-              <Text style={styles.setupText}>
-                {downloadedModels.length > 0 || remoteTextModels.length > 0
-                  ? 'Select a text, image, or video model to start'
-                  : 'Choose a model here or on your network.'}
-              </Text>
-              <View style={styles.setupActions}>
-                <Button
-                  title="Add Remote Server"
-                  variant="outline"
-                  size="small"
-                  onPress={() => navigation.navigate('RemoteServers')}
-                  testID="add-server-button"
-                />
-                <Button
-                  title={
-                    downloadedModels.length > 0 || remoteTextModels.length > 0
-                      ? 'Select Model'
-                      : 'Browse Models'
-                  }
-                  variant="outline"
-                  size="small"
-                  onPress={() =>
-                    downloadedModels.length > 0 || remoteTextModels.length > 0
-                      ? setPickerType('text')
-                      : navigation.navigate('ModelsTab', { initialTab: 'text' })
-                  }
-                  testID="browse-models-button"
-                />
-              </View>
-            </Card>
-          )}
+          {wide ? null : modelsAndSetup}
 
           {/* Recent Conversations */}
           {recentConversations.length > 0 && (
@@ -412,6 +428,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             </AnimatedEntry>
           )}
 
+          </View>
+          <View style={wide ? styles.wideSide : styles.stack}>
+          {wide ? modelsAndSetup : null}
           {/* After your recent work: Clipboard, Sync, Gallery, Notes and feedback in one surface with hairlines
               (desktop's one surface), not a stack of boxes. Pro's Sync slot renders bare rows. */}
           <AnimatedEntry index={5} staggerMs={50} trigger={focusTrigger}>
@@ -519,6 +538,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {/* Off Grid AI Desktop — live announcement; owns its own copy/dismiss state. */}
           <DesktopPromoCard />
+          {picksBeside ? <HomePicks /> : null}
+          </View>
+          </View>
+
 
           {/* Model Stats row removed — the per-type counts now live in the Models
               card above, and the chat count sits next to "See all". */}

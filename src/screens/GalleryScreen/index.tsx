@@ -16,7 +16,7 @@ import { useTheme, useThemedStyles } from '../../theme';
 import { GeneratedImage } from '../../types';
 import { RootStackParamList } from '../../navigation/types';
 import { useHasRegisteredScreen } from '../../navigation/screenRegistry';
-import { createStyles, COLUMN_COUNT } from './styles';
+import { createStyles, useGalleryGrid } from './styles';
 import { useGalleryActions } from './useGalleryActions';
 import { GalleryGridItem } from './GridItem';
 import { UnderlineTabs } from '../../components/UnderlineTabs';
@@ -54,6 +54,7 @@ export const GalleryScreen: React.FC = () => {
 
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { columns } = useGalleryGrid();
 
   const {
     isSelectMode,
@@ -307,11 +308,12 @@ export const GalleryScreen: React.FC = () => {
         </View>
       ) : (
         <FlatList
-          key="gallery-images"
+          // A FlatList cannot change its column count in place: a new count is a new list.
+          key={`gallery-images-${columns}`}
           data={displayImages}
           renderItem={renderGridItem}
           keyExtractor={item => item.id}
-          numColumns={COLUMN_COUNT}
+          numColumns={columns}
           contentContainerStyle={styles.gridContainer}
           columnWrapperStyle={styles.gridRow}
           showsVerticalScrollIndicator={false}

@@ -214,6 +214,11 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   knowsTitle: { ...TYPOGRAPHY.body, color: colors.text },
   knowsDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   chatsLabel: { marginLeft: SPACING.xl + SPACING.xs },
+  // Wide window: two columns that share the height below the header.
+  wideRow: { flex: 1, flexDirection: 'row' as const },
+  wideKnows: { flex: 2, minWidth: 0 },
+  wideChats: { flex: 3, minWidth: 0 },
+  wideEmptyPictures: { flex: 1, paddingTop: SPACING.md, paddingRight: SPACING.xl, paddingBottom: SPACING.xxl, paddingLeft: SPACING.xl },
   emptyChatsText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginHorizontal: SPACING.xl + SPACING.xs },
   readinessLine: { marginHorizontal: SPACING.xl + SPACING.xs },
   chatContent: {

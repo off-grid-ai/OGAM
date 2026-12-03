@@ -49,6 +49,13 @@ const i18nJsxRuntimes = {
   'react/jsx-runtime': path.resolve(i18nPackagePath, 'dist/jsx-runtime.cjs'),
   'react/jsx-dev-runtime': path.resolve(i18nPackagePath, 'dist/jsx-dev-runtime.cjs'),
 };
+// In front of it, the app's own runtime (src/i18n/jsxRuntime.js): "this device" instead of "this phone"
+// on a wide window. Its own `react/jsx-runtime` is the i18n one above.
+const appJsxRuntimes = {
+  'react/jsx-runtime': path.resolve(__dirname, 'src/i18n/jsxRuntime.js'),
+  'react/jsx-dev-runtime': path.resolve(__dirname, 'src/i18n/jsxDevRuntime.js'),
+};
+const appRuntimeFiles = new Set(Object.values(appJsxRuntimes));
 const usesI18nRuntime = (origin) =>
   !origin.startsWith(i18nPackagePath + path.sep) && !origin.includes(`${path.sep}node_modules${path.sep}`);
 const sharedNodeModulesPath = path.resolve(sharedRoot, 'node_modules');
@@ -102,7 +109,10 @@ const config = {
       }
       const i18nRuntime = i18nJsxRuntimes[moduleName];
       if (i18nRuntime && usesI18nRuntime(context.originModulePath)) {
-        return { type: 'sourceFile', filePath: i18nRuntime };
+        const origin = context.originModulePath;
+        // The app's runtime wraps the i18n one; everything else of the app's goes through the app's.
+        const filePath = appRuntimeFiles.has(origin) ? i18nRuntime : appJsxRuntimes[moduleName];
+        return { type: 'sourceFile', filePath };
       }
       // The translated catalogs (src/i18n/appLanguage.ts): '@offgrid/i18n' itself maps to one file below.
       if (moduleName.startsWith('@offgrid/i18n/catalogs/')) {

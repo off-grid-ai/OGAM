@@ -28,6 +28,7 @@ import { useWhisperStore } from '../stores/whisperStore';
 import { useModelDownloads } from '../services/modelDownloadService/useModelDownloads';
 import type { RootStackParamList } from '../navigation/types';
 import { AliveScreen } from '../components/AliveScreen';
+import { WideColumns } from '../components/WideColumns';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionLabel } from '../components/SectionLabel';
 
@@ -148,158 +149,168 @@ export const StorageSettingsScreen: React.FC = () => {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        <SectionLabel title="Space on this phone" />
-        <Card style={styles.section}>
-          <View style={styles.storageBar}>
-            <View style={[styles.storageUsed, { width: `${Math.min(usedPercentage, 100)}%` }]} />
-          </View>
-          <View style={styles.storageLegend}>
-            <View style={styles.legendItem}>
-              <View
-                style={[styles.legendDot, { backgroundColor: colors.textSecondary }]}
-              />
-              <Text style={styles.legendText}>
-                Used: {size(storageUsed)}
-              </Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View
-                style={[
-                  styles.legendDot,
-                  { backgroundColor: colors.surfaceLight },
-                ]}
-              />
-              <Text style={styles.legendText}>
-                Free: {size(availableStorage)}
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        <SectionLabel title="What uses it" />
-        <Card style={styles.section}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Chat models</Text>
-            <Text style={styles.infoValue}>{count(chatModelCount, 'model')}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Image models</Text>
-            <Text style={styles.infoValue}>{count(downloadedImageModels.length, 'model')}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Video models</Text>
-            <Text style={styles.infoValue}>{count(downloadedVideoModels.length, 'model')}</Text>
-          </View>
-          {downloadedVideoModels.map(model => (
-            <View key={model.id} style={styles.infoRow}>
-              <Text style={[styles.infoLabel, styles.indented]} numberOfLines={1}>
-                {videoModelDisplayName(model.id, model.name)}
-              </Text>
-              <TouchableOpacity
-                onPress={() => confirmDeleteVideoPack(model.id, videoModelDisplayName(model.id, model.name))}
-                accessibilityRole="button"
-                accessibilityLabel={`Delete ${videoModelDisplayName(model.id, model.name)}`}
-                testID={`storage-delete-video-${model.id}`}
-                hitSlop={14}
-              >
-                <Icon name="trash-2" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-          ))}
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Document search model</Text>
-            <Text style={styles.infoValue}>{size(extra.search)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Speech-to-text models</Text>
-            <Text style={styles.infoValue}>{count(transcriptionModelCount, 'model')}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Voices</Text>
-            <Text style={styles.infoValue}>{count(speechModelCount, 'voice')}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>All models</Text>
-            <Text style={styles.infoValue}>{size(storageUsed)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Videos and films</Text>
-            <Text style={styles.infoValue}>
-              {count(generatedVideoCount, 'video')} · {size(extra.videos)}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Document search index</Text>
-            <Text style={styles.infoValue}>{size(extra.index)}</Text>
-          </View>
-          <View style={[styles.infoRow, styles.lastRow]}>
-            <Text style={styles.infoLabel}>Conversations</Text>
-            <Text style={styles.infoValue}>{count(conversations.length, 'chat')}</Text>
-          </View>
-        </Card>
-
-        {/* A row in a card, as every way on from Settings: a lone small button between two cards
-            hung there (Mac, 2026-11-08: nothing hangs alone). */}
-        <Card style={styles.section}>
-          <TouchableOpacity
-            style={[styles.infoRow, styles.lastRow]}
-            onPress={() => navigation.navigate('AutoSetup')}
-            accessibilityRole="button"
-            accessibilityLabel="Choose models for this phone. Picks what fits its memory"
-            testID="storage-auto-setup"
-          >
-            <View style={styles.infoRowLeft}>
-              <Icon name="cpu" size={16} color={colors.textSecondary} />
-              <Text style={styles.infoLabel}>Choose models for this phone</Text>
-            </View>
-            <Icon name="chevron-right" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
-        </Card>
-
-        {staleDownloads.length > 0 && (
-          <>
-          {/* The label above its card with its one action beside it, as the other groups (hand test 67). */}
-          <View style={styles.labelRow}>
-            <SectionLabel title="Unfinished downloads" style={styles.labelInRow} />
-            <TouchableOpacity
-              style={styles.clearAllButton}
-              onPress={handleClearAllStaleDownloads}
-              accessibilityRole="button"
-            >
-              <Text style={styles.clearAllText}>Clear all</Text>
-            </TouchableOpacity>
-          </View>
-          <Card style={styles.section}>
-            <Text
-              style={[
-                styles.hint,
-                { textAlign: 'left' as const, marginBottom: SPACING.md },
-              ]}
-            >
-              These stopped before they finished. Clearing them is safe.
-            </Text>
-            {staleDownloads.map(entry => (
-              <View key={entry.modelKey} style={styles.orphanedRow}>
-                <View style={styles.orphanedInfo}>
-                  <Text style={styles.orphanedName} numberOfLines={1}>{entry.fileName || 'Unnamed file'}</Text>
+        {/* Wide window: the space and what uses it on the left, what to do about it on the right. */}
+        <WideColumns
+          left={
+            <>
+            <SectionLabel title="Space on this phone" />
+            <Card style={styles.section}>
+              <View style={styles.storageBar}>
+                <View style={[styles.storageUsed, { width: `${Math.min(usedPercentage, 100)}%` }]} />
+              </View>
+              <View style={styles.storageLegend}>
+                <View style={styles.legendItem}>
+                  <View
+                    style={[styles.legendDot, { backgroundColor: colors.textSecondary }]}
+                  />
+                  <Text style={styles.legendText}>
+                    Used: {size(storageUsed)}
+                  </Text>
                 </View>
+                <View style={styles.legendItem}>
+                  <View
+                    style={[
+                      styles.legendDot,
+                      { backgroundColor: colors.surfaceLight },
+                    ]}
+                  />
+                  <Text style={styles.legendText}>
+                    Free: {size(availableStorage)}
+                  </Text>
+                </View>
+              </View>
+            </Card>
+
+            <SectionLabel title="What uses it" />
+            <Card style={styles.section}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Chat models</Text>
+                <Text style={styles.infoValue}>{count(chatModelCount, 'model')}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Image models</Text>
+                <Text style={styles.infoValue}>{count(downloadedImageModels.length, 'model')}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Video models</Text>
+                <Text style={styles.infoValue}>{count(downloadedVideoModels.length, 'model')}</Text>
+              </View>
+              {downloadedVideoModels.map(model => (
+                <View key={model.id} style={styles.infoRow}>
+                  <Text style={[styles.infoLabel, styles.indented]} numberOfLines={1}>
+                    {videoModelDisplayName(model.id, model.name)}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => confirmDeleteVideoPack(model.id, videoModelDisplayName(model.id, model.name))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${videoModelDisplayName(model.id, model.name)}`}
+                    testID={`storage-delete-video-${model.id}`}
+                    hitSlop={14}
+                  >
+                    <Icon name="trash-2" size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Document search model</Text>
+                <Text style={styles.infoValue}>{size(extra.search)}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Speech-to-text models</Text>
+                <Text style={styles.infoValue}>{count(transcriptionModelCount, 'model')}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Voices</Text>
+                <Text style={styles.infoValue}>{count(speechModelCount, 'voice')}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>All models</Text>
+                <Text style={styles.infoValue}>{size(storageUsed)}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Videos and films</Text>
+                <Text style={styles.infoValue}>
+                  {count(generatedVideoCount, 'video')} · {size(extra.videos)}
+                </Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Document search index</Text>
+                <Text style={styles.infoValue}>{size(extra.index)}</Text>
+              </View>
+              <View style={[styles.infoRow, styles.lastRow]}>
+                <Text style={styles.infoLabel}>Conversations</Text>
+                <Text style={styles.infoValue}>{count(conversations.length, 'chat')}</Text>
+              </View>
+            </Card>
+            </>
+          }
+          right={
+            <>
+            {/* A row in a card, as every way on from Settings: a lone small button between two cards
+                hung there (Mac, 2026-11-08: nothing hangs alone). */}
+            <Card style={styles.section}>
+              <TouchableOpacity
+                style={[styles.infoRow, styles.lastRow]}
+                onPress={() => navigation.navigate('AutoSetup')}
+                accessibilityRole="button"
+                accessibilityLabel="Choose models for this phone. Picks what fits its memory"
+                testID="storage-auto-setup"
+              >
+                <View style={styles.infoRowLeft}>
+                  <Icon name="cpu" size={16} color={colors.textSecondary} />
+                  <Text style={styles.infoLabel}>Choose models for this phone</Text>
+                </View>
+                <Icon name="chevron-right" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            </Card>
+
+            {staleDownloads.length > 0 && (
+              <>
+              {/* The label above its card with its one action beside it, as the other groups (hand test 67). */}
+              <View style={styles.labelRow}>
+                <SectionLabel title="Unfinished downloads" style={styles.labelInRow} />
                 <TouchableOpacity
-                  style={styles.deleteButton}
-                  onPress={() => handleClearStaleDownload(entry.modelKey)}
+                  style={styles.clearAllButton}
+                  onPress={handleClearAllStaleDownloads}
+                  accessibilityRole="button"
                 >
-                  <Icon name="x" size={18} color={colors.textMuted} />
+                  <Text style={styles.clearAllText}>Clear all</Text>
                 </TouchableOpacity>
               </View>
-            ))}
-          </Card>
-          </>
-        )}
+              <Card style={styles.section}>
+                <Text
+                  style={[
+                    styles.hint,
+                    { textAlign: 'left' as const, marginBottom: SPACING.md },
+                  ]}
+                >
+                  These stopped before they finished. Clearing them is safe.
+                </Text>
+                {staleDownloads.map(entry => (
+                  <View key={entry.modelKey} style={styles.orphanedRow}>
+                    <View style={styles.orphanedInfo}>
+                      <Text style={styles.orphanedName} numberOfLines={1}>{entry.fileName || 'Unnamed file'}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.deleteButton}
+                      onPress={() => handleClearStaleDownload(entry.modelKey)}
+                    >
+                      <Icon name="x" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </Card>
+              </>
+            )}
 
-        <OrphanedFilesSection onStorageChange={loadStorageInfo} />
+            <OrphanedFilesSection onStorageChange={loadStorageInfo} />
 
-        <Text style={styles.hint}>
-          To get more space back, delete models you no longer use in Models.
-        </Text>
+            <Text style={styles.hint}>
+              To get more space back, delete models you no longer use in Models.
+            </Text>
+            </>
+          }
+        />
       </ScrollView>
 
       <CustomAlert

@@ -20,7 +20,7 @@
 import React from 'react';
 import { voiceSession } from '../../../src/services/voiceSession';
 import { recordingController } from '../../../src/services/recordingController';
-import { ActionSheetIOS, Keyboard, PermissionsAndroid, Platform } from 'react-native';
+import { ActionSheetIOS, Keyboard, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { ChatInput } from '../../../src/components/ChatInput';
 import { useAppStore } from '../../../src/stores/appStore';
@@ -1672,6 +1672,67 @@ describe('ChatInput', () => {
       );
 
       expect(getByTestId('stop-button')).toBeTruthy();
+    });
+  });
+
+  describe('hardware keyboard Enter', () => {
+    // The device: a keyboard is attached (DeX, an iPad keyboard), and the platform says where the
+    // last Return came from.
+    const native = NativeModules as { HardwareKeyboardModule?: unknown };
+    const original = native.HardwareKeyboardModule;
+    afterEach(() => {
+      native.HardwareKeyboardModule = original;
+    });
+
+    function attachKeyboard(lastReturn: { hardware: boolean; shift: boolean }) {
+      native.HardwareKeyboardModule = {
+        isConnected: async () => true,
+        lastEnter: async () => lastReturn,
+      };
+    }
+
+    async function typeThenReturn(view: ReturnType<typeof render>, text: string) {
+      const input = view.getByTestId('chat-input');
+      await act(async () => {
+        fireEvent(input, 'focus');
+      });
+      fireEvent.changeText(input, text);
+      await act(async () => {
+        fireEvent.changeText(view.getByTestId('chat-input'), `${text}\n`);
+      });
+    }
+
+    it('sends on a hardware Enter', async () => {
+      attachKeyboard({ hardware: true, shift: false });
+      const onSend = jest.fn();
+      const view = render(<ChatInput {...defaultProps} onSend={onSend} />);
+
+      await typeThenReturn(view, 'Hello');
+
+      expect(onSend).toHaveBeenCalledWith('Hello', undefined, 'auto');
+      expect(view.getByTestId('chat-input').props.value).toBe('');
+    });
+
+    it('adds a line on a hardware Shift+Enter', async () => {
+      attachKeyboard({ hardware: true, shift: true });
+      const onSend = jest.fn();
+      const view = render(<ChatInput {...defaultProps} onSend={onSend} />);
+
+      await typeThenReturn(view, 'Hello');
+
+      expect(onSend).not.toHaveBeenCalled();
+      expect(view.getByTestId('chat-input').props.value).toBe('Hello\n');
+    });
+
+    it('adds a line on the on-screen return key while a keyboard is attached', async () => {
+      attachKeyboard({ hardware: false, shift: false });
+      const onSend = jest.fn();
+      const view = render(<ChatInput {...defaultProps} onSend={onSend} />);
+
+      await typeThenReturn(view, 'Hello');
+
+      expect(onSend).not.toHaveBeenCalled();
+      expect(view.getByTestId('chat-input').props.value).toBe('Hello\n');
     });
   });
 });

@@ -19,6 +19,7 @@ import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
 import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
 import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
+import { hardwareEnterSends, hardwareKeyboardConnected, insertedLineBreak, lastEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
 import { ReadinessLine } from '../ReadinessLine';
@@ -407,6 +408,29 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       setImageMode('auto');
       onImageModeChange?.('auto');
     }
+  };
+
+  // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; Shift+Enter and the on-screen return key add a line.
+  // Asked each time the field gets focus: a keyboard is plugged in or taken away between messages, not mid-word.
+  const hardwareKeyboard = useRef(false);
+  const handleFocus = () => {
+    setIsFocused(true);
+    hardwareKeyboardConnected()
+      .then(connected => { hardwareKeyboard.current = connected; })
+      .catch(() => { hardwareKeyboard.current = false; });
+  };
+  const handleChangeText = (next: string) => {
+    if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
+      // Take the line break at once, as the field always has: holding it back while the platform answers
+      // lets the keyboard re-type the word it was composing. Then a hardware Enter sends the text as it
+      // was before the break (this render's handleSend); Shift+Enter and the on-screen key keep the line.
+      setMessage(next);
+      void lastEnter().then(source => {
+        if (hardwareEnterSends(source)) handleSend();
+      });
+      return;
+    }
+    setMessage(next);
   };
 
   const handleImageModeToggle = () => {
@@ -826,7 +850,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 testID="chat-input"
                 style={styles.pillInput}
                 value={ScribeText ? undefined : message}
-                onChangeText={setMessage}
+                onChangeText={handleChangeText}
                 onSelectionChange={e => setSelection(e.nativeEvent.selection)}
                 placeholder={
                   imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
@@ -837,7 +861,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 editable={!disabled}
                 blurOnSubmit={false}
                 returnKeyType="default"
-                onFocus={() => setIsFocused(true)}
+                onFocus={handleFocus}
                 onBlur={() => setIsFocused(false)}
               >
                 {ScribeText ? <ScribeText text={message} /> : null}

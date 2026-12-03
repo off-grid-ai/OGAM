@@ -1,7 +1,9 @@
 package ai.offgridmobile
 
+import ai.offgridmobile.hardwarekeyboard.HardwareEnter
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import com.facebook.react.ReactActivity
@@ -39,5 +41,11 @@ class MainActivity : ReactActivity() {
     )
     // Prevent restoring screen fragments for react-native-screens
     super.onCreate(null)
+  }
+
+  /** Notes each Enter from a real keyboard, so the chat field can tell it from the on-screen return. */
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    HardwareEnter.record(event)
+    return super.dispatchKeyEvent(event)
   }
 }

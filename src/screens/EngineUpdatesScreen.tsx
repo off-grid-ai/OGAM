@@ -3,6 +3,7 @@ import { AppSwitch } from '../components/AppSwitch';
 import { View, Text } from 'react-native';
 import { ScrollView } from '../components/ScrollView';
 import { AliveScreen } from '../components/AliveScreen';
+import { WideAside } from './GuideScreen/WideAside';
 import Icon from 'react-native-vector-icons/Feather';
 import { useNavigation } from '@react-navigation/native';
 import { Button } from '../components/Button';
@@ -68,70 +69,73 @@ export const EngineUpdatesScreen: React.FC = () => {
     <AliveScreen style={styles.container} edges={['top']}>
       <ScreenHeader title="Engine updates" onBack={() => navigation.goBack()} />
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-        {info && overTheAir ? (
-          <Card style={styles.section}>
-            <View style={styles.settingRow}>
-              <View style={styles.settingInfo}>
-                <Text style={styles.settingLabel}>Automatic engine updates</Text>
-                <Text style={styles.settingHint}>
-                  Off Grid AI gets faster engines and support for new models without an app update. They download in
-                  the background and switch on the next time you open the app.
-                </Text>
-              </View>
-              <AppSwitch
-                testID="engine-updates-switch"
-                accessibilityLabel="Automatic engine updates"
-                value={enabled}
-                onValueChange={value => { updateSettings({ engineUpdates: value }); setResult(''); }}
-              />
-            </View>
-            {!enabled ? (
-              <Text style={styles.status} testID="engine-updates-off">
-                {packInUse
-                  ? 'Engine updates are off. Nothing new downloads or installs. The engine update you already have stays in use.'
-                  : 'Engine updates are off. Nothing downloads or installs until you turn this back on.'}
-              </Text>
-            ) : null}
-          </Card>
-        ) : null}
-
-        {info ? (
-          <>
-          <SectionLabel title="Running now" />
-          <Card style={styles.section}>
-            <Text style={styles.settingLabel} testID="engine-running">{engineName(info)}</Text>
-            <Text style={styles.settingHint} testID="engine-source">
-              {packInUse ? 'Engine update, installed without an app update' : 'Built into this version of the app'}
-            </Text>
-            {overTheAir ? (
-              <>
-                <Text style={styles.settingHint} testID="engine-last-check">{lastChecked(info.lastCheck)}</Text>
-                <Button
-                  title={checking ? 'Checking...' : 'Check now'}
-                  variant="hero"
-                  size="medium"
-                  onPress={checkNow}
-                  disabled={checking || !enabled}
-                  testID="engine-check-now"
-                  icon={<Icon name="refresh-cw" size={16} color={colors.primary} />}
-                  style={styles.checkButton}
+      {/* Wide window: what the engine runs, beside the page. */}
+      <WideAside pictureIds={['phone-models', 'phone-chat']}>
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+          {info && overTheAir ? (
+            <Card style={styles.section}>
+              <View style={styles.settingRow}>
+                <View style={styles.settingInfo}>
+                  <Text style={styles.settingLabel}>Automatic engine updates</Text>
+                  <Text style={styles.settingHint}>
+                    Off Grid AI gets faster engines and support for new models without an app update. They download in
+                    the background and switch on the next time you open the app.
+                  </Text>
+                </View>
+                <AppSwitch
+                  testID="engine-updates-switch"
+                  accessibilityLabel="Automatic engine updates"
+                  value={enabled}
+                  onValueChange={value => { updateSettings({ engineUpdates: value }); setResult(''); }}
                 />
-                {result ? <Text style={styles.status} testID="engine-check-result">{result}</Text> : null}
-              </>
-            ) : null}
-          </Card>
-          </>
-        ) : null}
+              </View>
+              {!enabled ? (
+                <Text style={styles.status} testID="engine-updates-off">
+                  {packInUse
+                    ? 'Engine updates are off. Nothing new downloads or installs. The engine update you already have stays in use.'
+                    : 'Engine updates are off. Nothing downloads or installs until you turn this back on.'}
+                </Text>
+              ) : null}
+            </Card>
+          ) : null}
 
-        {info && !overTheAir ? (
-          // A footnote, not another box (hand test 60).
-          <Text style={styles.infoText} testID="engine-updates-with-app">
-              On iPhone, engines update with Off Grid AI. Update the app from the App Store to get the newest engine
-              and support for new models.
-          </Text>
-        ) : null}
-      </ScrollView>
+          {info ? (
+            <>
+            <SectionLabel title="Running now" />
+            <Card style={styles.section}>
+              <Text style={styles.settingLabel} testID="engine-running">{engineName(info)}</Text>
+              <Text style={styles.settingHint} testID="engine-source">
+                {packInUse ? 'Engine update, installed without an app update' : 'Built into this version of the app'}
+              </Text>
+              {overTheAir ? (
+                <>
+                  <Text style={styles.settingHint} testID="engine-last-check">{lastChecked(info.lastCheck)}</Text>
+                  <Button
+                    title={checking ? 'Checking...' : 'Check now'}
+                    variant="hero"
+                    size="medium"
+                    onPress={checkNow}
+                    disabled={checking || !enabled}
+                    testID="engine-check-now"
+                    icon={<Icon name="refresh-cw" size={16} color={colors.primary} />}
+                    style={styles.checkButton}
+                  />
+                  {result ? <Text style={styles.status} testID="engine-check-result">{result}</Text> : null}
+                </>
+              ) : null}
+            </Card>
+            </>
+          ) : null}
+
+          {info && !overTheAir ? (
+            // A footnote, not another box (hand test 60).
+            <Text style={styles.infoText} testID="engine-updates-with-app">
+                On iPhone, engines update with Off Grid AI. Update the app from the App Store to get the newest engine
+                and support for new models.
+            </Text>
+          ) : null}
+        </ScrollView>
+      </WideAside>
     </AliveScreen>
   );
 };

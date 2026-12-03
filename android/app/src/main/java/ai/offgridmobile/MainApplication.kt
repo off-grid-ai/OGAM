@@ -40,6 +40,7 @@ class MainApplication : Application(), ReactApplication {
           add(PDFExtractorPackage())
           add(LiteRTPackage())
           add(DeviceMemoryPackage())
+          add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())
           add(ProblemReportPackage())
           add(MediaSharePackage())
           add(SyncClipboardPackage())

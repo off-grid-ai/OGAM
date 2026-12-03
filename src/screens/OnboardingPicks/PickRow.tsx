@@ -51,7 +51,9 @@ export const PickRow: React.FC<{
   on: boolean;
   onPress: () => void;
   testID: string;
-}> = ({ icon, title, line, note, pro, on, onPress, testID }) => {
+  /** Share the column's height with the other rows (a short list on a wide window). */
+  grow?: boolean;
+}> = ({ icon, title, line, note, pro, on, onPress, testID, grow }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   return (
@@ -63,6 +65,7 @@ export const PickRow: React.FC<{
       testID={testID}
       style={({ pressed }: { pressed: boolean }) => [
         styles.row,
+        grow && styles.rowGrow,
         on && styles.rowOn,
         pressed && styles.rowPressed,
       ]}
@@ -95,6 +98,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
   },
+  rowGrow: { flexGrow: 1 },
   rowOn: { borderColor: colors.primary },
   rowPressed: { transform: [{ scale: 0.98 }] },
   text: { flex: 1, gap: 2 },

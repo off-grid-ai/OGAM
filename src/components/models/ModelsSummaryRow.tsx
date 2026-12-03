@@ -9,6 +9,7 @@ import type { ThemeColors } from '../../theme';
 import { cardFill } from '../../theme/surface';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 import type { ModelRowLabels, ModelRowType } from './ModelsManagerSheet';
+import { useWideLayout } from '../../hooks/useWideLayout';
 
 type Props = {
   labels: ModelRowLabels;
@@ -46,13 +47,16 @@ export const ModelsSummaryRow: React.FC<Props> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  // A wide window has room for every chip: they wrap onto a second line instead of scrolling off.
+  const { wide } = useWideLayout();
 
   return (
     <ScrollView
-      horizontal
+      horizontal={!wide}
+      scrollEnabled={!wide}
       showsHorizontalScrollIndicator={false}
-      style={styles.strip}
-      contentContainerStyle={styles.chips}
+      style={wide ? styles.stripWide : styles.strip}
+      contentContainerStyle={wide ? styles.chipsWide : styles.chips}
       testID="models-chips"
     >
       <AnimatedPressable
@@ -127,6 +131,16 @@ const createStyles = (colors: ThemeColors) => ({
   chips: {
     gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
+  },
+  stripWide: {
+    flexGrow: 0,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.lg,
+  },
+  chipsWide: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: SPACING.sm,
   },
   chip: {
     flexDirection: 'row' as const,

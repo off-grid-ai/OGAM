@@ -25,10 +25,8 @@ import {
   AdvancedSetupScreen,
   HomeScreen,
   ModelsScreen,
-  ChatScreen,
   SettingsScreen,
   ProjectsScreen,
-  ChatsListScreen,
   ProjectDetailScreen,
   ProjectEditScreen,
   ProjectChatsScreen,
@@ -60,6 +58,8 @@ import {
   MainTabParamList,
 } from './types';
 import { useRegisteredScreens } from './screenRegistry';
+import { ChatRouteScreen, ChatsTabScreen } from './wideChat';
+import { useWideLayout } from '../hooks/useWideLayout';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -126,12 +126,18 @@ const mainTabsStyles = StyleSheet.create({
   container: { flex: 1 },
 });
 
+/** On an iPad or a DeX window the tabs become a rail down the left edge. */
+const RAIL_WIDTH = 88;
+
 // Main Tab Navigator
 const MainTabs: React.FC = () => {
   const { colors, shadows } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 20);
   const tabBarHeight = 60 + bottomInset;
+  // Beside the rail every tab fills the window and lays out its own width (Home's columns, Chats' list
+  // and chat, the Projects and Models grids, Pro and Settings in two columns): no centred phone column.
+  const { wide } = useWideLayout();
 
   return (
     <View style={mainTabsStyles.container}>
@@ -144,15 +150,29 @@ const MainTabs: React.FC = () => {
           // A short ease-out fade still never pops, but the new tab is there almost at once.
           transitionSpec: TAB_FADE,
           lazy: true,
-          tabBarStyle: {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-            borderTopWidth: 1,
-            height: tabBarHeight,
-            paddingBottom: bottomInset,
-            paddingTop: 10,
-            ...shadows.medium,
-          },
+          ...(wide
+            ? {
+              tabBarPosition: 'left' as const,
+              tabBarVariant: 'material' as const,
+              tabBarLabelPosition: 'below-icon' as const,
+              tabBarStyle: {
+                backgroundColor: colors.surface,
+                borderRightColor: colors.border,
+                width: RAIL_WIDTH,
+              },
+              sceneStyle: { backgroundColor: colors.background },
+            }
+            : {
+              tabBarStyle: {
+                backgroundColor: colors.surface,
+                borderTopColor: colors.border,
+                borderTopWidth: 1,
+                height: tabBarHeight,
+                paddingBottom: bottomInset,
+                paddingTop: 10,
+                ...shadows.medium,
+              },
+            }),
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textMuted,
           tabBarIcon: ({ focused }) => (
@@ -174,7 +194,7 @@ const MainTabs: React.FC = () => {
         />
         <Tab.Screen
           name="ChatsTab"
-          component={ChatsListScreen}
+          component={ChatsTabScreen}
           options={{ tabBarLabel: t('Chats'), tabBarButtonTestID: 'chats-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
@@ -219,6 +239,7 @@ const MainTabs: React.FC = () => {
 
 export const AppNavigator: React.FC = () => {
   const { colors } = useTheme();
+  const { wide } = useWideLayout();
   const hasCompletedOnboarding = useAppStore((s) => s.hasCompletedOnboarding);
   // Picks started but not finished: a restart resumes on the first pick step.
   const pickingStarted = useAppStore((s) => s.onboardingPicks !== null);
@@ -236,14 +257,15 @@ export const AppNavigator: React.FC = () => {
   return (
       <RootStack.Navigator
         initialRouteName={initialRoute}
-        screenOptions={{
+        screenOptions={() => ({
           headerShown: false,
+          // A pushed screen fills the window on a tablet or DeX too: no centred phone column, no blank bands.
           contentStyle: { backgroundColor: colors.background },
           animation: 'slide_from_right',
           gestureEnabled: true,
           fullScreenGestureEnabled: true,
           gestureDirection: 'horizontal',
-        }}
+        })}
       >
         <RootStack.Screen name="Onboarding" component={OnboardingScreen} />
         <RootStack.Screen name="OnboardingGroups" component={OnboardingGroupsScreen} />
@@ -253,7 +275,8 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="AutoSetup" component={AutoSetupScreen} />
         <RootStack.Screen name="AdvancedSetup" component={AdvancedSetupScreen} />
         <RootStack.Screen name="Main" component={MainTabs} />
-        <RootStack.Screen name="Chat" component={ChatScreen} />
+        {/* Wide: the chats list stays put beside the chat, so the chat fades in rather than sliding over it. */}
+        <RootStack.Screen name="Chat" component={ChatRouteScreen} options={wide ? { animation: 'fade' } : undefined} />
         <RootStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
         <RootStack.Screen name="ProjectChats" component={ProjectChatsScreen} />
         <RootStack.Screen

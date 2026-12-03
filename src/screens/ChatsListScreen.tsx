@@ -1,7 +1,8 @@
 import { ReadinessCard } from '../components/ReadinessLine';
+import { WideAside } from './GuideScreen/WideAside';
 import { useReadinessAction } from '../hooks/useReadinessAction';
 import { useTextModelReadiness } from '../hooks/useTextModelReadiness';
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, SectionList } from 'react-native';
 import { TouchableOpacity } from '../components/Touchable';
 import { LIST_CLIPPING_PROPS } from '../constants/listClipping';
@@ -45,7 +46,12 @@ type NavigationProp = CompositeNavigationProp<
 
 const SEARCH_BAR = { placeholder: 'Search chats', clearLabel: 'Clear chat search', testID: 'chat-search-input' };
 
-export const ChatsListScreen: React.FC = () => {
+export interface ChatsListScreenProps {
+  /** On a wide window the list sits beside the open chat: that chat's row is marked. */
+  openConversationId?: string;
+}
+
+export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversationId }) => {
   const navigation = useNavigation<NavigationProp>();
   const focusTrigger = useFocusTrigger();
   const { colors } = useTheme();
@@ -74,6 +80,11 @@ export const ChatsListScreen: React.FC = () => {
   const remoteVideoServerId = useRemoteServerStore(s => s.activeRemoteMediaServerIds.video);
   const hasModels = !!activeTextModelId || !!activeImageModelId || !!activeVideoModelId || !!remoteVideoServerId;
 
+  const openConversationRef = useRef(openConversationId);
+  useEffect(() => {
+    openConversationRef.current = openConversationId;
+  }, [openConversationId]);
+
   const handleChatPress = (conversation: Conversation) => {
     setActiveConversation(conversation.id);
     navigation.navigate('Chat', { conversationId: conversation.id });
@@ -81,6 +92,8 @@ export const ChatsListScreen: React.FC = () => {
 
   const handleNewChat = () => {
     if (hasModels) {
+      // Beside an open chat the Chat route is already showing: clear it, or New keeps the old chat open.
+      setActiveConversation(null);
       navigation.navigate('Chat', {});
       return;
     }
@@ -90,6 +103,7 @@ export const ChatsListScreen: React.FC = () => {
   const handleSelectTextModel = (model: any) => {
     activeModelService.selectTextModel(model.id);
     setShowModelSelector(false);
+    setActiveConversation(null);
     navigation.navigate('Chat', {});
   };
 
@@ -131,6 +145,9 @@ export const ChatsListScreen: React.FC = () => {
             setAlertState(hideAlert());
             const notDeleted = await deleteChatImages(conversation.id);
             deleteConversation(conversation.id);
+            // Beside the open chat: deleting that chat leaves a fresh one in its place, never a blank pane.
+            // Read the open chat now, not when the alert opened: another may have been opened meanwhile.
+            if (openConversationRef.current === conversation.id) navigation.navigate('Chat', {});
             reportImagesNotDeleted(notDeleted);
           },
         },
@@ -205,7 +222,7 @@ export const ChatsListScreen: React.FC = () => {
         <AnimatedListItem
           index={index}
           trigger={focusTrigger}
-          style={styles.chatItem}
+          style={item.id === openConversationId && !selecting ? [styles.chatItem, styles.chatItemOpen] : styles.chatItem}
           onPress={() => {
             if (openRow.current) {
               closeOpenRow();
@@ -369,29 +386,32 @@ export const ChatsListScreen: React.FC = () => {
       {sortedConversations.length === 0 && hasComputer ? searchBar : null}
       {sortedConversations.length === 0 && hasComputer && searchQuery.trim() ? computerResults : null}
       {sortedConversations.length === 0 ? (hasComputer && searchQuery.trim() ? null : (
-        <View style={styles.emptyState}>
-          <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
-            <View style={styles.emptyIcon}>
-              <Icon name="message-circle" size={32} color={colors.textMuted} />
-            </View>
-          </AnimatedEntry>
-          <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
-            <Text style={styles.emptyTitle}>No chats yet</Text>
-          </AnimatedEntry>
-          <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
-            {hasModels ? (
-              <Text style={styles.emptyText}>Start a new conversation to begin chatting with your local AI.</Text>
-            ) : (
-              <ChatsReadiness onChooseModel={handleNewChat} />
+        // Wide window: the way to start beside what a chat gives you.
+        <WideAside pictureIds={['phone-chat', 'phone-voice']}>
+          <View style={styles.emptyState}>
+            <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
+              <View style={styles.emptyIcon}>
+                <Icon name="message-circle" size={32} color={colors.textMuted} />
+              </View>
+            </AnimatedEntry>
+            <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
+              <Text style={styles.emptyTitle}>No chats yet</Text>
+            </AnimatedEntry>
+            <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
+              {hasModels ? (
+                <Text style={styles.emptyText}>Start a new conversation to begin chatting with your local AI.</Text>
+              ) : (
+                <ChatsReadiness onChooseModel={handleNewChat} />
+              )}
+            </AnimatedEntry>
+            {hasModels && (
+              <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
+                <Icon name="plus" size={18} color={colors.primary} />
+                <Text style={styles.emptyButtonText}>New chat</Text>
+              </AnimatedListItem>
             )}
-          </AnimatedEntry>
-          {hasModels && (
-            <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
-              <Icon name="plus" size={18} color={colors.primary} />
-              <Text style={styles.emptyButtonText}>New chat</Text>
-            </AnimatedListItem>
-          )}
-        </View>
+          </View>
+        </WideAside>
       )) : (
         <>
           {searchBar}
@@ -494,7 +514,8 @@ export const ChatsListScreen: React.FC = () => {
         }}
         onBrowseModels={(tab) => {
           setShowModelSelector(false);
-          navigation.navigate('ModelsTab', { initialTab: tab === 'search' ? 'embedding' : tab });
+          // Through Main: beside an open chat this list lives on the Chat route, outside the tabs.
+          navigation.navigate('Main', { screen: 'ModelsTab', params: { initialTab: tab === 'search' ? 'embedding' : tab } });
         }}
         onSelectionComplete={() => {
           setShowModelSelector(false);
@@ -547,6 +568,9 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.sm,
     borderRadius: 10,
+  },
+  chatItemOpen: {
+    backgroundColor: colors.surfaceLight,
   },
   chatTitle: {
     ...TYPOGRAPHY.body,

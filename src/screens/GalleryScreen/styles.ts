@@ -1,18 +1,26 @@
 import { cardSurface } from '../../theme/surface';
 import { headerSurface } from '../../components/ScreenHeader';
-import { StyleSheet, Dimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 
 /** Light ink for controls over the black image viewer, in either theme. */
 export const VIEWER_INK = 'rgba(255,255,255,0.88)';
 
-const { width: screenWidth } = Dimensions.get('window');
-export const COLUMN_COUNT = 3;
+/** Three across on a phone; a wide window (iPad, DeX) fits as many ~180 pt tiles as it holds. */
+const MIN_COLUMNS = 3;
+const TARGET_TILE = 180;
 // The 24 pt screen gutter at the sides, a small gap between tiles.
 const GRID_GUTTER = SPACING.xl;
 const GRID_SPACING = SPACING.sm;
-const CELL_SIZE = (screenWidth - GRID_GUTTER * 2 - GRID_SPACING * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
+
+/** The grid for the window as it is now: iPad and DeX windows resize while the gallery is open. */
+export function useGalleryGrid(): { columns: number; cellSize: number } {
+  const { width } = useWindowDimensions();
+  const inner = width - GRID_GUTTER * 2;
+  const columns = Math.max(MIN_COLUMNS, Math.floor((inner + GRID_SPACING) / (TARGET_TILE + GRID_SPACING)));
+  return { columns, cellSize: (inner - GRID_SPACING * (columns - 1)) / columns };
+}
 
 const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   container: {
@@ -100,8 +108,6 @@ const createGridStyles = (colors: ThemeColors) => ({
   gridContainer: { paddingHorizontal: GRID_GUTTER, paddingTop: SPACING.md, paddingBottom: GRID_GUTTER },
   gridRow: { gap: GRID_SPACING, marginBottom: GRID_SPACING },
   gridItem: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
     borderRadius: SPACING.sm,
     overflow: 'hidden' as const,
     // A hairline edge, so a white image is a tile and not a hole in the page (hand test 35).

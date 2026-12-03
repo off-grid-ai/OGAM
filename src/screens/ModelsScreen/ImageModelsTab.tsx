@@ -7,7 +7,8 @@ import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { determineCredibility } from '@offgrid/models';
 import { ModelCard } from '../../components';
-import { GROUPED_CARD_ROW, ListGroup } from '../../components/ListGroup';
+import { GROUPED_CARD_ROW } from '../../components/ListGroup';
+import { ModelGrid } from '../../components/ModelGrid';
 import { ListSearchBar } from '../../components/ListSearchBar';
 import { useTheme, useThemedStyles } from '../../theme';
 import { HFImageModel, getVariantLabel } from '../../services/huggingFaceModelBrowser';
@@ -263,7 +264,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
         )}
 
         {!hfModelsLoading && !hfModelsError && listedModels.length > 0 && (
-          <ListGroup>
+          <ModelGrid>
             {listedModels.map((model, index) => (
               <ImageModelCardItem
                 key={model.id}
@@ -275,7 +276,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
                 handleCancelImageDownload={handleCancelImageDownload}
               />
             ))}
-          </ListGroup>
+          </ModelGrid>
         )}
 
         {shouldShowEmptyMessage({ loading: hfModelsLoading, error: hfModelsError, filtered: filteredHFModels, available: availableHFModels }) && (
