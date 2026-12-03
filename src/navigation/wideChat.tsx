@@ -1,0 +1,79 @@
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Icon from 'react-native-vector-icons/Feather';
+import { ChatScreen, ChatsListScreen } from '../screens';
+import { useChatStore } from '../stores';
+import { useTheme, useThemedStyles } from '../theme';
+import type { ThemeColors, ThemeShadows } from '../theme';
+import { SPACING, TYPOGRAPHY } from '../constants';
+import { useWideLayout } from '../hooks/useWideLayout';
+
+/** The chats list beside the chat: wide enough for a title and its project tag. */
+export const CHATS_SIDEBAR_WIDTH = 340;
+
+/**
+ * Chats tab. On a phone, the list. On an iPad or a DeX window, the list beside an empty chat pane:
+ * picking a chat opens it on the Chat route, which keeps the list beside it.
+ */
+export const ChatsTabScreen: React.FC = () => {
+  const { wide } = useWideLayout();
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useTheme();
+  if (!wide) return <ChatsListScreen />;
+  return (
+    <View style={styles.row}>
+      <View style={styles.sidebar}>
+        <ChatsListScreen />
+      </View>
+      <View style={styles.emptyPane}>
+        <Icon name="message-circle" size={32} color={colors.textMuted} />
+        <Text style={styles.emptyText}>Pick a chat, or start a new one.</Text>
+      </View>
+    </View>
+  );
+};
+
+/** Chat route. On a wide window the chats list stays beside the conversation, and the conversation keeps a reading width. */
+export const ChatRouteScreen: React.FC = () => {
+  const { wide, width, columnInset } = useWideLayout();
+  const styles = useThemedStyles(createStyles);
+  const openConversationId = useChatStore(s => s.activeConversationId) ?? undefined;
+  if (!wide) return <ChatScreen />;
+  return (
+    <View style={styles.row}>
+      <View style={styles.sidebar}>
+        <ChatsListScreen openConversationId={openConversationId} />
+      </View>
+      <View style={[styles.detail, { paddingHorizontal: columnInset(width - CHATS_SIDEBAR_WIDTH) }]}>
+        <ChatScreen />
+      </View>
+    </View>
+  );
+};
+
+const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
+  row: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    backgroundColor: colors.background,
+  },
+  sidebar: {
+    width: CHATS_SIDEBAR_WIDTH,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: colors.border,
+  },
+  detail: {
+    flex: 1,
+  },
+  emptyPane: {
+    flex: 1,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: SPACING.md,
+    padding: SPACING.xl,
+  },
+  emptyText: {
+    ...TYPOGRAPHY.body,
+    color: colors.textSecondary,
+  },
+});

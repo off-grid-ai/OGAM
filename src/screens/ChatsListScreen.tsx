@@ -45,7 +45,12 @@ type NavigationProp = CompositeNavigationProp<
 
 const SEARCH_BAR = { placeholder: 'Search chats', clearLabel: 'Clear chat search', testID: 'chat-search-input' };
 
-export const ChatsListScreen: React.FC = () => {
+export interface ChatsListScreenProps {
+  /** On a wide window the list sits beside the open chat: that chat's row is marked. */
+  openConversationId?: string;
+}
+
+export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversationId }) => {
   const navigation = useNavigation<NavigationProp>();
   const focusTrigger = useFocusTrigger();
   const { colors } = useTheme();
@@ -131,6 +136,8 @@ export const ChatsListScreen: React.FC = () => {
             setAlertState(hideAlert());
             const notDeleted = await deleteChatImages(conversation.id);
             deleteConversation(conversation.id);
+            // Beside the open chat: deleting that chat leaves a fresh one in its place, never a blank pane.
+            if (conversation.id === openConversationId) navigation.navigate('Chat', {});
             reportImagesNotDeleted(notDeleted);
           },
         },
@@ -205,7 +212,7 @@ export const ChatsListScreen: React.FC = () => {
         <AnimatedListItem
           index={index}
           trigger={focusTrigger}
-          style={styles.chatItem}
+          style={item.id === openConversationId && !selecting ? [styles.chatItem, styles.chatItemOpen] : styles.chatItem}
           onPress={() => {
             if (openRow.current) {
               closeOpenRow();
@@ -494,7 +501,8 @@ export const ChatsListScreen: React.FC = () => {
         }}
         onBrowseModels={(tab) => {
           setShowModelSelector(false);
-          navigation.navigate('ModelsTab', { initialTab: tab === 'search' ? 'embedding' : tab });
+          // Through Main: beside an open chat this list lives on the Chat route, outside the tabs.
+          navigation.navigate('Main', { screen: 'ModelsTab', params: { initialTab: tab === 'search' ? 'embedding' : tab } });
         }}
         onSelectionComplete={() => {
           setShowModelSelector(false);
@@ -547,6 +555,9 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.sm,
     borderRadius: 10,
+  },
+  chatItemOpen: {
+    backgroundColor: colors.surfaceLight,
   },
   chatTitle: {
     ...TYPOGRAPHY.body,
