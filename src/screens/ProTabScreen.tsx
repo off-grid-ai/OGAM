@@ -27,11 +27,13 @@ import type { RootStackParamList } from '../navigation/types';
 import { mobileGuideTopics } from './GuideScreen/guideTopics';
 import { useGuideAction } from './GuideScreen/useGuideAction';
 import { createStyles } from './SettingsScreen.styles';
+import { useWideLayout } from '../hooks/useWideLayout';
 
 export const ProTabScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { wide } = useWideLayout();
   const hasPro = useAppStore(selectHasProAccess);
   const getPro = useGetPro();
   const focusTrigger = useFocusTrigger();
@@ -63,83 +65,99 @@ export const ProTabScreen: React.FC = () => {
     }),
   ];
 
+  // Every Pro feature on this phone: under the Pro card on a phone, its own column on a wide window.
+  const featureList = (
+    <View style={styles.navSection}>
+      {features.map((topic, index) => {
+        const action = actionFor(topic);
+        const opens = hasPro && action && !action.locked;
+        return (
+          <TouchableOpacity
+            key={topic.id}
+            style={[styles.navItem, index === features.length - 1 && styles.navItemLast]}
+            onPress={() => (opens ? action.onPress() : navigation.navigate('GuideTopic', { id: topic.id }))}
+            accessibilityRole="button"
+            accessibilityLabel={`${topic.label}. ${topic.tagline}`}
+            testID={`pro-tab-${topic.id}`}
+          >
+            <View style={styles.navItemIcon}>
+              <Icon name={topic.icon} size={16} color={colors.textSecondary} />
+            </View>
+            <View style={styles.navItemContent}>
+              <Text style={styles.navItemTitle}>{topic.label}</Text>
+              <Text style={styles.navItemDesc} numberOfLines={2}>{topic.tagline}</Text>
+            </View>
+            <Icon name={opens ? 'chevron-right' : 'info'} size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['top']} testID="pro-tab-screen">
       <ScreenField />
       <ScreenHeader title="Pro" variant="tab" />
       <ScrollView {...SCROLL_DEPTH_PROPS} style={styles.scrollView} contentContainerStyle={styles.content}>
-        {hasPro ? null : (
-          <ProUpsellBanner
-            trigger={focusTrigger}
-            onGetPro={() => getPro('pro-tab')}
-            onEnterKey={() => navigation.navigate('ProDetail', { unlock: true })}
-          />
-        )}
-        <View style={styles.navSection}>
-          {features.map((topic, index) => {
-            const action = actionFor(topic);
-            const opens = hasPro && action && !action.locked;
-            return (
-              <TouchableOpacity
-                key={topic.id}
-                style={[styles.navItem, index === features.length - 1 && styles.navItemLast]}
-                onPress={() => (opens ? action.onPress() : navigation.navigate('GuideTopic', { id: topic.id }))}
-                accessibilityRole="button"
-                accessibilityLabel={`${topic.label}. ${topic.tagline}`}
-                testID={`pro-tab-${topic.id}`}
-              >
-                <View style={styles.navItemIcon}>
-                  <Icon name={topic.icon} size={16} color={colors.textSecondary} />
-                </View>
-                <View style={styles.navItemContent}>
-                  <Text style={styles.navItemTitle}>{topic.label}</Text>
-                  <Text style={styles.navItemDesc} numberOfLines={2}>{topic.tagline}</Text>
-                </View>
-                <Icon name={opens ? 'chevron-right' : 'info'} size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        {/* With Pro: the licence. Without it: the key field, so a key bought on the web is one tap
-            away and never behind the checkout page. */}
-        <TouchableOpacity
-          style={[styles.navSection, styles.navItem, styles.navItemLast]}
-          onPress={() => navigation.navigate('ProDetail', hasPro ? undefined : { unlock: true })}
-          accessibilityRole="button"
-          accessibilityLabel={hasPro ? 'Your licence' : 'I have a license key'}
-          testID="pro-tab-licence"
-        >
-          <View style={styles.navItemIcon}>
-            <Icon name={hasPro ? 'award' : 'key'} size={16} color={colors.textSecondary} />
-          </View>
-          <View style={styles.navItemContent}>
-            <Text style={styles.navItemTitle}>{hasPro ? 'Your licence' : 'I have a license key'}</Text>
-            <Text style={styles.navItemDesc}>
-              {hasPro ? 'Devices, renewal and restore' : 'Paste the key from your email'}
-            </Text>
-          </View>
-          <Icon name="chevron-right" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-        <View style={styles.navSection}>
-          {elsewhere.map((card, index) => (
+        {/* A wide window is two columns that fill it: Pro, the licence and Off Grid AI elsewhere on
+            the left, every Pro feature on the right. A phone keeps one column in the same order. */}
+        <View style={wide ? styles.wideColumns : undefined}>
+          <View style={wide ? styles.wideColumn : undefined}>
+            {hasPro ? null : (
+              <ProUpsellBanner
+                trigger={focusTrigger}
+                onGetPro={() => getPro('pro-tab')}
+                onEnterKey={() => navigation.navigate('ProDetail', { unlock: true })}
+              />
+            )}
+            {wide ? null : featureList}
+            {/* With Pro: the licence. Without it: the key field, so a key bought on the web is one tap
+                away and never behind the checkout page. */}
             <TouchableOpacity
-              key={card.key}
-              style={[styles.navItem, index === elsewhere.length - 1 && styles.navItemLast]}
-              onPress={card.onPress}
+              style={[styles.navSection, styles.navItem, styles.navItemLast]}
+              onPress={() => navigation.navigate('ProDetail', hasPro ? undefined : { unlock: true })}
               accessibilityRole="button"
-              accessibilityLabel={`${card.title}. ${card.line}`}
-              testID={`pro-tab-card-${card.key}`}
+              accessibilityLabel={hasPro ? 'Your licence' : 'I have a license key'}
+              testID="pro-tab-licence"
             >
               <View style={styles.navItemIcon}>
-                <Icon name={card.icon} size={16} color={colors.textSecondary} />
+                <Icon name={hasPro ? 'award' : 'key'} size={16} color={colors.textSecondary} />
               </View>
               <View style={styles.navItemContent}>
-                <Text style={styles.navItemTitle}>{card.title}</Text>
-                <Text style={styles.navItemDesc} numberOfLines={2}>{card.line}</Text>
+                <Text style={styles.navItemTitle}>{hasPro ? 'Your licence' : 'I have a license key'}</Text>
+                <Text style={styles.navItemDesc}>
+                  {hasPro ? 'Devices, renewal and restore' : 'Paste the key from your email'}
+                </Text>
               </View>
-              <Icon name={card.external ? 'external-link' : 'chevron-right'} size={16} color={colors.textMuted} />
+              <Icon name="chevron-right" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-          ))}
+            <View style={styles.navSection}>
+              {elsewhere.map((card, index) => (
+                <TouchableOpacity
+                  key={card.key}
+                  style={[styles.navItem, index === elsewhere.length - 1 && styles.navItemLast]}
+                  onPress={card.onPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${card.title}. ${card.line}`}
+                  testID={`pro-tab-card-${card.key}`}
+                >
+                  <View style={styles.navItemIcon}>
+                    <Icon name={card.icon} size={16} color={colors.textSecondary} />
+                  </View>
+                  <View style={styles.navItemContent}>
+                    <Text style={styles.navItemTitle}>{card.title}</Text>
+                    <Text style={styles.navItemDesc} numberOfLines={2}>{card.line}</Text>
+                  </View>
+                  <Icon name={card.external ? 'external-link' : 'chevron-right'} size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+          {wide ? (
+            <View style={styles.wideColumn}>
+                {featureList}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
       <CustomAlert
