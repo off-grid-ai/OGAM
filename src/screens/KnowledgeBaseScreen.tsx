@@ -36,6 +36,7 @@ import { openDocumentPage } from '../components/ChatDocumentsSheet';
 import { isPickerStuck } from '../utils/pickerErrorUtils';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { WideAside } from '../components/WideAside';
 import { PasteNoteSheet } from '../components/knowledge/PasteNoteSheet';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -292,27 +293,30 @@ export const KnowledgeBaseScreen: React.FC = () => {
           <LoadingDots color={colors.primary} size={8} />
         </View>
       ) : kbDocs.length === 0 && arriving.length === 0 ? (
-        <View style={styles.centered}>
-          <Icon name="file-text" size={40} color={colors.textMuted} />
-          <Text style={styles.emptyText}>No files yet</Text>
-          <Text style={styles.emptySubtext}>Add a PDF or notes, and every chat in this project answers from them.</Text>
-          <Button
-            title="Add a file"
-            variant="hero"
-            size="small"
-            icon={<Icon name="plus" size={16} color={colors.primary} />}
-            onPress={handleAddDocument}
-            disabled={isPicking}
-            testID="kb-add-first"
-          />
-          <Button
-            title="Paste text"
-            variant="ghost"
-            size="small"
-            onPress={() => setPasting(true)}
-            testID="kb-paste-first"
-          />
-        </View>
+        // Wide window: the way to add a file beside what a project's files give you.
+        <WideAside pictureIds={['phone-documents', 'phone-chat']}>
+          <View style={styles.centered}>
+            <Icon name="file-text" size={40} color={colors.textMuted} />
+            <Text style={styles.emptyText}>No files yet</Text>
+            <Text style={styles.emptySubtext}>Add a PDF or notes, and every chat in this project answers from them.</Text>
+            <Button
+              title="Add a file"
+              variant="hero"
+              size="small"
+              icon={<Icon name="plus" size={16} color={colors.primary} />}
+              onPress={handleAddDocument}
+              disabled={isPicking}
+              testID="kb-add-first"
+            />
+            <Button
+              title="Paste text"
+              variant="ghost"
+              size="small"
+              onPress={() => setPasting(true)}
+              testID="kb-paste-first"
+            />
+          </View>
+        </WideAside>
       ) : (
         <FlatList
           {...SCROLL_DEPTH_PROPS}
