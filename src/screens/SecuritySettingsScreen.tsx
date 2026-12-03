@@ -16,6 +16,7 @@ import { useAuthStore } from '../stores';
 import { authService } from '../services';
 import { PassphraseSetupScreen } from './PassphraseSetupScreen';
 import { AliveScreen } from '../components/AliveScreen';
+import { WideAside } from '../components/WideAside';
 
 export const SecuritySettingsScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -64,37 +65,40 @@ export const SecuritySettingsScreen: React.FC = () => {
     <AliveScreen style={styles.container}>
       <ScreenHeader title="Security" onBack={() => navigation.goBack()} />
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-        <SectionLabel title="App lock" />
-        <Card style={styles.section}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingLabel}>Passphrase lock</Text>
-              <Text style={styles.settingHint}>Ask for your passphrase when the app opens.</Text>
+      {/* Wide window: what this page gives you, beside it. */}
+      <WideAside pictureIds={['phone-vault', 'phone-chat']}>
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+          <SectionLabel title="App lock" />
+          <Card style={styles.section}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <Text style={styles.settingLabel}>Passphrase lock</Text>
+                <Text style={styles.settingHint}>Ask for your passphrase when the app opens.</Text>
+              </View>
+              <AppSwitch
+                value={authEnabled}
+                onValueChange={handleTogglePassphrase}
+              />
             </View>
-            <AppSwitch
-              value={authEnabled}
-              onValueChange={handleTogglePassphrase}
-            />
-          </View>
 
-          {authEnabled && (
-            <Button
-              title="Change passphrase"
-              variant="secondary"
-              size="small"
-              onPress={handleChangePassphrase}
-              icon={<Icon name="edit-2" size={14} color={colors.textSecondary} />}
-              style={{ alignSelf: 'flex-start' as const, marginTop: SPACING.lg }}
-            />
-          )}
-        </Card>
+            {authEnabled && (
+              <Button
+                title="Change passphrase"
+                variant="secondary"
+                size="small"
+                onPress={handleChangePassphrase}
+                icon={<Icon name="edit-2" size={14} color={colors.textSecondary} />}
+                style={{ alignSelf: 'flex-start' as const, marginTop: SPACING.lg }}
+              />
+            )}
+          </Card>
 
-        {/* A footnote under the one card, not a second box (hand test 60). */}
-        <Text style={styles.footnote}>
-          The app locks when you leave it. Your passphrase stays on this phone.
-        </Text>
-      </ScrollView>
+          {/* A footnote under the one card, not a second box (hand test 60). */}
+          <Text style={styles.footnote}>
+            The app locks when you leave it. Your passphrase stays on this phone.
+          </Text>
+        </ScrollView>
+      </WideAside>
 
       <Modal
         visible={showPassphraseSetup}
