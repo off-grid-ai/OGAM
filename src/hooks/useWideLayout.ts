@@ -1,7 +1,7 @@
 import { useWindowDimensions } from 'react-native';
 
 /** A window this wide or wider is a tablet, an iPad split, or a Samsung DeX window. */
-const WIDE_LAYOUT_MIN_WIDTH = 768;
+export const WIDE_LAYOUT_MIN_WIDTH = 768;
 
 export interface WideLayout {
   wide: boolean;
