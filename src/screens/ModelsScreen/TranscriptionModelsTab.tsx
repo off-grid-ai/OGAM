@@ -14,7 +14,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text } from 'react-native';
 import { ScrollView } from '../../components/ScrollView';
 import { SearchField } from '../../components/SearchField';
-import { GROUPED_CARD_ROW, ListGroup } from '../../components/ListGroup';
+import { GROUPED_CARD_ROW } from '../../components/ListGroup';
+import { ModelGrid } from '../../components/ModelGrid';
 import { TouchableOpacity } from '../../components/Touchable';
 import { useFocusEffect } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
@@ -378,7 +379,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
           ) : null}
           {searchError ? <Text style={styles.error}>{searchError}</Text> : null}
           {results.length > 0 && (
-            <ListGroup style={styles.group}>{results.map((m, i) => renderWhisperCard(m, whisperModels.length + i))}</ListGroup>
+            <ModelGrid style={styles.group}>{results.map((m, i) => renderWhisperCard(m, whisperModels.length + i))}</ModelGrid>
           )}
         </>
       ) : null}
@@ -391,20 +392,20 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
       }))} />
 
       <Text style={styles.sectionLabel}>English only</Text>
-      <ListGroup style={styles.group}>{englishModels.map((m, i) => renderWhisperCard(m, i))}</ListGroup>
+      <ModelGrid style={styles.group}>{englishModels.map((m, i) => renderWhisperCard(m, i))}</ModelGrid>
 
       <Text style={styles.sectionLabel}>Multilingual - 99 languages</Text>
       {/* The card keeps its catalogue position as its index, so a card means the same model whatever the picks are. */}
-      <ListGroup style={styles.group}>
+      <ModelGrid style={styles.group}>
         {multiModels.map((m, i) => (pickedIds.has(m.id) ? null : renderWhisperCard(m, englishModels.length + i)))}
-      </ListGroup>
+      </ModelGrid>
 
       {asrModel ? (
         <>
           <Text style={styles.sectionLabel}>Multilingual - 30 languages</Text>
-          <ListGroup style={styles.group}>
+          <ModelGrid style={styles.group}>
             {renderWhisperCard(asrModel, whisperModels.length, 'transcription-model-card-qwen3-asr')}
-          </ListGroup>
+          </ModelGrid>
         </>
       ) : null}
 

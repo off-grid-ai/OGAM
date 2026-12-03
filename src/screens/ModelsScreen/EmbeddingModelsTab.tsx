@@ -14,7 +14,8 @@ import { SPACING, TYPOGRAPHY } from '../../constants';
 import { createStyles } from './styles';
 import { cardSurface } from '../../theme/surface';
 import { SearchField } from '../../components/SearchField';
-import { GROUPED_CARD_ROW, ListGroup } from '../../components/ListGroup';
+import { GROUPED_CARD_ROW } from '../../components/ListGroup';
+import { ModelGrid } from '../../components/ModelGrid';
 
 type Candidate = Awaited<ReturnType<typeof searchEmbeddingModels>>[number];
 
@@ -218,7 +219,7 @@ export const EmbeddingModelsTab: React.FC = () => {
       {!loading && query.trim() !== '' && !error && results.length === 0 && <Text style={embeddingStyles.status}>No models found. Try another name.</Text>}
       <Text style={embeddingStyles.sectionLabel}>{query.trim() ? 'Models' : 'Recommended'}</Text>
       {/* One surface with hairlines, as every model list. */}
-      <ListGroup>
+      <ModelGrid>
       <ModelCard compact style={GROUPED_CARD_ROW}
         model={{ id: 'bundled', name: 'MiniLM (built-in)', author: '' }}
         facts={['Offline']}
@@ -260,7 +261,7 @@ export const EmbeddingModelsTab: React.FC = () => {
           trailing={trailingFor(candidate)}
         />
       ))}
-      </ListGroup>
+      </ModelGrid>
       <CustomAlert {...alert} onClose={() => setAlert(hideAlert())} />
     </ScrollView>
   );
