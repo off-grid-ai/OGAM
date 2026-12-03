@@ -98,7 +98,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const focusTrigger = useFocusTrigger();
   const scrollRef = useAliveScrollRef();
   const { colors, isDark } = useTheme();
-  const { wide } = useWideLayout();
+  const { wide, portrait } = useWideLayout();
+  // An upright iPad's columns are tall and narrow: your picks move beside what you can do, so the two
+  // columns end near the same line instead of one running on past a blank half.
+  const picksBeside = wide && portrait;
   const styles = useThemedStyles(createStyles);
   const SyncHomeCard = useSlot(SLOTS.homeSyncCard);
   const HomeNotificationsButton = useSlot(SLOTS.homeNotificationsButton);
@@ -407,7 +410,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           />
 
           {/* What you picked in onboarding comes next, one tap from each. */}
-          <HomePicks />
+          {picksBeside ? null : <HomePicks />}
 
           {wide ? null : modelsAndSetup}
 
@@ -535,6 +538,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {/* Off Grid AI Desktop — live announcement; owns its own copy/dismiss state. */}
           <DesktopPromoCard />
+          {picksBeside ? <HomePicks /> : null}
           </View>
           </View>
 
