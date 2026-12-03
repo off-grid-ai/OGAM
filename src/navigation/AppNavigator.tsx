@@ -128,8 +128,6 @@ const mainTabsStyles = StyleSheet.create({
 
 /** On an iPad or a DeX window the tabs become a rail down the left edge. */
 const RAIL_WIDTH = 88;
-/** Tabs that lay out their own width beside the rail on a wide window. */
-const OWN_WIDTH_TABS = new Set(['HomeTab', 'ChatsTab', 'SettingsTab']);
 
 // Main Tab Navigator
 const MainTabs: React.FC = () => {
@@ -137,10 +135,9 @@ const MainTabs: React.FC = () => {
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 20);
   const tabBarHeight = 60 + bottomInset;
-  const { wide, width, columnInset } = useWideLayout();
-  // Beside the rail, a tab that lays out its own width fills the window (Home's columns, Chats' list and
-  // chat); the rest keep a reading width until they get their own wide layout.
-  const tabInset = columnInset(width - RAIL_WIDTH);
+  // Beside the rail every tab fills the window and lays out its own width (Home's columns, Chats' list
+  // and chat, the Projects and Models grids, Pro and Settings in two columns): no centred phone column.
+  const { wide } = useWideLayout();
 
   return (
     <View style={mainTabsStyles.container}>
@@ -163,9 +160,7 @@ const MainTabs: React.FC = () => {
                 borderRightColor: colors.border,
                 width: RAIL_WIDTH,
               },
-              sceneStyle: OWN_WIDTH_TABS.has(route.name)
-                ? { backgroundColor: colors.background }
-                : { paddingHorizontal: tabInset, backgroundColor: colors.background },
+              sceneStyle: { backgroundColor: colors.background },
             }
             : {
               tabBarStyle: {
@@ -242,13 +237,9 @@ const MainTabs: React.FC = () => {
   );
 };
 
-/** Routes that lay out their own width on a wide window: the tabs, the chat beside its list, and the gallery's grid and viewers. */
-const OWN_WIDTH_ROUTES = new Set(['Main', 'Chat', 'Gallery', 'GalleryImage', 'GalleryVideo']);
-
 export const AppNavigator: React.FC = () => {
   const { colors } = useTheme();
-  const { wide, width, columnInset } = useWideLayout();
-  const stackInset = columnInset(width);
+  const { wide } = useWideLayout();
   const hasCompletedOnboarding = useAppStore((s) => s.hasCompletedOnboarding);
   // Picks started but not finished: a restart resumes on the first pick step.
   const pickingStarted = useAppStore((s) => s.onboardingPicks !== null);
@@ -266,12 +257,10 @@ export const AppNavigator: React.FC = () => {
   return (
       <RootStack.Navigator
         initialRouteName={initialRoute}
-        screenOptions={({ route }) => ({
+        screenOptions={() => ({
           headerShown: false,
-          // On a wide window a pushed screen keeps a reading width, centred.
-          contentStyle: wide && !OWN_WIDTH_ROUTES.has(route.name)
-            ? { backgroundColor: colors.background, paddingHorizontal: stackInset }
-            : { backgroundColor: colors.background },
+          // A pushed screen fills the window on a tablet or DeX too: no centred phone column, no blank bands.
+          contentStyle: { backgroundColor: colors.background },
           animation: 'slide_from_right',
           gestureEnabled: true,
           fullScreenGestureEnabled: true,
