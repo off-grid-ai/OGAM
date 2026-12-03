@@ -31,11 +31,14 @@ import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { useIsFocused } from '@react-navigation/native';
 import { LivingField } from '../components/LivingField';
 import { useProjectDocumentCounts } from '../hooks/useProjectDocumentCounts';
+import { useWideLayout } from '../hooks/useWideLayout';
 
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'ProjectsTab'>,
   NativeStackNavigationProp<RootStackParamList>
 >;
+
+const PROJECT_TILE_MIN = 380;
 
 export const ProjectsScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
@@ -43,6 +46,9 @@ export const ProjectsScreen: React.FC = () => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const isFocused = useIsFocused();
+  const { wide, width } = useWideLayout();
+  // A tile is at least ~340pt wide, so a DeX window or an iPad in landscape gets three or more.
+  const projectColumns = Math.max(2, Math.floor(width / PROJECT_TILE_MIN));
   const projects = useProjectStore(state => state.projects);
   const deleteProject = useProjectStore(state => state.deleteProject);
   const conversations = useChatStore(state => state.conversations);
@@ -114,12 +120,13 @@ export const ProjectsScreen: React.FC = () => {
     const documentCount = documentCounts[item.id] ?? 0;
     const when = formatWhen(lastUsed[item.id] ?? item.updatedAt);
 
-    return (
+    const row = (
       <SwipeToDelete onDelete={() => handleDeleteProject(item)} label={item.name}>
         <AnimatedListItem
           index={index}
           trigger={focusTrigger}
-          style={[styles.projectItem, listGroupRowEnds(index, visibleProjects.length)]}
+          // Wide: each project is its own tile in a grid; a phone keeps the one grouped list.
+          style={wide ? [styles.projectItem, styles.projectTile] : [styles.projectItem, listGroupRowEnds(index, visibleProjects.length)]}
           onPress={() => handleProjectPress(item)}
           testID={`project-row-${item.id}`}
           accessibilityRole="button"
@@ -131,6 +138,10 @@ export const ProjectsScreen: React.FC = () => {
               description lives on the project's own page. */}
           <View style={styles.projectContent}>
             <Text style={styles.projectName} numberOfLines={1}>{item.name}</Text>
+            {/* A wide tile has room for what the project is for; a phone row keeps to two lines. */}
+            {wide ? (
+              <Text style={styles.projectDescription} numberOfLines={3}>{item.description ?? ''}</Text>
+            ) : null}
             <View style={styles.projectStats}>
               <Icon name="message-circle" size={12} color={colors.textMuted} />
               <Text style={styles.projectMeta} testID={`project-chats-${item.id}`}>{chatCount}</Text>
@@ -144,6 +155,8 @@ export const ProjectsScreen: React.FC = () => {
         </AnimatedListItem>
       </SwipeToDelete>
     );
+    // A fixed share of the row, so a last row with fewer projects keeps its tiles the same size.
+    return wide ? <View style={[styles.tileCell, { width: `${100 / projectColumns}%` }]}>{row}</View> : row;
   };
 
   return (
@@ -203,9 +216,14 @@ export const ProjectsScreen: React.FC = () => {
           />
           <FlatList
             {...SCROLL_DEPTH_PROPS}
+            // A wide window lays projects out as tiles across the width (columns change the list's shape,
+            // so the key remounts it when the window crosses the breakpoint).
+            key={wide ? `grid-${projectColumns}` : 'list'}
+            numColumns={wide ? projectColumns : 1}
+            columnWrapperStyle={wide ? styles.tileRow : undefined}
             data={visibleProjects}
             renderItem={renderProject}
-            ItemSeparatorComponent={ListGroupSeparator}
+            ItemSeparatorComponent={wide ? undefined : ListGroupSeparator}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
@@ -238,6 +256,28 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingVertical: SPACING.xxl,
   },
   // A row of the projects group: one surface with hairlines between rows (ListGroupSeparator).
+  // Wide: a tile in the grid, a card of its own sharing its row equally.
+  projectTile: {
+    borderRadius: 12,
+    minHeight: 132,
+    alignItems: 'flex-start' as const,
+    paddingVertical: SPACING.md,
+  },
+  projectDescription: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textSecondary,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.sm,
+    flexGrow: 1,
+  },
+  tileCell: {
+    paddingHorizontal: SPACING.xs,
+  },
+  // The cells' own side padding is taken back, so the grid lines up with the search bar.
+  tileRow: {
+    marginHorizontal: -SPACING.xs,
+    marginBottom: SPACING.sm,
+  },
   projectItem: {
     ...listRowStyle,
     paddingVertical: SPACING.sm,
