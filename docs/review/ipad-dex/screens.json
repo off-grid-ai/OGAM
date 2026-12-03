@@ -637,7 +637,7 @@
   "name": "Pro \u00b7 iPad landscape",
   "group": "iPad landscape",
   "what": "Pro and the licence on the left, every Pro feature on the right.",
-  "file": "screens/v/pro-ipad-land-1.jpg",
+  "file": "screens/v/pro-ipad-land-2.jpg",
   "versions": [
    {
     "v": 1,
@@ -645,6 +645,13 @@
     "at": "2026-12-03T10:15:00Z",
     "file": "screens/v/pro-ipad-land-1.jpg",
     "what": "Pro and the licence on the left, every Pro feature on the right."
+   },
+   {
+    "v": 2,
+    "label": "Pro features fill the rest",
+    "at": "2026-12-03T13:00:00Z",
+    "file": "screens/v/pro-ipad-land-2.jpg",
+    "what": "Under the two columns, four Pro features fill the rest in one row."
    }
   ]
  },
@@ -1044,9 +1051,16 @@
     "at": "2026-12-03T12:45:00Z",
     "file": "screens/v/pro-ipad-port-1.jpg",
     "what": "Pro and the licence on the left, every Pro feature on the right."
+   },
+   {
+    "v": 2,
+    "label": "Pro features fill the rest",
+    "at": "2026-12-03T13:00:00Z",
+    "file": "screens/v/pro-ipad-port-2.jpg",
+    "what": "Under the two columns, real screens of Pro features fill the rest, two by two."
    }
   ],
-  "file": "screens/v/pro-ipad-port-1.jpg"
+  "file": "screens/v/pro-ipad-port-2.jpg"
  },
  {
   "id": "welcome-ipad-port",
