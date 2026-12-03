@@ -15,6 +15,7 @@ import {
   PanResponder,
   Dimensions,
   Platform,
+  useWindowDimensions,
   Keyboard,
 } from 'react-native';
 import { TouchableOpacity } from './Touchable';
@@ -56,12 +57,12 @@ export interface AppSheetProps {
   children: React.ReactNode;
 }
 
-function resolveSnapPoint(snap: string | number): number {
+function resolveSnapPoint(snap: string | number, height: number): number {
   if (typeof snap === 'number') return snap;
   if (typeof snap === 'string' && snap.endsWith('%')) {
-    return (Number.parseFloat(snap) / 100) * windowHeight();
+    return (Number.parseFloat(snap) / 100) * height;
   }
-  return windowHeight() * 0.5;
+  return height * 0.5;
 }
 
 function createSheetPanResponder({
@@ -194,6 +195,8 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   const { elevation: elevationTokens } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { bottom: bottomInset } = useSafeAreaInsets();
+  // Subscribed, so an open sheet reflows when Split View, Stage Manager or DeX resizes the window.
+  const { height: liveHeight } = useWindowDimensions();
 
   const [modalVisible, setModalVisible] = useState(false);
   const { keyboardHeight, slideStarted, slideLanded } = useKeyboardHeight();
@@ -226,8 +229,8 @@ export const AppSheet: React.FC<AppSheetProps> = ({
 
   // Calculate sheet max height from largest snap point
   const sheetMaxHeight = enableDynamicSizing
-    ? windowHeight() * 0.85
-    : resolveSnapPoint(snapPoints?.[snapPoints.length - 1] || '50%');
+    ? liveHeight * 0.85
+    : resolveSnapPoint(snapPoints?.[snapPoints.length - 1] || '50%', liveHeight);
 
   const levelTokens = elevationTokens[elevation];
 
@@ -434,7 +437,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
             styles.sheet,
             {
               ...(enableDynamicSizing
-                ? { maxHeight: windowHeight() * 0.85 - keyboardHeight }
+                ? { maxHeight: liveHeight * 0.85 - keyboardHeight }
                 : { height: sheetMaxHeight - keyboardHeight }),
               backgroundColor: levelTokens.backgroundColor,
               borderTopLeftRadius: levelTokens.borderRadius,
