@@ -188,7 +188,7 @@
   "name": "Projects \u00b7 iPad landscape",
   "group": "iPad landscape",
   "what": "Reading width, centred beside the rail.",
-  "file": "screens/v/projects-ipad-land-2.jpg",
+  "file": "screens/v/projects-ipad-land-3.jpg",
   "versions": [
    {
     "v": 1,
@@ -202,6 +202,13 @@
     "at": "2026-12-03T10:15:00Z",
     "file": "screens/v/projects-ipad-land-2.jpg",
     "what": "Projects are tiles across the window, each with what it is for."
+   },
+   {
+    "v": 3,
+    "label": "Pictures fill under the tiles",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/projects-ipad-land-3.jpg",
+    "what": "Tiles on top; what a project gives you fills the rest."
    }
   ]
  },
@@ -210,13 +217,20 @@
   "name": "Home \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
-  "file": "screens/home-ipad-port.jpg",
+  "file": "screens/v/home-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/home-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/home-ipad-port-2.jpg",
+    "what": "Two columns that end near the same line: your picks moved beside what you can do."
    }
   ]
  },
@@ -225,13 +239,20 @@
   "name": "Chats, no chats yet \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "The list takes the window until there is a chat to pick.",
-  "file": "screens/chats-empty-ipad-port.jpg",
+  "file": "screens/v/chats-empty-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/chats-empty-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/chats-empty-ipad-port-2.jpg",
+    "what": "No chat open: what a chat can do fills the pane beside the list."
    }
   ]
  },
@@ -255,13 +276,20 @@
   "name": "Chat beside the list \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "Master-detail: the chats list stays beside the open chat.",
-  "file": "screens/chat-with-list-ipad-port.jpg",
+  "file": "screens/v/chat-with-list-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/chat-with-list-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/chat-with-list-ipad-port-2.jpg",
+    "what": "The chat fills its pane beside the list."
    }
   ]
  },
@@ -270,13 +298,20 @@
   "name": "Settings \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "Reading width, centred beside the rail.",
-  "file": "screens/settings-ipad-port.jpg",
+  "file": "screens/v/settings-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/settings-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/settings-ipad-port-2.jpg",
+    "what": "Two columns that fill the window."
    }
   ]
  },
@@ -285,13 +320,20 @@
   "name": "Models \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "Reading width, centred beside the rail.",
-  "file": "screens/models-ipad-port.jpg",
+  "file": "screens/v/models-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/models-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/models-ipad-port-2.jpg",
+    "what": "Every model is a tile across the window."
    }
   ]
  },
@@ -300,13 +342,20 @@
   "name": "Projects \u00b7 iPad portrait",
   "group": "iPad portrait",
   "what": "Reading width, centred beside the rail.",
-  "file": "screens/projects-ipad-port.jpg",
+  "file": "screens/v/projects-ipad-port-2.jpg",
   "versions": [
    {
     "v": 1,
     "label": "First wide layout",
     "at": "2026-12-03T08:43:25Z",
     "file": "screens/projects-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/projects-ipad-port-2.jpg",
+    "what": "Tiles on top; what a project gives you fills the rest."
    }
   ]
  },
@@ -982,5 +1031,101 @@
    }
   ],
   "file": "screens/v/pro-dex-1.jpg"
+ },
+ {
+  "id": "pro-ipad-port",
+  "name": "Pro \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Pro and the licence on the left, every Pro feature on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/pro-ipad-port-1.jpg",
+    "what": "Pro and the licence on the left, every Pro feature on the right."
+   }
+  ],
+  "file": "screens/v/pro-ipad-port-1.jpg"
+ },
+ {
+  "id": "welcome-ipad-port",
+  "name": "Welcome \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Held upright: the words on top, real screens across the width, the way in below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/welcome-ipad-port-1.jpg",
+    "what": "Held upright: the words on top, real screens across the width, the way in below."
+   }
+  ],
+  "file": "screens/v/welcome-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-groups-ipad-port",
+  "name": "What you want it for \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The picks at their own height; the pictures of what you picked fill the rest.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-groups-ipad-port-1.jpg",
+    "what": "The picks at their own height; the pictures of what you picked fill the rest."
+   }
+  ],
+  "file": "screens/v/onb-groups-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-details-ipad-port",
+  "name": "The details \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "A long list on top; the pictures line up across the band below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-details-ipad-port-1.jpg",
+    "what": "A long list on top; the pictures line up across the band below."
+   }
+  ],
+  "file": "screens/v/onb-details-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-how-ipad-port",
+  "name": "How it works \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Every pick is a picture tile, three by two.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-how-ipad-port-1.jpg",
+    "what": "Every pick is a picture tile, three by two."
+   }
+  ],
+  "file": "screens/v/onb-how-ipad-port-1.jpg"
+ },
+ {
+  "id": "guide-topic-ipad-port",
+  "name": "A guide topic \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The picture whole at its own shape beside the words; more like this across the width below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/guide-topic-ipad-port-1.jpg",
+    "what": "The picture whole at its own shape beside the words; more like this across the width below."
+   }
+  ],
+  "file": "screens/v/guide-topic-ipad-port-1.jpg"
  }
 ]
