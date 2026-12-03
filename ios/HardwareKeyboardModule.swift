@@ -14,7 +14,7 @@ class HardwareKeyboardModule: NSObject {
 
   @objc
   func isConnected(_ resolve: @escaping RCTPromiseResolveBlock,
-                   rejecter reject: @escaping RCTPromiseRejectBlock) {
+                   rejecter _: @escaping RCTPromiseRejectBlock) {
     resolve(GCKeyboard.coalesced != nil)
   }
 }
