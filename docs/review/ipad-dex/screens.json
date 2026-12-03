@@ -1,0 +1,347 @@
+[
+ {
+  "id": "home-ipad-land",
+  "name": "Home \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/home-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-ipad-land",
+  "name": "Chats, no chats yet \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-ipad-land",
+  "name": "Chat, after Enter \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-ipad-land",
+  "name": "Chat beside the list \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/chat-with-list-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-with-list-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings-ipad-land",
+  "name": "Settings \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/settings-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/settings-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-ipad-land",
+  "name": "Models \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/models-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/models-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "projects-ipad-land",
+  "name": "Projects \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/projects-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/projects-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "home-ipad-port",
+  "name": "Home \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/home-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-ipad-port",
+  "name": "Chats, no chats yet \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-ipad-port",
+  "name": "Chat, after Enter \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-ipad-port",
+  "name": "Chat beside the list \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/chat-with-list-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-with-list-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings-ipad-port",
+  "name": "Settings \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/settings-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/settings-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-ipad-port",
+  "name": "Models \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/models-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/models-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "projects-ipad-port",
+  "name": "Projects \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/projects-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/projects-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "home-dex",
+  "name": "Home \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/home-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-dex",
+  "name": "Chats, no chats yet \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-dex",
+  "name": "Chat, after Enter \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-dex",
+  "name": "Chat beside the list \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/chat-with-list-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-with-list-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings-dex",
+  "name": "Settings \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/settings-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/settings-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-dex",
+  "name": "Models \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/models-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/models-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "projects-dex",
+  "name": "Projects \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/projects-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/projects-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "home-phone",
+  "name": "Home \u00b7 Phone (unchanged)",
+  "group": "Phone (unchanged)",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/home-phone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-phone.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-phone",
+  "name": "Chats, no chats yet \u00b7 Phone (unchanged)",
+  "group": "Phone (unchanged)",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-phone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-phone.jpg"
+   }
+  ]
+ }
+]
