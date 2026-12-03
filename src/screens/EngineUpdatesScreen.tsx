@@ -3,7 +3,7 @@ import { AppSwitch } from '../components/AppSwitch';
 import { View, Text } from 'react-native';
 import { ScrollView } from '../components/ScrollView';
 import { AliveScreen } from '../components/AliveScreen';
-import { WideAside } from '../components/WideAside';
+import { WideAside } from './GuideScreen/WideAside';
 import Icon from 'react-native-vector-icons/Feather';
 import { useNavigation } from '@react-navigation/native';
 import { Button } from '../components/Button';

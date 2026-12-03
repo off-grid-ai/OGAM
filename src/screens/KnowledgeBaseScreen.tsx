@@ -36,7 +36,7 @@ import { openDocumentPage } from '../components/ChatDocumentsSheet';
 import { isPickerStuck } from '../utils/pickerErrorUtils';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { WideAside } from '../components/WideAside';
+import { WideAside } from './GuideScreen/WideAside';
 import { PasteNoteSheet } from '../components/knowledge/PasteNoteSheet';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;

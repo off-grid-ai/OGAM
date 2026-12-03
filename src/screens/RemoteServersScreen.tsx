@@ -35,7 +35,7 @@ import { OFF_GRID_DESKTOP_URL } from '../constants';
 import { withUtm } from '../utils/utm';
 import { createStyles } from './RemoteServersScreen.styles';
 import { AliveScreen } from '../components/AliveScreen';
-import { WideAside } from '../components/WideAside';
+import { WideAside } from './GuideScreen/WideAside';
 
 const DESKTOP_URL = withUtm(OFF_GRID_DESKTOP_URL, 'remote-servers');
 // Amber for a server not checked yet: the brand's palette has no amber, so it is named here.

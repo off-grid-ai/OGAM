@@ -16,7 +16,7 @@ import { useAuthStore } from '../stores';
 import { authService } from '../services';
 import { PassphraseSetupScreen } from './PassphraseSetupScreen';
 import { AliveScreen } from '../components/AliveScreen';
-import { WideAside } from '../components/WideAside';
+import { WideAside } from './GuideScreen/WideAside';
 
 export const SecuritySettingsScreen: React.FC = () => {
   const navigation = useNavigation();
