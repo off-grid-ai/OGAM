@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { ScrollView } from '../components/ScrollView';
 import { AliveScreen } from '../components/AliveScreen';
+import { WideColumns } from '../components/WideColumns';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionLabel } from '../components/SectionLabel';
 import { useNavigation } from '@react-navigation/native';
@@ -38,71 +39,81 @@ export const DeviceInfoScreen: React.FC = () => {
       <ScreenHeader title="Device information" onBack={() => navigation.goBack()} />
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-        <SectionLabel title="Hardware" />
-        <Card style={styles.section}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Model</Text>
-            <Text style={styles.infoValue}>{deviceInfo?.deviceModel}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>System</Text>
-            <Text style={styles.infoValue}>
-              {deviceInfo?.systemName} {deviceInfo?.systemVersion}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Memory</Text>
-            <Text style={styles.infoValue}>{totalRamGB.toFixed(1)} GB</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Free now</Text>
-            <Text style={styles.infoValue}>{proc ? gb(proc.availableMB) : '…'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Used by Off Grid AI</Text>
-            <Text style={styles.infoValue}>{proc ? gb(proc.footprintMB) : '…'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Off Grid AI can use up to</Text>
-            <Text style={styles.infoValue}>{proc ? gb(proc.limitMB) : '…'}</Text>
-          </View>
-          <View style={[styles.infoRow, styles.lastRow]}>
-            <Text style={styles.infoLabel}>Phone class</Text>
-            <Text style={[styles.infoValue, styles.tierBadge]}>
-              {deviceTier.charAt(0).toUpperCase() + deviceTier.slice(1)}
-            </Text>
-          </View>
-        </Card>
+        {/* Wide window: the hardware beside what runs on it. */}
+        <WideColumns
+          left={
+            <>
+            <SectionLabel title="Hardware" />
+            <Card style={styles.section}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Model</Text>
+                <Text style={styles.infoValue}>{deviceInfo?.deviceModel}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>System</Text>
+                <Text style={styles.infoValue}>
+                  {deviceInfo?.systemName} {deviceInfo?.systemVersion}
+                </Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Memory</Text>
+                <Text style={styles.infoValue}>{totalRamGB.toFixed(1)} GB</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Free now</Text>
+                <Text style={styles.infoValue}>{proc ? gb(proc.availableMB) : '…'}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Used by Off Grid AI</Text>
+                <Text style={styles.infoValue}>{proc ? gb(proc.footprintMB) : '…'}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Off Grid AI can use up to</Text>
+                <Text style={styles.infoValue}>{proc ? gb(proc.limitMB) : '…'}</Text>
+              </View>
+              <View style={[styles.infoRow, styles.lastRow]}>
+                <Text style={styles.infoLabel}>Phone class</Text>
+                <Text style={[styles.infoValue, styles.tierBadge]}>
+                  {deviceTier.charAt(0).toUpperCase() + deviceTier.slice(1)}
+                </Text>
+              </View>
+            </Card>
+            </>
+          }
+          right={
+            <>
+            <SectionLabel title="What runs here" />
+            <Card style={styles.section}>
+              <Text style={styles.description}>
+                Your device tier determines which models will run smoothly. Higher RAM allows larger, more capable models.
+              </Text>
 
-        <SectionLabel title="What runs here" />
-        <Card style={styles.section}>
-          <Text style={styles.description}>
-            Your device tier determines which models will run smoothly. Higher RAM allows larger, more capable models.
-          </Text>
-
-          <View style={styles.tierInfo}>
-            <View style={[styles.tierItem, deviceTier === 'low' && styles.tierItemActive]}>
-              <Text style={[styles.tierName, deviceTier === 'low' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Low</Text>
-              <Text style={styles.tierDesc}>Under 4 GB</Text>
-              <Text style={styles.tierModels}>Quick chats with small models</Text>
-            </View>
-            <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'medium' && styles.tierItemActive]}>
-              <Text style={[styles.tierName, deviceTier === 'medium' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Medium</Text>
-              <Text style={styles.tierDesc}>4 to 6 GB</Text>
-              <Text style={styles.tierModels}>Everyday chat and pictures</Text>
-            </View>
-            <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'high' && styles.tierItemActive]}>
-              <Text style={[styles.tierName, deviceTier === 'high' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>High</Text>
-              <Text style={styles.tierDesc}>6 to 8 GB</Text>
-              <Text style={styles.tierModels}>Bigger, smarter chat models</Text>
-            </View>
-            <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'flagship' && styles.tierItemActive]}>
-              <Text style={[styles.tierName, deviceTier === 'flagship' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Flagship</Text>
-              <Text style={styles.tierDesc}>8 GB or more</Text>
-              <Text style={styles.tierModels}>The largest models this app offers</Text>
-            </View>
-          </View>
-        </Card>
+              <View style={styles.tierInfo}>
+                <View style={[styles.tierItem, deviceTier === 'low' && styles.tierItemActive]}>
+                  <Text style={[styles.tierName, deviceTier === 'low' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Low</Text>
+                  <Text style={styles.tierDesc}>Under 4 GB</Text>
+                  <Text style={styles.tierModels}>Quick chats with small models</Text>
+                </View>
+                <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'medium' && styles.tierItemActive]}>
+                  <Text style={[styles.tierName, deviceTier === 'medium' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Medium</Text>
+                  <Text style={styles.tierDesc}>4 to 6 GB</Text>
+                  <Text style={styles.tierModels}>Everyday chat and pictures</Text>
+                </View>
+                <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'high' && styles.tierItemActive]}>
+                  <Text style={[styles.tierName, deviceTier === 'high' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>High</Text>
+                  <Text style={styles.tierDesc}>6 to 8 GB</Text>
+                  <Text style={styles.tierModels}>Bigger, smarter chat models</Text>
+                </View>
+                <View style={[styles.tierItem, styles.tierDivider, deviceTier === 'flagship' && styles.tierItemActive]}>
+                  <Text style={[styles.tierName, deviceTier === 'flagship' && styles.tierNameActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Flagship</Text>
+                  <Text style={styles.tierDesc}>8 GB or more</Text>
+                  <Text style={styles.tierModels}>The largest models this app offers</Text>
+                </View>
+              </View>
+            </Card>
+            </>
+          }
+        />
       </ScrollView>
     </AliveScreen>
   );
