@@ -16,6 +16,26 @@ const createLayoutStyles = (colors: ThemeColors) => ({
     paddingBottom: SPACING.xxl,
     gap: SPACING.xs,
   },
+  // The phone's one stack: the same gap the content uses between its sections.
+  stack: {
+    gap: SPACING.xs,
+  },
+  // Wide: two columns side by side that share the window; the side column holds your places.
+  wideColumns: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: SPACING.xl,
+  },
+  wideMain: {
+    flex: 3,
+    minWidth: 0,
+    gap: SPACING.xs,
+  },
+  wideSide: {
+    flex: 2,
+    minWidth: 0,
+    gap: SPACING.xs,
+  },
   header: {
     gap: SPACING.sm,
     marginBottom: SPACING.sm,
