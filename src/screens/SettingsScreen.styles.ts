@@ -10,6 +10,14 @@ import { cardSurface } from '../theme/surface';
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: { flex: 1, backgroundColor: colors.background },
   scrollView: { flex: 1 },
+  // Pro on a wide window: the columns at their own height, the pictures of Pro features below.
+  proColumnsWide: { flexGrow: 0, flexShrink: 1 },
+  proPictures: {
+    flex: 1,
+    minHeight: 280,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl,
+  },
   // Wide: two columns side by side that share the window.
   wideColumns: {
     flexDirection: 'row' as const,

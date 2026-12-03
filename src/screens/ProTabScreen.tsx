@@ -26,6 +26,7 @@ import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import type { RootStackParamList } from '../navigation/types';
 import { mobileGuideTopics } from './GuideScreen/guideTopics';
 import { useGuideAction } from './GuideScreen/useGuideAction';
+import { GuideTiles } from './GuideScreen/GuideTiles';
 import { createStyles } from './SettingsScreen.styles';
 import { useWideLayout } from '../hooks/useWideLayout';
 
@@ -40,6 +41,12 @@ export const ProTabScreen: React.FC = () => {
   const actionFor = useGuideAction();
   const topics = useMemo(() => mobileGuideTopics(), []);
   const features = useMemo(() => topics.filter(t => t.pro && t.where === 'phone'), [topics]);
+  // Wide: under the two columns, real screens of Pro features fill the rest of the window.
+  const pictureIds = useMemo(
+    () => features.filter(t => t.media).slice(0, PICTURE_COUNT).map(t => t.id),
+    [features],
+  );
+  const [columnsHeight, setColumnsHeight] = useState<number | undefined>(undefined);
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
   const openBoost = useOpenBoost('pro_tab', useCallback(
     () => setAlertState(showAlert("You're offline", 'Connect to the internet to see the offer.')),
@@ -98,7 +105,15 @@ export const ProTabScreen: React.FC = () => {
     <SafeAreaView style={styles.container} edges={['top']} testID="pro-tab-screen">
       <ScreenField />
       <ScreenHeader title="Pro" variant="tab" />
-      <ScrollView {...SCROLL_DEPTH_PROPS} style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView
+        {...SCROLL_DEPTH_PROPS}
+        // Wide: the columns take their own height (measured), so the pictures below get the rest.
+        style={wide ? [styles.proColumnsWide, { height: columnsHeight }] : styles.scrollView}
+        onContentSizeChange={wide ? (_w: number, h: number) => setColumnsHeight(h) : undefined}
+        // The columns hold no text field; the keyboard spacer would count as content.
+        keyboardAware={!wide}
+        contentContainerStyle={styles.content}
+      >
         {/* A wide window is two columns that fill it: Pro, the licence and Off Grid AI elsewhere on
             the left, every Pro feature on the right. A phone keeps one column in the same order. */}
         <View style={wide ? styles.wideColumns : undefined}>
@@ -160,6 +175,16 @@ export const ProTabScreen: React.FC = () => {
           ) : null}
         </View>
       </ScrollView>
+      {wide && pictureIds.length > 0 ? (
+        <View style={styles.proPictures}>
+          <GuideTiles
+            ids={pictureIds}
+            only
+            onPick={id => navigation.navigate('GuideTopic', { id })}
+            testIDPrefix="pro-tab-picture"
+          />
+        </View>
+      ) : null}
       <CustomAlert
         visible={alertState.visible}
         title={alertState.title}
@@ -172,4 +197,6 @@ export const ProTabScreen: React.FC = () => {
 };
 
 const BOOST = boostPromoCopy('phone');
+/** How many Pro features a wide window shows as pictures under the columns. */
+const PICTURE_COUNT = 4;
 

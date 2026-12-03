@@ -433,6 +433,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "pro-pair-for-pro",
   "pro-tab",
   "pro-tab-licence",
+  "pro-tab-picture",
   "pro-tab-screen",
   "pro-tools-back",
   "pro-upsell-enter-key",
