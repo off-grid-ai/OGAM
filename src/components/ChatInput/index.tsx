@@ -421,11 +421,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
   const handleChangeText = (next: string) => {
     if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
-      // Ask where the Return came from: a hardware Enter sends, Shift+Enter and the on-screen key add a line.
-      const before = message;
+      // Take the line break at once, as the field always has: holding it back while the platform answers
+      // lets the keyboard re-type the word it was composing. Then a hardware Enter sends the text as it
+      // was before the break (this render's handleSend); Shift+Enter and the on-screen key keep the line.
+      setMessage(next);
       void lastEnter().then(source => {
         if (hardwareEnterSends(source)) handleSend();
-        else setMessage(current => (current === before ? next : current));
       });
       return;
     }
