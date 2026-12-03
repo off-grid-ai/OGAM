@@ -32,6 +32,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { LivingField } from '../components/LivingField';
 import { useProjectDocumentCounts } from '../hooks/useProjectDocumentCounts';
 import { useWideLayout } from '../hooks/useWideLayout';
+import { GuideTiles } from './GuideScreen/GuideTiles';
 
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'ProjectsTab'>,
@@ -47,6 +48,7 @@ export const ProjectsScreen: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   const isFocused = useIsFocused();
   const { wide, width } = useWideLayout();
+  const [listHeight, setListHeight] = useState<number | undefined>(undefined);
   // A tile is at least ~340pt wide, so a DeX window or an iPad in landscape gets three or more.
   const projectColumns = Math.max(2, Math.floor(width / PROJECT_TILE_MIN));
   const projects = useProjectStore(state => state.projects);
@@ -225,6 +227,9 @@ export const ProjectsScreen: React.FC = () => {
             renderItem={renderProject}
             ItemSeparatorComponent={wide ? undefined : ListGroupSeparator}
             keyExtractor={(item) => item.id}
+            // Wide: the tiles take their own height, and what a project gives you fills the rest below.
+            style={wide ? [styles.wideList, { height: listHeight }] : undefined}
+            onContentSizeChange={wide ? (_w: number, h: number) => setListHeight(h) : undefined}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -233,6 +238,16 @@ export const ProjectsScreen: React.FC = () => {
             ListEmptyComponent={<Text style={styles.noMatches}>No projects match your search.</Text>}
             testID="project-list"
           />
+          {wide ? (
+            <View style={styles.widePictures}>
+              <GuideTiles
+                ids={['phone-documents', 'phone-chat']}
+                only
+                onPick={id => navigation.navigate('GuideTopic', { id })}
+                testIDPrefix="projects-picture"
+              />
+            </View>
+          ) : null}
         </>
       )}
       <CustomAlert {...alertState} onClose={() => setAlertState(hideAlert())} />
@@ -248,6 +263,14 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   list: {
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.sm,
+  },
+  wideList: { flexGrow: 0, flexShrink: 1 },
+  widePictures: {
+    flex: 1,
+    minHeight: 320,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.xl,
   },
   noMatches: {
     ...TYPOGRAPHY.bodySmall,
