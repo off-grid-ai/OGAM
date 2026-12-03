@@ -34,6 +34,7 @@ import { AliveScreen } from '../../components/AliveScreen';
 import { SectionLabel } from '../../components/SectionLabel';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
+import { WideColumns } from '../../components/WideColumns';
 
 type SettingsTab = 'general' | 'text' | 'image' | 'voice';
 
@@ -110,12 +111,18 @@ export const ModelSettingsScreen: React.FC = () => {
         {tab === 'general' && <BoostPromoCard surface="model_settings" />}
         {tab === 'general' && (
           <View style={styles.sectionsGroup}>
-            {/* It places every modality (text, image, video, speech, voice, search), so it leads the card. */}
-            <View style={styles.settingSection}>
-              <FastestSettingsButton />
-              <GeneralGenerationControls />
-            </View>
-            <SystemPromptSection />
+            {/* It places every modality (text, image, video, speech, voice, search), so it leads the card.
+                A wide window puts the controls beside the default instructions. */}
+            <WideColumns
+              left={
+                <View style={styles.settingSection}>
+                  <FastestSettingsButton />
+                  <GeneralGenerationControls />
+                </View>
+              }
+              right={<SystemPromptSection />}
+              rightStyle={styles.settingSection}
+            />
           </View>
         )}
 
