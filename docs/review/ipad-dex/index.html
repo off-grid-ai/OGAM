@@ -867,6 +867,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target.id === "text" && (e.target.value !== "" || e.key === "j" || e.key === "k")) return;
+  // A menu or a field keeps its own arrows, Home and End.
+  if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
   if (e.key in step) { e.preventDefault(); go(current + step[e.key]); }
   else if (e.key === "Home") { e.preventDefault(); go(0); }
   else if (e.key === "End") { e.preventDefault(); go(shown.length - 1); }
