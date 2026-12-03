@@ -415,7 +415,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const hardwareKeyboard = useRef(false);
   const handleFocus = () => {
     setIsFocused(true);
-    hardwareKeyboardConnected().then(connected => { hardwareKeyboard.current = connected; });
+    hardwareKeyboardConnected()
+      .then(connected => { hardwareKeyboard.current = connected; })
+      .catch(() => { hardwareKeyboard.current = false; });
   };
   const handleChangeText = (next: string) => {
     if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
