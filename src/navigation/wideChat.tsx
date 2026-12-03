@@ -36,12 +36,11 @@ export const ChatsTabScreen: React.FC = () => {
 };
 
 /**
- * Chat route. On a wide window the chats list stays beside the conversation, and the conversation keeps a
- * reading width. The chat sits in the same place in the tree on every width, so crossing 768pt or the first
+ * Chat route. On a wide window the chats list stays beside the conversation, which fills the rest. The chat sits in the same place in the tree on every width, so crossing 768pt or the first
  * send creating a chat never remounts it (a reply, queued messages and open pickers carry on).
  */
 export const ChatRouteScreen: React.FC = () => {
-  const { wide, width, columnInset } = useWideLayout();
+  const { wide } = useWideLayout();
   const styles = useThemedStyles(createStyles);
   const openConversationId = useChatStore(s => s.activeConversationId) ?? undefined;
   const hasChats = useChatStore(s => s.conversations.length > 0);
@@ -54,7 +53,8 @@ export const ChatRouteScreen: React.FC = () => {
           <ChatsListScreen openConversationId={openConversationId} />
         </View>
       ) : null}
-      <View style={[styles.detail, { paddingHorizontal: columnInset(sidebar ? width - CHATS_SIDEBAR_WIDTH : width) }]}>
+      {/* The chat fills its pane edge to edge: its header and composer span it, never blank bands beside them. */}
+      <View style={styles.detail}>
         <ChatScreen />
       </View>
     </View>
