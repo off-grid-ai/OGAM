@@ -19,7 +19,7 @@ import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
 import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
 import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
-import { isHardwareEnter } from '../../utils/hardwareEnter';
+import { hardwareKeyboardConnected, insertedLineBreak } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
 import { ReadinessLine } from '../ReadinessLine';
@@ -411,8 +411,14 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; the on-screen return key still adds a line.
+  // Asked each time the field gets focus: a keyboard is plugged in or taken away between messages, not mid-word.
+  const hardwareKeyboard = useRef(false);
+  const handleFocus = () => {
+    setIsFocused(true);
+    hardwareKeyboardConnected().then(connected => { hardwareKeyboard.current = connected; });
+  };
   const handleChangeText = (next: string) => {
-    if (isHardwareEnter(message, next)) {
+    if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
       handleSend();
       return;
     }
@@ -847,7 +853,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 editable={!disabled}
                 blurOnSubmit={false}
                 returnKeyType="default"
-                onFocus={() => setIsFocused(true)}
+                onFocus={handleFocus}
                 onBlur={() => setIsFocused(false)}
               >
                 {ScribeText ? <ScribeText text={message} /> : null}
