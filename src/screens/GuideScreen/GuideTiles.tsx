@@ -5,8 +5,8 @@
  * and notes. With `only` and `onPick` (How it works, wide) every pick is a tile, and a tap opens its
  * guide page; a guide page shows the rest of its group the same way. A phone has no room and shows none.
  */
-import React, { useMemo } from 'react';
-import { Image, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Image, Text, View, type LayoutChangeEvent } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { Pressable } from '../../components/Touchable';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -23,14 +23,39 @@ const SHOWN = [
 ] as const;
 const COUNT = 4;
 
+/** A phone picture with its caption is a little taller than wide; tiles aim for this width : height. */
+const TILE_SHAPE = 0.8;
+
 /**
- * The pictures are tall phone screens, so tiles stay tall: up to three in one row, four as two by two,
- * then three or four across.
+ * Before the space is measured: up to three in one row, four as two by two, then three or four across.
  */
 const columnsFor = (count: number) => {
   if (count <= 3) return Math.max(count, 1);
   if (count === 4) return 2;
   return count <= 6 ? 3 : 4;
+};
+
+/**
+ * Once the space is measured, the column count whose tiles come closest to a picture's shape, so a
+ * tall narrow column stacks the pictures and a wide short band lays them side by side: either way the
+ * pictures fill their tiles instead of sitting in grey bands.
+ */
+export const columnsForSpace = (count: number, width: number, height: number) => {
+  if (count <= 1 || width <= 0 || height <= 0) return columnsFor(count);
+  let best = 1;
+  let bestMiss = Infinity;
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    // A last row more than half empty leaves a stretched tile or a hole: never that.
+    if ((rows * columns - count) * 2 >= columns && columns > 1) continue;
+    const shape = width / columns / (height / rows);
+    const miss = Math.abs(Math.log(shape / TILE_SHAPE));
+    if (miss < bestMiss) {
+      best = columns;
+      bestMiss = miss;
+    }
+  }
+  return best;
 };
 
 const chunk = <T,>(items: readonly T[], size: number): T[][] => {
@@ -61,7 +86,20 @@ export const GuideTiles: React.FC<{
       .filter((t): t is MobileGuideTopic => Boolean(t?.media))
       .slice(0, COUNT);
   }, [ids, only]);
-  const rows = chunk(topics, columnsFor(topics.length));
+  const [space, setSpace] = useState({ width: 0, height: 0 });
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setSpace(prev =>
+      Math.round(prev.width) === Math.round(width) &&
+      Math.round(prev.height) === Math.round(height)
+        ? prev
+        : { width, height },
+    );
+  };
+  const rows = chunk(
+    topics,
+    columnsForSpace(topics.length, space.width, space.height),
+  );
 
   const tileBody = (topic: MobileGuideTopic) => (
     <>
@@ -90,7 +128,7 @@ export const GuideTiles: React.FC<{
   );
 
   return (
-    <View style={styles.grid} testID="guide-tiles">
+    <View style={styles.grid} testID="guide-tiles" onLayout={onLayout}>
       {rows.map(row => (
         <View key={row[0].id} style={styles.row}>
           {row.map(topic =>
