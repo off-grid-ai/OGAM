@@ -295,6 +295,8 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   }, [animateIn]);
 
   const showModal = useCallback(() => {
+    // Start below the window as it is now: it may have grown (Split View, DeX) since the sheet last closed.
+    translateY.setValue(windowHeight());
     setModalVisible(true);
     // Modal.onShow is not guaranteed when a transparent modal is reused.
     if (pendingAnimationFrame.current !== null) {
