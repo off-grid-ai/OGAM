@@ -19,6 +19,7 @@ import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
 import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
 import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
+import { isHardwareEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
 import { ReadinessLine } from '../ReadinessLine';
@@ -407,6 +408,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       setImageMode('auto');
       onImageModeChange?.('auto');
     }
+  };
+
+  // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; the on-screen return key still adds a line.
+  const handleChangeText = (next: string) => {
+    if (isHardwareEnter(message, next)) {
+      handleSend();
+      return;
+    }
+    setMessage(next);
   };
 
   const handleImageModeToggle = () => {
@@ -826,7 +836,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 testID="chat-input"
                 style={styles.pillInput}
                 value={ScribeText ? undefined : message}
-                onChangeText={setMessage}
+                onChangeText={handleChangeText}
                 onSelectionChange={e => setSelection(e.nativeEvent.selection)}
                 placeholder={
                   imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
