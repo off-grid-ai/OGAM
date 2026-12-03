@@ -21,3 +21,29 @@ export async function hardwareKeyboardConnected(): Promise<boolean> {
     return false;
   }
 }
+
+/** Where the last Return came from: a hardware key (and whether Shift was held), or the screen. */
+export interface EnterSource {
+  hardware: boolean;
+  shift: boolean;
+}
+
+/** A hardware Enter sends; Shift+Enter and the on-screen return key add a line. */
+export function hardwareEnterSends(source: EnterSource): boolean {
+  return source.hardware && !source.shift;
+}
+
+/**
+ * Asks the platform about the Return that just typed a line break: Android records each Enter
+ * keypress from a real keyboard, iOS reads Shift from the hardware keyboard. Counts as the
+ * on-screen key wherever the platform cannot say, so a line is never lost.
+ */
+export async function lastEnter(): Promise<EnterSource> {
+  try {
+    const module = NativeModules.HardwareKeyboardModule;
+    const source = module?.lastEnter ? await module.lastEnter() : null;
+    return { hardware: Boolean(source?.hardware), shift: Boolean(source?.shift) };
+  } catch {
+    return { hardware: false, shift: false };
+  }
+}

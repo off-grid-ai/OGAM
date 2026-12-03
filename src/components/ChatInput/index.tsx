@@ -19,7 +19,7 @@ import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
 import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
 import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
-import { hardwareKeyboardConnected, insertedLineBreak } from '../../utils/hardwareEnter';
+import { hardwareEnterSends, hardwareKeyboardConnected, insertedLineBreak, lastEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
 import { ReadinessLine } from '../ReadinessLine';
@@ -410,7 +410,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   };
 
-  // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; the on-screen return key still adds a line.
+  // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; Shift+Enter and the on-screen return key add a line.
   // Asked each time the field gets focus: a keyboard is plugged in or taken away between messages, not mid-word.
   const hardwareKeyboard = useRef(false);
   const handleFocus = () => {
@@ -421,7 +421,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
   const handleChangeText = (next: string) => {
     if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
-      handleSend();
+      // Ask where the Return came from: a hardware Enter sends, Shift+Enter and the on-screen key add a line.
+      const before = message;
+      void lastEnter().then(source => {
+        if (hardwareEnterSends(source)) handleSend();
+        else setMessage(current => (current === before ? next : current));
+      });
       return;
     }
     setMessage(next);

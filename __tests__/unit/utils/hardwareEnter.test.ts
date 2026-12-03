@@ -1,4 +1,5 @@
-import { insertedLineBreak } from '../../../src/utils/hardwareEnter';
+import { NativeModules } from 'react-native';
+import { hardwareEnterSends, insertedLineBreak, lastEnter } from '../../../src/utils/hardwareEnter';
 
 describe('insertedLineBreak', () => {
   it('sees one line break typed at the end', () => {
@@ -27,5 +28,42 @@ describe('insertedLineBreak', () => {
 
   it('ignores a line break that replaces a selection', () => {
     expect(insertedLineBreak('hello world', 'hello\nworld')).toBe(false);
+  });
+});
+
+describe('hardwareEnterSends', () => {
+  it('sends on a hardware Enter', () => {
+    expect(hardwareEnterSends({ hardware: true, shift: false })).toBe(true);
+  });
+
+  it('adds a line on a hardware Shift+Enter', () => {
+    expect(hardwareEnterSends({ hardware: true, shift: true })).toBe(false);
+  });
+
+  it('adds a line on the on-screen return key', () => {
+    expect(hardwareEnterSends({ hardware: false, shift: false })).toBe(false);
+  });
+});
+
+describe('lastEnter', () => {
+  const native = NativeModules as { HardwareKeyboardModule?: { lastEnter?: () => Promise<unknown> } };
+  const original = native.HardwareKeyboardModule;
+  afterEach(() => {
+    native.HardwareKeyboardModule = original;
+  });
+
+  it('passes on what the platform reports', async () => {
+    native.HardwareKeyboardModule = { lastEnter: async () => ({ hardware: true, shift: true }) };
+    await expect(lastEnter()).resolves.toEqual({ hardware: true, shift: true });
+  });
+
+  it('counts as the on-screen key when the platform has no answer', async () => {
+    native.HardwareKeyboardModule = undefined;
+    await expect(lastEnter()).resolves.toEqual({ hardware: false, shift: false });
+  });
+
+  it('counts as the on-screen key when the platform call fails', async () => {
+    native.HardwareKeyboardModule = { lastEnter: async () => { throw new Error('gone'); } };
+    await expect(lastEnter()).resolves.toEqual({ hardware: false, shift: false });
   });
 });
