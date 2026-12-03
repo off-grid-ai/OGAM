@@ -1,5 +1,50 @@
 [
  {
+  "id": "settings-android-tablet",
+  "name": "Settings \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build: reading width beside the rail.",
+  "file": "screens/settings-android-tablet.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/settings-android-tablet.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-android-tablet",
+  "name": "Chats, no chats yet \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build: the list takes the window until there is a chat.",
+  "file": "screens/chats-android-tablet.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/chats-android-tablet.jpg"
+   }
+  ]
+ },
+ {
+  "id": "home-android-tablet",
+  "name": "Home \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build (Pixel Tablet, 2560\u00d71600): rail, reading column, cards inside it.",
+  "file": "screens/home-android-tablet.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/home-android-tablet.jpg"
+   }
+  ]
+ },
+ {
   "id": "home-ipad-land",
   "name": "Home \u00b7 iPad landscape",
   "group": "iPad landscape",
