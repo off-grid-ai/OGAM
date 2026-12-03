@@ -724,6 +724,7 @@
 				DEVELOPMENT_TEAM = 84V6KCAC49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = OffgridMobile/Info.plist;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				INFOPLIST_KEY_CFBundleDisplayName = "Off Grid AI Debug";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -756,6 +757,7 @@
 				CURRENT_PROJECT_VERSION = 1796227823;
 				DEVELOPMENT_TEAM = 84V6KCAC49;
 				INFOPLIST_FILE = OffgridMobile/Info.plist;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				INFOPLIST_KEY_CFBundleDisplayName = "Off Grid AI";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
