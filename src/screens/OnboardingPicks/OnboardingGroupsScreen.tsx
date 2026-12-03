@@ -40,7 +40,9 @@ const groupIsPro = (id: string): boolean => {
 
 export const OnboardingGroupsScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useThemedStyles(createPicksStyles);
-  const { wide } = useWideLayout();
+  // Side by side, the picks stretch to the pictures' height; stacked or on a phone, they keep their own.
+  const { wide: wideLayout, portrait } = useWideLayout();
+  const wide = wideLayout && !portrait;
   const picks = useAppStore(s => s.onboardingPicks) ?? DEFAULT_PICKS;
   const setPicks = useAppStore(s => s.setOnboardingPicks);
   useEffect(() => {
