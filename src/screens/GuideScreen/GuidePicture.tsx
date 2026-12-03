@@ -21,7 +21,11 @@ export const GuidePicture: React.FC<{ media: GuideMedia; label: string; height: 
   const styles = useThemedStyles(createStyles);
   const reducedMotion = useReducedMotion();
   const wide = media.aspect > 1;
-  const shape = wide ? styles.wide : { height: height - 16, aspectRatio: media.aspect };
+  // A tall shot stands at the frame's height, but never wider than its frame: a narrow column shows
+  // all of it, never a cropped slice.
+  const shape = wide
+    ? styles.wide
+    : { height: height - 16, aspectRatio: media.aspect, maxWidth: '100%' as const };
   return (
     <View style={[styles.frame, { height }]}>
       {media.clip && !reducedMotion ? (

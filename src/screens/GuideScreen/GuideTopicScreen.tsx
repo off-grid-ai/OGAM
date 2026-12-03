@@ -42,10 +42,19 @@ export const GuideTopicScreen: React.FC = () => {
   );
   const actionFor = useGuideAction();
   const action = topic ? actionFor(topic) : null;
-  const { wide } = useWideLayout();
+  const { wide, width: windowWidth, portrait } = useWideLayout();
   // Wide: the picture takes the window's height below the header, so the page is full top to bottom.
   const { height: windowHeight } = useWindowDimensions();
-  const widePictureHeight = Math.max(380, windowHeight - 140);
+  const pageHeight = Math.max(380, windowHeight - 140);
+  // Held upright, the picture column is narrow: the picture keeps its own shape beside the words, and
+  // More like this fills the width below, so the page is still full top to bottom.
+  const stacked = wide && portrait;
+  const pictureColumn = ((windowWidth - 2 * SPACING.xl - SPACING.xxl) * 3) / 5;
+  const widePictureHeight =
+    stacked && topic?.media
+      ? Math.min(pageHeight, Math.round(pictureColumn / topic.media.aspect) + 16)
+      : pageHeight;
+  const moreBelowHeight = Math.max(240, pageHeight - widePictureHeight - SPACING.xl);
 
   const phonePictureHeight = topic?.media && topic.media.aspect > 1 ? 210 : 380;
   const pictureHeight = wide ? widePictureHeight : phonePictureHeight;
@@ -111,7 +120,7 @@ export const GuideTopicScreen: React.FC = () => {
                   ))}
                 </View>
                 {wide ? <View style={styles.wideActions}>{actions}</View> : null}
-                {wide && moreIds.length > 0 ? (
+                {wide && !stacked && moreIds.length > 0 ? (
                   <View style={styles.more}>
                     <Text style={styles.meta}>More like this</Text>
                     <GuideTiles ids={moreIds} only onPick={id => navigation.push('GuideTopic', { id })} />
@@ -119,6 +128,12 @@ export const GuideTopicScreen: React.FC = () => {
                 ) : null}
               </View>
             </View>
+            {stacked && moreIds.length > 0 ? (
+              <View style={[styles.more, { height: moreBelowHeight }]}>
+                <Text style={styles.meta}>More like this</Text>
+                <GuideTiles ids={moreIds} only onPick={id => navigation.push('GuideTopic', { id })} />
+              </View>
+            ) : null}
           </ScrollView>
           {wide ? null : <View style={styles.footer}>{actions}</View>}
         </>
