@@ -1,6 +1,7 @@
 package ai.offgridmobile.hardwarekeyboard
 
 import android.content.res.Configuration
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -22,6 +23,18 @@ class HardwareKeyboardModule(reactContext: ReactApplicationContext) :
         promise.resolve(
             config.keyboard == Configuration.KEYBOARD_QWERTY &&
                 config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO,
+        )
+    }
+
+    /** Where the Return that just typed a line break came from: a hardware key, and whether with Shift. */
+    @ReactMethod
+    fun lastEnter(promise: Promise) {
+        val (hardware, shift) = HardwareEnter.last()
+        promise.resolve(
+            Arguments.createMap().apply {
+                putBoolean("hardware", hardware)
+                putBoolean("shift", shift)
+            },
         )
     }
 }
