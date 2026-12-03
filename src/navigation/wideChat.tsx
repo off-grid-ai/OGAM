@@ -19,7 +19,9 @@ export const ChatsTabScreen: React.FC = () => {
   const { wide } = useWideLayout();
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
-  if (!wide) return <ChatsListScreen />;
+  const hasChats = useChatStore(s => s.conversations.length > 0);
+  // No chats yet: the list's own empty state (with New chat) says it once, across the window.
+  if (!wide || !hasChats) return <ChatsListScreen />;
   return (
     <View style={styles.row}>
       <View style={styles.sidebar}>
@@ -38,7 +40,9 @@ export const ChatRouteScreen: React.FC = () => {
   const { wide, width, columnInset } = useWideLayout();
   const styles = useThemedStyles(createStyles);
   const openConversationId = useChatStore(s => s.activeConversationId) ?? undefined;
-  if (!wide) return <ChatScreen />;
+  const hasChats = useChatStore(s => s.conversations.length > 0);
+  // The first chat has nothing to sit beside: it takes the window until there is a list to pick from.
+  if (!wide || !hasChats) return <ChatScreen />;
   return (
     <View style={styles.row}>
       <View style={styles.sidebar}>
