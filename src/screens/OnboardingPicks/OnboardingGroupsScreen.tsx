@@ -4,7 +4,6 @@
  */
 import React, { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   DEFAULT_PICKS,
@@ -23,6 +22,9 @@ import { PICKS_PLATFORM } from '../../services/onboardingPicks';
 import { GROUP_ICONS, PickRow } from './PickRow';
 import { createPicksStyles } from './styles';
 import { finishPicks } from './finish';
+import { PicksBody } from './PicksBody';
+import { useWideLayout } from '../../hooks/useWideLayout';
+import { pickedTopics } from '../../services/onboardingPicks';
 
 type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'OnboardingGroups'>;
@@ -38,6 +40,7 @@ const groupIsPro = (id: string): boolean => {
 
 export const OnboardingGroupsScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useThemedStyles(createPicksStyles);
+  const { wide } = useWideLayout();
   const picks = useAppStore(s => s.onboardingPicks) ?? DEFAULT_PICKS;
   const setPicks = useAppStore(s => s.setOnboardingPicks);
   useEffect(() => {
@@ -49,7 +52,12 @@ export const OnboardingGroupsScreen: React.FC<Props> = ({ navigation }) => {
       edges={['top', 'bottom']}
       testID="onboarding-groups"
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <PicksBody
+        contentStyle={
+          wide ? [styles.content, styles.contentFill] : styles.content
+        }
+        pictureIds={pickedTopics(picks)}
+      >
         <Text style={styles.eyebrow}>Off Grid AI · Setup</Text>
         <Text style={styles.title}>What do you want to do?</Text>
         <Text style={styles.description}>
@@ -67,10 +75,11 @@ export const OnboardingGroupsScreen: React.FC<Props> = ({ navigation }) => {
               setPicks(toggleGroupPick(picks, g.id, PICKS_PLATFORM))
             }
             testID={`onboarding-group-${g.id}`}
+            grow={wide}
           />
         ))}
-      </ScrollView>
-      <View style={styles.footer}>
+      </PicksBody>
+      <View style={wide ? [styles.footer, styles.footerWide] : styles.footer}>
         <Button
           title="Skip, I'll set it up"
           variant="ghost"
@@ -86,7 +95,7 @@ export const OnboardingGroupsScreen: React.FC<Props> = ({ navigation }) => {
             setPicks(picks);
             navigation.push('OnboardingFeatures');
           }}
-          style={styles.footerMain}
+          style={wide ? styles.footerMainWide : styles.footerMain}
           testID="onboarding-continue"
         />
       </View>

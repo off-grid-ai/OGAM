@@ -13,6 +13,8 @@ export const createPicksStyles = (
     paddingBottom: SPACING.xl,
     gap: SPACING.sm,
   },
+  // Wide window, short list: the rows share the column's height, so no blank band under them.
+  contentFill: { flexGrow: 1 },
   eyebrow: {
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
@@ -45,4 +47,7 @@ export const createPicksStyles = (
     paddingVertical: SPACING.sm,
   },
   footerMain: { flex: 1 },
+  // Wide: the buttons sit at the right at their own size, not stretched across the window.
+  footerWide: { justifyContent: 'flex-end' as const },
+  footerMainWide: { minWidth: 320 },
 });

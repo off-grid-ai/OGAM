@@ -4,7 +4,6 @@
  */
 import React from 'react';
 import { Text, View } from 'react-native';
-import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   onboardingGroups,
@@ -21,6 +20,9 @@ import type { RootStackParamList } from '../../navigation/types';
 import { PICKS_PLATFORM } from '../../services/onboardingPicks';
 import { PART_ICONS, PickRow } from './PickRow';
 import { createPicksStyles } from './styles';
+import { PicksBody } from './PicksBody';
+import { useWideLayout } from '../../hooks/useWideLayout';
+import { pickedTopics } from '../../services/onboardingPicks';
 
 type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'WhatYouUse'>;
@@ -30,6 +32,7 @@ const NONE = { groups: [], parts: [] };
 
 export const WhatYouUseScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useThemedStyles(createPicksStyles);
+  const { wide } = useWideLayout();
   const picks = useAppStore(s => s.onboardingPicks) ?? NONE;
   const setPicks = useAppStore(s => s.setOnboardingPicks);
   return (
@@ -39,7 +42,7 @@ export const WhatYouUseScreen: React.FC<Props> = ({ navigation }) => {
       testID="what-you-use"
     >
       <ScreenHeader title="What you use" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <PicksBody contentStyle={styles.content} pictureIds={pickedTopics(picks)}>
         <Text style={styles.description}>
           What you pick leads Home and is checked in model setup. Everything
           else stays one tap away.
@@ -65,13 +68,13 @@ export const WhatYouUseScreen: React.FC<Props> = ({ navigation }) => {
             ))}
           </View>
         ))}
-      </ScrollView>
-      <View style={styles.footer}>
+      </PicksBody>
+      <View style={wide ? [styles.footer, styles.footerWide] : styles.footer}>
         <Button
           title="Set up their models"
           variant="outline"
           onPress={() => navigation.push('AutoSetup')}
-          style={styles.footerMain}
+          style={wide ? styles.footerMainWide : styles.footerMain}
           testID="what-you-use-setup"
         />
       </View>

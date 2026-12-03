@@ -4,7 +4,6 @@
  */
 import React, { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { ScrollView } from '../../components/ScrollView';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   DEFAULT_PICKS,
@@ -26,6 +25,9 @@ import { PICKS_PLATFORM } from '../../services/onboardingPicks';
 import { PART_ICONS, PickRow } from './PickRow';
 import { createPicksStyles } from './styles';
 import { finishPicks } from './finish';
+import { PicksBody } from './PicksBody';
+import { useWideLayout } from '../../hooks/useWideLayout';
+import { pickedTopics } from '../../services/onboardingPicks';
 
 type Props = {
   navigation: NativeStackNavigationProp<
@@ -36,6 +38,7 @@ type Props = {
 
 export const OnboardingFeaturesScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useThemedStyles(createPicksStyles);
+  const { wide } = useWideLayout();
   const picks = useAppStore(s => s.onboardingPicks) ?? DEFAULT_PICKS;
   const setPicks = useAppStore(s => s.setOnboardingPicks);
   const getPro = useGetPro();
@@ -59,7 +62,7 @@ export const OnboardingFeaturesScreen: React.FC<Props> = ({ navigation }) => {
       testID="onboarding-features"
     >
       <ScreenHeader title="The details" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <PicksBody contentStyle={styles.content} pictureIds={pickedTopics(picks)}>
         <Text style={styles.title}>Which ones?</Text>
         <Text style={styles.description}>
           We only set up what you pick. Add more any time.
@@ -99,8 +102,8 @@ export const OnboardingFeaturesScreen: React.FC<Props> = ({ navigation }) => {
             />
           </View>
         ) : null}
-      </ScrollView>
-      <View style={styles.footer}>
+      </PicksBody>
+      <View style={wide ? [styles.footer, styles.footerWide] : styles.footer}>
         <Button
           title="Skip, I'll set it up"
           variant="ghost"
@@ -113,7 +116,7 @@ export const OnboardingFeaturesScreen: React.FC<Props> = ({ navigation }) => {
           variant="hero"
           disabled={picks.parts.length === 0}
           onPress={() => navigation.push('OnboardingGuide')}
-          style={styles.footerMain}
+          style={wide ? styles.footerMainWide : styles.footerMain}
           testID="onboarding-continue"
         />
       </View>
