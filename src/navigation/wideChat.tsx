@@ -8,6 +8,7 @@ import type { ThemeColors, ThemeShadows } from '../theme';
 import { SPACING, TYPOGRAPHY } from '../constants';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from './types';
 import { GuideTiles } from '../screens/GuideScreen/GuideTiles';
@@ -27,6 +28,7 @@ export const ChatsTabScreen: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const hasChats = useChatStore(s => s.conversations.length > 0);
   // No chats yet: the list's own empty state (with New chat) says it once, across the window.
   if (!wide || !hasChats) return <ChatsListScreen />;
@@ -36,7 +38,7 @@ export const ChatsTabScreen: React.FC = () => {
         <ChatsListScreen />
       </View>
       {/* No chat open: what a chat can do fills the pane, under the one line that says what to do. */}
-      <View style={styles.emptyPane}>
+      <View style={[styles.emptyPane, { paddingTop: insets.top + SPACING.lg }]}>
         <View style={styles.emptyLine}>
           <Icon name="message-circle" size={18} color={colors.textMuted} />
           <Text style={styles.emptyText}>Pick a chat, or start a new one.</Text>
