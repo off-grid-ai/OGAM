@@ -24,6 +24,8 @@ import {
   WEDNESDAY_URL,
 } from '../constants';
 import { RootStackParamList } from '../navigation/types';
+import { useWideLayout } from '../hooks/useWideLayout';
+import { GuideTiles } from './GuideScreen/GuideTiles';
 
 type OnboardingScreenProps = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
@@ -140,6 +142,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { wide } = useWideLayout();
 
   // One page about Off Grid AI, then the picks: what you want to do, which ones, how it works, then
   // setup. Onboarding counts as done once the picks are finished or skipped there.
@@ -164,38 +167,48 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             <Icon name="chevron-down" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
-        <IntroContent
-          item={onboardingIntro()}
-          styles={styles}
-          accentColor={colors.primary}
-        />
+        {/* A wide window: the words and the way in on the left, what the app does on the right. */}
+        <View style={wide ? styles.wideRow : styles.container}>
+          <View style={wide ? styles.wideWords : styles.container}>
+            <IntroContent
+              item={onboardingIntro()}
+              styles={styles}
+              accentColor={colors.primary}
+            />
 
-        <View style={styles.footer}>
-          <Button
-            title="Get Started"
-            variant="hero"
-            onPress={getStarted}
-            size="large"
-            style={styles.nextButton}
-            testID="onboarding-next"
-          />
-          <TouchableOpacity
-            onPress={() => Linking.openURL(WEDNESDAY_URL)}
-            style={styles.madeWithLove}
-          >
-            <View style={styles.madeWithLoveRow}>
-              <Text style={styles.madeWithLoveText}>
-                {'made with '}
-                <Text style={styles.heart}>{'♥'}</Text>
-                {' by '}
-              </Text>
-              <Image
-                source={require('../assets/wednesday_logo.png')}
-                style={styles.wednesdayLogo}
+            <View style={styles.footer}>
+              <Button
+                title="Get Started"
+                variant="hero"
+                onPress={getStarted}
+                size="large"
+                style={styles.nextButton}
+                testID="onboarding-next"
               />
-              <Text style={styles.madeWithLoveText}>{'Wednesday'}</Text>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(WEDNESDAY_URL)}
+                style={styles.madeWithLove}
+              >
+                <View style={styles.madeWithLoveRow}>
+                  <Text style={styles.madeWithLoveText}>
+                    {'made with '}
+                    <Text style={styles.heart}>{'♥'}</Text>
+                    {' by '}
+                  </Text>
+                  <Image
+                    source={require('../assets/wednesday_logo.png')}
+                    style={styles.wednesdayLogo}
+                  />
+                  <Text style={styles.madeWithLoveText}>{'Wednesday'}</Text>
+                </View>
+              </TouchableOpacity>
             </View>
-          </TouchableOpacity>
+          </View>
+          {wide ? (
+            <View style={styles.widePictures}>
+              <GuideTiles />
+            </View>
+          ) : null}
         </View>
       </View>
     </AliveScreen>
@@ -263,6 +276,15 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     width: '100%' as const,
   },
   madeWithLove: { alignItems: 'center' as const, paddingTop: SPACING.md },
+  wideRow: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    gap: SPACING.xl,
+    paddingRight: SPACING.xl,
+    paddingBottom: SPACING.xl,
+  },
+  wideWords: { flex: 1, minWidth: 0 },
+  widePictures: { flex: 1, minWidth: 0, paddingTop: SPACING.md },
   madeWithLoveText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   heart: { color: '#FF0000', fontSize: 14 },
   wednesdayLink: { textDecorationLine: 'underline' as const },
