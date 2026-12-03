@@ -36,7 +36,9 @@ const IntroContent: React.FC<{
   item: OnboardingIntro;
   styles: ReturnType<typeof createStyles>;
   accentColor: string;
-}> = ({ item, styles, accentColor }) => {
+  /** Take only the height the words need, for a layout that puts something under them. */
+  fit?: boolean;
+}> = ({ item, styles, accentColor, fit = false }) => {
   const keywordOpacity = useSharedValue(0);
   const keywordTranslateY = useSharedValue(24);
   const titleOpacity = useSharedValue(0);
@@ -102,7 +104,7 @@ const IntroContent: React.FC<{
   }));
 
   return (
-    <View testID="onboarding-intro" style={styles.slide}>
+    <View testID="onboarding-intro" style={fit ? styles.slideFit : styles.slide}>
       <View style={styles.slideInner}>
         {/* Hero keyword */}
         <ReanimatedAnimated.View style={keywordStyle}>
@@ -142,13 +144,52 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { wide } = useWideLayout();
+  const { wide, portrait } = useWideLayout();
+  const stacked = wide && portrait;
 
   // One page about Off Grid AI, then the picks: what you want to do, which ones, how it works, then
   // setup. Onboarding counts as done once the picks are finished or skipped there.
   const getStarted = () => {
     navigation.replace('OnboardingGroups');
   };
+
+  const intro = (
+    <IntroContent
+      item={onboardingIntro()}
+      styles={styles}
+      accentColor={colors.primary}
+      fit={stacked}
+    />
+  );
+  const footer = (
+    <View style={styles.footer}>
+      <Button
+        title="Get Started"
+        variant="hero"
+        onPress={getStarted}
+        size="large"
+        style={styles.nextButton}
+        testID="onboarding-next"
+      />
+      <TouchableOpacity
+        onPress={() => Linking.openURL(WEDNESDAY_URL)}
+        style={styles.madeWithLove}
+      >
+        <View style={styles.madeWithLoveRow}>
+          <Text style={styles.madeWithLoveText}>
+            {'made with '}
+            <Text style={styles.heart}>{'♥'}</Text>
+            {' by '}
+          </Text>
+          <Image
+            source={require('../assets/wednesday_logo.png')}
+            style={styles.wednesdayLogo}
+          />
+          <Text style={styles.madeWithLoveText}>{'Wednesday'}</Text>
+        </View>
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <AliveScreen style={styles.container} edges={['top', 'bottom']}>
@@ -167,49 +208,29 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             <Icon name="chevron-down" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
-        {/* A wide window: the words and the way in on the left, what the app does on the right. */}
-        <View style={wide ? styles.wideRow : styles.container}>
-          <View style={wide ? styles.wideWords : styles.container}>
-            <IntroContent
-              item={onboardingIntro()}
-              styles={styles}
-              accentColor={colors.primary}
-            />
-
-            <View style={styles.footer}>
-              <Button
-                title="Get Started"
-                variant="hero"
-                onPress={getStarted}
-                size="large"
-                style={styles.nextButton}
-                testID="onboarding-next"
-              />
-              <TouchableOpacity
-                onPress={() => Linking.openURL(WEDNESDAY_URL)}
-                style={styles.madeWithLove}
-              >
-                <View style={styles.madeWithLoveRow}>
-                  <Text style={styles.madeWithLoveText}>
-                    {'made with '}
-                    <Text style={styles.heart}>{'♥'}</Text>
-                    {' by '}
-                  </Text>
-                  <Image
-                    source={require('../assets/wednesday_logo.png')}
-                    style={styles.wednesdayLogo}
-                  />
-                  <Text style={styles.madeWithLoveText}>{'Wednesday'}</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
-          {wide ? (
-            <View style={styles.widePictures}>
+        {/* A wide window: the words and the way in on the left, what the app does on the right. Held
+            upright, the halves would be narrow, so the pictures sit between the words and the way in. */}
+        {stacked ? (
+          <View style={styles.container}>
+            {intro}
+            <View style={styles.stackedPictures}>
               <GuideTiles />
             </View>
-          ) : null}
-        </View>
+            {footer}
+          </View>
+        ) : (
+          <View style={wide ? styles.wideRow : styles.container}>
+            <View style={wide ? styles.wideWords : styles.container}>
+              {intro}
+              {footer}
+            </View>
+            {wide ? (
+              <View style={styles.widePictures}>
+                <GuideTiles />
+              </View>
+            ) : null}
+          </View>
+        )}
       </View>
     </AliveScreen>
   );
@@ -222,6 +243,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
   },
+  slideFit: { paddingVertical: SPACING.xxl },
   slideInner: {
     paddingHorizontal: SPACING.xxl + 8,
     alignItems: 'flex-start' as const,
@@ -285,6 +307,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   wideWords: { flex: 1, minWidth: 0 },
   widePictures: { flex: 1, minWidth: 0, paddingTop: SPACING.md },
+  stackedPictures: {
+    flex: 1,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.lg,
+  },
   madeWithLoveText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   heart: { color: '#FF0000', fontSize: 14 },
   wednesdayLink: { textDecorationLine: 'underline' as const },

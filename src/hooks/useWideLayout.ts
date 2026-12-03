@@ -6,6 +6,8 @@ export const WIDE_LAYOUT_MIN_WIDTH = 768;
 export interface WideLayout {
   wide: boolean;
   width: number;
+  /** Taller than wide (an iPad held upright): side-by-side halves would be narrow, so stack instead. */
+  portrait: boolean;
 }
 
 /**
@@ -13,6 +15,6 @@ export interface WideLayout {
  * A wide window fills its width: screens lay out columns or grids, never a centred phone column.
  */
 export function useWideLayout(): WideLayout {
-  const { width } = useWindowDimensions();
-  return { wide: width >= WIDE_LAYOUT_MIN_WIDTH, width };
+  const { width, height } = useWindowDimensions();
+  return { wide: width >= WIDE_LAYOUT_MIN_WIDTH, width, portrait: height > width };
 }
