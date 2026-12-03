@@ -453,6 +453,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "project-new-chat",
   "project-readiness",
   "project-search-input",
+  "projects-picture",
   "projects-screen",
   "projects-tab",
   "qr-scanner-close",

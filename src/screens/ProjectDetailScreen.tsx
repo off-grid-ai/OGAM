@@ -170,6 +170,78 @@ export const ProjectDetailScreen: React.FC = () => {
   const hasPurpose = !!project.description?.trim()
     && project.description.trim().toLowerCase() !== project.name.trim().toLowerCase();
 
+  const knows = (
+    <>
+      {/* What makes this a project: its instructions and its files, in view rather than behind a tab
+          (screen review). Each row opens its own screen. */}
+      <SectionLabel title="What it knows" style={styles.chatsLabel} />
+      <View style={styles.knowsGroup}>
+        <TouchableOpacity
+          style={styles.knowsRow}
+          onPress={() => navigation.navigate('ProjectEdit', { projectId })}
+          accessibilityRole="button"
+          accessibilityLabel={instructionsLine ? `Instructions: ${instructionsLine}` : 'Add instructions'}
+          testID="project-instructions"
+        >
+          <Icon name="align-left" size={16} color={colors.textSecondary} />
+          <View style={styles.knowsText}>
+            <Text style={styles.knowsTitle}>{instructionsLine ? 'Instructions' : 'Add instructions'}</Text>
+            <Text style={styles.knowsDesc} numberOfLines={1}>
+              {instructionsLine || 'Tell every chat here how to answer.'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.knowsRow, styles.knowsRowDivided]}
+          onPress={() => navigation.navigate('KnowledgeBase', { projectId })}
+          accessibilityRole="button"
+          accessibilityLabel={fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
+          testID="project-files"
+        >
+          <Icon name="file-text" size={16} color={colors.textSecondary} />
+          <View style={styles.knowsText}>
+            <Text style={styles.knowsTitle} testID="project-knowledge-base-count">
+              {fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
+            </Text>
+            <Text style={styles.knowsDesc} numberOfLines={1}>
+              {fileCount === 0 ? 'Chats here then answer from it.' : fileCount === 1 ? 'Chats here answer from it.' : 'Chats here answer from these.'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+  const chats = (
+    <>
+      <SectionLabel title={`Chats · ${projectChats.length}`} style={styles.chatsLabel} testID="project-chats-count" />
+      {projectChats.length === 0 ? (
+        // Under its label, right below the card: centred in the page it floated 330 pt away (hand test 74).
+        hasModels ? (
+          <Text style={styles.emptyChatsText}>Start a chat. It follows this project's instructions.</Text>
+        ) : (
+          <ReadinessLine readiness={modelReadiness({ need: 'chat', ready: false })} onAction={runReadiness} style={styles.readinessLine} testID="project-readiness" />
+        )
+      ) : (
+        <>
+          <FlatList
+            {...SCROLL_DEPTH_PROPS}
+            style={styles.sectionList}
+            // The chats on one surface with hairlines, as on Chats (hand test 61: bare rows on the field).
+            contentContainerStyle={styles.chatGroup}
+            data={projectChats}
+            keyExtractor={item => item.id}
+            renderItem={({ item }) => (
+              <View style={styles.chatItemWrapper}>{renderChat({ item })}</View>
+            )}
+            {...LIST_CLIPPING_PROPS}
+          />
+        </>
+      )}
+    </>
+  );
+
   return (
     <AliveScreen style={styles.container} testID="project-detail-screen">
       {/* Header: back, the name, edit. */}
@@ -220,72 +292,9 @@ export const ProjectDetailScreen: React.FC = () => {
           chat and a file here give you, so the page is never a blank field. */}
       {wide ? (
         <View style={styles.wideRow}>
-          <View style={styles.wideKnows}>
-            {/* What makes this a project: its instructions and its files, in view rather than behind a tab
-                (screen review). Each row opens its own screen. */}
-            <SectionLabel title="What it knows" style={styles.chatsLabel} />
-            <View style={styles.knowsGroup}>
-              <TouchableOpacity
-                style={styles.knowsRow}
-                onPress={() => navigation.navigate('ProjectEdit', { projectId })}
-                accessibilityRole="button"
-                accessibilityLabel={instructionsLine ? `Instructions: ${instructionsLine}` : 'Add instructions'}
-                testID="project-instructions"
-              >
-                <Icon name="align-left" size={16} color={colors.textSecondary} />
-                <View style={styles.knowsText}>
-                  <Text style={styles.knowsTitle}>{instructionsLine ? 'Instructions' : 'Add instructions'}</Text>
-                  <Text style={styles.knowsDesc} numberOfLines={1}>
-                    {instructionsLine || 'Tell every chat here how to answer.'}
-                  </Text>
-                </View>
-                <Icon name="chevron-right" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.knowsRow, styles.knowsRowDivided]}
-                onPress={() => navigation.navigate('KnowledgeBase', { projectId })}
-                accessibilityRole="button"
-                accessibilityLabel={fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
-                testID="project-files"
-              >
-                <Icon name="file-text" size={16} color={colors.textSecondary} />
-                <View style={styles.knowsText}>
-                  <Text style={styles.knowsTitle} testID="project-knowledge-base-count">
-                    {fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
-                  </Text>
-                  <Text style={styles.knowsDesc} numberOfLines={1}>
-                    {fileCount === 0 ? 'Chats here then answer from it.' : fileCount === 1 ? 'Chats here answer from it.' : 'Chats here answer from these.'}
-                  </Text>
-                </View>
-                <Icon name="chevron-right" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-          </View>
+          <View style={styles.wideKnows}>{knows}</View>
           <View style={styles.wideChats}>
-            <SectionLabel title={`Chats · ${projectChats.length}`} style={styles.chatsLabel} testID="project-chats-count" />
-            {projectChats.length === 0 ? (
-              // Under its label, right below the card: centred in the page it floated 330 pt away (hand test 74).
-              hasModels ? (
-                <Text style={styles.emptyChatsText}>Start a chat. It follows this project's instructions.</Text>
-              ) : (
-                <ReadinessLine readiness={modelReadiness({ need: 'chat', ready: false })} onAction={runReadiness} style={styles.readinessLine} testID="project-readiness" />
-              )
-            ) : (
-              <>
-                <FlatList
-                  {...SCROLL_DEPTH_PROPS}
-                  style={styles.sectionList}
-                  // The chats on one surface with hairlines, as on Chats (hand test 61: bare rows on the field).
-                  contentContainerStyle={styles.chatGroup}
-                  data={projectChats}
-                  keyExtractor={item => item.id}
-                  renderItem={({ item }) => (
-                    <View style={styles.chatItemWrapper}>{renderChat({ item })}</View>
-                  )}
-                  {...LIST_CLIPPING_PROPS}
-                />
-              </>
-            )}
+            {chats}
             {projectChats.length === 0 ? (
               <View style={styles.wideEmptyPictures}>
                 <GuideTiles
@@ -299,70 +308,8 @@ export const ProjectDetailScreen: React.FC = () => {
         </View>
       ) : (
         <>
-          {/* What makes this a project: its instructions and its files, in view rather than behind a tab
-              (screen review). Each row opens its own screen. */}
-          <SectionLabel title="What it knows" style={styles.chatsLabel} />
-          <View style={styles.knowsGroup}>
-            <TouchableOpacity
-              style={styles.knowsRow}
-              onPress={() => navigation.navigate('ProjectEdit', { projectId })}
-              accessibilityRole="button"
-              accessibilityLabel={instructionsLine ? `Instructions: ${instructionsLine}` : 'Add instructions'}
-              testID="project-instructions"
-            >
-              <Icon name="align-left" size={16} color={colors.textSecondary} />
-              <View style={styles.knowsText}>
-                <Text style={styles.knowsTitle}>{instructionsLine ? 'Instructions' : 'Add instructions'}</Text>
-                <Text style={styles.knowsDesc} numberOfLines={1}>
-                  {instructionsLine || 'Tell every chat here how to answer.'}
-                </Text>
-              </View>
-              <Icon name="chevron-right" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.knowsRow, styles.knowsRowDivided]}
-              onPress={() => navigation.navigate('KnowledgeBase', { projectId })}
-              accessibilityRole="button"
-              accessibilityLabel={fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
-              testID="project-files"
-            >
-              <Icon name="file-text" size={16} color={colors.textSecondary} />
-              <View style={styles.knowsText}>
-                <Text style={styles.knowsTitle} testID="project-knowledge-base-count">
-                  {fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
-                </Text>
-                <Text style={styles.knowsDesc} numberOfLines={1}>
-                  {fileCount === 0 ? 'Chats here then answer from it.' : fileCount === 1 ? 'Chats here answer from it.' : 'Chats here answer from these.'}
-                </Text>
-              </View>
-              <Icon name="chevron-right" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
-
-          <SectionLabel title={`Chats · ${projectChats.length}`} style={styles.chatsLabel} testID="project-chats-count" />
-          {projectChats.length === 0 ? (
-            // Under its label, right below the card: centred in the page it floated 330 pt away (hand test 74).
-            hasModels ? (
-              <Text style={styles.emptyChatsText}>Start a chat. It follows this project's instructions.</Text>
-            ) : (
-              <ReadinessLine readiness={modelReadiness({ need: 'chat', ready: false })} onAction={runReadiness} style={styles.readinessLine} testID="project-readiness" />
-            )
-          ) : (
-            <>
-              <FlatList
-                {...SCROLL_DEPTH_PROPS}
-                style={styles.sectionList}
-                // The chats on one surface with hairlines, as on Chats (hand test 61: bare rows on the field).
-                contentContainerStyle={styles.chatGroup}
-                data={projectChats}
-                keyExtractor={item => item.id}
-                renderItem={({ item }) => (
-                  <View style={styles.chatItemWrapper}>{renderChat({ item })}</View>
-                )}
-                {...LIST_CLIPPING_PROPS}
-              />
-            </>
-          )}
+          {knows}
+          {chats}
         </>
       )}
 
