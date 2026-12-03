@@ -1,4 +1,5 @@
 import { ReadinessCard } from '../components/ReadinessLine';
+import { WideAside } from './GuideScreen/WideAside';
 import { useReadinessAction } from '../hooks/useReadinessAction';
 import { useTextModelReadiness } from '../hooks/useTextModelReadiness';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -385,29 +386,32 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
       {sortedConversations.length === 0 && hasComputer ? searchBar : null}
       {sortedConversations.length === 0 && hasComputer && searchQuery.trim() ? computerResults : null}
       {sortedConversations.length === 0 ? (hasComputer && searchQuery.trim() ? null : (
-        <View style={styles.emptyState}>
-          <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
-            <View style={styles.emptyIcon}>
-              <Icon name="message-circle" size={32} color={colors.textMuted} />
-            </View>
-          </AnimatedEntry>
-          <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
-            <Text style={styles.emptyTitle}>No chats yet</Text>
-          </AnimatedEntry>
-          <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
-            {hasModels ? (
-              <Text style={styles.emptyText}>Start a new conversation to begin chatting with your local AI.</Text>
-            ) : (
-              <ChatsReadiness onChooseModel={handleNewChat} />
+        // Wide window: the way to start beside what a chat gives you.
+        <WideAside pictureIds={['phone-chat', 'phone-voice']}>
+          <View style={styles.emptyState}>
+            <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
+              <View style={styles.emptyIcon}>
+                <Icon name="message-circle" size={32} color={colors.textMuted} />
+              </View>
+            </AnimatedEntry>
+            <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
+              <Text style={styles.emptyTitle}>No chats yet</Text>
+            </AnimatedEntry>
+            <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
+              {hasModels ? (
+                <Text style={styles.emptyText}>Start a new conversation to begin chatting with your local AI.</Text>
+              ) : (
+                <ChatsReadiness onChooseModel={handleNewChat} />
+              )}
+            </AnimatedEntry>
+            {hasModels && (
+              <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
+                <Icon name="plus" size={18} color={colors.primary} />
+                <Text style={styles.emptyButtonText}>New chat</Text>
+              </AnimatedListItem>
             )}
-          </AnimatedEntry>
-          {hasModels && (
-            <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
-              <Icon name="plus" size={18} color={colors.primary} />
-              <Text style={styles.emptyButtonText}>New chat</Text>
-            </AnimatedListItem>
-          )}
-        </View>
+          </View>
+        </WideAside>
       )) : (
         <>
           {searchBar}

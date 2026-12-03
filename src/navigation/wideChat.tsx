@@ -7,6 +7,13 @@ import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { SPACING, TYPOGRAPHY } from '../constants';
 import { useWideLayout } from '../hooks/useWideLayout';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from './types';
+import { GuideTiles } from '../screens/GuideScreen/GuideTiles';
+
+/** What a chat can do, shown in the empty chat pane: each opens its guide page. */
+const CHAT_PICTURES = ['phone-chat', 'phone-voice', 'phone-vision', 'phone-documents'] as const;
 
 /** The chats list beside the chat: wide enough for a title and its project tag. */
 const CHATS_SIDEBAR_WIDTH = 340;
@@ -19,6 +26,7 @@ export const ChatsTabScreen: React.FC = () => {
   const { wide } = useWideLayout();
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const hasChats = useChatStore(s => s.conversations.length > 0);
   // No chats yet: the list's own empty state (with New chat) says it once, across the window.
   if (!wide || !hasChats) return <ChatsListScreen />;
@@ -27,9 +35,13 @@ export const ChatsTabScreen: React.FC = () => {
       <View style={styles.sidebar}>
         <ChatsListScreen />
       </View>
+      {/* No chat open: what a chat can do fills the pane, under the one line that says what to do. */}
       <View style={styles.emptyPane}>
-        <Icon name="message-circle" size={32} color={colors.textMuted} />
-        <Text style={styles.emptyText}>Pick a chat, or start a new one.</Text>
+        <View style={styles.emptyLine}>
+          <Icon name="message-circle" size={18} color={colors.textMuted} />
+          <Text style={styles.emptyText}>Pick a chat, or start a new one.</Text>
+        </View>
+        <GuideTiles ids={CHAT_PICTURES} only onPick={id => navigation.push('GuideTopic', { id })} />
       </View>
     </View>
   );
@@ -77,11 +89,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   emptyPane: {
     flex: 1,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
     gap: SPACING.md,
     padding: SPACING.xl,
   },
+  emptyLine: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.sm },
   emptyText: {
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
