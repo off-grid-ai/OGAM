@@ -1,7 +1,7 @@
 import { ReadinessCard } from '../components/ReadinessLine';
 import { useReadinessAction } from '../hooks/useReadinessAction';
 import { useTextModelReadiness } from '../hooks/useTextModelReadiness';
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, SectionList } from 'react-native';
 import { TouchableOpacity } from '../components/Touchable';
 import { LIST_CLIPPING_PROPS } from '../constants/listClipping';
@@ -79,6 +79,11 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
   const remoteVideoServerId = useRemoteServerStore(s => s.activeRemoteMediaServerIds.video);
   const hasModels = !!activeTextModelId || !!activeImageModelId || !!activeVideoModelId || !!remoteVideoServerId;
 
+  const openConversationRef = useRef(openConversationId);
+  useEffect(() => {
+    openConversationRef.current = openConversationId;
+  }, [openConversationId]);
+
   const handleChatPress = (conversation: Conversation) => {
     setActiveConversation(conversation.id);
     navigation.navigate('Chat', { conversationId: conversation.id });
@@ -86,6 +91,8 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
 
   const handleNewChat = () => {
     if (hasModels) {
+      // Beside an open chat the Chat route is already showing: clear it, or New keeps the old chat open.
+      setActiveConversation(null);
       navigation.navigate('Chat', {});
       return;
     }
@@ -95,6 +102,7 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
   const handleSelectTextModel = (model: any) => {
     activeModelService.selectTextModel(model.id);
     setShowModelSelector(false);
+    setActiveConversation(null);
     navigation.navigate('Chat', {});
   };
 
@@ -137,7 +145,8 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
             const notDeleted = await deleteChatImages(conversation.id);
             deleteConversation(conversation.id);
             // Beside the open chat: deleting that chat leaves a fresh one in its place, never a blank pane.
-            if (conversation.id === openConversationId) navigation.navigate('Chat', {});
+            // Read the open chat now, not when the alert opened: another may have been opened meanwhile.
+            if (openConversationRef.current === conversation.id) navigation.navigate('Chat', {});
             reportImagesNotDeleted(notDeleted);
           },
         },
