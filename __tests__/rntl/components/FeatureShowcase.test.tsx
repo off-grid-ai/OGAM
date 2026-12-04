@@ -254,6 +254,31 @@ describe('FeatureShowcase', () => {
     }
   });
 
+  it('a window that grows into the grid and back comes back to the card it was on', () => {
+    const upright = Dimensions.get('window');
+    const setSize = (width: number, height: number) =>
+      act(() => {
+        (Dimensions as unknown as { set: (d: object) => void }).set({ window: { ...upright, width, height } });
+      });
+    const placeOf = (i: number, width: number) => i * (width - SPACING.xl * 2 - 28 + SPACING.sm);
+    const scrolls = ScrollView.prototype.scrollTo as unknown as jest.Mock;
+    try {
+      setSize(844, 390);
+      const view = render(<FeatureShowcase features={sample()} active={false} />);
+      fireEvent.press(view.getAllByRole('tab')[2]);
+      // A DeX window made taller, same width: now tablet-sized, so every card shows at once in a grid.
+      setSize(844, 650);
+      expect(view.queryAllByRole('tab')).toHaveLength(0);
+      scrolls.mockClear();
+      setSize(844, 390);
+      const lastX = scrolls.mock.calls[scrolls.mock.calls.length - 1][0].x;
+      expect(lastX).toBe(placeOf(2, 844));
+      expect(selectedPip(view)).toBe(2);
+    } finally {
+      setSize(upright.width, upright.height);
+    }
+  });
+
   it('moves on by itself while Home is in view, wrapping after the last card', () => {
     jest.useFakeTimers();
     const view = render(<FeatureShowcase features={sample()} active />);

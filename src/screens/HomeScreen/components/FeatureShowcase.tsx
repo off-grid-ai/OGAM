@@ -337,15 +337,17 @@ export const FeatureShowcase: React.FC<{
     [step],
   );
 
-  // A new card width (the phone turned, a window resized) moves every card: put the one in view back
-  // in place, or the row rests between two cards at the old offset.
-  // Only on a change, never on mount: the row already starts at its first card.
-  const placedStep = useRef(step);
+  // A new card width (the phone turned, a window resized) moves every card, and a window that grows
+  // into the grid and back mounts a new row at its first card: put the card in view back in place, or
+  // the row rests between two cards, or on another card than its pip. Never on the first mount: the row
+  // already starts at its first card.
+  const placed = useRef({ step, wide });
   useEffect(() => {
-    if (placedStep.current === step) return;
-    placedStep.current = step;
+    if (placed.current.step === step && placed.current.wide === wide) return;
+    placed.current = { step, wide };
+    if (wide) return;
     scroller.current?.scrollTo({ x: indexRef.current * step, animated: false });
-  }, [step]);
+  }, [step, wide]);
 
   useEffect(() => {
     if (wide || !active || !appActive || touching || features.length < 2)
