@@ -622,6 +622,28 @@ platform :ios do
     UI.user_error!("App Store #{options[:app_version]} has no languages to write What's New into") if localizations.empty?
     localizations.each { |loc| loc.update(attributes: { whats_new: whats_new }) }
     UI.success("What's New set for #{localizations.map(&:locale).join(', ')}")
+    # iPad screenshots: since 0.0.130 the app is an iPad app, and App Review refuses a version
+    # with no 13" iPad screenshots. A new version copies the previous one's screenshots, so this
+    # only fills a language whose 13" iPad set is empty, from fastlane/store-shots/ipad-13.
+    # It never replaces screenshots a person has set.
+    ipad_shots = Dir[File.expand_path("store-shots/ipad-13/*.png", __dir__)].sort
+    ipad_type = "APP_IPAD_PRO_3GEN_129"
+    localizations.each do |loc|
+      set = loc.get_app_screenshot_sets.find { |s| s.screenshot_display_type == ipad_type }
+      shots = set ? set.app_screenshots.to_a : []
+      # A set counts as covered only when it holds a finished screenshot. This lane's own failed or
+      # unfinished uploads (same file names, from a run that broke) are cleared and uploaded again;
+      # anyone else's upload still processing stops the lane for a person to look.
+      next if shots.any?(&:complete?)
+      ours = ipad_shots.map { |path| File.basename(path) }
+      others = shots.reject { |shot| ours.include?(shot.file_name) }
+      UI.user_error!("App Store #{loc.locale} has 13\" iPad screenshots still processing that this lane did not upload: check them in App Store Connect") unless others.empty?
+      shots.each(&:delete!)
+      UI.user_error!("App Store #{loc.locale} has no 13\" iPad screenshots and fastlane/store-shots/ipad-13 is empty") if ipad_shots.empty?
+      set ||= loc.create_app_screenshot_set(attributes: { screenshotDisplayType: ipad_type })
+      ipad_shots.each { |path| set.upload_screenshot(path: path, wait_for_processing: true) }
+      UI.success("Added #{ipad_shots.size} 13\" iPad screenshots for #{loc.locale}")
+    end
     UI.success("Attached TestFlight build #{options[:build_number]} to App Store #{options[:app_version]} (not submitted - submit in App Store Connect)")
   end
 
