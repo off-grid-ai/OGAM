@@ -1,0 +1,7 @@
+Off Grid AI now fills your tablet, and runs in Samsung DeX and free-form windows. Your chats sit beside the open chat.
+
+With a keyboard, Enter sends and Shift+Enter adds a line.
+
+Ask while your first model downloads. Your message sends when it is ready.
+
+A newer AI engine under the hood.
