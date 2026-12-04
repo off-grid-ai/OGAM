@@ -1,14 +1,14 @@
 import { useWindowDimensions } from 'react-native';
 
 /** A window this wide or wider is a tablet, an iPad split, or a Samsung DeX window. */
-export const WIDE_LAYOUT_MIN_WIDTH = 768;
+const WIDE_LAYOUT_MIN_WIDTH = 768;
 
 /**
  * The window's short side must be this long too. A phone turned sideways is 780-930pt wide but only
  * 360-430pt tall: it is still a phone and keeps the phone layout (tab bar, one chat list, "this phone").
  * Every tablet, iPad window and DeX window is 600pt or more on its short side (Android's sw600dp line).
  */
-export const WIDE_LAYOUT_MIN_SHORT_SIDE = 600;
+const WIDE_LAYOUT_MIN_SHORT_SIDE = 600;
 
 /** One rule for every caller: a window is wide only when it is both wide and tall enough to be a tablet. */
 export function isWideWindow(width: number, height: number): boolean {
