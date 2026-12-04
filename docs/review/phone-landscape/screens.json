@@ -1,0 +1,137 @@
+[
+ {
+  "id": "home-portrait",
+  "name": "Home (portrait)",
+  "group": "Home",
+  "what": "Home tab: header, feature cards, models, tab bar.",
+  "file": "screens/home-portrait.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/home-portrait-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/home-portrait-2.jpg",
+    "what": "Portrait is unchanged: the reference."
+   }
+  ]
+ },
+ {
+  "id": "home-landscape",
+  "name": "Home (landscape)",
+  "group": "Home",
+  "what": "Home tab: header, feature cards, models, tab bar.",
+  "file": "screens/home-landscape.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/home-landscape-1.jpg",
+    "what": "Tablet layout on a phone: a side rail with tabs cut off and no labels, big left offset, \"this device\"."
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/home-landscape-2.jpg",
+    "what": "Same six tabs along the bottom as portrait, labels under icons, normal margins, \"this phone\", and the feature card snaps into place after turning."
+   }
+  ]
+ },
+ {
+  "id": "chats-portrait",
+  "name": "Chats (portrait)",
+  "group": "Chats",
+  "what": "Chats tab: the list of chats.",
+  "file": "screens/chats-portrait.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/chats-portrait-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/chats-portrait-2.jpg",
+    "what": "Portrait is unchanged: the reference."
+   }
+  ]
+ },
+ {
+  "id": "chats-landscape",
+  "name": "Chats (landscape)",
+  "group": "Chats",
+  "what": "Chats tab: the list of chats.",
+  "file": "screens/chats-landscape.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/chats-landscape-1.jpg",
+    "what": "List squeezed beside an empty pane of guide tiles."
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/chats-landscape-2.jpg",
+    "what": "The chats list alone, like portrait: no split pane."
+   }
+  ]
+ },
+ {
+  "id": "chat-portrait",
+  "name": "Open chat (portrait)",
+  "group": "Open chat",
+  "what": "A [test] chat opened from Chats.",
+  "file": "screens/chat-portrait.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/chat-portrait-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/chat-portrait-2.jpg",
+    "what": "Portrait is unchanged: the reference."
+   }
+  ]
+ },
+ {
+  "id": "chat-landscape",
+  "name": "Open chat (landscape)",
+  "group": "Open chat",
+  "what": "A [test] chat opened from Chats.",
+  "file": "screens/chat-landscape.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-04T09:35:00Z",
+    "file": "screens/v/chat-landscape-1.jpg",
+    "what": "Chats list beside the chat; the open chat's title sits in a grey block (the odd outline)."
+   },
+   {
+    "v": 2,
+    "label": "Phone keeps the phone layout",
+    "at": "2026-12-04T09:37:00Z",
+    "file": "screens/v/chat-landscape-2.jpg",
+    "what": "The chat fills the screen with the phone header: no chats list beside it, no grey selected-row block."
+   }
+  ]
+ }
+]
