@@ -16,12 +16,12 @@ set -euo pipefail
 #   * The store BINARY carries the plain PRODUCTION version on BOTH platforms (Android
 #     versionName + iOS MARKETING_VERSION = the NEXT numeric version, no "-beta" suffix). A
 #     suffix is user-visible and frozen into the binary, so it would block promote-as-is
-#     (a tested beta build being promoted open testing→production unchanged) and get carried to
+#     (a tested beta build being promoted internal testing→production unchanged) and get carried to
 #     production forever. The "-beta.N" label lives only in the git tag, the GitHub
 #     prerelease, and the store release notes - never in the shipped binary. Approve a beta,
 #     then run scripts/promote.sh <tag> to bless that exact tested build to production.
 #   * Release notes are generated FROM THE COMMITS by `claude -p` (falls back to a grouped
-#     commit list), and pushed to TestFlight (What to Test) + Play open testing + the GH release.
+#     commit list), and pushed to TestFlight (What to Test) + Play internal testing + the GH release.
 #
 # Usage: scripts/uat.sh [--ios|--android|--resume-ios] [--plan|--build-only|--upload-only|--finalize]
 #   (no arg = both platforms, every stage, exactly as before)
@@ -200,7 +200,7 @@ if [ "$DO_ANDROID" = 1 ]; then
   # versionName = this cut's own version, no "-beta" suffix, matching iOS's MARKETING_VERSION
   # below. versionName is frozen into the AAB and is what the app displays, so a "-beta" suffix
   # here would ride the exact tested bytes to production forever and block Play's promote-as-is
-  # (open testing -> production, same AAB). Because every cut now takes the NEXT version, this number
+  # (internal testing -> production, same AAB). Because every cut now takes the NEXT version, this number
   # is unique per build on its own: the GitHub release, both stores and the app all read 0.0.104.
   # The "-beta.N" label stays in the git tag, the GitHub prerelease, and the store release notes.
   sed_in_place "s/versionName .*/versionName \"$TARGET_VERSION\"/" android/app/build.gradle
@@ -299,7 +299,7 @@ if stage upload; then
 fi
 if stage all upload; then
 if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
-  info "Android → Play open testing (AAB)…"
+  info "Android → Play internal testing (AAB)…"
   # Play refuses every upload while the app is suspended there. The beta still ships: TestFlight, the
   # tag and the GitHub prerelease (APK + AAB) go ahead and the Play step only warns. Set
   # PLAY_UPLOAD_REQUIRED=1 once the Play listing is back, so a Play failure stops the beta again.
@@ -368,6 +368,6 @@ rm -f "$NOTES_FILE" "${ANDROID_CHANGELOG:-}" "$APK_DST" "$AAB_DST" "$IPA_DST"
 echo ""
 info "${BOLD}Beta ${BETA_VERSION} shipped.${NC}"
 [ "$DO_IOS" = 1 ]     && info "  iOS:     TestFlight external groups (after Beta App Review)"
-[ "$DO_ANDROID" = 1 ] && info "  Android: the APK on the GitHub prerelease (and Play open testing once Play accepts uploads again)"
+[ "$DO_ANDROID" = 1 ] && info "  Android: the APK on the GitHub prerelease (and Play internal testing)"
 info "  GitHub:  $(gh release view "$TAG" --json url -q .url 2>/dev/null)"
 info "Approve the beta, then run scripts/release.sh to cut the real version to production."
