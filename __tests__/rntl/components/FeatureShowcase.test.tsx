@@ -7,7 +7,8 @@
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { AppState, ScrollView, StyleSheet } from 'react-native';
+import { AppState, Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { SPACING } from '../../../src/constants';
 import {
   FeatureShowcase,
   showcaseFeatures,
@@ -125,8 +126,37 @@ describe('FeatureShowcase', () => {
   /** A scroll event at a horizontal offset, as the native scroller sends it. */
   const scrollAt = (x: number) => ({ nativeEvent: { contentOffset: { x, y: 0 } } });
 
+  /** How wide a card is in a row this wide: the row less its margins and the peek. */
+  const cardIn = (frame: number) => frame - SPACING.xl * 2 - 28;
+  /** Where card i starts in a row this wide: a card plus a gap per card before it. */
+  const placeOf = (i: number, frame: number) => i * (cardIn(frame) + SPACING.sm);
+  /** How wide the row's content is with these cards: margins, the peek, the cards and their gaps. */
+  const contentOf = (cards: number, frame: number) =>
+    SPACING.xl * 2 + 28 + cards * cardIn(frame) + (cards - 1) * SPACING.sm;
+  /** The row of cards the phone scrolls. */
+  const theRow = (view: ReturnType<typeof render>) =>
+    view.UNSAFE_getAllByProps({ horizontal: true, decelerationRate: 'fast' })[0];
+  /** The row's own frame, as the phone lays it out: the window's width, full bleed. */
+  const frameLaid = (view: ReturnType<typeof render>, frame: number) =>
+    act(() => {
+      row.frame = frame;
+      fireEvent(theRow(view), 'layout', {
+        nativeEvent: { layout: { width: frame, height: 80, x: 0, y: 0 } },
+      });
+    });
+  /** The row's cards laid out at a frame's width, a moment after the frame itself. */
+  const cardsLaid = (view: ReturnType<typeof render>, cards: number, frame: number) =>
+    act(() => {
+      row.content = contentOf(cards, frame);
+      fireEvent(theRow(view), 'contentSizeChange', row.content, 80);
+    });
+
   // The row on a phone answers scrollTo with scroll events at the new offset, and the pip follows
-  // those. Jest's ScrollView stands still, so here it reports the offset it was asked to reach.
+  // those. Jest's ScrollView stands still, so here it reports the offset it was asked to reach, and,
+  // like the native row, stops at the end of its content once the test has laid the row out.
+  let row: { frame: number; content: number };
+  /** Every offset the row actually reached, oldest first. */
+  let reached: number[];
   // The app is in front, as when Home is on screen. Jest's AppState has no state of its own, so the
   // test holds it and hands each change to whoever listens, as the phone does.
   let appListeners: Array<(state: string) => void>;
@@ -136,6 +166,8 @@ describe('FeatureShowcase', () => {
       appListeners.forEach(listener => listener(state));
     });
   beforeEach(() => {
+    row = { frame: 0, content: Infinity };
+    reached = [];
     appListeners = [];
     Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true, writable: true });
     jest.spyOn(AppState, 'addEventListener').mockImplementation(((_type: string, listener: (state: string) => void) => {
@@ -145,7 +177,9 @@ describe('FeatureShowcase', () => {
     jest
       .spyOn(ScrollView.prototype, 'scrollTo')
       .mockImplementation(function (this: ScrollView, options?: { x?: number } | number) {
-        const x = typeof options === 'object' ? options?.x ?? 0 : 0;
+        const asked = typeof options === 'object' ? options?.x ?? 0 : 0;
+        const x = Math.min(asked, Math.max(0, row.content - row.frame));
+        reached.push(x);
         this.props.onScroll?.({ nativeEvent: { contentOffset: { x, y: 0 } } } as never);
       });
   });
@@ -229,6 +263,73 @@ describe('FeatureShowcase', () => {
     const view = render(<FeatureShowcase features={sample()} active={false} />);
     fireEvent.press(view.getAllByRole('tab')[2]);
     expect(selectedPip(view)).toBe(2);
+  });
+
+  /** Sets the window, as a turn or a resized window does. */
+  const upright = Dimensions.get('window');
+  const setWindow = (width: number, height: number) =>
+    act(() => {
+      (Dimensions as unknown as { set: (d: object) => void }).set({ window: { ...upright, width, height } });
+    });
+
+  it('turning the phone keeps the card in view: the row moves to that card at the new width', () => {
+    try {
+      setWindow(390, 844);
+      const view = render(<FeatureShowcase features={sample()} active={false} />);
+      frameLaid(view, 390);
+      cardsLaid(view, 4, 390);
+      fireEvent.press(view.getAllByRole('tab')[2]);
+      setWindow(844, 390);
+      frameLaid(view, 844);
+      cardsLaid(view, 4, 844);
+      expect(reached[reached.length - 1]).toBe(placeOf(2, 844));
+      expect(selectedPip(view)).toBe(2);
+    } finally {
+      setWindow(upright.width, upright.height);
+    }
+  });
+
+  it('turning the phone while the row moves to a card lands on that card once the wider cards are laid out', () => {
+    try {
+      setWindow(390, 844);
+      const view = render(<FeatureShowcase features={sample()} active={false} />);
+      frameLaid(view, 390);
+      cardsLaid(view, 4, 390);
+      // The pip was pressed and the row is on its way to card 2 when the phone turns.
+      fireEvent.press(view.getAllByRole('tab')[2]);
+      setWindow(844, 390);
+      // The frame takes the new width first, while the cards inside still have the old one: the old,
+      // shorter content ends before where card 2 starts at the new width.
+      frameLaid(view, 844);
+      expect(row.content - row.frame).toBeLessThan(placeOf(2, 844));
+      cardsLaid(view, 4, 844);
+      expect(reached[reached.length - 1]).toBe(placeOf(2, 844));
+      expect(selectedPip(view)).toBe(2);
+    } finally {
+      setWindow(upright.width, upright.height);
+    }
+  });
+
+  it('a window that grows into the grid and back comes back to the card it was on', () => {
+    try {
+      setWindow(844, 390);
+      const view = render(<FeatureShowcase features={sample()} active={false} />);
+      frameLaid(view, 844);
+      cardsLaid(view, 4, 844);
+      fireEvent.press(view.getAllByRole('tab')[2]);
+      // A DeX window made taller, same width: now tablet-sized, so every card shows at once in a grid.
+      setWindow(844, 650);
+      expect(view.queryAllByRole('tab')).toHaveLength(0);
+      setWindow(844, 390);
+      // A new row: it lays out its frame and its cards before it can reach a card past the first.
+      row = { frame: 0, content: 0 };
+      frameLaid(view, 844);
+      cardsLaid(view, 4, 844);
+      expect(reached[reached.length - 1]).toBe(placeOf(2, 844));
+      expect(selectedPip(view)).toBe(2);
+    } finally {
+      setWindow(upright.width, upright.height);
+    }
   });
 
   it('moves on by itself while Home is in view, wrapping after the last card', () => {

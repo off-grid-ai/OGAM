@@ -163,6 +163,8 @@ const MainTabs: React.FC = () => {
               sceneStyle: { backgroundColor: colors.background },
             }
             : {
+              // A phone on its side keeps the upright tab bar: labels under the icons, not beside them.
+              tabBarLabelPosition: 'below-icon' as const,
               tabBarStyle: {
                 backgroundColor: colors.surface,
                 borderTopColor: colors.border,

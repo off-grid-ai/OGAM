@@ -149,6 +149,8 @@ function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): D
     quality: d.entry.quality,
     activeParams: d.entry.activeParams,
     supersededBy: d.entry.supersededBy,
+    // Builds of one model share it, so a model takes one slot at most.
+    sourceModelId: d.entry.sourceModelId,
     nonCommercial: d.entry.nonCommercial,
     minLlamaBuild: d.entry.minLlamaBuild,
   }), ramGB, textModelBudget(ramGB))
