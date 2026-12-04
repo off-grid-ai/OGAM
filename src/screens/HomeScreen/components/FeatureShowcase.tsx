@@ -341,13 +341,34 @@ export const FeatureShowcase: React.FC<{
   // into the grid and back mounts a new row at its first card: put the card in view back in place, or
   // the row rests between two cards, or on another card than its pip. Never on the first mount: the row
   // already starts at its first card.
+  // The native row only reaches an offset its content is wide enough for. Right after a turn its cards
+  // still have the old width, so a scroll then stops short at the old end (a phone turned on card 6
+  // rested half a card off). The row is put back once its content has the new width.
+  const contentWidth = useRef(0);
+  const placeDue = useRef(false);
+  const placeCard = useCallback(() => {
+    const cards = features.length;
+    const content = SPACING.xl * 2 + PEEK + cards * cardWidth + Math.max(0, cards - 1) * SPACING.sm;
+    if (!placeDue.current || Math.abs(contentWidth.current - content) > 1) return;
+    placeDue.current = false;
+    scroller.current?.scrollTo({ x: indexRef.current * step, animated: false });
+  }, [cardWidth, step, features.length]);
   const placed = useRef({ step, wide });
   useEffect(() => {
     if (placed.current.step === step && placed.current.wide === wide) return;
     placed.current = { step, wide };
-    if (wide) return;
-    scroller.current?.scrollTo({ x: indexRef.current * step, animated: false });
-  }, [step, wide]);
+    // The grid has no row: the next row is a new one, whose content is not laid out yet.
+    if (wide) {
+      contentWidth.current = 0;
+      return;
+    }
+    placeDue.current = true;
+    placeCard();
+  }, [step, wide, placeCard]);
+  const onContentSizeChange = (width: number) => {
+    contentWidth.current = width;
+    placeCard();
+  };
 
   useEffect(() => {
     if (wide || !active || !appActive || touching || features.length < 2)
@@ -470,6 +491,7 @@ export const FeatureShowcase: React.FC<{
         contentContainerStyle={styles.track}
         style={styles.scroller}
         onLayout={event => setFrameWidth(event.nativeEvent.layout.width)}
+        onContentSizeChange={onContentSizeChange}
       >
         {features.map(feature => renderCard(feature, [styles.card, { width: cardWidth }]))}
       </ScrollView>
