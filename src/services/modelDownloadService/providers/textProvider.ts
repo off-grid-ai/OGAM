@@ -22,7 +22,7 @@ import logger from '../../../utils/logger';
 import { failureDetails } from '../../../utils/downloadErrors';
 import { mapStoreStatus } from '../storeStatus';
 import { uniformDownloadId } from '../uniformId';
-import { startModelDownload } from '../../startModelDownload';
+import { selectArrivedChatModel, startModelDownload } from '../../startModelDownload';
 import { restartNeverStarted } from '../../queuedStarts';
 import type { DownloadParams } from '../../backgroundDownloadTypes';
 import type { ModelFile } from '../../../types';
@@ -83,6 +83,10 @@ function reattach(downloadId: string): void {
       const models = await modelManager.getDownloadedModels();
       useAppStore.getState().setDownloadedModels(models);
       const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? '';
+      // A retried model arrives as a first download does: chosen when no chat model is, so the
+      // messages that waited for it go. Before, the chat said "No Model Selected" and they never went.
+      const arrived = models.find(model => model.id === modelKey);
+      if (arrived) selectArrivedChatModel(arrived);
       if (modelKey) useDownloadStore.getState().remove(modelKey);
     },
     (error: Error) => {

@@ -103,4 +103,42 @@ describe('the first chat model on its way', () => {
     // The message is still there, waiting.
     expect(view.getByTestId('queued-message-0')).toBeTruthy();
   });
+
+  it('answers the waiting message when a retried download arrives', async () => {
+    // Found on the iPhone simulator (2026-12-04): after Retry the model arrived, but the chat said
+    // "No Model Selected" and the waiting message never went. A retried download did not choose the
+    // model it brought, as a first download does.
+    const { h, row } = await firstModelDownloading();
+    const view = await h.openScreen('Chat', {});
+    h.boundary.llama!.scriptCompletion({ text: 'Hello after the retry.' });
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByText('1 queued')).toBeTruthy());
+    await h.rtl.act(async () => {
+      h.boundary.download!.events.emit('DownloadError', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        status: 'failed', reason: 'Network lost', reasonCode: 'network_lost',
+      });
+    });
+
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-retry-model-button')).toBeTruthy());
+    await h.rtl.act(async () => { h.rtl.fireEvent.press(view.getByTestId('queue-retry-model-button')); });
+    const retried = await h.rtl.waitFor(() => {
+      const active = h.boundary.download!.active();
+      expect(active).toHaveLength(1);
+      return active[0];
+    });
+
+    const path = `${h.boundary.fs!.DocumentDirectoryPath}/models/${FILE.name}`;
+    await h.rtl.act(async () => {
+      h.boundary.fs!.seedFile(path, FILE.size);
+      h.boundary.download!.events.emit('DownloadComplete', {
+        downloadId: retried.downloadId, fileName: retried.fileName, modelId: retried.modelId,
+        bytesDownloaded: FILE.size, totalBytes: FILE.size, status: 'completed', localUri: `file://${path}`,
+      });
+    });
+    await h.rtl.waitFor(() => expect(view.queryByText(/Hello after the retry\./)).not.toBeNull(), { timeout: 8000 });
+    expect(h.useAppStore.getState().activeModelId).not.toBeNull();
+    expect(view.queryByText('No Model Selected')).toBeNull();
+    expect(view.queryByTestId('queue-indicator')).toBeNull();
+  });
 });
