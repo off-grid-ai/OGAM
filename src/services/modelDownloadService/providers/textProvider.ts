@@ -55,6 +55,7 @@ function weightsFrom(meta: Record<string, any> | null, savedSize: number): Pick<
 }
 
 async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
+  const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
   const mmProjFile = entry.mmProjFileName && entry.mmProjFileSize && meta?.mmProjDownloadUrl
     ? { name: entry.mmProjFileName, size: entry.mmProjFileSize, downloadUrl: meta.mmProjDownloadUrl }
@@ -71,12 +72,16 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   // downloadId; the re-issue below still restores it.
   if (entry.downloadId) useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
   const info = await modelManager.downloadModelBackground(entry.modelId, file);
-  reattach(info.downloadId);
+  reattach(info.downloadId, chooseOnArrival);
 }
+
+/** Whether a download starting now may choose the model it brings: only when no chat model is chosen
+ *  as it starts, as startModelDownload decides. Unloading a model while it downloads is not undone. */
+const mayChooseOnArrival = (): boolean => useAppStore.getState().activeModelId === null;
 
 /** Re-attach the finalizer to a retried text download (move+register+persist on
  *  complete, mark failed on error) — the same recovery the manager used. */
-function reattach(downloadId: string): void {
+function reattach(downloadId: string, chooseOnArrival: boolean): void {
   modelManager.watchDownload(
     downloadId,
     async () => {
@@ -86,7 +91,7 @@ function reattach(downloadId: string): void {
       // A retried model arrives as a first download does: chosen when no chat model is, so the
       // messages that waited for it go. Before, the chat said "No Model Selected" and they never went.
       const arrived = models.find(model => model.id === modelKey);
-      if (arrived) selectArrivedChatModel(arrived);
+      if (arrived && chooseOnArrival) selectArrivedChatModel(arrived);
       if (modelKey) useDownloadStore.getState().remove(modelKey);
     },
     (error: Error) => {
@@ -171,13 +176,14 @@ export const textProvider: DownloadProvider = {
       // The download finished and saving it failed: save it again from the bytes on disk. The native
       // row is completed, so a native retry refused it and the person had to download it all again.
       useDownloadStore.getState().setStatus(entry.downloadId, 'processing');
-      reattach(entry.downloadId);
+      reattach(entry.downloadId, mayChooseOnArrival());
       return;
     }
     if (Platform.OS === 'android') {
       // Android resumes the existing WorkManager job in place, so it genuinely needs the live
       // downloadId to reattach to.
       if (!entry.downloadId) return;
+      const chooseOnArrival = mayChooseOnArrival();
       useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
       await backgroundDownloadService.retryDownload(entry.downloadId);
       if (entry.mmProjDownloadId && entry.mmProjStatus === 'failed') {
@@ -185,7 +191,7 @@ export const textProvider: DownloadProvider = {
         await backgroundDownloadService.retryDownload(entry.mmProjDownloadId).catch(() => {});
         modelManager.resetMmProjForRetry(entry.downloadId);
       }
-      reattach(entry.downloadId);
+      reattach(entry.downloadId, chooseOnArrival);
     } else {
       // iOS re-issues from scratch (foreground URLSession can't resume) — it rebuilds the download
       // from the entry's metadata and does NOT need a downloadId. A failed/rehydrated entry can lose
