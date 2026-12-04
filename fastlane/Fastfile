@@ -630,7 +630,11 @@ platform :ios do
     ipad_type = "APP_IPAD_PRO_3GEN_129"
     localizations.each do |loc|
       set = loc.get_app_screenshot_sets.find { |s| s.screenshot_display_type == ipad_type }
-      next if set && !set.app_screenshots.to_a.empty?
+      shots = set ? set.app_screenshots.to_a : []
+      # A set counts as covered only when it holds a finished screenshot. Failed or unfinished
+      # uploads (an earlier run that broke) are cleared and uploaded again.
+      next if shots.any?(&:complete?)
+      shots.each(&:delete!)
       UI.user_error!("App Store #{loc.locale} has no 13\" iPad screenshots and fastlane/store-shots/ipad-13 is empty") if ipad_shots.empty?
       set ||= loc.create_app_screenshot_set(attributes: { screenshotDisplayType: ipad_type })
       ipad_shots.each { |path| set.upload_screenshot(path: path, wait_for_processing: true) }
