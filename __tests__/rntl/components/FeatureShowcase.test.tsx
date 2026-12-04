@@ -7,7 +7,8 @@
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { AppState, ScrollView, StyleSheet } from 'react-native';
+import { AppState, Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { SPACING } from '../../../src/constants';
 import {
   FeatureShowcase,
   showcaseFeatures,
@@ -229,6 +230,28 @@ describe('FeatureShowcase', () => {
     const view = render(<FeatureShowcase features={sample()} active={false} />);
     fireEvent.press(view.getAllByRole('tab')[2]);
     expect(selectedPip(view)).toBe(2);
+  });
+
+  it('turning the phone keeps the card in view: the row moves to that card at the new width', () => {
+    const upright = Dimensions.get('window');
+    const setWidth = (width: number, height: number) =>
+      act(() => {
+        (Dimensions as unknown as { set: (d: object) => void }).set({ window: { ...upright, width, height } });
+      });
+    // Where card i starts at a window this wide: the card (window less margins and the peek) plus a gap.
+    const placeOf = (i: number, width: number) => i * (width - SPACING.xl * 2 - 28 + SPACING.sm);
+    const scrolls = ScrollView.prototype.scrollTo as unknown as jest.Mock;
+    try {
+      setWidth(390, 844);
+      const view = render(<FeatureShowcase features={sample()} active={false} />);
+      fireEvent.press(view.getAllByRole('tab')[2]);
+      setWidth(844, 390);
+      const lastX = scrolls.mock.calls[scrolls.mock.calls.length - 1][0].x;
+      expect(lastX).toBe(placeOf(2, 844));
+      expect(selectedPip(view)).toBe(2);
+    } finally {
+      setWidth(upright.width, upright.height);
+    }
   });
 
   it('moves on by itself while Home is in view, wrapping after the last card', () => {

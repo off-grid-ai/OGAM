@@ -339,7 +339,11 @@ export const FeatureShowcase: React.FC<{
 
   // A new card width (the phone turned, a window resized) moves every card: put the one in view back
   // in place, or the row rests between two cards at the old offset.
+  // Only on a change, never on mount: the row already starts at its first card.
+  const placedStep = useRef(step);
   useEffect(() => {
+    if (placedStep.current === step) return;
+    placedStep.current = step;
     scroller.current?.scrollTo({ x: indexRef.current * step, animated: false });
   }, [step]);
 
