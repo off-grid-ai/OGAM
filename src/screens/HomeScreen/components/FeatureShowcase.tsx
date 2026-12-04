@@ -337,6 +337,12 @@ export const FeatureShowcase: React.FC<{
     [step],
   );
 
+  // A new card width (the phone turned, a window resized) moves every card: put the one in view back
+  // in place, or the row rests between two cards at the old offset.
+  useEffect(() => {
+    scroller.current?.scrollTo({ x: indexRef.current * step, animated: false });
+  }, [step]);
+
   useEffect(() => {
     if (wide || !active || !appActive || touching || features.length < 2)
       return undefined;
