@@ -24,7 +24,12 @@ function offeredOnPhone(entry: ModelEntry): boolean {
   if (entry.kind !== 'text' && entry.kind !== 'vision') return false;
   if (entry.availability === 'coming_soon' || entry.grounder || entry.quantOf || entry.supersededBy) return false;
   if (!engineLoadsCatalogModel(entry)) return false;
-  return entry.files.some(file => (file.role === 'primary' || file.role === undefined) && !!file.sizeBytes);
+  // The phone lists a curated model's files from the Hugging Face repo its id names. A build whose
+  // files sit in another repo (a lighter build of a model, under its own id) would find nothing there,
+  // or the other build's file, so it is not offered on a phone until the phone downloads the catalog's
+  // own files.
+  const primary = entry.files.filter(file => (file.role === 'primary' || file.role === undefined) && !!file.sizeBytes);
+  return primary.length > 0 && primary.every(file => !file.url || file.url.includes(`/${entry.id}/resolve/`));
 }
 
 /** RAM a model needs on a phone when the catalog does not say: its download over the phone's
