@@ -631,9 +631,13 @@ platform :ios do
     localizations.each do |loc|
       set = loc.get_app_screenshot_sets.find { |s| s.screenshot_display_type == ipad_type }
       shots = set ? set.app_screenshots.to_a : []
-      # A set counts as covered only when it holds a finished screenshot. Failed or unfinished
-      # uploads (an earlier run that broke) are cleared and uploaded again.
+      # A set counts as covered only when it holds a finished screenshot. This lane's own failed or
+      # unfinished uploads (same file names, from a run that broke) are cleared and uploaded again;
+      # anyone else's upload still processing stops the lane for a person to look.
       next if shots.any?(&:complete?)
+      ours = ipad_shots.map { |path| File.basename(path) }
+      others = shots.reject { |shot| ours.include?(shot.file_name) }
+      UI.user_error!("App Store #{loc.locale} has 13\" iPad screenshots still processing that this lane did not upload: check them in App Store Connect") unless others.empty?
       shots.each(&:delete!)
       UI.user_error!("App Store #{loc.locale} has no 13\" iPad screenshots and fastlane/store-shots/ipad-13 is empty") if ipad_shots.empty?
       set ||= loc.create_app_screenshot_set(attributes: { screenshotDisplayType: ipad_type })
