@@ -13,6 +13,10 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { NavigationContainer, type NavigationState } from '@react-navigation/native';
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
+import {
+  openPendingVaultAutofill,
+  startVaultAutofillEntry,
+} from './src/services/vaultAutofillEntry';
 import { startProCheckoutReturn } from './src/services/proCheckout';
 import { AliveProvider } from './src/components/AliveProvider';
 import { AppNavigator } from './src/navigation';
@@ -166,16 +170,17 @@ function App() {
   const AppRoot = useSlot(SLOTS.appRoot);
   const applyPendingProRedirect = useProExpiryRedirect();
   // "Improve" from another app's selection menu or Share sheet.
-  useEffect(
-    () =>
-      startScribeEntry({
-        isReady: () => appNavigationRef.isReady(),
-        navigate: (name, params) =>
-          (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
-        hasRoute: name => getRegisteredScreens().some(screen => screen.name === name),
-      }),
-    [],
-  );
+  useEffect(() => {
+    // Requests from outside the app (Scribe's Improve, Vault AutoFill on Android) open their screens.
+    const outside = {
+      isReady: () => appNavigationRef.isReady(),
+      navigate: (name: string, params?: object) =>
+        (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
+      hasRoute: (name: string) => getRegisteredScreens().some(screen => screen.name === name),
+    };
+    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside)];
+    return () => stops.forEach(stop => stop());
+  }, []);
   // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.
   useEffect(
     () =>
@@ -512,6 +517,7 @@ function App() {
           onReady={() => {
             applyPendingProRedirect();
             openPendingImprove().catch(() => undefined);
+            openPendingVaultAutofill().catch(() => undefined);
             trackScreen(appNavigationRef.getCurrentRoute()?.name);
           }}
           onStateChange={state => {

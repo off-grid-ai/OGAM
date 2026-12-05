@@ -141,6 +141,27 @@
         </intent-filter>
       </activity>
 
+<!-- Vault AutoFill: Off Grid AI as Android's autofill service. It offers the Vault's logins on
+           login screens and offers to save new ones; the invisible screen opens the app to unlock
+           the vault and gives the chosen login back. -->
+      <service
+          android:name="ai.offgridmobile.vault.VaultAutofillService"
+          android:label="@string/app_name"
+          android:exported="true"
+          android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+        <intent-filter>
+          <action android:name="android.service.autofill.AutofillService" />
+        </intent-filter>
+        <meta-data
+            android:name="android.autofill"
+            android:resource="@xml/vault_autofill_service" />
+      </service>
+      <activity
+          android:name="ai.offgridmobile.vault.VaultAutofillActivity"
+          android:exported="false"
+          android:excludeFromRecents="true"
+          android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
 <!-- Receiver for background download completion events -->
       <receiver
           android:name=".download.DownloadCompleteBroadcastReceiver"
