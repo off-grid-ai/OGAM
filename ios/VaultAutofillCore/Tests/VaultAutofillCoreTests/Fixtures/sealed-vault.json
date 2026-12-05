@@ -1,0 +1,51 @@
+{
+  "key": "ZwZ75nwSOKgmiOwQzGTeTWeAbCaxJ9Ao+krQy4KQOZo=",
+  "sealed": "{\"v\":1,\"nonce\":\"ET+5ucgDAYYpKB+oHiiYCAcXZnIYRVPY\",\"box\":\"2fYfVuWC/lxont2N+6YB6Lk8t0t7GGI89H0kDuVakxsW5sPNu4B/ONrBX6DgI3NvJJmYYaOO+Wv8rT0jbxbwJkBPMtg68ADYHfAZyNH8JvEV/aXqgz84AAGjtWpPPUDcyUzLX9crtJrrFfi/LPwhq9o9gcrwPtKRzHij0OD+SUkJatgjUUMgdKAI8O3mHeA1+GGgHZjgaMUi+LIYNvUZ8oW5j6TLzNJdBCXVFpQzmx3JdIYqeu0G/4Nqn4DEY9fYeEh2JzEqoUIrMl6mtYZ1VvG4cgnqLHCnq9ryN1NGQmZghAFn7rSM779Z7RRI4Wzfz+KAKbk7mUTKqztqr72lUiDz8nD0KtgQWRx7XrIvpGSFsdfQUzhpomQRC94bJbRzxV8vUQxyexQf3Pzn3+1/Al6CMxpBsd/d3RldX6YV6cr4/H3HM1AGO2YZT/Hjc6WvYeDyaLJjvjc7N8gmbBpgmq4LlxNjojJh6XWsEOLqvcfj3nqoUl3VkZprYnC0h/Wf3RSwC46XsSYrMbuK/H34Ux1m98B2LjVUx0gCfx6mpykNYJzYyV2j2QMv9VenvjVHc3n+KsPgCJetadYxrB8TMJe+fpXTdWkfXN0zFK7yDB6ObLv6xNFunUtu3fuddY2glKedql7I6cn3vMIJWLOKJ7cEX6qu1R3Wv6qOfEgKGEXb3Ku81ZfZeO1B3MXyIS8RlX+87FtgOtET/CW2+6ioZ9LRPpwaKQWNpAvaOMs5y5m1YE0lWWVFnHqh9LsoyI2WBuau5/2JkpdFmoTs+xZdzOVmejZuYOnRk6RwpMukLWHV2enqeaxRl8aDHpfKuTsMy1ZwmcgxmDB0N0homwmnOAdJNw0q9Vn9tb5Q1yBvpTVu+FBziQcwSjfmN0SAtIdArUo1yzEO4L1Xa5i8ZsCggbGzVwo=\"}",
+  "records": [
+    {
+      "id": "aW5zdGFncmFtLWxvZ2luIQ==",
+      "modifiedAt": 1764000000000,
+      "deleted": false,
+      "item": {
+        "kind": "login",
+        "title": "Instagram",
+        "urls": [
+          "https://www.instagram.com/accounts/login/"
+        ],
+        "username": "test.user",
+        "password": "pässwörd-🔐-1"
+      }
+    },
+    {
+      "id": "cm91dGVyLWRldi1vbmx5IQ==",
+      "modifiedAt": 1764000001000,
+      "deleted": false,
+      "deviceOnly": true,
+      "item": {
+        "kind": "login",
+        "title": "Router",
+        "urls": [
+          "192.168.1.1"
+        ],
+        "username": "",
+        "password": "router-secret",
+        "folder": "Home"
+      }
+    },
+    {
+      "id": "ZGVsZXRlZC1sb2dpbi14IQ==",
+      "modifiedAt": 1764000002000,
+      "deleted": true
+    },
+    {
+      "id": "d2lmaS1ub3RlLWl0ZW0tMQ==",
+      "modifiedAt": 1764000003000,
+      "deleted": false,
+      "item": {
+        "kind": "note",
+        "title": "Wi-Fi",
+        "body": "not a login"
+      }
+    }
+  ]
+}
