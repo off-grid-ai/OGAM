@@ -45,6 +45,7 @@ class MainApplication : Application(), ReactApplication {
           add(MediaSharePackage())
           add(SyncClipboardPackage())
           add(ScribeEntryPackage())
+          add(ai.offgridmobile.vault.VaultAutofillPackage())
           add(SyncDirectorySourcePackage())
           add(MeshResidencyPackage())
           add(SyncScreenshotPackage())
