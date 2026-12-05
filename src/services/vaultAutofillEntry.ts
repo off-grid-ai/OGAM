@@ -1,0 +1,104 @@
+/**
+ * Vault AutoFill on Android: Android's autofill asked Off Grid AI for a login (or offered to save
+ * one), and the native service is waiting for the app to unlock the vault. The request opens the
+ * Pro `VaultAutofill` route; that screen answers with `finishVaultAutofill`, which hands the login to
+ * the other app (or nothing, which leaves its fields as they were) and goes back to it.
+ *
+ * iOS needs none of this: its AutoFill extension opens the vault itself.
+ */
+import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import logger from '../utils/logger';
+import { appSettled, type OutsideRequestNavigator } from '../utils/appSettled';
+
+export type VaultAutofillMode = 'fill' | 'pick' | 'save';
+
+/** One request from Android's autofill, as the native side holds it. */
+export interface VaultAutofillRequest {
+  id: string;
+  /** fill: this vault item, after unlock. pick: choose one. save: keep what was typed. */
+  mode: VaultAutofillMode;
+  recordId?: string;
+  /** The site asking (a browser), or null for an app. */
+  site: string | null;
+  /** The app asking: its package, and its name to show. */
+  app: string | null;
+  appName: string | null;
+  /** Vault item ids that fit the site or app, best first (the native rule, SiteMatch.kt). */
+  matchIds: string[];
+  /** For save: what the person typed. Held in this process only. */
+  username?: string;
+  password?: string;
+}
+
+export interface VaultAutofillCredential {
+  username: string;
+  password: string;
+}
+
+interface Native {
+  takePending(): Promise<VaultAutofillRequest | null>;
+  finish(id: string, credential: VaultAutofillCredential | null): Promise<boolean>;
+}
+
+const ROUTE = 'VaultAutofill';
+const native = (): Native | undefined =>
+  Platform.OS === 'android' ? (NativeModules.OffgridVaultAutofill as Native | undefined) : undefined;
+
+let navigator: OutsideRequestNavigator | null = null;
+let current: string | null = null;
+
+/** Show the waiting request, if any. Safe to call often: each request is taken once. */
+export async function openPendingVaultAutofill(): Promise<void> {
+  const module = native();
+  if (!module?.takePending || !navigator?.isReady()) return;
+  const request = await module.takePending();
+  if (!request) return;
+  // A request still open on screen is answered with nothing, so its caller is never left waiting.
+  if (current) await finishVaultAutofill(current, null);
+  if (!navigator.hasRoute(ROUTE)) {
+    // Without Pro: the other app's fields stay as they were; Vault's guide page says what it does.
+    await module.finish(request.id, null);
+    await appSettled();
+    navigator.navigate('GuideTopic', { id: 'phone-vault' });
+    return;
+  }
+  current = request.id;
+  await appSettled();
+  navigator.navigate(ROUTE, { request });
+}
+
+/** Answer the request: a login fills the other app; null leaves its fields as they were. */
+export async function finishVaultAutofill(
+  id: string,
+  credential: VaultAutofillCredential | null,
+): Promise<void> {
+  const module = native();
+  if (!module || current !== id) return;
+  current = null;
+  await module.finish(id, credential).catch((cause: unknown) =>
+    logger.warn(`[VaultAutofill] could not answer: ${cause instanceof Error ? cause.message : String(cause)}`),
+  );
+}
+
+/** Watch for requests: on start, when the app comes to the front, and when Android sends one. */
+export function startVaultAutofillEntry(appNavigator: OutsideRequestNavigator): () => void {
+  const module = native();
+  if (!module) return () => undefined;
+  navigator = appNavigator;
+  const open = (): void => {
+    openPendingVaultAutofill().catch((cause: unknown) =>
+      logger.warn(`[VaultAutofill] did not open: ${cause instanceof Error ? cause.message : String(cause)}`),
+    );
+  };
+  const subs = [
+    AppState.addEventListener('change', state => {
+      if (state === 'active') open();
+    }),
+    new NativeEventEmitter(NativeModules.OffgridVaultAutofill).addListener('VaultAutofillRequested', open),
+  ];
+  open();
+  return () => {
+    subs.forEach(sub => sub.remove());
+    navigator = null;
+  };
+}

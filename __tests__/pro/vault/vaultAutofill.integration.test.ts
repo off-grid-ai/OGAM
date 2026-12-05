@@ -264,6 +264,22 @@ describe('what AutoFill may know about a login', () => {
     expect(service.vaultAutofillStorage()).toBeNull();
     await expect(service.publishAutofillLogins([])).resolves.toBeUndefined();
     await expect(service.setVaultAutofillEnabled(true)).resolves.toBeUndefined();
+    await expect(service.autofillServiceState()).resolves.toEqual({ supported: false, selected: false });
+    await expect(service.requestAutofillService()).resolves.toBe(false);
+  });
+
+  it('whether Off Grid AI is the phone\'s AutoFill comes from the phone; selected needs support', async () => {
+    const service = require('../../../src/services/vaultAutofill') as typeof import('../../../src/services/vaultAutofill');
+    let state = { supported: true, selected: false };
+    require('react-native').NativeModules.OffgridVaultAutofill = {
+      getServiceState: async () => state,
+      requestService: async () => true,
+    };
+    await expect(service.autofillServiceState()).resolves.toEqual({ supported: true, selected: false });
+    state = { supported: false, selected: true };
+    await expect(service.autofillServiceState()).resolves.toEqual({ supported: false, selected: false });
+    await expect(service.requestAutofillService()).resolves.toBe(true);
+    removeAutofillModule();
   });
 
   it('a module that fails is quiet: the vault never waits on AutoFill', async () => {
@@ -275,11 +291,19 @@ describe('what AutoFill may know about a login', () => {
       setEnabled: () => {
         throw new Error('boom');
       },
+      getServiceState: async () => {
+        throw new Error('no autofill');
+      },
+      requestService: async () => {
+        throw new Error('no settings');
+      },
     };
     const service = require('../../../src/services/vaultAutofill') as typeof import('../../../src/services/vaultAutofill');
     expect(service.vaultAutofillStorage()).toBeNull();
     await expect(service.publishAutofillLogins([])).resolves.toBeUndefined();
     await expect(service.setVaultAutofillEnabled(false)).resolves.toBeUndefined();
+    await expect(service.autofillServiceState()).resolves.toEqual({ supported: false, selected: false });
+    await expect(service.requestAutofillService()).resolves.toBe(false);
     removeAutofillModule();
   });
 });

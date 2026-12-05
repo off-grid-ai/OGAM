@@ -33,10 +33,18 @@ export interface VaultAutofillStorage {
   keychainAccessGroup: string;
 }
 
+/** Whether the phone has password AutoFill, and whether Off Grid AI is the one it uses. */
+export interface AutofillServiceState {
+  supported: boolean;
+  selected: boolean;
+}
+
 interface NativeVaultAutofill {
   getConstants?(): Partial<VaultAutofillStorage>;
   replaceLogins(logins: AutofillLogin[]): Promise<number>;
   setEnabled(enabled: boolean): Promise<void>;
+  getServiceState?(): Promise<AutofillServiceState>;
+  requestService?(): Promise<boolean>;
 }
 
 const native = (): NativeVaultAutofill | undefined =>
@@ -88,4 +96,30 @@ export function publishAutofillLogins(records: readonly VaultSyncRecord[]): Prom
 /** Let AutoFill run (Pro is active), or stop it and forget every login the system held. */
 export function setVaultAutofillEnabled(enabled: boolean): Promise<void> {
   return quietly(enabled ? 'enable' : 'disable', () => native()?.setEnabled(enabled));
+}
+
+const NO_SERVICE: AutofillServiceState = { supported: false, selected: false };
+
+/** Is Off Grid AI the phone's password AutoFill? Unknown reads as not supported. */
+export async function autofillServiceState(): Promise<AutofillServiceState> {
+  try {
+    const state = await native()?.getServiceState?.();
+    return state ? { supported: !!state.supported, selected: !!state.supported && !!state.selected } : NO_SERVICE;
+  } catch (error) {
+    logger.warn(`[VaultAutofill] state failed: ${error instanceof Error ? error.message : String(error)}`);
+    return NO_SERVICE;
+  }
+}
+
+/**
+ * Ask the phone to use Off Grid AI for AutoFill: its own prompt where it has one (Android, iOS 18),
+ * else its AutoFill settings. Resolves whether the request was shown.
+ */
+export async function requestAutofillService(): Promise<boolean> {
+  try {
+    return (await native()?.requestService?.()) === true;
+  } catch (error) {
+    logger.warn(`[VaultAutofill] request failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
 }
