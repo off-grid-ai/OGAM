@@ -1,1 +1,1 @@
-Offline Image Generator & Chat
+AI studio that works offline

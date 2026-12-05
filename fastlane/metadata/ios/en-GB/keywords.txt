@@ -1,1 +1,1 @@
-private,stable,diffusion,llm,chatbot,gpt,assistant,qwen,gemma,llama,deepseek,model,video,voice,art
+video,image,generator,chat,assistant,llm,voice,camera,photo,pdf,transcribe,maker,writer,scan,art
