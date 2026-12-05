@@ -10,7 +10,7 @@ import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-nat
 import logger from '../utils/logger';
 import { appSettled, type OutsideRequestNavigator } from '../utils/appSettled';
 
-export type VaultAutofillMode = 'fill' | 'pick' | 'save';
+type VaultAutofillMode = 'fill' | 'pick' | 'save';
 
 /** One request from Android's autofill, as the native side holds it. */
 export interface VaultAutofillRequest {

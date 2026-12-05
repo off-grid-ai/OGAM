@@ -51,7 +51,7 @@ const native = (): NativeVaultAutofill | undefined =>
   NativeModules.OffgridVaultAutofill as NativeVaultAutofill | undefined;
 
 /** The live logins, each with only its id, title, username and websites. Tombstones and other kinds are left out. */
-export function toAutofillLogins(records: readonly VaultSyncRecord[]): AutofillLogin[] {
+function toAutofillLogins(records: readonly VaultSyncRecord[]): AutofillLogin[] {
   return records.flatMap(record =>
     !record.deleted && record.item.kind === 'login'
       ? [

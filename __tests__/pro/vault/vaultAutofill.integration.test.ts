@@ -239,23 +239,23 @@ describePro('the phone vault and AutoFill', () => {
 });
 
 describe('what AutoFill may know about a login', () => {
-  const { toAutofillLogins } = require('../../../src/services/vaultAutofill') as typeof import('../../../src/services/vaultAutofill');
-
-  it('only live logins, each with its id, title, username and sites', () => {
-    expect(
-      toAutofillLogins([
-        { id: 'a', modifiedAt: 1000, deleted: false, item: login('A', 'a.com', 'secret') },
-        { id: 'b', modifiedAt: 1000, deleted: true },
-        { id: 'c', modifiedAt: 1000, deleted: false, item: { kind: 'note', title: 'N', body: 'x' } },
-        {
-          id: 'd', modifiedAt: 1000, deleted: false, deviceOnly: true,
-          item: { ...login('D', 'd.com'), totpSecret: 'JBSWY3DPEHPK3PXP', notes: 'n', folder: 'F' },
+  it('only live logins, each with its id, title, username and sites, reach the system', async () => {
+    const system = installAutofillModule();
+    const service = require('../../../src/services/vaultAutofill') as typeof import('../../../src/services/vaultAutofill');
+    await service.publishAutofillLogins([
+      { id: 'a', modifiedAt: 1000, deleted: false, item: login('A', 'a.com', 'secret') },
+      { id: 'b', modifiedAt: 1000, deleted: true },
+      { id: 'c', modifiedAt: 1000, deleted: false, item: { kind: 'note', title: 'N', body: 'x' } },
+      {
+        id: 'd', modifiedAt: 1000, deleted: false, deviceOnly: true,
+        item: { ...login('D', 'd.com'), totpSecret: 'JBSWY3DPEHPK3PXP', notes: 'n', folder: 'F' },
         },
-      ]),
-    ).toEqual([
+    ]);
+    expect(system.handed.at(-1)).toEqual([
       { id: 'a', title: 'A', username: 'a@example.com', urls: ['a.com'] },
       { id: 'd', title: 'D', username: 'd@example.com', urls: ['d.com'] },
     ]);
+    removeAutofillModule();
   });
 
   it('a phone without the module keeps the vault where it was and loses nothing else', async () => {
