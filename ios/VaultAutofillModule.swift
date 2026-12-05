@@ -9,6 +9,8 @@ import Foundation
 ///   username and URLs are read from what JS sends; a password never reaches the identity store.
 /// - `setEnabled` writes the shared flag the extension checks (Vault is active, i.e. Pro), and turning
 ///   it off empties the identity store.
+/// - `getServiceState` says whether Off Grid AI is turned on in AutoFill & Passwords;
+///   `requestService` asks iOS to turn it on (iOS 18) or opens that settings page (iOS 17).
 @objc(OffgridVaultAutofill)
 final class OffgridVaultAutofill: NSObject {
   private let location = VaultLocation(bundleId: Bundle.main.bundleIdentifier ?? "ai.offgridmobile")
@@ -60,6 +62,29 @@ final class OffgridVaultAutofill: NSObject {
         resolve(nil)
       } catch {
         reject("vault_autofill", error.localizedDescription, error)
+      }
+    }
+  }
+
+  @objc(getServiceState:withRejecter:)
+  func getServiceState(resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    ASCredentialIdentityStore.shared.getState { state in
+      resolve(["supported": true, "selected": state.isEnabled])
+    }
+  }
+
+  @objc(requestService:withRejecter:)
+  func requestService(resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    Task { @MainActor in
+      if #available(iOS 18.0, *) {
+        resolve(await ASSettingsHelper.requestToTurnOnCredentialProviderExtension())
+        return
+      }
+      do {
+        try await ASSettingsHelper.openCredentialProviderAppSettings()
+        resolve(true)
+      } catch {
+        resolve(false)
       }
     }
   }
