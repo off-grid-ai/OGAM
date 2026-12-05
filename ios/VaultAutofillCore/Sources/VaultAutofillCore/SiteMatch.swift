@@ -67,11 +67,15 @@ public enum SiteMatch {
 extension Array where Element == VaultLogin {
   /// The logins that fit the requested sites: exact matches first, then by title.
   public func matching(_ requested: [String]) -> [VaultLogin] {
-    compactMap { login in SiteMatch.best(urls: login.urls, requested: requested).map { (login, $0) } }
-      .sorted { a, b in
-        a.1 != b.1 ? a.1 > b.1 : a.0.title.localizedCaseInsensitiveCompare(b.0.title) == .orderedAscending
-      }
-      .map(\.0)
+    let scored: [(login: VaultLogin, kind: SiteMatch.Kind)] = compactMap { login in
+      guard let kind = SiteMatch.best(urls: login.urls, requested: requested) else { return nil }
+      return (login, kind)
+    }
+    let sorted = scored.sorted { a, b in
+      if a.kind != b.kind { return a.kind > b.kind }
+      return a.login.title.localizedCaseInsensitiveCompare(b.login.title) == .orderedAscending
+    }
+    return sorted.map { $0.login }
   }
 
   /// Search by title, username or website, the way the app's Vault list searches.
