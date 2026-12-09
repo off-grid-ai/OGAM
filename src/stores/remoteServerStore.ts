@@ -68,7 +68,7 @@ interface RemoteServerState {
   ) => RemoteServer | null;
 
   // Model discovery
-  discoverModels: (serverId: string, apiKey?: string) => Promise<RemoteModel[]>;
+  discoverModels: (serverId: string, apiKey?: string, selectedModelId?: string) => Promise<RemoteModel[]>;
   setDiscoveredModels: (serverId: string, models: RemoteModel[]) => void;
   clearDiscoveredModels: (serverId: string) => void;
 
@@ -255,7 +255,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
       },
 
       // Model discovery
-      discoverModels: async (serverId, apiKey) => {
+      discoverModels: async (serverId, apiKey, selectedModelId) => {
         const { servers } = get();
         const server = servers.find(s => s.id === serverId);
         if (!server) {
@@ -265,7 +265,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
         set({ discoveringServerId: serverId, isLoading: true });
 
         try {
-          const models = await fetchModelsFromServer({ ...server, apiKey });
+          const models = await fetchModelsFromServer({ ...server, apiKey }, selectedModelId);
           set(state => ({
             discoveredModels: {
               ...state.discoveredModels,

@@ -417,6 +417,7 @@ async function mapOllamaModels(
 
 export async function fetchModelsFromServer(
   server: RemoteServer,
+  selectedModelId?: string,
 ): Promise<RemoteModel[]> {
   const url = trimTrailingSlashes(server.endpoint);
   const isOpenRouter = new URL(url).hostname === 'openrouter.ai';
@@ -460,9 +461,12 @@ export async function fetchModelsFromServer(
         (data?.object === 'list' || isOpenRouter) &&
         Array.isArray(data.data)
       ) {
-        const generativeModels = currentMiniMaxTextModels(url, data.data.filter(
-          (model: { id: string; kind?: unknown }) => isTextModel(model),
-        ));
+        const generativeModels = currentMiniMaxTextModels(
+          url,
+          data.data.filter((model: { id: string; kind?: unknown }) => isTextModel(model)),
+          server.mediaModels?.text,
+          selectedModelId,
+        );
         const modelInfos = await Promise.all(
           generativeModels.map(
             (model: {

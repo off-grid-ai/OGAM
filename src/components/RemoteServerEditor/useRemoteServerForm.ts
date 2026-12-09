@@ -33,6 +33,14 @@ interface ModelIdSetters {
   voice: React.Dispatch<React.SetStateAction<string>>;
 }
 
+function providerTypeForEndpoint(
+  endpoint: string,
+  current: RemoteServer['providerType'],
+): RemoteServer['providerType'] {
+  if (isMiniMaxEndpoint(endpoint)) return 'minimax';
+  return current === 'minimax' ? 'openai-compatible' : current;
+}
+
 function applyDiscoveredModelIds(
   result: ServerTestResult,
   setters: ModelIdSetters,
@@ -222,9 +230,7 @@ export function useRemoteServerForm({
     flowStep('remote_server', 'address_entered');
     setIsTesting(true);
     const minimax = isMiniMaxEndpoint(endpoint);
-    setProviderType(current =>
-      minimax ? 'minimax' : current === 'minimax' ? 'openai-compatible' : current,
-    );
+    setProviderType(current => providerTypeForEndpoint(endpoint, current));
     setTestResult(null);
     setDiscoveredModels([]);
     setModelCatalog({});
@@ -303,7 +309,7 @@ export function useRemoteServerForm({
         await remoteServerManager.updateServer(server.id, {
           name,
           endpoint,
-          providerType,
+          providerType: providerTypeForEndpoint(endpoint, providerType),
           notes,
           apiKey,
           mediaModels: desktopManaged ? server.mediaModels : mediaModels,
@@ -339,7 +345,7 @@ export function useRemoteServerForm({
         const newServer = await remoteServerManager.addServer({
           name,
           endpoint,
-          providerType,
+          providerType: providerTypeForEndpoint(endpoint, providerType),
           notes: notes || undefined,
           apiKey: apiKey || undefined,
           mediaModels: desktopManaged ? confirmedMediaModels : mediaModels,

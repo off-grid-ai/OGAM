@@ -43,6 +43,7 @@ export function requiresMiniMaxAdaptiveThinking(modelId: string): boolean {
 export function currentMiniMaxTextModels<T extends { id: string }>(
   endpoint: string,
   models: T[],
+  ...selectedIds: (string | undefined)[]
 ): T[] {
   const direct = isMiniMaxEndpoint(endpoint);
   let gateway = false;
@@ -59,9 +60,14 @@ export function currentMiniMaxTextModels<T extends { id: string }>(
   const current = models.filter(model => ids.includes(model.id));
   current.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   let next = 0;
-  return models
+  const recommended = models
     .filter(model => !model.id.startsWith(prefix) || ids.includes(model.id))
     .map(model => ids.includes(model.id) ? current[next++] : model);
+  // Keep capability records for a saved or explicitly selected legacy model.
+  const selected = models.filter(model =>
+    model.id.startsWith(prefix) && !ids.includes(model.id) && selectedIds.includes(model.id),
+  );
+  return [...recommended, ...selected];
 }
 
 export function isMiniMaxEndpoint(endpoint: string): boolean {

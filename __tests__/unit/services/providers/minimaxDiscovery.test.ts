@@ -42,7 +42,7 @@ describe('MiniMax discovery', () => {
       serve(directModels);
       const server = { id: 'saved', endpoint, mediaModels: { text: 'MiniMax-M2.7' } } as RemoteServer;
       const models = await fetchModelsFromServer(server);
-      expect(models.map(model => model.id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3']);
+      expect(models.map(model => model.id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7']);
       expect(models[0].capabilities).toMatchObject({
         maxContextLength: 1_000_000, supportsVision: true,
         supportsToolCalling: true, thinkingLevelsOnly: true, acceptsThinkingKwarg: false,
@@ -57,7 +57,7 @@ describe('MiniMax discovery', () => {
   it('keeps gateway metadata, non-MiniMax models and media while ordering current text models', async () => {
     const data = [
       { id: 'other/model', context_length: 12345 },
-      { id: 'minimax/minimax-m2.7' },
+      { id: 'minimax/minimax-m2.7', context_length: 204800 },
       { id: 'minimax/minimax-m4', context_length: 1000000 },
       { id: 'minimax/minimax-m3', context_length: 524288 },
       { id: 'minimax/minimax-m3.1-flash:free', context_length: 1000000 },
@@ -71,6 +71,15 @@ describe('MiniMax discovery', () => {
     expect(models[1].capabilities).toMatchObject({
       supportsThinking: true, thinkingLevelsOnly: true, acceptsThinkingKwarg: false,
     });
+    const legacyID = 'minimax/minimax-m2.7';
+    const saved = await fetchModelsFromServer({ id: 'gateway', endpoint, mediaModels: { text: legacyID } } as RemoteServer);
+    const activated = await fetchModelsFromServer({ id: 'gateway', endpoint } as RemoteServer, legacyID);
+    for (const discovered of [saved, activated]) {
+      expect(discovered.map(model => model.id)).toEqual([...models.map(model => model.id), legacyID]);
+      expect(discovered.find(model => model.id === legacyID)?.capabilities).toMatchObject({
+        maxContextLength: 204800, supportsVision: true, supportsToolCalling: true,
+      });
+    }
     const result = await testEndpointAndGetModels(endpoint);
     expect(result.modelCatalog?.text?.map(model => model.id)).toEqual(models.map(model => model.id));
     expect(result.modelCatalog?.image?.map(model => model.id)).toEqual(['minimax/media']);
