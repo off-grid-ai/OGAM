@@ -13,6 +13,9 @@ describe('remote transport policy', () => {
       'http://desktop.local:7878',
       'http://desktop:7878',
       'http://100.101.102.103:7878',
+      'http://simonsai.netbird.selfhosted:8080',
+      'http://gpu.home.arpa:8080',
+      'http://llm.internal:8080',
     ]) {
       expect(remoteAuthorizationHeaders(endpoint, 'secret')).toEqual({
         Authorization: 'Bearer secret',
@@ -48,6 +51,14 @@ describe('remote transport policy', () => {
     ).toThrow(PUBLIC_HTTP_REMOTE_ERROR);
     expect(() =>
       validateRemoteEndpoint('http://10.attacker.example:7878'),
+    ).toThrow(PUBLIC_HTTP_REMOTE_ERROR);
+    expect(() =>
+      validateRemoteEndpoint('http://netbird.selfhosted:8080'),
+    ).toThrow(PUBLIC_HTTP_REMOTE_ERROR);
+    expect(() =>
+      validateRemoteEndpoint(
+        'http://simonsai.netbird.selfhosted.example.com:8080',
+      ),
     ).toThrow(PUBLIC_HTTP_REMOTE_ERROR);
   });
 
