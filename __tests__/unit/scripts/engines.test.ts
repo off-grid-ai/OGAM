@@ -115,9 +115,11 @@ describe('droppedImports', () => {
 describe('decide', () => {
   it('holds a release that drops an entry point the app imports, naming the file to move', () => {
     const held = decide({ current: '0.11.1', latest: '1.0.0', dropped: [{ spec: 'react-native-executorch/legacy', file: 'src/services/contentSafety/imageSafety.ts' }] });
-    expect(held.status).toBe('held');
-    expect(held.reason).toContain('react-native-executorch/legacy');
-    expect(held.next).toContain('src/services/contentSafety/imageSafety.ts');
+    expect(held).toMatchObject({
+      status: 'held',
+      reason: expect.stringContaining('react-native-executorch/legacy'),
+      next: expect.stringContaining('src/services/contentSafety/imageSafety.ts'),
+    });
   });
 
   it('leaves an engine that is already on the newest release', () => {
