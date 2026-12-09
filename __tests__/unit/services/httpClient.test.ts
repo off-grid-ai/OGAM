@@ -311,6 +311,22 @@ describe('httpClient', () => {
       );
     });
 
+    it('should detect NetBird self-hosted and reserved private DNS suffixes as private', () => {
+      expect(
+        isPrivateNetworkEndpoint('http://simonsai.netbird.selfhosted:8080'),
+      ).toBe(true);
+      expect(isPrivateNetworkEndpoint('http://gpu.home.arpa:8080')).toBe(true);
+      expect(isPrivateNetworkEndpoint('http://llm.internal:8080')).toBe(true);
+      expect(isPrivateNetworkEndpoint('http://netbird.selfhosted:8080')).toBe(
+        false,
+      );
+      expect(
+        isPrivateNetworkEndpoint(
+          'http://simonsai.netbird.selfhosted.example.com:8080',
+        ),
+      ).toBe(false);
+    });
+
     it('should detect public internet as NOT private', () => {
       expect(isPrivateNetworkEndpoint('http://api.openai.com:443')).toBe(false);
       expect(isPrivateNetworkEndpoint('http://8.8.8.8:80')).toBe(false);
