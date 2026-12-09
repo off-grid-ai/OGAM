@@ -169,7 +169,7 @@ export async function setActiveRemoteTextModelImpl(
         '— re-discovering',
       );
       try {
-        await store.discoverModels(serverId, (await getApiKeyImpl(serverId)) ?? undefined);
+        await store.discoverModels(serverId, (await getApiKeyImpl(serverId)) ?? undefined, modelId);
         discoveredModel = store.getModelById(serverId, modelId);
       } catch (e) {
         logger.warn(
