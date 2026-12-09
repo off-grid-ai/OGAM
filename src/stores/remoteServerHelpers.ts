@@ -35,6 +35,7 @@ import {
   isMiniMaxEndpoint,
   MINIMAX_MODELS,
   MINIMAX_OPENROUTER_MODELS,
+  requiresMiniMaxAdaptiveThinking,
 } from '../services/providers/minimax';
 
 /** Timeout for model discovery fetches (non-critical, background operation) */
@@ -480,7 +481,7 @@ export async function fetchModelsFromServer(
                     supportsVision: true,
                     supportsToolCalling: true,
                     supportsThinking: true,
-                    thinkingLevelsOnly: model.id === 'MiniMax-M3.1-Flash',
+                    thinkingLevelsOnly: requiresMiniMaxAdaptiveThinking(model.id),
                     acceptsThinkingKwarg: false,
                   }
                 : isOpenRouter || declaresAllCapabilities(model)
@@ -492,9 +493,13 @@ export async function fetchModelsFromServer(
                       ) === true,
                     supportsToolCalling:
                       model.supported_parameters?.includes('tools') === true,
-                    supportsThinking: !!model.reasoning || (isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)),
-                    thinkingLevelsOnly: (isOpenRouter && model.id === MINIMAX_OPENROUTER_MODELS[0]) || model.reasoning?.mandatory === true,
-                      acceptsThinkingKwarg: isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id) ? false : undefined,
+                    supportsThinking: !!model.reasoning ||
+                      (isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)),
+                    thinkingLevelsOnly: (isOpenRouter && requiresMiniMaxAdaptiveThinking(model.id)) ||
+                      model.reasoning?.mandatory === true,
+                    acceptsThinkingKwarg: isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)
+                      ? false
+                      : undefined,
                   }
                 : fetchModelCapabilities(
                     probeBase,

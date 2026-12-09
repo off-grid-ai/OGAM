@@ -18,6 +18,7 @@ export const MINIMAX_ENDPOINTS = {
 
 export const MINIMAX_MODELS = [
   { id: 'MiniMax-M3.1-Flash', contextWindow: 1_000_000 },
+  { id: 'MiniMax-M4', contextWindow: 1_000_000 },
   { id: 'MiniMax-M3', contextWindow: 1_000_000 },
 ] as const;
 
@@ -25,8 +26,18 @@ export const MINIMAX_DEFAULT_MODEL = MINIMAX_MODELS[0].id;
 
 export const MINIMAX_OPENROUTER_MODELS = [
   'minimax/minimax-m3.1-flash:free',
+  'minimax/minimax-m4',
   'minimax/minimax-m3',
 ] as const;
+
+export function requiresMiniMaxAdaptiveThinking(modelId: string): boolean {
+  return (
+    modelId === 'MiniMax-M4' ||
+    modelId === 'MiniMax-M3.1-Flash' ||
+    modelId === 'minimax/minimax-m4' ||
+    modelId === 'minimax/minimax-m3.1-flash:free'
+  );
+}
 
 /** Filter ordinary text choices only; saved/custom model IDs are never rewritten. */
 export function currentMiniMaxTextModels<T extends { id: string }>(
@@ -59,7 +70,7 @@ export function isMiniMaxEndpoint(endpoint: string): boolean {
     // Only recognize the transport implemented by the remote provider. Other
     // paths (including saved Anthropic endpoints) remain explicit custom routes.
     return url.protocol === 'https:' &&
-      (url.hostname === 'api.minimax.io' || url.hostname === 'api.minimaxi.com') &&
+      (url.hostname === 'api.minimax.io' || url.hostname === 'api.minimax.cn' || url.hostname === 'api.minimaxi.com') &&
       ['', '/', '/v1', '/v1/'].includes(url.pathname);
   } catch {
     return false;

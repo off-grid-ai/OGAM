@@ -4,6 +4,10 @@ import { useRemoteServerForm } from '../../../../src/components/RemoteServerEdit
 import { remoteServerManager } from '../../../../src/services/remoteServerManager';
 import type { RemoteServer } from '../../../../src/types';
 
+jest.mock('../../../../src/services/analytics/analytics', () => ({
+  flowStarted: jest.fn(),
+  flowStep: jest.fn(),
+}));
 jest.mock('../../../../src/services/remoteServerManager', () => ({
   remoteServerManager: {
     getApiKey: jest.fn(async () => null),

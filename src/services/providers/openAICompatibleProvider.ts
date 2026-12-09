@@ -24,7 +24,7 @@ import type {
   OpenAIStreamState,
 } from './openAICompatibleTypes';
 import { remoteAuthorizationHeaders } from '../remoteTransportPolicy';
-import { isMiniMaxEndpoint, MINIMAX_DEFAULT_MODEL } from './minimax';
+import { isMiniMaxEndpoint, requiresMiniMaxAdaptiveThinking } from './minimax';
 
 export type { OpenAIChatMessage, OpenAIConfig } from './openAICompatibleTypes';
 
@@ -145,9 +145,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
     try {
       const openaiMessages = await this.buildOpenAIMessages(messages, options);
       const thinkingEnabled =
-        (isMiniMaxEndpoint(this.config.endpoint) && this.config.modelId === MINIMAX_DEFAULT_MODEL) ||
-        (new URL(this.config.endpoint).hostname === 'openrouter.ai' &&
-          this.config.modelId === 'minimax/minimax-m3.1-flash:free') ||
+        ((isMiniMaxEndpoint(this.config.endpoint) || new URL(this.config.endpoint).hostname === 'openrouter.ai') &&
+          requiresMiniMaxAdaptiveThinking(this.config.modelId)) ||
         this.modelCapabilities.thinkingLevelsOnly ||
         options.enableThinking !== false;
 

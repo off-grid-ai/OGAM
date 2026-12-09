@@ -37,14 +37,14 @@ describe('MiniMax serialized remote requests', () => {
   });
   afterEach(() => { global.XMLHttpRequest = originalXHR; });
 
-  it('offers Flash first and M3 without treating other protocols as this transport', () => {
-    expect(MINIMAX_MODELS.map(model => model.id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3']);
+  it('offers Flash, M4, and M3 without treating other protocols as this transport', () => {
+    expect(MINIMAX_MODELS.map(model => model.id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3']);
     expect(isMiniMaxEndpoint(MINIMAX_ENDPOINTS.global.anthropic)).toBe(false);
     expect(isMiniMaxEndpoint('https://api.minimax.io.example/v1')).toBe(false);
     expect(isMiniMaxEndpoint('invalid')).toBe(false);
   });
 
-  it.each(Object.values(MINIMAX_ENDPOINTS).map(region => region.openai))(
+  it.each([...Object.values(MINIMAX_ENDPOINTS).map(region => region.openai), 'https://api.minimax.cn/v1'])(
     'serializes default, saved and custom models at %s without losing tool/image history',
     async endpoint => {
       const messages = [
@@ -52,7 +52,7 @@ describe('MiniMax serialized remote requests', () => {
         { role: 'assistant', content: '', reasoningDetails: [{ type: 'reasoning.text', text: 'kept' }], toolCalls: [{ id: 'call-1', name: 'lookup', arguments: '{}' }] },
         { role: 'tool', content: 'result', toolCallId: 'call-1' },
       ] as Message[];
-      for (const modelId of [MINIMAX_DEFAULT_MODEL, 'MiniMax-M3', 'MiniMax-M2.7', 'custom-model']) {
+      for (const modelId of [MINIMAX_DEFAULT_MODEL, 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7', 'custom-model']) {
         const provider = createOpenAIProvider('test', endpoint, { modelId });
         provider.updateCapabilities({ supportsVision: true, supportsThinking: true });
         const callbacks = { onToken: jest.fn(), onComplete: jest.fn(), onError: jest.fn() };
