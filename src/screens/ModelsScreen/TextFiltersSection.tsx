@@ -1,5 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
+import { TouchableOpacity } from '../../components/Touchable';
 import { useThemedStyles } from '../../theme';
 import { MODEL_ORGS } from '../../constants';
 import { createStyles } from './styles';
@@ -76,7 +78,7 @@ export const TextFiltersSection: React.FC<Props> = ({
         <View style={styles.filterExpandedContent}>
           <View style={styles.filterChipWrap}>
             {MODEL_TYPE_OPTIONS.map(option => (
-              <TouchableOpacity key={option.key} style={[styles.filterChip, filterState.type === option.key && styles.filterChipActive]} onPress={() => setTypeFilter(option.key)}>
+              <TouchableOpacity key={option.key} style={[styles.filterChip, filterState.type === option.key && styles.filterChipActive]} onPress={() => setTypeFilter(option.key)} testID={`type-filter-${option.key}`}>
                 <Text style={[styles.filterChipText, filterState.type === option.key && styles.filterChipTextActive]}>{option.label}</Text>
               </TouchableOpacity>
             ))}

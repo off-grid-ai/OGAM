@@ -2,6 +2,7 @@ import { Platform, NativeModules } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
 import logger from '../utils/logger';
+import { IPHONE_INFERENCE_THREADS } from '@offgrid/models';
 import { readPerformanceCoreCount } from './cpuTopologyReader';
 // Access NativeModules.LocalDreamModule dynamically (not destructured)
 // so it can be mocked in tests after module import.
@@ -14,7 +15,13 @@ import {
   ImageModelRecommendation,
 } from '../types';
 import { MODEL_RECOMMENDATIONS, RECOMMENDED_MODELS } from '../constants';
+import { withRemoteCatalog } from '../stores/modelCatalogStore';
 import { HTP_ENABLED } from '../config/featureFlags';
+import { sdCppRunsOnCpu } from './sdCppPlacement';
+
+/** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
+const SD_CPP_RAM_MULTIPLIER = 1.3;
+
 /**
  * QNN variant tiers — mirrors local-dream's chipsetModelSuffixes map exactly.
  * Source: https://github.com/xororz/local-dream — Model.kt getChipsetSuffix()
@@ -81,6 +88,17 @@ class HardwareService {
     const sys = await this.readSystemAvailableBytes();
     return sys != null ? sys : totalMemory - usedMemory;
   }
+  /** Pages the whole phone can still hand out (iOS). null when the native module does not report it. */
+  async getSystemAvailableBytes(): Promise<number | null> {
+    const mod = NativeModules.DeviceMemoryModule;
+    if (!mod?.getMemoryInfo) return null;
+    try {
+      const bytes = Number((await mod.getMemoryInfo())?.systemAvailableBytes);
+      return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+    } catch {
+      return null;
+    }
+  }
   /** Real per-process available memory (bytes) via the native module — same on
    *  iOS and Android. null when the module is unavailable. */
   private async readProcessAvailableBytes(): Promise<number | null> {
@@ -90,7 +108,12 @@ class HardwareService {
       const info = await mod.getMemoryInfo();
       logger.log(`[WIRE-RAM] ${JSON.stringify({ platform: Platform.OS, info })}`); // [WIRE] raw DeviceMemoryModule shape from-device
       const bytes = Number(info?.processAvailableBytes);
-      return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+      if (!Number.isFinite(bytes) || bytes <= 0) return null;
+      // iOS also reports what the whole phone can still hand out. The app's own headroom can be
+      // large while the phone is short of pages, and then the OS kills the app: never fit past
+      // the smaller of the two.
+      const system = Number(info?.systemAvailableBytes);
+      return Number.isFinite(system) && system > 0 ? Math.min(bytes, system) : bytes;
     } catch {
       return null;
     }
@@ -211,7 +234,7 @@ class HardwareService {
         t => totalRamGB >= t.minRam && totalRamGB < t.maxRam,
       ) || MODEL_RECOMMENDATIONS.memoryToParams[0];
     // Filter recommended models based on device capability
-    const compatibleModels = RECOMMENDED_MODELS.filter(
+    const compatibleModels = withRemoteCatalog('text', RECOMMENDED_MODELS).filter(
       m => m.minRam <= totalRamGB,
     ).map(m => m.id);
     let warning: string | undefined;
@@ -222,7 +245,6 @@ class HardwareService {
       warning = 'Running in emulator. Performance may be significantly slower.';
     }
     return {
-      maxParameters: tier.maxParams,
       recommendedQuantization: tier.quantization,
       recommendedModels: compatibleModels,
       warning,
@@ -296,7 +318,11 @@ class HardwareService {
    * so the gate doesn't refuse an ANE load that fits (nor admit a GPU load that
    * OOMs). Android (ONNX/QNN reserves accelerator memory up front) keeps 2.5×.
    */
-  estimateImageModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number }): number {
+  estimateImageModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number; backend?: string }): number {
+    // sd.cpp packs carry their text encoders and VAE in the file and stream compute in segments:
+    // RealVisXL Lightning Q4 (2.67 GB) peaked at 3.33 GB app memory on a OnePlus (SM8635, 2026-10-27),
+    // 1.25x its file. 1.3x keeps that measurement with a little headroom; 2.5x refused it at 6.7 GB.
+    if (model.backend === 'sd') return this.estimateModelRam(model, SD_CPP_RAM_MULTIPLIER);
     const multiplier = Platform.OS === 'ios' && !this.preferGpuForImageGen() ? 1.8 : 2.5;
     return this.estimateModelRam(model, multiplier);
   }
@@ -424,6 +450,7 @@ class HardwareService {
     if (ramGB < 4) {
       rec.warning = 'Low RAM \u2014 expect slower performance';
     }
+    rec.sdCppOnCpu = sdCppRunsOnCpu(Platform.OS, socInfo.vendor);
     this.cachedImageRecommendation = rec;
     return rec;
   }
@@ -464,6 +491,8 @@ class HardwareService {
       const fast = await this.getPerformanceCoreCount();
       if (fast >= 2) return Math.min(fast, cores);
     }
+    // iOS: the thread count measured fastest on an iPhone (shared table).
+    if (Platform.OS === 'ios') return IPHONE_INFERENCE_THREADS;
     return cores <= 4 ? cores : Math.floor(cores * 0.8);
   }
   /**
@@ -484,9 +513,9 @@ class HardwareService {
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
       const hardware = (await DeviceInfo.getHardware()).toLowerCase();
-      // Support Qualcomm Adreno (qcom) and ARM Mali GPUs.
-      // Avoid 'arm' alone — it matches the CPU architecture string (arm64-v8a), not the GPU vendor.
-      const hasCompatibleGpu = hardware.includes('qcom') || hardware.includes('mali');
+      // llama.rn's OpenCL backend runs on Qualcomm Adreno only (llama.rn README); Mali is not
+      // supported, so a Mali phone stays on the CPU.
+      const hasCompatibleGpu = hardware.includes('qcom');
       if (!hasCompatibleGpu) return (this.cachedOpenCLCapability = { supported: false, reason: 'no_compatible_gpu' });
       return (this.cachedOpenCLCapability = { supported: true });
     } catch { return (this.cachedOpenCLCapability = { supported: false, reason: 'detection_failed' }); }

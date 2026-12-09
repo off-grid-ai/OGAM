@@ -1,4 +1,6 @@
+import { videoModelsDirectory } from '../videoModelFiles';
 import RNFS from 'react-native-fs';
+import { splitGgufPartNames } from '@offgrid/models';
 import logger from '../../utils/logger';
 import { getMmProjFileSize } from '../../utils/modelHelpers';
 import { DownloadedModel, ModelFile, BackgroundDownloadInfo, ONNXImageModel, PersistedDownloadInfo } from '../../types';
@@ -36,13 +38,11 @@ import {
   scanForUntrackedImageModels as scanUntrackedImage,
   scanForUntrackedTextModels as scanUntrackedText,
   reconcileFinishedImageDownloads as reconcileImageDownloads,
-  isMMProjFile,
 } from './scan';
 import {
   importLocalModel as scanImportLocalModel,
   type ImportLocalModelOpts,
 } from './importLocalModel';
-import { resolveStoredPath, determineCredibility } from './storage';
 import * as visionRepair from './visionRepairService';
 import type { RepairOpts, VisionRepairContext } from './visionRepairService';
 import { resolveOwnedDocumentPath } from '../../utils/resolveDocumentPath';
@@ -58,15 +58,12 @@ class ModelManager {
     this.imageModelsDir = `${RNFS.DocumentDirectoryPath}/image_models`;
   }
 
-  private resolveStoredPath(p: string, d: string) { return resolveStoredPath(p, d); }
-  private determineCredibility(a: string) { return determineCredibility(a); }
-  private isMMProjFile(f: string) { return isMMProjFile(f); }
-
   async initialize(): Promise<void> {
     if (!(await RNFS.exists(this.modelsDir))) await RNFS.mkdir(this.modelsDir);
     if (!(await RNFS.exists(this.imageModelsDir))) await RNFS.mkdir(this.imageModelsDir);
     const exclude = (p: string) => backgroundDownloadService.excludeFromBackup(p);
     await Promise.all([exclude(this.modelsDir), exclude(this.imageModelsDir),
+      exclude(videoModelsDirectory()),
       exclude(`${RNFS.DocumentDirectoryPath}/${APP_CONFIG.whisperStorageDir}`)]);
   }
 
@@ -114,6 +111,8 @@ class ModelManager {
       throw new Error('Invalid mmproj path: outside app directory');
     }
     await RNFS.unlink(modelPath);
+    // A split model's other parts go with it.
+    await Promise.all(splitGgufPartNames(modelPath).slice(1).map(part => RNFS.unlink(part).catch(() => {})));
 
     // Only delete mmproj if no other models reference it
     if (llamaModel?.mmProjPath && mmProjPath) {

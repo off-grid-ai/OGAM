@@ -14,15 +14,12 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('T057 (rendered) — tapping a pre-send image thumbnail opens a preview (DEV-B19)', () => {
   it('opens a fullscreen preview when the attached thumbnail is tapped', async () => {
-    const h = await setupChatScreen({ engine: 'litert', platform: 'android', vision: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android', vision: true });
     h.render();
 
     // Real gesture: attach a photo via the real attach popover → the thumbnail renders in the composer.
@@ -30,13 +27,13 @@ describe('T057 (rendered) — tapping a pre-send image thumbnail opens a preview
     const thumb = await h.rtl.waitFor(() => h.view!.getByTestId(/^attachment-image-/));
 
     // Precondition: no fullscreen viewer open yet (so "Close appears" is a real observed transition).
-    expect(h.view!.queryByText('Close')).toBeNull();
+    expect(h.view!.queryByLabelText('Close')).toBeNull();
 
     // Real gesture: tap the thumbnail.
     h.rtl.fireEvent.press(thumb);
 
     // SPEC: a fullscreen preview of the image opens (the app's image viewer, with a Close control — same as
     // tapping a generated image, T068). RED on HEAD: the thumbnail has no onPress, so nothing opens.
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Close')).not.toBeNull(); }, { timeout: 3000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByLabelText('Close')).not.toBeNull(); }, { timeout: 3000 });
   });
 });

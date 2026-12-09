@@ -1,3 +1,4 @@
+import { resolveSDImagePack, resolveSDImageDownloadFiles } from './huggingFaceModelBrowser';
 /** Standalone async image download handlers - no hooks. All download state flows through
  *  useDownloadStore via the stable image:<id> modelKey (single source of truth). */
 import { Platform } from 'react-native';
@@ -7,14 +8,16 @@ import { unzip } from 'react-native-zip-archive';
 import { showAlert } from '../utils/alertState';
 import { modelManager, hardwareService, backgroundDownloadService } from '../services';
 import { resolveCoreMLModelDir, downloadCoreMLTokenizerFiles } from '../utils/coreMLModelUtils';
-import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
+import { failureDetails, getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { ONNXImageModel } from '../types';
 import { useDownloadStore, isActiveStatus } from '../stores/downloadStore';
 import { makeImageModelKey } from '../utils/modelKey';
 import { ImageModelDescriptor, ImageDownloadDeps } from './imageModelDownloadTypes';
 import { getQnnWarningMessage, showQnnWarningAlert } from './imageDownloadQnn';
-import { ensureImageExtractionComplete } from '../utils/imageModelIntegrity';
+import { ensureImageExtractionComplete, validateMultifileComplete } from './imageModelIntegrity';
+export { validateMultifileComplete } from './imageModelIntegrity';
 import logger from '../utils/logger';
+import { queuedPlaceholderId, rememberStart } from './queuedStarts';
 
 // ImageDownloadDeps now lives in ./types (so imageDownloadQnn can import it without cycling back
 // here). Re-exported for existing importers.
@@ -26,11 +29,11 @@ interface ImageMetadata {
   imageModelDescription: string;
   imageModelSize: number;
   imageModelStyle?: string;
-  imageModelBackend?: 'mnn' | 'qnn' | 'coreml';
+  imageModelBackend?: 'mnn' | 'qnn' | 'coreml' | 'sd';
   imageModelRepo?: string;
   imageModelAttentionVariant?: string;
   imageModelDownloadUrl?: string;
-  imageModelHuggingFaceFiles?: { path: string; size: number }[];
+  imageModelHuggingFaceFiles?: ImageModelDescriptor['huggingFaceFiles'];
   imageModelCoremlFiles?: { path: string; relativePath: string; size: number; downloadUrl: string }[];
 }
 
@@ -43,6 +46,10 @@ type MultifileRuntime = {
 
 const activeMultifileDownloads = new Map<string, MultifileRuntime>();
 const USER_CANCELLED_ERROR = 'user_cancelled';
+
+export function isMultifileImageDownloadActive(modelId: string): boolean {
+  return activeMultifileDownloads.has(modelId);
+}
 
 /** Build a synthetic downloadId for multi-file flows that don't go through WorkManager. */
 function makeMultifileId(modelId: string): string {
@@ -146,9 +153,13 @@ async function cleanupImageModelDir(modelId: string): Promise<void> {
   }
 }
 
-function setMultifileFailed(syntheticId: string, deps: ImageDownloadDeps, message?: string): void {
+/** Keeps the part's own code (disk_full, a native network reason) so the row and the failure
+ *  analytics say why; multifile_failed only when the error carries none. */
+function setMultifileFailed(syntheticId: string, deps: ImageDownloadDeps, error: any): void {
+  const message: string | undefined = error?.message;
   deps.setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(message)));
   useDownloadStore.getState().setStatus(syntheticId, 'failed', {
+    ...failureDetails(error, 'multifile_failed'),
     message: message || 'Multi-file download failed',
   });
 }
@@ -157,6 +168,7 @@ type MultifileDownloadSpec = {
   relativePath: string;
   size: number;
   url: string;
+  sha256?: string;
 };
 
 async function downloadSequentialFiles(opts: {
@@ -176,6 +188,15 @@ async function downloadSequentialFiles(opts: {
     const filePath = `${modelDir}/${file.relativePath}`;
     const fileDir = filePath.substring(0, filePath.lastIndexOf('/'));
     await ensureDirectory(fileDir);
+    // Reuse a complete pinned part after a restart or device-to-device copy.
+    // Size alone cannot distinguish a valid model from corrupted bytes.
+    if (file.sha256 && (await statFile(filePath))?.size === file.size &&
+        (await RNFS.hash(filePath, 'sha256')).toLowerCase() === file.sha256.toLowerCase()) {
+      assertNotCancelled(modelInfo.id, runtime);
+      downloadedSize += file.size;
+      useDownloadStore.getState().updateProgress(syntheticId, downloadedSize, totalSize);
+      continue;
+    }
 
     const tempFileName = `${modelInfo.id}_${file.relativePath.replaceAll('/', '_')}`;
     const capturedDownloadedSize = downloadedSize;
@@ -195,18 +216,6 @@ async function downloadSequentialFiles(opts: {
     assertNotCancelled(modelInfo.id, runtime);
     downloadedSize += file.size;
     useDownloadStore.getState().updateProgress(syntheticId, downloadedSize, totalSize);
-  }
-}
-
-/** Verify every part is present and non-empty before registering — a download can
- *  resolve "successfully" yet write a 0-byte file (200 with no body). Existence +
- *  non-empty only (NOT exact size: descriptor sizes drift from real bytes). Throws so
- *  the caller's catch fails it (retry-able) instead of registering garbage. */
-async function validateMultifileComplete(modelDir: string, files: MultifileDownloadSpec[]): Promise<void> {
-  for (const file of files) {
-    const filePath = `${modelDir}/${file.relativePath}`;
-    const size = (await statFile(filePath))?.size ?? -1;
-    if (size <= 0) throw new Error(`Downloaded file missing or empty: ${file.relativePath} — tap retry`);
   }
 }
 
@@ -233,11 +242,59 @@ export async function registerAndNotify(
   const { imageModel, modelName } = opts;
   await modelManager.addDownloadedImageModel(imageModel);
   deps.addDownloadedImageModel(imageModel);
-  // Auto-load the first image model unless onboarding is still active (Step 13 needs
-  // activeImageModelId null).
-  if (!deps.activeImageModelId && deps.triedImageGen) deps.setActiveImageModelId(imageModel.id);
+  // A finished download is the image model you use next, unless onboarding is still active
+  // (Step 13 needs activeImageModelId null).
+  if (deps.triedImageGen) deps.setActiveImageModelId(imageModel.id);
   removeStoreEntry(imageModel.id);
-  deps.setAlertState(showAlert('Success', `${modelName} downloaded successfully!`));
+  deps.setAlertState(showAlert(`${modelName} is ready`));
+}
+
+/** A zip-downloaded image model's archive name, which a failed unzip leaves for a retry to reuse. */
+export function keptImageZipName(modelId: string): string {
+  return `${modelId}.zip`;
+}
+
+/** Whether a zip left on the phone holds the whole download (its size is the catalog's). */
+async function keptZipIsComplete(zipPath: string, expectedBytes: number): Promise<boolean> {
+  try {
+    if (!(await RNFS.exists(zipPath))) return false;
+    const { size } = await RNFS.stat(zipPath);
+    return expectedBytes > 0 ? Number(size) >= expectedBytes : Number(size) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Unzip a downloaded image model, check every file arrived, and register it. A failure always clears
+ * the half-made model folder (a partial unzip must never read as installed); the zip is kept when
+ * `keepZipOnFailure`, so a retry processes it again instead of downloading it again.
+ */
+async function processDownloadedZip(opts: {
+  zipPath: string;
+  modelDir: string;
+  modelInfo: ImageModelDescriptor;
+  deps: ImageDownloadDeps;
+  keepZipOnFailure: boolean;
+}): Promise<void> {
+  const { zipPath, modelDir, modelInfo, deps, keepZipOnFailure } = opts;
+  try {
+    if (!(await RNFS.exists(modelDir))) await RNFS.mkdir(modelDir);
+    await RNFS.writeFile(`${modelDir}/_zip_name`, zipPath.split('/').pop() ?? '', 'utf8').catch(() => {});
+    const t1 = Date.now();
+    await unzip(zipPath, modelDir);
+    logger.log(`[ImageDownload] unzip took ${Date.now() - t1}ms modelId=${modelInfo.id}`);
+    // A partial unzip must NEVER be marked _ready (see ensureImageExtractionComplete).
+    await ensureImageExtractionComplete({ backend: modelInfo.backend, modelDir, zipPath, modelId: modelInfo.id });
+    const resolvedModelDir = modelInfo.backend === 'coreml' ? await resolveCoreMLModelDir(modelDir) : modelDir;
+    await RNFS.writeFile(`${modelDir}/_ready`, '', 'utf8').catch(() => {});
+    await RNFS.unlink(zipPath).catch(() => {});
+    await registerAndNotify(deps, { imageModel: buildImageModel(modelInfo, resolvedModelDir), modelName: modelInfo.name });
+  } catch (e) {
+    if (!keepZipOnFailure) await RNFS.unlink(zipPath).catch(() => {});
+    await RNFS.unlink(modelDir).catch(() => {});
+    throw e;
+  }
 }
 
 /** Add (or refuse-add) an image entry to the store. Returns true if a new entry was created. */
@@ -285,7 +342,7 @@ function wireZipListeners(
     unsubComplete(); unsubError();
     try { await onCompleteWork(); } catch (e: any) {
       deps.setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(e?.message || 'Failed to process model')));
-      useDownloadStore.getState().setStatus(downloadId, 'failed', { message: e?.message || 'Failed to process model' });
+      useDownloadStore.getState().setStatus(downloadId, 'failed', { ...failureDetails(e, 'extract_failed'), message: e?.message || 'Failed to process model' });
     }
   });
   const unsubError = backgroundDownloadService.onError(downloadId, (ev) => {
@@ -304,6 +361,15 @@ export async function downloadHuggingFaceModel(
   if (!modelInfo.huggingFaceRepo || !modelInfo.huggingFaceFiles) {
     deps.setAlertState(showAlert('Error', 'Invalid HuggingFace model configuration'));
     return;
+  }
+  if (modelInfo.backend === 'sd') {
+    try {
+      const files = await resolveSDImageDownloadFiles(modelInfo.huggingFaceRepo, modelInfo.huggingFaceFiles);
+      modelInfo = { ...modelInfo, huggingFaceFiles: files, size: files.reduce((sum, file) => sum + file.size, 0) };
+    } catch (error) {
+      deps.setAlertState(showAlert('Download unavailable', error instanceof Error ? error.message : 'Could not verify the image files.'));
+      return;
+    }
   }
   const syntheticId = makeMultifileId(modelInfo.id);
   const created = addImageEntry({
@@ -330,14 +396,17 @@ export async function downloadHuggingFaceModel(
     await ensureDirectory(imageModelsDir);
     await ensureDirectory(modelDir);
 
-    const files = modelInfo.huggingFaceFiles.map((file) => ({
+    const files = modelInfo.huggingFaceFiles!.map((file) => ({
       relativePath: file.path,
       size: file.size,
-      url: `https://huggingface.co/${modelInfo.huggingFaceRepo}/resolve/main/${file.path}`,
+      expectedSize: modelInfo.backend === 'sd' ? file.size : undefined,
+      url: file.downloadUrl ?? `https://huggingface.co/${modelInfo.huggingFaceRepo}/resolve/main/${file.path}`,
+      sha256: file.sha256,
     }));
     await downloadSequentialFiles({ modelInfo, runtime, syntheticId, modelDir, files });
     assertNotCancelled(modelInfo.id, runtime);
     await validateMultifileComplete(modelDir, files); // reject a silently-truncated part before registering
+    if (modelInfo.backend === 'sd') await resolveSDImagePack(modelInfo.id, modelDir);
     useDownloadStore.getState().setProcessing(syntheticId);
     assertNotCancelled(modelInfo.id, runtime);
     await RNFS.writeFile(`${modelDir}/_ready`, '', 'utf8').catch(() => {});
@@ -347,7 +416,7 @@ export async function downloadHuggingFaceModel(
       await cleanupImageModelDir(modelInfo.id);
       return;
     }
-    setMultifileFailed(syntheticId, deps, error?.message);
+    setMultifileFailed(syntheticId, deps, error);
     await cleanupImageModelDir(modelInfo.id);
   } finally {
     clearMultifileRuntime(modelInfo.id);
@@ -355,7 +424,7 @@ export async function downloadHuggingFaceModel(
 }
 
 /** CoreML multi-file download (one file per blob in coremlFiles). */
-export async function downloadCoreMLMultiFile(
+async function downloadCoreMLMultiFile(
   modelInfo: ImageModelDescriptor,
   deps: ImageDownloadDeps,
 ): Promise<void> {
@@ -403,6 +472,7 @@ export async function downloadCoreMLMultiFile(
     if (isCancelledError(error)) return;
     deps.setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(error?.message)));
     useDownloadStore.getState().setStatus(syntheticId, 'failed', {
+      ...failureDetails(error, 'download_failed'),
       message: error?.message || 'CoreML download failed',
     });
   } finally {
@@ -410,10 +480,32 @@ export async function downloadCoreMLMultiFile(
   }
 }
 
+/** Unzip a kept zip again, shown as a download row. A second failure on the same zip means the
+ *  zip itself is bad: it is dropped, so the next retry downloads. */
+async function processKeptZip(args: {
+  modelInfo: ImageModelDescriptor; deps: ImageDownloadDeps; modelKey: string;
+  zipPath: string; modelDir: string; fileName: string; metadata: ImageMetadata;
+}): Promise<void> {
+  const { modelInfo, deps, modelKey, zipPath, modelDir, fileName, metadata } = args;
+  const localId = `local:${modelKey}`;
+  if (!addImageEntry({ modelId: modelInfo.id, downloadId: localId, fileName, totalBytes: modelInfo.size, metadata })) return;
+  useDownloadStore.getState().setProcessing(localId);
+  try {
+    await processDownloadedZip({ zipPath, modelDir, modelInfo, deps, keepZipOnFailure: false });
+  } catch (e: any) {
+    const message = e?.message || 'Failed to process model';
+    deps.setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(message)));
+    useDownloadStore.getState().setStatus(localId, 'failed', { ...failureDetails(e, 'extract_failed'), message });
+  }
+}
+
 export async function proceedWithDownload(
   modelInfo: ImageModelDescriptor,
   deps: ImageDownloadDeps,
 ): Promise<void> {
+  // Until a transfer exists (refused for space), the row has nothing to resume: Retry makes this
+  // same start again, for every kind of image download below.
+  rememberStart(makeImageModelKey(modelInfo.id), () => proceedWithDownload(modelInfo, deps));
   if (modelInfo.huggingFaceRepo && modelInfo.huggingFaceFiles) {
     await downloadHuggingFaceModel(modelInfo, deps);
     return;
@@ -424,7 +516,7 @@ export async function proceedWithDownload(
   }
 
   // Zip flow: native WorkManager downloads; useDownloads routes progress; we wire completion.
-  const fileName = `${modelInfo.id}.zip`;
+  const fileName = keptImageZipName(modelInfo.id);
   const metadata: ImageMetadata = {
     imageDownloadType: 'zip',
     imageModelName: modelInfo.name,
@@ -449,9 +541,18 @@ export async function proceedWithDownload(
     return;
   }
 
+  // A zip a failed unzip left behind is already the whole download: process it again instead of
+  // fetching it again ("fails during processing which for some reason requires a whole new
+  // download", Play review on 0.0.122).
+  const zipPath = `${imageModelsDir}/${fileName}`;
+  if (await keptZipIsComplete(zipPath, modelInfo.size)) {
+    await processKeptZip({ modelInfo, deps, modelKey, zipPath, modelDir, fileName, metadata });
+    return;
+  }
+
   // Publish a QUEUED row IMMEDIATELY, before awaiting the (slot-limited) native start (same
   // pattern as text) — else a queued image download has no store entry until a slot frees.
-  const placeholderId = `queued:${modelKey}`; // reconciled to the real id on start
+  const placeholderId = queuedPlaceholderId(modelKey); // reconciled to the real id on start
   const created = addImageEntry({
     modelId: modelInfo.id,
     downloadId: placeholderId,
@@ -472,29 +573,13 @@ export async function proceedWithDownload(
     // complete / error events (routed via downloadIdIndex) reach this entry.
     useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId);
     wireZipListeners({ downloadId: downloadInfo.downloadId, modelId: modelInfo.id, deps }, async () => {
-      const zipPath = `${imageModelsDir}/${fileName}`;
-      try {
-        useDownloadStore.getState().setProcessing(downloadInfo.downloadId);
-        if (!(await RNFS.exists(imageModelsDir))) await RNFS.mkdir(imageModelsDir);
-        const t0 = Date.now();
-        await backgroundDownloadService.moveCompletedDownload(downloadInfo.downloadId, zipPath);
-        logger.log(`[ImageDownload] moveCompletedDownload took ${Date.now() - t0}ms modelId=${modelInfo.id}`);
-        if (!(await RNFS.exists(modelDir))) await RNFS.mkdir(modelDir);
-        await RNFS.writeFile(`${modelDir}/_zip_name`, fileName, 'utf8').catch(() => {});
-        const t1 = Date.now();
-        await unzip(zipPath, modelDir);
-        logger.log(`[ImageDownload] unzip took ${Date.now() - t1}ms modelId=${modelInfo.id}`);
-        // A partial unzip must NEVER be marked _ready (see ensureImageExtractionComplete).
-        await ensureImageExtractionComplete({ backend: modelInfo.backend, modelDir, zipPath, modelId: modelInfo.id });
-        const resolvedModelDir = modelInfo.backend === 'coreml' ? await resolveCoreMLModelDir(modelDir) : modelDir;
-        await RNFS.writeFile(`${modelDir}/_ready`, '', 'utf8').catch(() => {});
-        await RNFS.unlink(zipPath).catch(() => {});
-        await registerAndNotify(deps, { imageModel: buildImageModel(modelInfo, resolvedModelDir), modelName: modelInfo.name });
-      } catch (e) {
-        await RNFS.unlink(zipPath).catch(() => {});
-        await RNFS.unlink(modelDir).catch(() => {});
-        throw e;
-      }
+      useDownloadStore.getState().setProcessing(downloadInfo.downloadId);
+      if (!(await RNFS.exists(imageModelsDir))) await RNFS.mkdir(imageModelsDir);
+      const t0 = Date.now();
+      await backgroundDownloadService.moveCompletedDownload(downloadInfo.downloadId, zipPath);
+      logger.log(`[ImageDownload] moveCompletedDownload took ${Date.now() - t0}ms modelId=${modelInfo.id}`);
+      // The zip stays if unzipping fails (a full disk, the app closed mid-way), so a retry reuses it.
+      await processDownloadedZip({ zipPath, modelDir, modelInfo, deps, keepZipOnFailure: true });
     });
     backgroundDownloadService.startProgressPolling();
   } catch (error: any) {
@@ -505,7 +590,7 @@ export async function proceedWithDownload(
       return;
     }
     // Native start failed: fail the placeholder row so the card/Manager offer retry.
-    useDownloadStore.getState().setStatus(placeholderId, 'failed', { message: error?.message || 'Download failed' });
+    useDownloadStore.getState().setStatus(placeholderId, 'failed', { ...failureDetails(error, 'download_failed'), message: error?.message || 'Download failed' });
     deps.setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(error?.message)));
   }
 }

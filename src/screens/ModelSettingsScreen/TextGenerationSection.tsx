@@ -3,14 +3,10 @@ import { Text } from 'react-native';
 import { AdvancedToggle, Card } from '../../components';
 import { SliderSetting } from '../../components/SliderSetting';
 import {
-  BackendSelector,
   BatchSizeSlider,
   CpuThreadsSlider,
   FlashAttentionToggle,
   KvCacheTypeToggle,
-  LiteRTBackendSelector,
-  ModelLoadingModeSelector,
-  ShowGenerationDetailsToggle,
   SpeculativeDecodingToggle,
   ThinkingBudgetSelector,
 } from '../../components/settings/textGenAdvancedSections';
@@ -26,9 +22,7 @@ export const TextGenerationSection: React.FC = () => {
   return (
     <Card style={styles.section}>
       <Text style={styles.settingHelp}>
-        {isLiteRT
-          ? 'Configure LiteRT model behavior.'
-          : 'Configure LLM behavior for text responses.'}
+        How replies sound and how long they run.
       </Text>
 
       {isLiteRT ? (
@@ -48,7 +42,6 @@ export const TextGenerationSection: React.FC = () => {
         </>
       )}
 
-      <ShowGenerationDetailsToggle />
       <AdvancedToggle
         isExpanded={showAdvanced}
         onPress={() => setShowAdvanced(current => !current)}
@@ -59,8 +52,6 @@ export const TextGenerationSection: React.FC = () => {
           <>
             <SliderSetting testID="litert-top-p" {...liteRT.topP} />
             <SliderSetting testID="max-tool-calls" {...toolCalls} />
-            <LiteRTBackendSelector />
-            <ModelLoadingModeSelector />
           </>
         ) : (
           <>
@@ -69,11 +60,9 @@ export const TextGenerationSection: React.FC = () => {
             <SliderSetting testID="max-tool-calls" {...toolCalls} />
             <CpuThreadsSlider />
             <BatchSizeSlider />
-            <BackendSelector />
             <FlashAttentionToggle />
             <SpeculativeDecodingToggle />
             <KvCacheTypeToggle />
-            <ModelLoadingModeSelector />
           </>
         )
       ) : null}

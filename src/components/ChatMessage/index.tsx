@@ -1,5 +1,9 @@
+import { useAppStore } from '../../stores';
+import { shareReplyCard } from '../../services/shareCard';
+import { videoGenerationMeta } from '../../utils/modelHelpers';
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Clipboard } from 'react-native';
+import { View, Text, Clipboard, Keyboard } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { useTheme, useThemedStyles } from '../../theme';
 import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
@@ -16,22 +20,27 @@ import { ThinkingIndicator } from '../ThinkingIndicator';
 import { triggerHaptic } from '../../utils/haptics';
 import { createStyles } from './styles';
 import { MessageAttachments } from './components/MessageAttachments';
+import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { MessageContent } from './components/MessageContent';
-import { GenerationMeta } from './components/GenerationMeta';
+import { TurnDetails, TurnDetailsToggle } from './components/GenerationMeta';
 import { MessageOverlays } from './components/MessageOverlays';
 import { MarkdownText } from '../MarkdownText';
 import { formatTime, formatDuration, buildMessageData } from './utils';
+import { RestyleButton } from '../MediaStyles/RestyleButton';
+import { mediaStyle } from '@offgrid/models';
+import { useChatStore } from '../../stores/chatStore';
 import { ThinkingBlock } from './components/ThinkingBlock';
 import {
   ToolResultMessage,
   ToolCallMessage,
   SystemInfoMessage,
-  RoutedToolsRow,
   SyncedToolArtifacts,
 } from './components/ToolMessages';
 import type { ChatMessageProps } from './types';
 import type { Message } from '../../types';
 import { isSupportingChatContext } from '@offgrid/sync';
+import { VersionSwitcher } from './components/VersionSwitcher';
+import { messageAction } from '../../services/analytics/analytics';
 
 type MetaRowProps = {
   message: Message;
@@ -41,6 +50,27 @@ type MetaRowProps = {
   onMenuOpen: () => void;
   metaExtra?: React.ReactNode;
 };
+
+/** A picture this chat made, as opposed to one the person attached. */
+function isChatGeneratedImage(message: Message): boolean {
+  return (
+    message.role === 'assistant' &&
+    !!message.attachments?.some(attachment => attachment.type === 'image') &&
+    /^Generated image for:/i.test(message.content.trim())
+  );
+}
+
+/** The style a picture or clip turn was made with, by its shared name. */
+function turnStyleName(message: Message): string | undefined {
+  if (!message.mediaStyleId || (message.turnKind !== 'image' && message.turnKind !== 'video')) return undefined;
+  return mediaStyle(message.turnKind, message.mediaStyleId)?.name;
+}
+
+const ImageRestyle: React.FC<{ show: boolean; conversationId: string | null; messageId: string }> = ({
+  show,
+  conversationId,
+  messageId,
+}) => (show && conversationId ? <RestyleButton kind="image" conversationId={conversationId} messageId={messageId} /> : null);
 
 const MessageMetaRow: React.FC<MetaRowProps> = ({
   message,
@@ -52,6 +82,9 @@ const MessageMetaRow: React.FC<MetaRowProps> = ({
 }) => (
   <View testID="message-meta-row" style={styles.metaRow}>
     <Text style={styles.timestamp}>{formatTime(message.timestamp)}</Text>
+    {turnStyleName(message) ? (
+      <Text testID="message-style" style={styles.timestamp}>{turnStyleName(message)}</Text>
+    ) : null}
     {message.generationTimeMs != null && message.role === 'assistant' && (
       <Text style={styles.generationTime}>
         {formatDuration(message.generationTimeMs)}
@@ -59,7 +92,12 @@ const MessageMetaRow: React.FC<MetaRowProps> = ({
     )}
     {metaExtra}
     {showActions && !isStreaming && (
-      <TouchableOpacity style={styles.actionHint} onPress={onMenuOpen}>
+      <TouchableOpacity
+        style={styles.actionHint}
+        onPress={onMenuOpen}
+        accessibilityRole="button"
+        accessibilityLabel="Message actions"
+      >
         <Text style={styles.actionHintText}>•••</Text>
       </TouchableOpacity>
     )}
@@ -114,9 +152,9 @@ const ToolCallWithThinking: React.FC<{
 const TimelineThinkingBlock: React.FC<{
   text: string;
   styles: ReturnType<typeof createStyles>;
-  isStreaming: boolean;
-}> = ({ text, styles, isStreaming }) => {
-  const [expanded, setExpanded] = useState(isStreaming);
+}> = ({ text, styles }) => {
+  // Open by default, the same as a plain turn's reasoning and as on Desktop.
+  const [expanded, setExpanded] = useState(true);
   return (
     <ThinkingBlock
       parsedContent={{
@@ -135,8 +173,7 @@ const SyncedAssistantTimeline: React.FC<{
   message: Message;
   styles: ReturnType<typeof createStyles>;
   colors: ReturnType<typeof useTheme>['colors'];
-  isStreaming: boolean;
-}> = ({ message, styles, colors, isStreaming }) => (
+}> = ({ message, styles, colors }) => (
   <>
     {message.timeline?.map((entry, index) => {
       if (entry.kind === 'thinking') {
@@ -145,7 +182,6 @@ const SyncedAssistantTimeline: React.FC<{
             key={`thinking:${index}`}
             text={entry.text}
             styles={styles}
-            isStreaming={isStreaming}
           />
         );
       }
@@ -190,6 +226,13 @@ interface MessageBubbleProps {
   onMenuOpen: () => void;
 }
 
+/** The note under a reply that did not finish: cut at the token cap, or ended early (a backend fault). */
+function cutoffNoteFor(meta: Message['generationMeta']): string | null {
+  if (meta?.truncated) return 'Reply cut off at the token limit. Retry to continue.';
+  if (meta?.endedEarly) return 'Reply stopped early. Retry to continue.';
+  return null;
+}
+
 const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   supportingContextParsedContent,
@@ -213,6 +256,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   onLongPress,
   onMenuOpen,
 }) => {
+  const savedVideo = useAppStore(state =>
+    message.role === 'assistant'
+      ? state.generatedVideos.find(video =>
+          message.attachments?.some(attachment =>
+            attachment.type === 'video' && attachment.id === video.id,
+          ),
+        )
+      : undefined,
+  );
+  const generationMeta = savedVideo
+    ? { ...videoGenerationMeta(savedVideo), ...message.generationMeta }
+    : message.generationMeta;
   const timelineHasThinking = Boolean(
     message.timeline?.some(entry => entry.kind === 'thinking'),
   );
@@ -229,6 +284,21 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   const answerParsedContent = hasAssistantWork
     ? { ...parsedContent, thinking: '' }
     : parsedContent;
+  const isGeneratedVideo = Boolean(
+    !isUser &&
+      message.turnKind === 'video' &&
+      message.attachments?.length &&
+      message.attachments.every(attachment => attachment.type === 'video'),
+  );
+  // A picture this chat made (not one the person attached): Restyle remakes it in another style.
+  const isGeneratedImage = isChatGeneratedImage(message);
+  const conversationId = useChatStore(state => state.activeConversationId);
+  // Video is Pro: Continue / New shot / Make it a story, and film cards, fill this slot.
+  const VideoActions = useSlot(SLOTS.messageVideoActions);
+  const showVideoActions = Boolean(
+    VideoActions && !isUser && !isStreaming && (isGeneratedVideo || message.videoStoryId),
+  );
+  // With Pro, the slot draws a generated clip as its own card; core's player is the free fallback.
   const hasVisibleAnswer = Boolean(
     hasAttachments || answerParsedContent.response.trim(),
   );
@@ -241,14 +311,26 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   // footer, and retries must not leave one metadata block per empty attempt.
   const showTurnFooter =
     !hideProse && !isUser && !isStreaming && hasVisibleAnswer;
+  const cutoffNote = cutoffNoteFor(message.generationMeta);
+  const routedToolNames = message.generationMeta?.routedToolNames;
+  // How the reply was made and the tools it was offered are developer detail: one "Details" in the
+  // time row opens both, instead of two rows under every reply (hand test 64).
+  const hasTurnDetails = showTurnFooter && showGenerationDetails && Boolean(generationMeta || routedToolNames?.length);
   return (
     <TouchableOpacity
       testID={isUser ? 'user-message' : 'assistant-message'}
+      // Not one accessible block: that folded "Message actions" into the message's label, so a
+      // screen reader could not reach it as a button (hand test 39). The parts are read in order.
+      accessible={false}
       style={[
         styles.container,
         isUser ? styles.userContainer : styles.assistantContainer,
       ]}
       activeOpacity={0.8}
+      // The row fills the list's width, so it catches most taps on the list. With the list's
+      // keyboardShouldPersistTaps="handled" a tap the row swallows kept the keyboard up; a tap on
+      // the message closes it, as a tap on the empty list does. Controls inside take their own taps.
+      onPress={() => Keyboard.dismiss()}
       onLongPress={onLongPress}
       delayLongPress={300}
     >
@@ -256,6 +338,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
         <View style={styles.toolCallReplyContent}>
           <Accordion
             key={isStreaming ? 'live' : 'done'}
+            // Desktop's words for the work behind a reply (ChatToolRows STATE_LABELS).
             title={
               isStreaming
                 ? 'Working'
@@ -274,7 +357,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                 message={message}
                 styles={styles}
                 colors={colors}
-                isStreaming={Boolean(isStreaming)}
               />
             )}
             {!!message.toolArtifacts?.length && !timelineHasTools && (
@@ -312,10 +394,16 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
         </View>
       )}
 
-      {(!hideProse || hasAttachments) && showAnswerBubble && (
+      {(!hideProse || hasAttachments) && showAnswerBubble && !(showVideoActions && isGeneratedVideo) && (
         <View
           testID={message.isThinking ? undefined : 'message-bubble'}
-          style={message.isThinking ? undefined : bubbleStyle}
+          style={
+            message.isThinking
+              ? undefined
+              : isGeneratedVideo
+                ? styles.videoMessage
+                : bubbleStyle
+          }
         >
           {hasAttachments && (
             <MessageAttachments
@@ -327,20 +415,25 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             />
           )}
 
-          <MessageContent
-            isUser={isUser}
-            isThinking={message.isThinking}
-            content={message.content}
-            isStreaming={isStreaming}
-            parsedContent={answerParsedContent}
-            showThinking={showThinking}
-            onToggleThinking={onToggleThinking}
-            styles={styles}
-            documentSources={message.documentSources}
-            onCitationPress={onCitationPress}
-          />
+          {!isGeneratedVideo && (
+            <MessageContent
+              isUser={isUser}
+              isThinking={message.isThinking}
+              content={message.content}
+              isStreaming={isStreaming}
+              parsedContent={answerParsedContent}
+              showThinking={showThinking}
+              onToggleThinking={onToggleThinking}
+              styles={styles}
+              documentSources={message.documentSources}
+              onCitationPress={onCitationPress}
+            />
+          )}
         </View>
       )}
+
+      {showVideoActions && VideoActions && <VideoActions message={message} />}
+      <ImageRestyle show={isGeneratedImage && !isStreaming} conversationId={conversationId} messageId={message.id} />
 
       {!message.isThinking && !isStreaming && !hideProse && hasVisibleAnswer && (
         <MessageMetaRow
@@ -349,35 +442,28 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           isStreaming={isStreaming}
           showActions={showActions}
           onMenuOpen={onMenuOpen}
-          metaExtra={metaExtra}
+          metaExtra={hasTurnDetails ? (
+            <>
+              {metaExtra}
+              <TurnDetailsToggle messageId={message.id} styles={styles} colors={colors} />
+            </>
+          ) : metaExtra}
         />
       )}
 
-      {showTurnFooter && (
-        <RoutedToolsRow
-          message={message}
-          isUser={isUser}
-          isStreaming={isStreaming}
-          styles={styles}
-          colors={colors}
-        />
-      )}
-
-      {showTurnFooter && message.generationMeta?.truncated && (
+      {showTurnFooter && cutoffNote && (
         <View testID="message-cutoff-indicator" style={styles.toolStatusRow}>
           <Icon name="alert-triangle" size={12} color={colors.textMuted} />
-          <Text style={styles.toolStatusText}>
-            Reply cut off at the token limit. Retry to continue.
-          </Text>
+          <Text style={styles.toolStatusText}>{cutoffNote}</Text>
         </View>
       )}
 
-      {showTurnFooter && showGenerationDetails && message.generationMeta && (
-        <GenerationMeta
+      {hasTurnDetails && (
+        <TurnDetails
           messageId={message.id}
-          generationMeta={message.generationMeta}
+          generationMeta={generationMeta}
+          toolNames={routedToolNames}
           styles={styles}
-          colors={colors}
         />
       )}
     </TouchableOpacity>
@@ -393,6 +479,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   onCopy,
   onRetry,
   onEdit,
+  onSelectVersion,
   onGenerateImage,
   showActions = true,
   canGenerateImage = false,
@@ -419,7 +506,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     return () => { current = false; };
   }, [showActionMenu]);
   const [isEditing, setIsEditing] = useState(false);
-  const [showThinking, setShowThinking] = useState(!!isStreaming);
+  // Open by default, as on Desktop: opening the turn's Working / Work done row shows the reasoning
+  // straight away; the Thinking row still folds it away.
+  const [showThinking, setShowThinking] = useState(true);
   const [showSupportingContext, setShowSupportingContext] = useState(false);
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
 
@@ -447,10 +536,21 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   const handleCopy = () => {
     Clipboard.setString(displayContent);
+    messageAction('copy');
     triggerHaptic('notificationSuccess');
     onCopy?.(displayContent);
     setShowActionMenu(false);
     setAlertState(showAlert('Copied', 'Message copied to clipboard'));
+  };
+
+  // The sheet closes first, then the card is drawn and the share sheet opens over the chat.
+  const handleShareCard = () => {
+    setShowActionMenu(false);
+    setTimeout(() => {
+      shareReplyCard(displayContent).catch(() => {
+        setAlertState(showAlert('Could not share', 'The card could not be made. Copy still works.'));
+      });
+    }, 350);
   };
 
   const handleRetry = () => {
@@ -465,8 +565,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   const handleSaveEdit = (text: string) => {
     const trimmed = text.trim();
-    if (trimmed !== (isUser ? message.content : displayContent))
-      onEdit?.(message, trimmed);
+    if (trimmed !== (isUser ? message.content : displayContent) && onEdit) {
+      messageAction('edit');
+      onEdit(message, trimmed);
+    }
     setIsEditing(false);
   };
 
@@ -592,6 +694,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       ) : (
         messageBody
       )}
+      {onSelectVersion && !isStreaming ? (
+        <VersionSwitcher
+          message={message}
+          onSelect={direction => onSelectVersion(message, direction)}
+        />
+      ) : null}
 
       <MessageOverlays
         message={message}
@@ -608,6 +716,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
         alertState={alertState}
         onCloseActionMenu={() => setShowActionMenu(false)}
         onCopy={handleCopy}
+        onShareCard={displayContent.trim() ? handleShareCard : undefined}
         onEdit={handleEdit}
         onRetry={handleRetry}
         onGenerateImage={handleGenerateImage}

@@ -69,6 +69,27 @@ function createWhisperReadiness(
   });
 }
 
+/** How long a one-line transcription notice stays in the composer. */
+const NOTICE_MS = 5000;
+
+/** The latest one-line notice about a transcription (a Qwen3-ASR failure or its Whisper fallback). */
+function useTranscriptionNotice(): string | null {
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = whisperService.onNotice(message => {
+      setNotice(message);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+  return notice;
+}
+
 function useRemoteTranscriptionAvailable(): boolean {
   return useRemoteServerStore(state => {
     const server = state.servers.find(item => item.id === state.activeRemoteMediaServerIds.transcription);
@@ -124,6 +145,7 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
 
   const [isTranscribingFile, setIsTranscribingFile] = useState(false);
   const [directError, setDirectError] = useState<string | null>(null);
+  const transcriptionNotice = useTranscriptionNotice();
 
   const supportsDirectAudio = (): boolean =>
     activeModelService.supportsAudioInput() && audioRecorderService.supportsDirectAudioInput();
@@ -149,7 +171,22 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
     startRecording: startWhisperRecording,
     stopRecording: stopWhisperRecording,
     clearResult,
-  } = useWhisperTranscription({ ensureModelReady: ensureWhisper });
+  } = useWhisperTranscription({
+    ensureModelReady: ensureWhisper,
+    // The capture closed itself (whisper.rn's length cap). The session must leave "listening", or every
+    // later tap is refused. Dictation ends as a stop ends it; voice mode gets no reply from this, so it
+    // ends the session the way an empty turn does instead of handing the floor to an assistant.
+    onCaptureEnded: () => {
+      logger.log('[TURN] capture ended by itself');
+      if (isInAudioInterfaceMode()) {
+        voiceSession.dispatch('nothingHeard');
+        voiceSession.dispatch('nothingHeard');
+        return;
+      }
+      voiceSession.dispatch('turnCaptured');
+      voiceSession.dispatch('dictationFinished');
+    },
+  });
 
   const isTranscribing = isWhisperTranscribing || isTranscribingFile;
   const isRecording = isDirectRecording || isAudioModeRecording || isWhisperRecording;
@@ -408,10 +445,12 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
 
 
 
+  // Switching chats discards a finished whisper result from the old chat. The recording keeps its
+  // chat: forgetting it here made a stop that ran after the switch treat the turn as unowned and
+  // deliver the old chat's transcript into the new one. The stop and finalResult paths release it.
   useEffect(() => {
     if (recordingConversationIdRef.current && recordingConversationIdRef.current !== conversationId) {
       clearResult();
-      recordingConversationIdRef.current = null;
     }
   }, [conversationId, clearResult]);
 
@@ -433,6 +472,7 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
     isTranscribing,
     partialResult,
     error,
+    transcriptionNotice,
     voiceAvailable,
     // INTENTS, not mechanics: the controller's registered handlers own the session decisions
     // (userStart out of stopped, userStop on a deliberate hands-free stop). Handing out the raw

@@ -1,17 +1,8 @@
 import type { SyncedTaskRun } from '@offgrid/sync';
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: () => {},
-    goBack: () => {},
-    setOptions: () => {},
-    addListener: () => () => {},
-  }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 jest.mock('react-native-tcp-socket', () => {
   const {
@@ -36,7 +27,7 @@ describe('Desktop task card Stop', () => {
   });
 
   it('ends the Mobile generation that is waiting for the Desktop task', async () => {
-    const h = await setupChatScreen({ engine: 'litert', pro: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', pro: true });
     const { syncService } = require('../../../pro/sync/syncService');
     const { chatStreamService } = require('../../../pro/sync/chatStreamService');
     stopSync = async () => {
@@ -73,6 +64,9 @@ describe('Desktop task card Stop', () => {
       startedAt: 10,
       updatedAt: 20,
     };
+    // The Mac is on Sync: controls are live only while the computer running the task is there.
+    const { useSyncStore } = require('../../../pro/sync/syncStore');
+    useSyncStore.getState().setConnectedDeviceIds([run.executionDevice.id]);
     const materializer = new MobileStateMaterializer();
     materializer.put(
       TASK_RUN_ENTITY,

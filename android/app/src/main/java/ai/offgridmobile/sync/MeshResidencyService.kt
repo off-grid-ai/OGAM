@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Handler
@@ -28,14 +29,60 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MeshResidencyService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Wi-Fi stays up and multicast stays delivered while the mesh is resident. Without them Wi-Fi
+     * power-save with the screen off drops mDNS and lets the link go quiet, and paired devices lose
+     * each other (OGAD#276).
+     *
+     * Before Android 14 the high-performance lock holds with the screen off. From Android 14 the
+     * same lock is low-latency mode, which holds only while the screen is on, so it no longer
+     * protects a screen-off link. There the recovery path is the rest of this service: the
+     * foreground service keeps the listener and process alive, the multicast lock keeps mDNS
+     * delivered, and the orchestrator heals a dropped session on every route the peer announced
+     * (Wi-Fi or Tailscale) as soon as the radio is back. No CPU wake lock: holding the CPU for hours
+     * is what Play's battery vitals flag.
+     */
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        wifiLock = runCatching {
+            @Suppress("DEPRECATION")
+            wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "offgrid:mesh").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        multicastLock = runCatching {
+            wifi.createMulticastLock("offgrid:mesh").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+    }
+
+    private fun releaseNetworkLocks() {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        runCatching { multicastLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
+        multicastLock = null
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val generation = intent?.getLongExtra(EXTRA_GENERATION, -1L) ?: -1L
-        if (!isCurrentGeneration(generation)) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
         try {
-            startForegroundCompat()
+            // Every startForegroundService() must be answered with startForeground(), even when the
+            // request is already stale. Stopping first makes Android crash the app with
+            // ForegroundServiceDidNotStartInTimeException. The start stays pending until then, so a
+            // stop that arrives while the notification is built cannot stop the service first.
+            if (intent != null) promoteAccepted { startForegroundCompat() } else startForegroundCompat()
+            if (!isCurrentGeneration(generation)) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             publish(generation, ResidencySnapshot("background"))
         } catch (error: RuntimeException) {
             val startWasDenied =
@@ -71,6 +118,7 @@ class MeshResidencyService : Service() {
     }
 
     override fun onDestroy() {
+        releaseNetworkLocks()
         residencyRequested.set(false)
         markUnexpectedStop()
         super.onDestroy()
@@ -97,8 +145,17 @@ class MeshResidencyService : Service() {
         private const val EXTRA_GENERATION = "mesh_residency_generation"
         private const val PROMOTION_DEADLINE_MS = 5_000L
         private val residencyRequested = AtomicBoolean(false)
+
         private val mainHandler = Handler(Looper.getMainLooper())
         private val lock = Any()
+
+        /**
+         * Foreground starts Android may have accepted that have not finished promoting. While one is
+         * pending, the service must not be stopped from outside: it has not promoted yet, and a stop
+         * now crashes the app. The service promotes and then stops itself as a stale start. Guarded
+         * by [lock], so registering a start and deciding to stop never interleave.
+         */
+        private var pendingStarts = 0
         private var activeGeneration = 0L
         private var snapshot = ResidencySnapshot("inactive")
         private val waiters = mutableListOf<(ResidencySnapshot) -> Unit>()
@@ -164,6 +221,8 @@ class MeshResidencyService : Service() {
                 waiters.add(onResult)
             }
             residencyRequested.set(true)
+            // Registered before Android can accept the start: a stop in between must wait for it.
+            synchronized(lock) { pendingStarts += 1 }
             try {
                 ensureChannel(context)
                 val intent =
@@ -175,6 +234,8 @@ class MeshResidencyService : Service() {
                     context.startService(intent)
                 }
             } catch (_: RuntimeException) {
+                // Android refused the start, so no service will promote: nothing is pending.
+                synchronized(lock) { pendingStarts -= 1 }
                 residencyRequested.set(false)
                 publish(
                     generation,
@@ -189,7 +250,7 @@ class MeshResidencyService : Service() {
                 )
                 if (timedOut) {
                     residencyRequested.set(false)
-                    context.stopService(Intent(context, MeshResidencyService::class.java))
+                    stopServiceIfPromoted(context)
                 }
             }, PROMOTION_DEADLINE_MS)
         }
@@ -203,7 +264,27 @@ class MeshResidencyService : Service() {
                 waiters.clear()
                 pending.forEach { it(snapshot) }
             }
-            context.stopService(Intent(context, MeshResidencyService::class.java))
+            stopServiceIfPromoted(context)
+        }
+
+        private fun stopServiceIfPromoted(context: Context) {
+            synchronized(lock) {
+                if (pendingStarts > 0) return
+                context.stopService(Intent(context, MeshResidencyService::class.java))
+            }
+        }
+
+        /** Tests only: starts a test never delivered would otherwise stay pending into the next test. */
+        @androidx.annotation.VisibleForTesting
+        internal fun forgetPendingStarts() = synchronized(lock) { pendingStarts = 0 }
+
+        /** Runs one accepted start's promotion; the start stays pending until the attempt ends. */
+        internal fun promoteAccepted(promote: () -> Unit) {
+            try {
+                promote()
+            } finally {
+                synchronized(lock) { if (pendingStarts > 0) pendingStarts -= 1 }
+            }
         }
 
         fun currentSnapshot(): ResidencySnapshot = synchronized(lock) { snapshot }

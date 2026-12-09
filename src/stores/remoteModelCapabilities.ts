@@ -63,7 +63,9 @@ function parseNumCtx(parameters: string): number {
 }
 
 function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelInfo {
-  let contextLength = 4096;
+  // null means model_info did not report a context length. 4096 is a real
+  // Llama context, so it cannot double as the "missing" signal.
+  let contextLength: number | null = null;
   let supportsVision = false;
 
   // Newer Ollama versions expose a top-level `capabilities` array (e.g. ["vision", "tools"]).
@@ -87,7 +89,7 @@ function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelIn
     supportsVision = projectorKeys.some(k => k.includes('vision') || k.includes('clip'));
   }
 
-  if (contextLength === 4096 && typeof data.parameters === 'string') {
+  if (contextLength === null && typeof data.parameters === 'string') {
     const numCtx = parseNumCtx(data.parameters);
     if (numCtx > 0) contextLength = numCtx;
   }
@@ -106,7 +108,13 @@ function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelIn
   const details = data.details as Record<string, unknown> | undefined;
   const thinkingLevelsOnly = supportsThinking && details?.family === 'gptoss';
 
-  return { contextLength, supportsVision, supportsToolCalling, supportsThinking, thinkingLevelsOnly };
+  return {
+    contextLength: contextLength ?? 4096,
+    supportsVision,
+    supportsToolCalling,
+    supportsThinking,
+    thinkingLevelsOnly,
+  };
 }
 
 /**
@@ -194,10 +202,17 @@ export async function fetchLmStudioModelInfo(
       ? model.capabilities as Record<string, unknown>
       : {};
 
+    // A loaded model answers with the context it was loaded with, which can be below the model's
+    // maximum; budgeting past it would overflow on the server.
+    const loaded = Array.isArray(model.loaded_instances) ? model.loaded_instances : [];
+    const loadedContext = loaded
+      .map(i => (i as { config?: { context_length?: unknown } })?.config?.context_length)
+      .find((n): n is number => typeof n === 'number' && n > 0);
     const contextLength =
-      typeof model.max_context_length === 'number' && model.max_context_length > 0
+      loadedContext ??
+      (typeof model.max_context_length === 'number' && model.max_context_length > 0
         ? model.max_context_length
-        : 4096;
+        : 4096);
 
     // LM Studio doesn't expose thinking capability in /api/v1/models.
     // Probe via a 1-token streaming request to learn whether THIS model thinks.

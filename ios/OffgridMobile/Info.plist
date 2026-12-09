@@ -2,10 +2,46 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The bundled chat model's Apple-hosted asset packs (BundledModelDownloader). -->
+	<key>BAAppGroupID</key>
+	<string>group.ai.offgridmobile</string>
+	<key>BAHasManagedAssetPacks</key>
+	<true/>
+	<key>BAUsesAppleHosting</key>
+	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<!-- The app languages (@offgrid/i18n LOCALES). Without this list iOS hands the app English, so a phone set to
+	     Spanish opened the app in English; Intl then reports the phone's language and the catalog follows it. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>it</string>
+		<string>nl</string>
+		<string>pl</string>
+		<string>pt</string>
+		<string>tr</string>
+		<string>id</string>
+		<string>ru</string>
+		<string>ja</string>
+		<string>zh-Hans</string>
+		<string>hi</string>
+		<string>mr</string>
+		<string>gu</string>
+		<string>te</string>
+		<string>ta</string>
+		<string>kn</string>
+		<string>ml</string>
+		<string>bn</string>
+		<string>pa</string>
+		<string>or</string>
+		<string>as</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>
 	<key>CFBundleExecutable</key>
@@ -26,6 +62,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>offgrid</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).improve</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			</array>
 		</dict>
 	</array>
@@ -65,27 +109,34 @@
 		<string>_offgrid-sync._udp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>This app needs access to your camera to take photos and attach them to conversations.</string>
+	<string>Off Grid AI uses the camera when you take a photo to attach to a conversation or to turn into a video, and when you scan a pairing code to connect your computer.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>This app may use Face ID to protect access to your stored credentials.</string>
+	<string>Off Grid AI uses Face ID to unlock your Vault, so only you can see the passwords saved on this phone.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Off Grid uses your local network to find your devices and local LLM servers.</string>
+	<string>Off Grid AI uses your local network to find Off Grid AI Desktop and other AI servers on your Wi‑Fi, and to send your requests to them.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app needs access to your microphone for voice-to-text transcription using Whisper.</string>
+	<string>Off Grid AI uses the microphone when you dictate a message, record a voice note, or talk to the assistant hands-free. Your speech is turned into text on this phone, or on your own computer when you choose its transcription model.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This app needs permission to save generated images to your photo library.</string>
+	<string>Off Grid AI saves the images and videos it makes to your photo library when you choose to save or share them.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app needs access to your photo library to attach images to conversations.</string>
+	<string>Off Grid AI opens your photo library when you choose a photo to attach to a conversation, to animate into a video, or to keep a character looking the same in every shot. If you turn on screenshot sharing, it also watches for new screenshots to send to your paired devices.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Used to read and create calendar events on your request.</string>
+	<string>Off Grid AI reads and creates calendar events only when you ask it to in a conversation.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Used to read and create calendar events on your request.</string>
+	<string>Off Grid AI reads and creates calendar events only when you ask it to in a conversation.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>This app uses on-device speech recognition to transcribe voice input.</string>
+	<string>Off Grid AI can use this phone’s own speech recognition to turn what you say into text.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>
 	<array>
+		<string>Geist-UltraLight.ttf</string>
+		<string>Geist-Light.ttf</string>
+		<string>Geist-Regular.ttf</string>
+		<string>Geist-Medium.ttf</string>
+		<string>GeistMono-Light.ttf</string>
+		<string>GeistMono-Regular.ttf</string>
+		<string>GeistMono-Medium.ttf</string>
 		<string>Feather.ttf</string>
 		<string>MaterialIcons.ttf</string>
 		<string>MaterialCommunityIcons.ttf</string>
@@ -108,6 +159,15 @@
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
+	<!-- `audio` is here for Picture in Picture, which Apple requires it for: a video
+	     attachment is played with playInBackground / enterPictureInPictureOnLeave, so it
+	     keeps playing in the PiP window after the app leaves the foreground. It was removed
+	     once (Feb 2026, Guideline 2.5.4) when nothing played in the background; PiP arrived
+	     afterwards. Remove it again only if PiP and background playback go. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
@@ -121,8 +181,13 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).video.*</string>
+	</array>
 </dict>
 </plist>

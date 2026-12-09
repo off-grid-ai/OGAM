@@ -8,11 +8,7 @@
 import { initWhisper } from 'whisper.rn';
 import { Platform, PermissionsAndroid } from 'react-native';
 import RNFS from 'react-native-fs';
-import {
-  whisperService,
-  WHISPER_MODELS,
-} from '../../../src/services/whisperService';
-import { backgroundDownloadService } from '../../../src/services/backgroundDownloadService';
+import { whisperService } from '../../../src/services/whisperService';
 import { audioSessionManager } from '../../../src/services/audioSessionManager';
 import { audioRecorderService } from '../../../src/services/audioRecorderService';
 import { AudioManager } from 'react-native-audio-api';
@@ -23,31 +19,16 @@ const mockSetAudioSessionOptions =
 const mockSetAudioSessionActivity =
   AudioManager.setAudioSessionActivity as jest.Mock;
 
-jest.mock('../../../src/services/backgroundDownloadService', () => ({
-  backgroundDownloadService: {
-    isAvailable: jest.fn(() => true),
-    downloadFileTo: jest.fn(),
-    cancelDownload: jest.fn(() => Promise.resolve()),
-  },
-}));
+// The real audioRecorderService records through react-native-audio-api's AudioRecorder (faked in
+// jest.setup), which writes the take to this file.
+const RECORDED_FILE = '/mock/audio/input.wav';
 
-// Names prefixed with `mock` so jest.mock's hoisting allows referencing them.
-const mockDownloadStoreAdd = jest.fn();
-const mockDownloadStoreRemove = jest.fn();
-const mockDownloadStoreRetryEntry = jest.fn();
-jest.mock('../../../src/stores/downloadStore', () => ({
-  useDownloadStore: {
-    getState: () => ({
-      add: mockDownloadStoreAdd,
-      remove: mockDownloadStoreRemove,
-      retryEntry: mockDownloadStoreRetryEntry,
-    }),
-  },
-}));
+// Downloads (the native downloader, the download store and its rows) are covered on the phone's fakes in
+// transcriptionDownloads.test.ts.
 
-const mockedBDS = backgroundDownloadService as jest.Mocked<
-  typeof backgroundDownloadService
->;
+// whisper.rn's realtime transcriber (faked in jest.setup): every session the service opened.
+const sessions = (): any[] => require('whisper.rn/realtime-transcription/RealtimeTranscriber').__sessions;
+const lastTranscriber = () => sessions()[sessions().length - 1];
 
 const mockedRNFS = RNFS as jest.Mocked<typeof RNFS>;
 const mockedInitWhisper = initWhisper as jest.MockedFunction<
@@ -74,15 +55,8 @@ describe('WhisperService', () => {
     (whisperService as any).stopFn = null;
     (whisperService as any).isReleasingContext = false;
     (whisperService as any).transcriptionFullyStopped = Promise.resolve();
+    (whisperService as any).nativeLane = Promise.resolve();
     (whisperService as any).activeDownloadId = null;
-    // Default backgroundDownloadService mock
-    mockedBDS.isAvailable.mockReturnValue(true);
-    mockedBDS.downloadFileTo.mockReturnValue({
-      downloadId: 0,
-      downloadIdPromise: Promise.resolve(0),
-      promise: Promise.resolve(),
-    } as any);
-    mockedBDS.cancelDownload.mockResolvedValue(undefined as any);
     // Reset the audio-session owner's mode between tests (the realtime permission
     // path now drives it instead of AudioSessionIos directly). clearMocks wipes
     // the activity mock's resolved value, so re-establish the default (success).
@@ -126,171 +100,6 @@ describe('WhisperService', () => {
 
   // ========================================================================
   // downloadModel
-  // ========================================================================
-  describe('downloadModel', () => {
-    it('throws for unknown model ID', async () => {
-      await expect(whisperService.downloadModel('nonexistent')).rejects.toThrow(
-        'Unknown model',
-      );
-    });
-
-    it('returns existing path if already downloaded', async () => {
-      mockedRNFS.exists.mockResolvedValue(true);
-
-      const result = await whisperService.downloadModel('tiny.en');
-
-      expect(result).toBe('/mock/documents/whisper-models/ggml-tiny.en.bin');
-      expect(mockedBDS.downloadFileTo).not.toHaveBeenCalled();
-    });
-
-    it('downloads via backgroundDownloadService when not present', async () => {
-      mockedRNFS.exists
-        .mockResolvedValueOnce(true) // dir exists
-        .mockResolvedValueOnce(false) // model not yet downloaded
-        .mockResolvedValueOnce(true); // validateModelFile: file exists
-      mockedRNFS.stat.mockResolvedValueOnce({
-        size: 75 * 1024 * 1024,
-        isFile: () => true,
-      } as any);
-
-      mockedBDS.downloadFileTo.mockReturnValue({
-        downloadId: 1,
-        downloadIdPromise: Promise.resolve(1),
-        promise: Promise.resolve(),
-      } as any);
-
-      const result = await whisperService.downloadModel('tiny.en');
-
-      expect(mockedBDS.downloadFileTo).toHaveBeenCalledWith(
-        expect.objectContaining({
-          // modelType 'stt' files the in-progress download under Voice in the
-          // Download Manager (without it the entry defaulted to 'text').
-          params: expect.objectContaining({
-            url: WHISPER_MODELS[0].url,
-            modelType: 'stt',
-          }),
-          destPath: '/mock/documents/whisper-models/ggml-tiny.en.bin',
-        }),
-      );
-      expect(result).toBe('/mock/documents/whisper-models/ggml-tiny.en.bin');
-    });
-
-    it('calls progress callback', async () => {
-      mockedRNFS.exists
-        .mockResolvedValueOnce(true) // dir exists
-        .mockResolvedValueOnce(false) // model doesn't exist
-        .mockResolvedValueOnce(true); // validateModelFile: file exists
-      mockedRNFS.stat.mockResolvedValueOnce({
-        size: 75 * 1024 * 1024,
-        isFile: () => true,
-      } as any);
-
-      let capturedOnProgress: ((b: number, t: number) => void) | undefined;
-      mockedBDS.downloadFileTo.mockImplementation((opts: any) => {
-        capturedOnProgress = opts.onProgress;
-        return {
-          downloadId: 1,
-          downloadIdPromise: Promise.resolve(1),
-          promise: Promise.resolve(),
-        } as any;
-      });
-
-      const progressCb = jest.fn();
-      await whisperService.downloadModel('tiny.en', progressCb);
-
-      if (capturedOnProgress) {
-        capturedOnProgress(37500000, 75000000);
-        expect(progressCb).toHaveBeenCalledWith(0.5);
-      }
-    });
-
-    it('cleans up partial file and rethrows when download fails', async () => {
-      mockedRNFS.exists
-        .mockResolvedValueOnce(true) // dir exists
-        .mockResolvedValueOnce(false); // model not yet downloaded
-      mockedRNFS.unlink.mockResolvedValue(undefined as any);
-
-      mockedBDS.downloadFileTo.mockReturnValue({
-        downloadId: 1,
-        downloadIdPromise: Promise.resolve(1),
-        promise: Promise.reject(new Error('network_lost')),
-      } as any);
-
-      await expect(whisperService.downloadModel('tiny.en')).rejects.toThrow(
-        'network_lost',
-      );
-      expect(RNFS.unlink).toHaveBeenCalledWith(
-        '/mock/documents/whisper-models/ggml-tiny.en.bin',
-      );
-    });
-
-    it('registers the in-flight download in the download store so it shows live, then clears it on completion', async () => {
-      mockedRNFS.exists
-        .mockResolvedValueOnce(true) // dir exists
-        .mockResolvedValueOnce(false) // model not yet downloaded
-        .mockResolvedValueOnce(true); // validateModelFile: file exists
-      mockedRNFS.stat.mockResolvedValueOnce({
-        size: 75 * 1024 * 1024,
-        isFile: () => true,
-      } as any);
-      mockedBDS.downloadFileTo.mockReturnValue({
-        downloadId: 7,
-        downloadIdPromise: Promise.resolve(7),
-        promise: Promise.resolve(),
-      } as any);
-
-      await whisperService.downloadModel('tiny.en');
-
-      // A QUEUED placeholder row is published UP-FRONT (before the native start),
-      // keyed by whisper-<id>/<fileName> and filed under Voice via modelType 'stt',
-      // so a queued STT download shows as "Queued" in the same canonical store the
-      // Text/Image cards read (not "0%"). This is the single-source-of-truth path.
-      expect(mockDownloadStoreAdd).toHaveBeenCalledWith(
-        expect.objectContaining({
-          modelKey: 'whisper-tiny.en/ggml-tiny.en.bin',
-          downloadId: 'queued:whisper-tiny.en/ggml-tiny.en.bin',
-          modelId: 'whisper-tiny.en',
-          fileName: 'ggml-tiny.en.bin',
-          modelType: 'stt',
-          status: 'pending',
-        }),
-      );
-      // Once a slot opens and the native download starts, the placeholder is
-      // reconciled to the real downloadId so progress events route to it.
-      expect(mockDownloadStoreRetryEntry).toHaveBeenCalledWith(
-        'whisper-tiny.en/ggml-tiny.en.bin',
-        7,
-      );
-      // Cleared on success — completed STT models are listed from disk instead.
-      expect(mockDownloadStoreRemove).toHaveBeenCalledWith(
-        'whisper-tiny.en/ggml-tiny.en.bin',
-      );
-    });
-
-    it('clears the download store entry even when the download fails', async () => {
-      mockedRNFS.exists
-        .mockResolvedValueOnce(true) // dir exists
-        .mockResolvedValueOnce(false); // model not yet downloaded
-      mockedRNFS.unlink.mockResolvedValue(undefined as any);
-      mockedBDS.downloadFileTo.mockReturnValue({
-        downloadId: 8,
-        downloadIdPromise: Promise.resolve(8),
-        promise: Promise.reject(new Error('network_lost')),
-      } as any);
-
-      await expect(whisperService.downloadModel('tiny.en')).rejects.toThrow(
-        'network_lost',
-      );
-
-      expect(mockDownloadStoreAdd).toHaveBeenCalled();
-      expect(mockDownloadStoreRemove).toHaveBeenCalledWith(
-        'whisper-tiny.en/ggml-tiny.en.bin',
-      );
-    });
-  });
-
-  // ========================================================================
-  // deleteModel
   // ========================================================================
   describe('deleteModel', () => {
     it('deletes file when it exists', async () => {
@@ -366,7 +175,7 @@ describe('WhisperService', () => {
       const mockContext = {
         id: 'test-whisper',
         release: jest.fn(),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(),
       };
       mockedInitWhisper.mockResolvedValue(mockContext as any);
@@ -385,13 +194,13 @@ describe('WhisperService', () => {
       const mockContext1 = {
         id: 'ctx1',
         release: jest.fn(() => Promise.resolve()),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(),
       };
       const mockContext2 = {
         id: 'ctx2',
         release: jest.fn(() => Promise.resolve()),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(),
       };
 
@@ -410,7 +219,7 @@ describe('WhisperService', () => {
       const mockContext = {
         id: 'ctx',
         release: jest.fn(),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(),
       };
       mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
@@ -465,7 +274,7 @@ describe('WhisperService', () => {
       const mockContext = {
         id: 'ctx',
         release: jest.fn(() => Promise.resolve()),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(),
       };
       mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
@@ -631,6 +440,21 @@ describe('WhisperService', () => {
       Object.defineProperty(Platform, 'OS', { get: () => originalOS });
     });
 
+    const loadContext = async (transcript = 'transcribed text') => {
+      const mockContext = {
+        id: 'ctx',
+        release: jest.fn(),
+        transcribeData: jest.fn(),
+        transcribe: jest.fn(() => ({
+          stop: jest.fn(),
+          promise: Promise.resolve({ result: transcript }),
+        })),
+      };
+      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
+      await whisperService.loadModel('/path/model.bin');
+      return mockContext;
+    };
+
     it('throws when no model loaded', async () => {
       await expect(
         whisperService.startRealtimeTranscription(jest.fn()),
@@ -638,44 +462,21 @@ describe('WhisperService', () => {
     });
 
     it('stops existing transcription before starting new one', async () => {
-      // Set up a loaded model
-      const mockStop = jest.fn();
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(() =>
-          Promise.resolve({
-            stop: mockStop,
-            subscribe: jest.fn(),
-          }),
-        ),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
-      // Simulate existing transcription
+      await loadContext();
+      const previousStop = jest.fn();
       (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = jest.fn();
-
+      (whisperService as any).stopFn = previousStop;
       Object.defineProperty(Platform, 'OS', { get: () => 'ios' }); // auto-grant permissions
 
       await whisperService.startRealtimeTranscription(jest.fn());
 
-      // The old stopFn should have been called
-      expect((whisperService as any).stopFn).not.toBeNull(); // New stopFn is set
+      expect(previousStop).toHaveBeenCalledTimes(1);
+      expect(lastTranscriber().active).toBe(true);
+      await whisperService.stopTranscription();
     });
 
     it('throws when permission denied', async () => {
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+      await loadContext();
       Object.defineProperty(Platform, 'OS', { get: () => 'android' });
       jest
         .spyOn(PermissionsAndroid, 'request')
@@ -687,19 +488,8 @@ describe('WhisperService', () => {
     });
 
     it('stops the exact session when stop arrives while permission is pending', async () => {
-      const nativeStop = jest.fn(async () => undefined);
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(async () => ({
-          stop: nativeStop,
-          subscribe: jest.fn(),
-        })),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+      await loadContext();
+      const sessionsBefore = sessions().length;
       Object.defineProperty(Platform, 'OS', { get: () => 'android' });
       let answerPermission!: (result: string) => void;
       let permissionRequests = 0;
@@ -717,31 +507,19 @@ describe('WhisperService', () => {
       await Promise.resolve();
       const stop = whisperService.stopTranscription();
       await Promise.resolve();
-      expect(mockContext.transcribeRealtime).not.toHaveBeenCalled();
+      expect(sessions().length).toBe(sessionsBefore);
 
       answerPermission(PermissionsAndroid.RESULTS.GRANTED);
       await Promise.all([start, stop]);
 
-      expect(mockContext.transcribeRealtime).toHaveBeenCalledTimes(1);
-      expect(nativeStop).toHaveBeenCalledTimes(1);
+      expect(sessions().length).toBe(sessionsBefore + 1);
+      expect(lastTranscriber().active).toBe(false);
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
       expect(whisperService.isCurrentlyTranscribing()).toBe(false);
     });
 
-    it('calls transcribeRealtime with correct options', async () => {
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(() =>
-          Promise.resolve({
-            stop: jest.fn(),
-            subscribe: jest.fn(),
-          }),
-        ),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+    it('decodes the live preview in the chosen language', async () => {
+      await loadContext();
       Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
 
       await whisperService.startRealtimeTranscription(jest.fn(), {
@@ -749,7 +527,7 @@ describe('WhisperService', () => {
         maxLen: 100,
       });
 
-      expect(mockContext.transcribeRealtime).toHaveBeenCalledWith(
+      expect(lastTranscriber().options.transcribeOptions).toEqual(
         expect.objectContaining({
           language: 'fr',
           translate: false,
@@ -757,141 +535,118 @@ describe('WhisperService', () => {
           maxLen: 100,
         }),
       );
+      await whisperService.stopTranscription();
     });
 
-    it('includes audioSessionOnStartIos options on iOS', async () => {
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(() =>
-          Promise.resolve({
-            stop: jest.fn(),
-            subscribe: jest.fn(),
-          }),
-        ),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+    it('records the utterance while the preview runs, and stops recording on stop', async () => {
+      await loadContext();
       Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
 
       await whisperService.startRealtimeTranscription(jest.fn());
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(true);
 
-      expect(mockContext.transcribeRealtime).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audioSessionOnStartIos: expect.objectContaining({
-            category: 'PlayAndRecord',
-            options: ['AllowBluetooth', 'MixWithOthers'],
-            mode: 'Default',
-          }),
-          audioSessionOnStopIos: 'restore',
-        }),
-      );
+      await whisperService.stopTranscription();
+      await (whisperService as any).transcriptionFullyStopped;
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
     });
 
-    it('does not include audioSession options on Android', async () => {
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn((..._args: any[]) =>
-          Promise.resolve({
-            stop: jest.fn(),
-            subscribe: jest.fn(),
-          }),
-        ),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      jest
-        .spyOn(PermissionsAndroid, 'request')
-        .mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
-
-      await whisperService.startRealtimeTranscription(jest.fn());
-
-      const callArgs = mockContext.transcribeRealtime.mock.calls[0]![0]!;
-      expect(callArgs.audioSessionOnStartIos).toBeUndefined();
-      expect(callArgs.audioSessionOnStopIos).toBeUndefined();
-    });
-
-    it('forwards events to callback via subscribe', async () => {
-      let subscribeFn: any;
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(() =>
-          Promise.resolve({
-            stop: jest.fn(),
-            subscribe: (fn: any) => {
-              subscribeFn = fn;
-            },
-          }),
-        ),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+    it('shows every decoded slice, in order, as the live preview', async () => {
+      await loadContext();
       Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-
       const resultCb = jest.fn();
       await whisperService.startRealtimeTranscription(resultCb);
 
-      // Simulate event from subscribe
-      subscribeFn({
-        isCapturing: true,
-        data: { result: 'hello world' },
-        processTime: 100,
-        recordingTime: 200,
-      });
+      lastTranscriber().emitSlice('world', 1);
+      lastTranscriber().emitSlice('hello', 0);
 
-      expect(resultCb).toHaveBeenCalledWith({
+      expect(resultCb).toHaveBeenLastCalledWith({
         text: 'hello world',
         isCapturing: true,
-        processTime: 100,
-        recordingTime: 200,
+        processTime: 10,
+        recordingTime: 500,
       });
+      await whisperService.stopTranscription();
     });
 
-    it('keeps the selected language when the realtime result falls back to the recorded file', async () => {
-      let subscribeFn: any;
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeRealtime: jest.fn(() =>
-          Promise.resolve({
-            stop: jest.fn(),
-            subscribe: (fn: any) => {
-              subscribeFn = fn;
-            },
-          }),
-        ),
-        transcribe: jest.fn(() => ({
-          stop: jest.fn(),
-          promise: Promise.resolve({ result: 'नमस्ते दुनिया' }),
-        })),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
+    it('takes the final text from the recording, which hears the last words the preview missed', async () => {
+      await loadContext('hello world and goodbye');
       Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-      jest.spyOn(audioRecorderService, 'startRecording').mockResolvedValue();
-      jest.spyOn(audioRecorderService, 'stopRecording').mockResolvedValue({
-        path: '/recorded-hindi.wav',
-        durationSeconds: 1,
-      });
+      const resultCb = jest.fn();
+      await whisperService.startRealtimeTranscription(resultCb);
+      lastTranscriber().emitSlice('hello world');
+
+      await whisperService.stopTranscription();
+      await (whisperService as any).transcriptionFullyStopped;
+
+      expect(resultCb).toHaveBeenLastCalledWith(
+        expect.objectContaining({ text: 'hello world and goodbye', isCapturing: false }),
+      );
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+    });
+
+    it('falls back to the preview when the recording cannot be transcribed', async () => {
+      const ctx = await loadContext();
+      ctx.transcribe.mockImplementation(() => ({
+        stop: jest.fn(),
+        promise: Promise.reject(new Error('decode failed')),
+      }));
+      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
+      const resultCb = jest.fn();
+      await whisperService.startRealtimeTranscription(resultCb);
+      lastTranscriber().emitSlice('hello world');
+
+      await whisperService.stopTranscription();
+      await (whisperService as any).transcriptionFullyStopped;
+
+      expect(resultCb).toHaveBeenLastCalledWith(
+        expect.objectContaining({ text: 'hello world', isCapturing: false }),
+      );
+    });
+
+    it('keeps the session live when the transcriber reports an error', async () => {
+      await loadContext();
+      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
+      await whisperService.startRealtimeTranscription(jest.fn());
+
+      lastTranscriber().callbacks.onError('slice decode failed');
+
+      expect(whisperService.isCurrentlyTranscribing()).toBe(true);
+      expect(lastTranscriber().active).toBe(true);
+      await whisperService.stopTranscription();
+    });
+
+    it('gives the microphone back when the model is released while permission is pending', async () => {
+      await loadContext();
+      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      let answerPermission!: (result: string) => void;
+      jest.spyOn(PermissionsAndroid, 'request').mockImplementationOnce(
+        () => new Promise(resolve => { answerPermission = resolve; }) as Promise<any>,
+      ).mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+
+      const start = whisperService.startRealtimeTranscription(jest.fn());
+      while (!answerPermission) await new Promise(resolve => setImmediate(resolve));
+      // The context goes away while the permission prompt is open.
+      (whisperService as any).context = null;
+      answerPermission(PermissionsAndroid.RESULTS.GRANTED);
+
+      await expect(start).rejects.toThrow('Whisper context was released before transcription could start');
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+    });
+
+    it('keeps the selected language when the final text comes from the recorded file', async () => {
+      const mockContext = await loadContext('नमस्ते दुनिया');
+      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
 
       const resultCb = jest.fn();
       await whisperService.startRealtimeTranscription(resultCb, {
         language: 'hi',
       });
-      subscribeFn({ isCapturing: false, data: { result: '' } });
+      await whisperService.stopTranscription();
       await (whisperService as any).transcriptionFullyStopped;
 
       expect(mockContext.transcribe).toHaveBeenCalledWith(
-        '/recorded-hindi.wav',
+        RECORDED_FILE,
         expect.objectContaining({
           language: 'hi',
           translate: false,
@@ -911,6 +666,86 @@ describe('WhisperService', () => {
           isCapturing: false,
         }),
       );
+    });
+  });
+
+  // ========================================================================
+  // one native job at a time
+  // ========================================================================
+  describe('native job lane', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>(r => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+    const flush = () => new Promise<void>(r => setImmediate(r));
+
+    it('releases the context only after a running file transcription has finished', async () => {
+      const job = deferred<{ result: string }>();
+      const events: string[] = [];
+      const mockContext = {
+        id: 'ctx',
+        release: jest.fn(async () => {
+          events.push('release');
+        }),
+        transcribe: jest.fn(() => ({ stop: jest.fn(), promise: job.promise })),
+      };
+      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
+      mockValidModelFile();
+      await whisperService.loadModel('/path/model.bin');
+
+      const transcript = whisperService.transcribeFile('/clip.wav').then(text => {
+        events.push('transcribed');
+        return text;
+      });
+      await flush();
+      const unloaded = whisperService.unloadModel();
+      await flush();
+      expect(mockContext.release).not.toHaveBeenCalled();
+
+      job.resolve({ result: 'hello there' });
+      await expect(transcript).resolves.toBe('hello there');
+      await unloaded;
+      expect(events).toEqual(['transcribed', 'release']);
+      expect(whisperService.isModelLoaded()).toBe(false);
+    });
+
+    it('starts the next live session only after the previous one has finished its file pass', async () => {
+      const fileJob = deferred<{ result: string }>();
+      const mockContext = {
+        id: 'ctx',
+        release: jest.fn(),
+        transcribeData: jest.fn(),
+        transcribe: jest.fn(() => ({ stop: jest.fn(), promise: fileJob.promise })),
+      };
+      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
+      mockValidModelFile();
+      await whisperService.loadModel('/path/model.bin');
+      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+      const sessionsBefore = sessions().length;
+
+      const firstResult = jest.fn();
+      await whisperService.startRealtimeTranscription(firstResult);
+      // The utterance ends; the recording is transcribed for the final text.
+      await whisperService.stopTranscription();
+
+      // The user taps the mic again while that file job is still running.
+      const second = whisperService.startRealtimeTranscription(jest.fn());
+      await flush();
+      expect(sessions().length).toBe(sessionsBefore + 1);
+
+      fileJob.resolve({ result: 'what I said' });
+      await second;
+      expect(sessions().length).toBe(sessionsBefore + 2);
+      // The first session finishing must not clear the live second one.
+      expect(whisperService.isCurrentlyTranscribing()).toBe(true);
+      expect(firstResult).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'what I said', isCapturing: false }),
+      );
+      await whisperService.stopTranscription();
     });
   });
 
@@ -976,7 +811,7 @@ describe('WhisperService', () => {
       const mockContext = {
         id: 'ctx',
         release: jest.fn(),
-        transcribeRealtime: jest.fn(),
+        transcribeData: jest.fn(),
         transcribe: jest.fn(() => ({
           promise: Promise.resolve({ result: 'transcribed text' }),
         })),

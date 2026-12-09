@@ -6,7 +6,7 @@
 import { useAppStore } from '../stores/appStore';
 import type { Message } from '../types';
 import type { ToolCall } from './tools/types';
-import { recordGenerationStats, buildCompletionParams, buildThinkingCompletionParams, safeCompletion, isTruncatedResult, getStreamingDelta } from './llmHelpers';
+import { recordGenerationStats, buildCompletionParams, buildThinkingCompletionParams, safeCompletion, getStreamingDelta, type CompletionEndFields } from './llmHelpers';
 import type { StreamToken } from './llmStreamTypes';
 import logger from '../utils/logger';
 import { TOOL_CALL_OPENERS, TOOL_CALL_CLOSERS, maxPartialTagSuffix } from '../utils/messageContent';
@@ -131,6 +131,8 @@ export interface ToolGenerationDeps {
   /** Async because it also drops images whose file is gone — see LLMService.convertToOAIMessages. */
   convertToOAIMessages: (messages: Message[]) => Promise<any[]>;
   setPerformanceStats: (stats: any) => void;
+  /** The service's one verdict on how the completion ended (cut off at the cap, or ended early). */
+  recordCompletionEnd: (cr: CompletionEndFields | null | undefined) => { lastTruncated?: boolean; lastEndedEarly?: boolean };
   setIsGenerating: (v: boolean) => void;
 }
 
@@ -171,8 +173,7 @@ export async function generateWithToolsImpl(
       tool_choice: 'auto',
       ...buildThinkingCompletionParams(deps.isThinkingEnabled, deps.isGemma4Model, settings.reasoningBudget),
     };
-    logger.log('[LLM-Tools] === INPUT ===');
-    logger.log(JSON.stringify(completionParams, null, 2));
+    logger.log(`[LLM-Tools] input messages=${completionParams.messages?.length ?? 0} tools=${options.tools?.length ?? 0}`);
     const completionResult: any = await safeCompletion(deps.context, () => deps.context.completion(completionParams as any, (data: any) => {
       if (!generating) return;
       if (data.tool_calls) {
@@ -200,16 +201,12 @@ export async function generateWithToolsImpl(
         if (visible) options.onStream?.({ content: visible });
       }
     }), 'generateWithTools');
-    logger.log('[LLM-Tools] === OUTPUT ===');
-    logger.log(JSON.stringify(completionResult, null, 2));
-    // [WIRE] full tool-generation input+output on ONE tagged line so the lossless wire file captures the
-    // whole payload (the pretty-printed dumps above are separate untagged lines the tee can't match).
-    logger.log(`[WIRE-LLAMA-TOOL] ${JSON.stringify({ input: completionParams, output: completionResult })}`);
+    // Shape only: prompts, replies and tool arguments never go in the log.
+    logger.log(`[WIRE-LLAMA-TOOL] ${JSON.stringify({ textLength: completionResult?.text?.length ?? 0, contentLength: completionResult?.content?.length ?? 0, toolCalls: completionResult?.tool_calls?.length ?? 0 })}`);
 
     const cr = completionResult;
-    logger.log(`[LLM-Tools] Completion done: streamed=${tokenCount} tokens, response="${fullResponse.substring(0, 100)}"`);
+    logger.log(`[LLM-Tools] Completion done: streamed=${tokenCount} tokens, response=${fullResponse.length}ch`);
     logger.log(`[LLM-Tools] Result: predicted=${cr?.tokens_predicted}, evaluated=${cr?.tokens_evaluated}, context_full=${cr?.context_full}, stopped_eos=${cr?.stopped_eos}`);
-    logger.log(`[LLM-Tools] Result text="${(cr?.text || '').substring(0, 200)}", content="${(cr?.content || '').substring(0, 200)}"`);
 
     // If streaming didn't capture tokens, fall back to the CLEAN parsed content — NEVER cr.text, which
     // carries the raw <|channel>thought…<channel|> reasoning markers. reasoning falls back likewise.
@@ -236,9 +233,9 @@ export async function generateWithToolsImpl(
     deps.setPerformanceStats({
       ...recordGenerationStats(startTime, firstTokenMs, tokenCount),
       lastPromptTokenCount: cr?.tokens_evaluated,
-      // Flag a reply cut off at the n_predict cap so the UI can show it (B15) — but NOT a user stop
-      // (interrupted), which also has stopped_eos:false. Single verdict shared with the plain path.
-      lastTruncated: isTruncatedResult(cr),
+      // Flag a reply cut off at the n_predict cap (B15) or ended early by a backend fault — but NOT a
+      // user stop (interrupted), which also has stopped_eos:false. Single verdict shared with the plain path.
+      ...deps.recordCompletionEnd(cr),
     });
     generating = false;
     deps.setIsGenerating(false);

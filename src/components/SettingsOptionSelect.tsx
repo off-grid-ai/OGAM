@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { ScrollView } from './ScrollView';
+import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from './AppSheet';
 import { SPACING, TYPOGRAPHY } from '../constants';
@@ -47,7 +49,7 @@ export const SettingsOptionSelect: React.FC<SettingsOptionSelectProps> = ({
       </TouchableOpacity>
       {description ? <Text style={styles.description}>{description}</Text> : null}
 
-      <AppSheet visible={open} onClose={() => setOpen(false)} title={`Select ${label}`} enableDynamicSizing>
+      <AppSheet sheet="option-select" visible={open} onClose={() => setOpen(false)} title={`Select ${label}`} enableDynamicSizing>
         <ScrollView contentContainerStyle={styles.options} keyboardShouldPersistTaps="handled">
           {options.map((option) => {
             const active = option.value === value;
@@ -82,7 +84,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...shadows.small,
   },
   value: { ...TYPOGRAPHY.body, color: colors.text, flex: 1 },
-  description: { ...TYPOGRAPHY.meta, color: colors.textMuted },
+  description: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   disabled: { opacity: 0.6 },
   options: { padding: SPACING.lg, paddingBottom: SPACING.xxl },
   option: {

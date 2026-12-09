@@ -5,18 +5,24 @@
 
 import 'react-native-gesture-handler';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, LogBox } from 'react-native';
+import { View, Text, StyleSheet, LogBox } from 'react-native';
+import { Pressable } from './src/components/Touchable';
 import { SystemBars } from 'react-native-edge-to-edge';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, type NavigationState } from '@react-navigation/native';
+import { useAppLanguage } from './src/i18n/appLanguage';
+import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
+import { startProCheckoutReturn } from './src/services/proCheckout';
+import { AliveProvider } from './src/components/AliveProvider';
 import { AppNavigator } from './src/navigation';
+import { getRegisteredScreens } from './src/navigation/screenRegistry';
 import {
   appNavigationRef,
   useProExpiryRedirect,
 } from './src/navigation/useProExpiryRedirect';
 import { useTheme } from './src/theme';
-import { hardwareService, modelManager, authService, knowledgeBase, remoteServerManager } from './src/services';
+import { hardwareService, modelManager, authService, knowledgeBase, remoteServerManager, llmService } from './src/services';
 import logger from './src/utils/logger';
 import { useAppStore, useAuthStore, useRemoteServerStore, useWhisperStore } from './src/stores';
 import { useDebugLogsStore } from './src/stores/debugLogsStore';
@@ -24,9 +30,13 @@ import { initDebugLogFile, appendDebugLine, stopDebugLogFile } from './src/utils
 import { startStartupMemoryProbe } from './src/services/startupMemoryProbe';
 import { loadProFeatures } from './src/bootstrap/loadProFeatures';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
+import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
 import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
+import { startBundledModel } from './src/services/bundledModel';
+import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
+import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -38,13 +48,23 @@ import { useDownloadStore } from './src/stores/downloadStore';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DebugLogsScreen } from './src/components/DebugLogsScreen';
 import { LoadingDots } from './src/components/LoadingDots';
+import { AnalyticsConsentPrompt } from './src/components/AnalyticsConsentPrompt';
+import {
+  startAnalytics,
+  trackScreen,
+} from './src/services/analytics/analytics';
+import { featureSnapshot } from './src/services/analytics/featureSnapshot';
+import { usageSnapshot } from './src/services/analytics/usageSnapshot';
+import { startEnginePacks } from './src/services/enginePacks';
 
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
-// Dev-only: mirror logger output into the in-app Debug Logs viewer. The whole block
-// is behind __DEV__, so release builds keep main's no-op logger (zero logging cost).
-if (__DEV__) {
+let stopAnalytics: (() => void) | null = null;
+// Every build mirrors logger output into the in-app Debug Logs viewer and the size-capped log
+// file, so Report a problem carries a trace from a store build too. Log lines hold metadata only,
+// never chat content (docs/ANALYTICS.md, Report a problem). The console stays dev-only (logger.ts).
+{
   const fmt = (a: unknown): string => {
     if (a instanceof Error) return `${a.name}: ${a.message}`;
     if (typeof a === 'string') return a;
@@ -67,7 +87,7 @@ if (__DEV__) {
   initDebugLogFile();
   // Immediately after the sink exists, so the first sample lands before anything heavy runs. The app
   // was being killed by iOS at launch with the log going silent half a second in; this says where it
-  // stops and what memory was doing when it did.
+  // stops and what memory was doing when it did. Dev builds only (the probe is a no-op elsewhere).
   stopStartupProbe = startStartupMemoryProbe();
 }
 
@@ -121,7 +141,18 @@ export function DevSyncStrip() {
   );
 }
 
+/** The OS may kill a backgrounded app: keep the open chat's KV state so it resumes warm. */
+function saveChatStateOnBackground(): void {
+  llmService.saveConversationState().catch((error) => {
+    logger.warn('[App] Failed to save chat state on background:', error);
+  });
+}
+
 function App() {
+  // The app language, set before any screen renders. A change remounts the screens under its key (the
+  // React Compiler memoizes JSX, so a redraw alone would keep the old text) and reopens the same route.
+  const language = useAppLanguage();
+  const navigationState = useRef<NavigationState | undefined>(undefined);
   useEffect(() => () => {
     stopStartupProbe?.();
     stopStartupProbe = null;
@@ -134,6 +165,25 @@ function App() {
   // it live — no restart needed.
   const AppRoot = useSlot(SLOTS.appRoot);
   const applyPendingProRedirect = useProExpiryRedirect();
+  // "Improve" from another app's selection menu or Share sheet.
+  useEffect(
+    () =>
+      startScribeEntry({
+        isReady: () => appNavigationRef.isReady(),
+        navigate: (name, params) =>
+          (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
+        hasRoute: name => getRegisteredScreens().some(screen => screen.name === name),
+      }),
+    [],
+  );
+  // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.
+  useEffect(
+    () =>
+      startProCheckoutReturn(() => {
+        if (appNavigationRef.isReady()) appNavigationRef.navigate('ProDetail', { unlock: true });
+      }),
+    [],
+  );
   const [isInitializing, setIsInitializing] = useState(true);
   const startupGeneration = useRef(0);
   const showSyncStatusBar = useAppStore(s => s.showSyncStatusBar);
@@ -175,6 +225,7 @@ function App() {
   // Handle app state changes for auto-lock
   useAppState({
     onBackground: useCallback(() => {
+      saveChatStateOnBackground();
       if (authEnabled) {
         setLastBackgroundTime(Date.now());
         setLocked(true);
@@ -246,6 +297,11 @@ function App() {
         logger.error('[App] Failed to restore queued downloads during startup:', error);
       });
 
+      // The chat model that ships with the app (Play AI packs): adopt it if it has arrived, or show it
+      // on its way as a download row. After hydrate, so it dedupes against a regular download of it.
+      // Not awaited: it follows the packs until they land.
+      startBundledModel();
+
       // Reconcile image model directories that finished extracting on disk but whose AsyncStorage
       // registration was lost to an app kill. Reads the (just-hydrated) download store, so it lives
       // in this chain; the closing refreshModelLists republishes any recovered models to the UI.
@@ -272,6 +328,9 @@ function App() {
 
   const initializeApp = useCallback(async (generation: number) => {
     try {
+      // Models a previous "check for new models" saved. Reads the cache only; off the boot gate.
+      initModelCatalog();
+
       // Ensure persisted download metadata is loaded before restore logic reads it.
       logger.log('[BOOT] app store hydrate');
       await ensureAppStoreHydrated();
@@ -280,6 +339,8 @@ function App() {
       // manager (single owner of the runtime load policy) now that settings are
       // hydrated, and keep it in sync for the app's lifetime.
       startLoadPolicySync();
+      // Thinking is each model's own: swap in the active model's switch and budget, now and on change.
+      startModelThinkingSync();
 
       // Download-state recovery runs OFF the boot gate (fire-and-forget, order preserved
       // inside recoverDownloadState below): with many WorkManager downloads mid-flight the
@@ -361,6 +422,13 @@ function App() {
       logger.log('[BOOT] startup complete');
       setIsInitializing(false);
 
+      // Settings are hydrated: analytics starts only now, and only if the person opted in.
+      stopAnalytics = startAnalytics(featureSnapshot, usageSnapshot);
+
+      // Android: settle an engine pack on trial (test prompt) and look for a newer llama.cpp.
+      // Off the boot gate; it never throws, and iOS does nothing here.
+      startEnginePacks();
+
       // Reconcile downloaded Whisper models against disk at startup. presentModelIds
       // isn't persisted (the filesystem is the source of truth), so it rehydrates
       // empty — without this scan a freshly launched app shows an already-installed
@@ -394,6 +462,8 @@ function App() {
     return () => {
       startupGeneration.current += 1;
       stopNetworkReconnectWatcher();
+      stopAnalytics?.();
+      stopAnalytics = null;
     };
   }, [initializeApp]);
 
@@ -431,11 +501,24 @@ function App() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
+        {/* The alive layer hears every touch and scroll on the UI thread so the living field answers. */}
+        <AliveProvider>
         <SystemBars style={isDark ? 'light' : 'dark'} />
+        <React.Fragment key={language.code}>
         {AppRoot ? <AppRoot /> : null}
         <NavigationContainer
           ref={appNavigationRef}
-          onReady={applyPendingProRedirect}
+          initialState={navigationState.current}
+          onReady={() => {
+            applyPendingProRedirect();
+            openPendingImprove().catch(() => undefined);
+            trackScreen(appNavigationRef.getCurrentRoute()?.name);
+          }}
+          onStateChange={state => {
+            navigationState.current = state;
+            applyPendingProRedirect();
+            trackScreen(appNavigationRef.getCurrentRoute()?.name);
+          }}
           theme={{
             dark: isDark,
             colors: {
@@ -468,7 +551,11 @@ function App() {
         >
           <AppNavigator />
         </NavigationContainer>
+        <AnalyticsConsentPrompt />
+        <ShareCardHost />
+        </React.Fragment>
         {__DEV__ && showSyncStatusBar ? <DevSyncStrip /> : null}
+        </AliveProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

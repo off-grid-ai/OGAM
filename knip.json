@@ -2,8 +2,12 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "App.tsx",
+    "src/i18n/jsxRuntime.js",
+    "src/i18n/jsxDevRuntime.js",
     "__tests__/**/*.{ts,tsx}",
-    "pro/**/*.{ts,tsx}"
+    "pro/**/*.{ts,tsx}",
+    "scripts/lib/engines.js",
+    "preview/index.js"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
@@ -11,14 +15,14 @@
   ],
   "ignoreBinaries": [
     "swiftlint",
-    "xcrun"
+    "c\\+\\+",
+    "llama-embedding"
   ],
   "ignoreDependencies": [
     "@offgrid/pro",
+    "@offgrid/film-native",
     "buffer",
     "js-sha512",
-    "tweetnacl",
-    "tweetnacl-util",
     "react-compiler-runtime",
     "eslint-plugin-react-compiler",
     "eslint-plugin-react-native",
@@ -27,6 +31,8 @@
     "@babel/preset-env",
     "@babel/runtime",
     "sonar-scanner",
-    "babel-plugin-istanbul"
+    "babel-plugin-istanbul",
+    "react-native-web",
+    "react-dom"
   ]
 }

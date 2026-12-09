@@ -1,11 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  ModelSelectorModal, GenerationSettingsModal,
-  ProjectSelectorSheet, DebugSheet,
+  ModelSelectorModal,
+  GenerationSettingsModal,
+  ProjectSelectorSheet,
+  DebugSheet,
 } from '../../components';
 import { createStyles } from './styles';
 import { useTheme } from '../../theme';
 import { ImageViewerModal } from './ChatScreenComponents';
+import { useAppStore } from '../../stores/appStore';
+import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
+import { ReportMediaSheet } from '../../components/ReportMediaSheet';
+import { resolveDocumentPath } from '../../utils/resolveDocumentPath';
 
 type StylesType = ReturnType<typeof createStyles>;
 type ColorsType = ReturnType<typeof useTheme>['colors'];
@@ -21,7 +27,7 @@ type ChatModalSectionProps = {
   setShowModelSelector: (v: boolean) => void;
   onModelSelectorClosed?: () => void;
   onBackToModels?: () => void;
-  modelSelectorTab?: 'text' | 'image';
+  modelSelectorTab?: 'text' | 'image' | 'video' | 'search';
   showSettingsPanel: boolean;
   setShowSettingsPanel: (v: boolean) => void;
   debugInfo: any;
@@ -40,22 +46,52 @@ type ChatModalSectionProps = {
   viewerImageUri: string | null;
   setViewerImageUri: (v: string | null) => void;
   handleSaveImage: () => void;
+  handleShareImage?: () => void;
   isRemote?: boolean;
 };
 
 export const ChatModalSection: React.FC<ChatModalSectionProps> = ({
-  styles, colors,
-  showProjectSelector, setShowProjectSelector,
-  showDebugPanel, setShowDebugPanel,
-  showModelSelector, setShowModelSelector, modelSelectorTab = 'text',
-  onModelSelectorClosed, onBackToModels,
-  showSettingsPanel, setShowSettingsPanel,
-  debugInfo, activeProject, activeConversation, settings, projects,
-  handleSelectProject, handleModelSelect, handleUnloadModel, handleDeleteConversation,
-  isModelLoading, imageCount, activeConversationId, navigation,
-  viewerImageUri, setViewerImageUri, handleSaveImage,
+  styles,
+  colors,
+  showProjectSelector,
+  setShowProjectSelector,
+  showDebugPanel,
+  setShowDebugPanel,
+  showModelSelector,
+  setShowModelSelector,
+  modelSelectorTab = 'text',
+  onModelSelectorClosed,
+  onBackToModels,
+  showSettingsPanel,
+  setShowSettingsPanel,
+  debugInfo,
+  activeProject,
+  activeConversation,
+  settings,
+  projects,
+  handleSelectProject,
+  handleModelSelect,
+  handleUnloadModel,
+  handleDeleteConversation,
+  isModelLoading,
+  imageCount,
+  activeConversationId,
+  navigation,
+  viewerImageUri,
+  setViewerImageUri,
+  handleSaveImage,
+  handleShareImage,
   isRemote,
-}) => (
+}) => {
+  const AnimateAction = useSlot(SLOTS.imageAnimateAction);
+  const videoCount = useAppStore(state => state.generatedVideos.filter(video => video.conversationId === activeConversationId).length);
+  const mediaCount = imageCount + videoCount;
+  // Only a generated picture can be reported: the open one, matched to its Gallery record for the prompt.
+  const viewerGenerated = useAppStore(state => (viewerImageUri
+    ? state.generatedImages.find(image => viewerImageUri.replace(/^file:\/\//, '') === resolveDocumentPath(image.imagePath).replace(/^file:\/\//, ''))
+    : undefined));
+  const [reported, setReported] = useState<{ prompt: string; modelId: string } | null>(null);
+  return (
   <>
     <ProjectSelectorSheet
       visible={showProjectSelector}
@@ -82,14 +118,20 @@ export const ChatModalSection: React.FC<ChatModalSectionProps> = ({
       onUnloadModel={handleUnloadModel}
       isLoading={isModelLoading}
       onAddServer={() => navigation.navigate('RemoteServers')}
+      onBrowseModels={tab => {
+        // The picker's empty tabs and its footer lead to Models, on the tab that was open.
+        setShowModelSelector(false);
+        navigation.navigate('Main', { screen: 'ModelsTab', params: { initialTab: tab === 'search' ? 'text' : tab } });
+      }}
     />
     <GenerationSettingsModal
       visible={showSettingsPanel}
       onClose={() => setShowSettingsPanel(false)}
       onOpenProject={() => setShowProjectSelector(true)}
-      onOpenGallery={imageCount > 0 ? () => navigation.navigate('Gallery', { conversationId: activeConversationId }) : undefined}
+      onOpenModelSettings={() => navigation.navigate('ModelSettings')}
+      onOpenGallery={mediaCount > 0 ? () => navigation.navigate('Gallery', { conversationId: activeConversationId }) : undefined}
       onDeleteConversation={activeConversation ? handleDeleteConversation : undefined}
-      conversationImageCount={imageCount}
+      conversationImageCount={mediaCount}
       activeProjectName={activeProject?.name || null}
       isRemote={isRemote}
     />
@@ -98,6 +140,22 @@ export const ChatModalSection: React.FC<ChatModalSectionProps> = ({
       viewerImageUri={viewerImageUri}
       onClose={() => setViewerImageUri(null)}
       onSave={handleSaveImage}
+      onShare={handleShareImage}
+      onReport={viewerGenerated ? () => {
+        // The viewer closes first: a sheet does not show over its modal.
+        setReported({ prompt: viewerGenerated.prompt, modelId: viewerGenerated.modelId });
+        setViewerImageUri(null);
+      } : undefined}
+      AnimateAction={AnimateAction}
+      conversationId={activeConversationId}
+    />
+    <ReportMediaSheet
+      visible={reported !== null}
+      onClose={() => setReported(null)}
+      kind="image"
+      prompt={reported?.prompt ?? ''}
+      modelId={reported?.modelId ?? ''}
     />
   </>
-);
+  );
+};

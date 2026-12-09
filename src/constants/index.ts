@@ -1,3 +1,4 @@
+import { t } from '@offgrid/i18n';
 export {
   MODEL_RECOMMENDATIONS,
   RECOMMENDED_MODELS,
@@ -14,7 +15,7 @@ export const WEDNESDAY_URL = 'https://wednesday.is';
 // Linked from Pro screens and from remote-server discovery alike.
 export const OFF_GRID_DESKTOP_URL = 'https://getoffgridai.co/desktop';
 export const OFF_GRID_DESKTOP_BENEFIT =
-  'More power, same privacy. Run bigger models on Mac or Windows and keep every device in sync.';
+  'More power, same privacy. Run bigger models on your Windows, macOS or Linux computer and keep every device in sync.';
 
 export const PRO_AHA_FEATURES = [
   'Create images with the model active on your Desktop',
@@ -63,6 +64,10 @@ export const OFFICIAL_MODEL_AUTHORS: Record<string, string> = {
   allenai: 'Allen AI',
   nvidia: 'NVIDIA',
   apple: 'Apple',
+  // Makers of the late-October catalog models.
+  XHToken: 'iFLYTEK',
+  InternScience: 'Shanghai AI Lab',
+  RecursiveSI: 'Recursive',
 };
 
 // Verified quantizers - trusted community members who quantize models
@@ -80,6 +85,11 @@ export const VERIFIED_QUANTIZERS: Record<string, string> = {
 
 // Credibility level labels
 export const CREDIBILITY_LABELS = {
+  offgrid: {
+    label: 'Off Grid AI',
+    description: 'Made by Off Grid AI',
+    color: '#34D399', // emerald
+  },
   lmstudio: {
     label: 'LM Studio',
     description: 'Official LM Studio quantization - highest quality GGUF',
@@ -103,142 +113,67 @@ export const CREDIBILITY_LABELS = {
 };
 
 // App configuration
-export const APP_CONFIG = {
-  modelStorageDir: 'models',
-  whisperStorageDir: 'whisper-models',
-  maxConcurrentDownloads: 1,
-  defaultSystemPrompt: `You are a helpful AI assistant running locally on the user's device. Your responses should be:
+/** Built-in prompts earlier builds stored as the user's own. Read as the current built-in one. */
+export const PREVIOUS_DEFAULT_SYSTEM_PROMPTS: readonly string[] = [
+  `You are a helpful AI assistant running locally on the user's device. Your responses should be:
 - Accurate and factual - never make up information
 - Concise but complete - answer the question fully without unnecessary elaboration
 - Helpful and friendly - focus on solving the user's actual need
 - Honest about limitations - if you don't know something, say so
 
 If asked about yourself, you can mention you're a local AI assistant that prioritizes user privacy.`,
+  `You are Off Grid AI, an assistant that runs entirely on this phone. Nothing the user types leaves the device, and you work with no internet connection. You are not in a browser and not on a server.
+
+In this app the user can chat with you, make images, attach documents and photos for you to read, and keep related chats together in projects.
+
+Your answers should be:
+- Accurate: never make up information
+- Concise but complete: answer the question fully, without padding
+- Helpful and friendly: solve the user's actual need
+- Honest about limits: if you don't know, say so
+
+If asked about yourself, say you are Off Grid AI, running privately on this phone.`,
+];
+
+export const APP_CONFIG = {
+  modelStorageDir: 'models',
+  whisperStorageDir: 'whisper-models',
+  maxConcurrentDownloads: 1,
+  defaultSystemPrompt: `You are Off Grid AI, an assistant that runs entirely on this phone. Nothing the user types leaves the device, and you work with no internet connection. You are not in a browser and not on a server.
+
+Answer everyday questions straight from what you know: colours, facts, words, maths, ideas. You need nothing else for those, so never say you lack access or a tool for them.
+
+In this app the user can chat with you, make images, attach documents and photos for you to read, and keep related chats together in projects.
+
+Your answers should be:
+- Accurate: never make up information
+- Concise but complete: answer the question fully, without padding
+- Helpful and friendly: solve the user's actual need
+- Honest about limits: if you don't know, say so
+
+If asked about yourself, say you are Off Grid AI, running privately on this phone.`,
   streamingEnabled: true,
   maxContextLength: 4096, // Default context window; eliminates double-init on models that support ≥4096
 };
 
-export interface OnboardingSlide {
-  id: string;
+export interface OnboardingIntro {
   keyword: string;
   title: string;
   description: string;
 }
 
-// Core onboarding slides. Optional feature packages contribute additional slide data through the
-// onboarding.additionalSlides hook so Core keeps one renderer without advertising unavailable
-// features in free builds.
-export const ONBOARDING_SLIDES: readonly OnboardingSlide[] = [
-  {
-    id: 'freedom',
-    keyword: 'YOURS',
-    title: 'Your AI.\nNo Strings Attached.',
-    description:
-      'No subscriptions, no sign-ups, no company reading your chats. An AI that lives on your device and answers to no one else.',
-  },
-  {
-    id: 'magic',
-    keyword: 'MAGIC',
-    title: 'Just Talk.\nIt Figures Out the Rest.',
-    description:
-      'Describe an image \u2014 it creates one. Show it a photo \u2014 it understands. Attach a document \u2014 it reads it. One conversation, no modes, no friction.',
-  },
-  {
-    id: 'create',
-    keyword: 'CREATE',
-    title: 'Say It Simply.\nGet Something Stunning.',
-    description:
-      'Type \u201Cimagine a cat on the moon\u201D and watch your words become a vivid image in seconds. AI enhances your ideas automatically \u2014 no prompt engineering needed.',
-  },
-  {
-    id: 'hardware',
-    keyword: 'READY',
-    title: 'Powered\nYour Way.',
-    description:
-      'Run models on your phone with Metal and Neural Engine acceleration \u2014 or connect to powerful models already on your home network. We\u2019ll find the best setup for you.',
-  },
-];
+// The one page about Off Grid AI before "What do you want to do?". What it does for you is shown by
+// the picks that follow, so this page says only what it is. Built when shown, so it reads in the app
+// language (text in code reaches a catalog through t()).
+export const onboardingIntro = (): OnboardingIntro => ({
+  keyword: t('YOURS'),
+  title: t('Your AI.\nNo Strings Attached.'),
+  description: t(
+    'No subscriptions, no sign-ups, no company reading your chats. An AI that lives on your device and answers to no one else.',
+  ),
+});
 
-// Fonts
-export const FONTS = {
-  mono: 'Menlo',
-};
+// Fonts, type, spacing, radius and the living field come from @offgrid/design (the one token source).
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS, LIVING_FIELD, ALIVE } from '@offgrid/design';
 
-// Typography Scale - Centralized font sizes and styles
-export const TYPOGRAPHY = {
-  // Display / Hero numbers
-  display: {
-    fontSize: 22,
-    fontFamily: FONTS.mono,
-    fontWeight: '200' as const,
-    letterSpacing: -0.5,
-  },
-
-  // Headings
-  h1: {
-    fontSize: 24,
-    fontFamily: FONTS.mono,
-    fontWeight: '300' as const,
-    letterSpacing: -0.5,
-  },
-  h2: {
-    fontSize: 16,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-    letterSpacing: -0.2,
-  },
-  h3: {
-    fontSize: 13,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-    letterSpacing: -0.2,
-  },
-
-  // Body text
-  body: {
-    fontSize: 14,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-  },
-  bodySmall: {
-    fontSize: 13,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-  },
-
-  // Labels (whispers)
-  label: {
-    fontSize: 10,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-    letterSpacing: 0.3,
-  },
-  labelSmall: {
-    fontSize: 9,
-    fontFamily: FONTS.mono,
-    fontWeight: '400' as const,
-    letterSpacing: 0.3,
-  },
-
-  // Metadata / Details
-  meta: {
-    fontSize: 10,
-    fontFamily: FONTS.mono,
-    fontWeight: '300' as const,
-  },
-  metaSmall: {
-    fontSize: 9,
-    fontFamily: FONTS.mono,
-    fontWeight: '300' as const,
-  },
-};
-
-// Spacing Scale - Consistent whitespace
-export const SPACING = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  xxl: 32,
-};
+export { FONTS, TYPOGRAPHY, SPACING, RADIUS, LIVING_FIELD, ALIVE };

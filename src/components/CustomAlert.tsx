@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { LoadingDots } from './LoadingDots';
 import { AppSheet } from './AppSheet';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { SPACING, TYPOGRAPHY } from '../constants';
+import { countErrorShown } from '../services/analytics/interactions';
+import { GuideHint } from './GuideHint';
 
 // AlertState + its factories are pure and live in utils/alertState so non-UI code can build an
 // alert state without importing this component (no-backward-layering-core). Re-exported here so
@@ -30,6 +32,9 @@ export interface CustomAlertProps {
   prominentMessage?: boolean;
 }
 
+/** An alert that reports a failure. Only this yes/no leaves the device (as a count), never the words. */
+const ERROR_TITLE = /\b(error|failed|fail|couldn.t|could not|can.t|cannot|unable)\b/i;
+
 export const CustomAlert: React.FC<CustomAlertProps> = ({
   visible,
   title,
@@ -42,6 +47,11 @@ export const CustomAlert: React.FC<CustomAlertProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const isError = ERROR_TITLE.test(title);
+  useEffect(() => {
+    // session_summary.errors_shown: `<screen>:alert`, counted on the device.
+    if (visible && isError) countErrorShown('alert');
+  }, [visible, isError]);
 
   const handleButtonPress = (button: AlertButton) => {
     button.onPress?.();
@@ -54,21 +64,29 @@ export const CustomAlert: React.FC<CustomAlertProps> = ({
       onClose={() => onClose?.()}
       enableDynamicSizing
       title={title}
-      closeLabel={closeLabel}
+      // A question with its own Cancel needs no header Done: it would read as a second answer.
+      closeLabel={buttons.some(button => button.style === 'cancel') ? '' : closeLabel}
     >
-      <View style={styles.content}>
+      <View style={styles.content} testID="app-alert">
         {loading ? (
           <LoadingDots color={colors.primary} style={styles.loadingIndicator} />
         ) : null}
-        {message ? <Text style={[styles.message, prominentMessage && styles.messageProminent]}>{message}</Text> : null}
-        <View style={styles.buttonContainer}>
+        {message ? <Text style={[styles.message, prominentMessage && styles.messageProminent]} testID="app-alert-message">{message}</Text> : null}
+        {/* A failure points to the info guide, where you can ask how to fix it. */}
+        {isError ? <GuideHint onOpen={() => onClose?.()} testID="app-alert-guide" /> : null}
+        {/* Three or more answers stack, so no label wraps and the recommended one reads first. */}
+        <View style={[styles.buttonContainer, buttons.length > 2 && styles.buttonContainerStacked]}>
           {buttons.map((button, index) => (
             <TouchableOpacity
               key={index}
               style={[
                 styles.button,
+                buttons.length > 2 && styles.buttonStacked,
                 button.style === 'destructive' && styles.destructiveButton,
+                button.style === 'primary' && styles.primaryButton,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel={button.text}
               onPress={() => handleButtonPress(button)}
             >
               <Text
@@ -76,6 +94,7 @@ export const CustomAlert: React.FC<CustomAlertProps> = ({
                   styles.buttonText,
                   button.style === 'cancel' && styles.cancelButtonText,
                   button.style === 'destructive' && styles.destructiveButtonText,
+                  button.style === 'primary' && styles.primaryButtonText,
                 ]}
               >
                 {button.text}
@@ -135,6 +154,23 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   cancelButtonText: {
     color: colors.textMuted,
+  },
+  buttonContainerStacked: {
+    flexDirection: 'column' as const,
+  },
+  buttonStacked: {
+    flex: 0,
+    alignSelf: 'stretch' as const,
+  },
+  // The answer an alert leads with is the one main action: the same emerald wash and emerald text as the
+  // Button's hero.
+  primaryButton: {
+    backgroundColor: `${colors.primary}1A`,
+    borderColor: `${colors.primary}59`,
+  },
+  primaryButtonText: {
+    color: colors.primary,
+    fontWeight: '500' as const,
   },
   destructiveButton: {
     borderColor: colors.error,

@@ -1,9 +1,15 @@
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
+import { TouchableOpacity } from '../../components/Touchable';
 import { LoadingDots } from '../../components/LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
+import { determineCredibility } from '@offgrid/models';
 import { ModelCard } from '../../components';
+import { GROUPED_CARD_ROW } from '../../components/ListGroup';
+import { ModelGrid } from '../../components/ModelGrid';
+import { ListSearchBar } from '../../components/ListSearchBar';
 import { useTheme, useThemedStyles } from '../../theme';
 import { HFImageModel, getVariantLabel } from '../../services/huggingFaceModelBrowser';
 import { ImageModelRecommendation } from '../../types';
@@ -13,9 +19,12 @@ import { makeImageModelKey } from '../../utils/modelKey';
 import { imageBackendLabel } from '../../utils/imageBackend';
 import { createStyles } from './styles';
 import { ModelsScreenViewModel } from './useModelsScreen';
+import { ImagePicksRow, imagePicks, imageFamilyName } from './ImagePicksRow';
 import { ImageFilterBar } from './ImageFilterBar';
 import { BackendFilter, ImageFilterDimension } from './types';
 import { formatBytes, getImageModelCompatibility, hfModelToDescriptor } from './utils';
+import { standardImageModelDefaults } from '@offgrid/models';
+import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import logger from '../../utils/logger';
@@ -76,7 +85,15 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
   const isDownloaded = useAppStore(s => s.downloadedImageModels.some(d => d.id === model.id));
   const isActiveModel = useAppStore(s => s.activeImageModelId === model.id);
   const authorLabel = model._coreml ? 'Core ML' : imageBackendLabel(model.backend);
+  // Who publishes the files (the repo's owner), as on the Text and Video tabs: Off Grid AI's
+  // own builds carry its mark.
+  const source = determineCredibility((model.repo ?? '').split('/')[0] ?? '');
   const variantSuffix = model.variant ? ` \u00B7 ${getVariantLabel(model.variant)}` : '';
+  // Where sd.cpp can only use the CPU, say how long an image takes, so nobody starts a long render
+  // by surprise (measured: services/sdCppPlacement).
+  const cpuTime = model.backend === 'sd' && imageRec?.sdCppOnCpu
+    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, standardImageModelDefaults(model.displayName).defaultSteps)} min per image on this phone`
+    : '';
   return (
     <View>
       <ModelCard
@@ -86,7 +103,12 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
           id: model.id,
           name: model.displayName,
           author: authorLabel,
-          description: `${formatBytes(model.size)}${variantSuffix}`,
+          description: `${formatBytes(model.size)}${variantSuffix}${cpuTime}`,
+          credibility: {
+            source,
+            isOfficial: source === 'official',
+            isVerifiedQuantizer: source === 'verified-quantizer',
+          },
         }}
         isDownloaded={isDownloaded}
         isActive={isDownloaded && isActiveModel}
@@ -101,6 +123,7 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
         } : undefined}
         isCompatible={isCompatible}
         incompatibleReason={incompatibleReason}
+        style={GROUPED_CARD_ROW}
         testID={`image-model-card-${index}`}
         onDownload={isDownloaded || isActive || isPaused ? undefined : () => handleDownloadImageModel(hfModelToDescriptor(model))}
         onCancel={isActive || isPaused ? () => handleCancelImageDownload(model.id) : undefined}
@@ -151,7 +174,7 @@ interface ScrollContentProps {
 
 const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
   showRecHint, showRecommendedOnly, setShowRecHint,
-  imageRec, ramGB, imageRecommendation,
+  imageRec, ramGB,
   imageFiltersVisible, backendFilter, setBackendFilter,
   styleFilter, setStyleFilter, sdVersionFilter, setSdVersionFilter,
   imageFilterExpanded, setImageFilterExpanded,
@@ -163,6 +186,13 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+
+  // A pick is shown once, in the row above; the list leaves out every variant of a picked model.
+  // Where sd.cpp runs only on the CPU, its models stay listed but are not picks: Local Dream is.
+  const compatible = availableHFModels.filter(model =>
+    getImageModelCompatibility(model, imageRec).isCompatible && !(model.backend === 'sd' && imageRec?.sdCppOnCpu));
+  const pickedFamilies = new Set(imagePicks(compatible, ramGB, isRecommendedModel).map(({ item }) => imageFamilyName(item.displayName)));
+  const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)));
 
   let emptyMessage: string;
   if (imageSearchQuery.trim()) {
@@ -178,19 +208,28 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
       <View style={styles.imageModelsList}>
         {showRecHint && showRecommendedOnly && (
           <TouchableOpacity style={styles.recHint} onPress={() => setShowRecHint(false)} activeOpacity={0.7}>
-            <Icon name="info" size={11} color={colors.primary} />
+            <Icon name="info" size={11} color={colors.textMuted} />
             <Text style={styles.recHintText}>
-              Showing recommended models only. Tap{' '}<Text style={{ color: colors.primary }}>★</Text>{' '}to see all.
+              Showing the best fits for this phone. Tap{' '}★{' '}to see all.
             </Text>
           </TouchableOpacity>
         )}
 
-        <View style={styles.deviceBanner}>
-          <Text style={styles.deviceBannerText}>{Math.round(ramGB)}GB RAM — {imageRecommendation}</Text>
-          {imageRec?.warning && (
+        {/* The picks wait for the device check and the model list, so the three cards never change
+            under you a second after the tab opens (hand test 91). */}
+        {imageRec && !hfModelsLoading ? (
+          <ImagePicksRow
+            models={compatible}
+            ramGB={ramGB}
+            isRecommended={isRecommendedModel}
+            onDownload={handleDownloadImageModel}
+          />
+        ) : null}
+        {imageRec?.warning && (
+          <View style={styles.deviceBanner}>
             <Text style={[styles.deviceBannerText, styles.deviceBannerWarning]}>{imageRec.warning}</Text>
-          )}
-        </View>
+          </View>
+        )}
 
         {imageFiltersVisible && (
           <ImageFilterBar
@@ -224,9 +263,9 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
           </View>
         )}
 
-        {!hfModelsLoading && !hfModelsError && filteredHFModels.map(
-          (model, index) => {
-            const card = (
+        {!hfModelsLoading && !hfModelsError && listedModels.length > 0 && (
+          <ModelGrid>
+            {listedModels.map((model, index) => (
               <ImageModelCardItem
                 key={model.id}
                 model={model}
@@ -236,12 +275,8 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
                 handleDownloadImageModel={handleDownloadImageModel}
                 handleCancelImageDownload={handleCancelImageDownload}
               />
-            );
-            if (index === 0) {
-              return card;
-            }
-            return card;
-          }
+            ))}
+          </ModelGrid>
         )}
 
         {shouldShowEmptyMessage({ loading: hfModelsLoading, error: hfModelsError, filtered: filteredHFModels, available: availableHFModels }) && (
@@ -274,16 +309,12 @@ export const ImageModelsTab: React.FC<Props> = ({
 
   return (
     <View style={styles.imageTabContent}>
-      <View style={styles.imageModelsSection}>
-        <View style={[styles.searchContainer, styles.searchContainerNoPadding]}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search models..."
-            placeholderTextColor={colors.textMuted}
+        <ListSearchBar
+            placeholder="Search models"
+            clearLabel="Clear model search"
             value={imageSearchQuery}
             onChangeText={setImageSearchQuery}
-            returnKeyType="search"
-          />
+          >
           <TouchableOpacity
             style={[styles.recToggle, showRecommendedOnly && styles.recToggleActive]}
             onPress={() => {
@@ -303,8 +334,7 @@ export const ImageModelsTab: React.FC<Props> = ({
             <Icon name="sliders" size={14} color={(imageFiltersVisible || hasActiveImageFilters) ? colors.primary : colors.textMuted} />
             {hasActiveImageFilters && <View style={styles.filterDot} />}
           </TouchableOpacity>
-        </View>
-      </View>
+        </ListSearchBar>
 
       <ImageModelsScrollContent
         showRecHint={showRecHint}

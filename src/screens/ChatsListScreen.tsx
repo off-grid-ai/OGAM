@@ -1,39 +1,57 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Platform, TextInput } from 'react-native';
+import { ReadinessCard } from '../components/ReadinessLine';
+import { WideAside } from './GuideScreen/WideAside';
+import { useReadinessAction } from '../hooks/useReadinessAction';
+import { useTextModelReadiness } from '../hooks/useTextModelReadiness';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, SectionList } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
+import { LIST_CLIPPING_PROPS } from '../constants/listClipping';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, CompositeNavigationProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import Swipeable from 'react-native-gesture-handler/Swipeable';
+import { SwipeToDelete, type SwipeRowHandle } from '../components/SwipeToDelete';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../components/Button';
 import { ModelSelectorModal } from '../components';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
 import { AnimatedEntry } from '../components/AnimatedEntry';
+import { listRowStyle } from '../components/ListGroup';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { ListSearchBar } from '../components/ListSearchBar';
+import { PairedComputerSearchFooter } from '../components/PairedComputerSearchFooter';
+import { pairedComputer } from '../services/pairedComputerSearch';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { TYPOGRAPHY, SPACING } from '../constants';
-import { useChatStore, useProjectStore, useAppStore } from '../stores';
+import { useChatStore, useProjectStore, useAppStore, useRemoteServerStore } from '../stores';
 import { useActiveTextModel } from '../hooks/useActiveTextModel';
 import { activeModelService, llmService, remoteServerManager } from '../services';
 import { deleteChatImages, imagesNotDeletedAlert } from '../services/chatImageCleanup';
 import { Conversation } from '../types';
 import { RootStackParamList, MainTabParamList } from '../navigation/types';
 import { byRecentActivity } from '../utils/conversationOrdering';
-import { formatWhen } from '../utils/localTime';
-import { useConversationPreviewLine } from '../hooks/useConversationPreviewLine';
+import { groupChats, DEFAULT_CHAT_GROUP_BY, DEFAULT_CHAT_SORT_BY } from '../utils/chatGrouping';
+import { ChatListOptionsSheet } from '../components/ChatListOptionsSheet';
+import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
+import { ScreenField } from '../components/LivingField';
+import { chatKind } from '../utils/chatRow';
+import { chatTitle } from '../utils/chatTitle';
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'ChatsTab'>,
   NativeStackNavigationProp<RootStackParamList>
 >;
 
-// This screen keeps its list actions together so search, selection, and swipe deletion share one owner.
-// eslint-disable-next-line max-lines-per-function
-export const ChatsListScreen: React.FC = () => {
-  const previewLine = useConversationPreviewLine();
+const SEARCH_BAR = { placeholder: 'Search chats', clearLabel: 'Clear chat search', testID: 'chat-search-input' };
+
+export interface ChatsListScreenProps {
+  /** On a wide window the list sits beside the open chat: that chat's row is marked. */
+  openConversationId?: string;
+}
+
+export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversationId }) => {
   const navigation = useNavigation<NavigationProp>();
   const focusTrigger = useFocusTrigger();
   const { colors } = useTheme();
@@ -47,10 +65,25 @@ export const ChatsListScreen: React.FC = () => {
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // The view menu (Group by, Sort by), kept in settings so the list opens the way it was left.
+  const groupBy = useAppStore(s => s.settings.chatsGroupBy) ?? DEFAULT_CHAT_GROUP_BY;
+  const sortBy = useAppStore(s => s.settings.chatsSortBy) ?? DEFAULT_CHAT_SORT_BY;
+  const updateSettings = useAppStore(s => s.updateSettings);
+  const projects = useProjectStore(s => s.projects);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  // Folded sections, by key; a fold lasts while the tab is open.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const hasModels = !!activeTextModelId || !!activeImageModelId;
+  const activeVideoModelId = useAppStore(s => s.activeVideoModelId);
+  const remoteVideoServerId = useRemoteServerStore(s => s.activeRemoteMediaServerIds.video);
+  const hasModels = !!activeTextModelId || !!activeImageModelId || !!activeVideoModelId || !!remoteVideoServerId;
+
+  const openConversationRef = useRef(openConversationId);
+  useEffect(() => {
+    openConversationRef.current = openConversationId;
+  }, [openConversationId]);
 
   const handleChatPress = (conversation: Conversation) => {
     setActiveConversation(conversation.id);
@@ -59,6 +92,8 @@ export const ChatsListScreen: React.FC = () => {
 
   const handleNewChat = () => {
     if (hasModels) {
+      // Beside an open chat the Chat route is already showing: clear it, or New keeps the old chat open.
+      setActiveConversation(null);
       navigation.navigate('Chat', {});
       return;
     }
@@ -68,6 +103,7 @@ export const ChatsListScreen: React.FC = () => {
   const handleSelectTextModel = (model: any) => {
     activeModelService.selectTextModel(model.id);
     setShowModelSelector(false);
+    setActiveConversation(null);
     navigation.navigate('Chat', {});
   };
 
@@ -109,6 +145,9 @@ export const ChatsListScreen: React.FC = () => {
             setAlertState(hideAlert());
             const notDeleted = await deleteChatImages(conversation.id);
             deleteConversation(conversation.id);
+            // Beside the open chat: deleting that chat leaves a fresh one in its place, never a blank pane.
+            // Read the open chat now, not when the alert opened: another may have been opened meanwhile.
+            if (openConversationRef.current === conversation.id) navigation.navigate('Chat', {});
             reportImagesNotDeleted(notDeleted);
           },
         },
@@ -147,37 +186,48 @@ export const ChatsListScreen: React.FC = () => {
     ));
   };
 
-  const formatDate = (dateString: string): string => formatWhen(dateString);
+  // One line per chat, on the page: its title, its project when it has one, and a quiet icon for an
+  // image or video chat. No box, no hairlines, no reply preview and no time: the day heading says
+  // when, as in ChatGPT, Claude and Gemini (Mac, 2026-11-07: the card list read like settings).
 
-  const renderRightActions = (conversation: Conversation) => (
-    <TouchableOpacity
-      style={styles.deleteAction}
-      onPress={() => handleDeleteChat(conversation)}
-      accessibilityRole="button"
-      accessibilityLabel={`Delete ${conversation.title}`}
-    >
-      <Icon name="trash-2" size={16} color={colors.error} />
-    </TouchableOpacity>
-  );
+  // One row open at a time, and an open row closes on a tap elsewhere or a scroll.
+  const openRow = useRef<SwipeRowHandle | null>(null);
+  const rowRefs = useRef(new Map<string, SwipeRowHandle | null>());
+  const closeOpenRow = () => {
+    openRow.current?.close();
+    openRow.current = null;
+  };
 
-  const renderChat = ({ item, index }: { item: Conversation; index: number }) => {
-    const project = item.projectId ? getProject(item.projectId) : null;
+  const renderChat = ({ item }: { item: Conversation }) => {
+    // Grouped by project, the header already names it: no tag on each row.
+    const project = item.projectId && shownGroupBy !== 'project' ? getProject(item.projectId) : null;
     const selected = selectedIds.has(item.id);
-    // The preview line comes from the shared rule, so this list and the Mac's read the same.
-    const preview = previewLine(item.messages);
+    const index = listIndex.get(item.id) ?? 0;
+    const kind = chatKind(item.messages);
 
     return (
-      <Swipeable
+      <SwipeToDelete
+        ref={ref => {
+          rowRefs.current.set(item.id, ref);
+        }}
+        onSwipeableWillOpen={() => {
+          const row = rowRefs.current.get(item.id) ?? null;
+          if (openRow.current && openRow.current !== row) openRow.current.close();
+          openRow.current = row;
+        }}
         enabled={!selecting}
-        renderRightActions={selecting ? undefined : () => renderRightActions(item)}
-        overshootRight={false}
-        containerStyle={styles.swipeableContainer}
+        onDelete={() => handleDeleteChat(item)}
+        label={item.title}
       >
         <AnimatedListItem
           index={index}
           trigger={focusTrigger}
-          style={styles.chatItem}
+          style={item.id === openConversationId && !selecting ? [styles.chatItem, styles.chatItemOpen] : styles.chatItem}
           onPress={() => {
+            if (openRow.current) {
+              closeOpenRow();
+              return;
+            }
             if (!selecting) {
               handleChatPress(item);
               return;
@@ -191,53 +241,103 @@ export const ChatsListScreen: React.FC = () => {
           }}
           testID={`conversation-item-${index}`}
         >
-          <View style={styles.chatContent}>
-            <View style={styles.chatHeader}>
-              <Text style={styles.chatTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={styles.chatDate}>{formatDate(item.updatedAt)}</Text>
-            </View>
-            {preview ? (
-              <Text style={styles.chatPreview} numberOfLines={1}>
-                {preview}
-              </Text>
-            ) : null}
-            {project && (
-              <View style={styles.projectBadge}>
-                <Text style={styles.projectBadgeText}>{project.name}</Text>
-              </View>
-            )}
-          </View>
-          <Icon
-            name={selecting ? (selected ? 'check-square' : 'square') : 'chevron-right'}
-            size={20}
-            color={selected ? colors.primary : colors.textMuted}
-            style={selecting ? styles.selectionIcon : undefined}
-          />
+          {selecting ? (
+            <Icon
+              name={selected ? 'check-square' : 'square'}
+              size={18}
+              color={selected ? colors.primary : colors.textMuted}
+            />
+          ) : null}
+          <Text style={styles.chatTitle} numberOfLines={1}>
+            {chatTitle(item.title)}
+          </Text>
+          {project ? (
+            <Text style={styles.projectName} numberOfLines={1}>
+              {project.name}
+            </Text>
+          ) : null}
+          {kind !== 'text' ? (
+            <Icon name={kind === 'video' ? 'video' : 'image'} size={14} color={colors.textMuted} />
+          ) : null}
         </AnimatedListItem>
-      </Swipeable>
+      </SwipeToDelete>
     );
   };
 
   const sortedConversations = useMemo(() => byRecentActivity(conversations), [conversations]);
+  // The field shows each key at once; the scan through every message of every chat (1268 on the
+  // test phone) follows when React has time, so typing never waits on it (hand test 45).
+  const deferredQuery = useDeferredValue(searchQuery);
   const visibleConversations = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = deferredQuery.trim().toLowerCase();
     if (!query) return sortedConversations;
     return sortedConversations.filter(conversation =>
       conversation.title.toLowerCase().includes(query) ||
       conversation.messages.some(message => message.content.toLowerCase().includes(query)),
     );
-  }, [searchQuery, sortedConversations]);
+  }, [deferredQuery, sortedConversations]);
+  // The view menu ticks the choice at once; regrouping every chat (1280 on the test phone) follows
+  // when React has time, so the tick never waits on the list (it took ~7 s, Android 2026-11-10).
+  const shownGroupBy = useDeferredValue(groupBy);
+  const shownSortBy = useDeferredValue(sortBy);
+  const regrouping = shownGroupBy !== groupBy || shownSortBy !== sortBy;
+  const grouped = useMemo(() => {
+    const names = new Map(projects.map(project => [project.id, project.name]));
+    return groupChats(visibleConversations, { groupBy: shownGroupBy, sortBy: shownSortBy, projectName: id => names.get(id) });
+  }, [visibleConversations, shownGroupBy, shownSortBy, projects]);
+  // A folded section keeps its header and hides its chats; a search shows every match, folded or not.
+  const searching = deferredQuery.trim() !== '';
+  const shut = (key: string) => folded.has(key) && !searching;
+  const foldHint = (section: { key: string; count: number }): string | undefined => {
+    if (searching) return undefined;
+    return shut(section.key) ? `Shows ${section.count} chats` : 'Hides these chats';
+  };
+  const sections = useMemo(
+    () => grouped.map(section => ({
+      ...section,
+      count: section.data.length,
+      data: folded.has(section.key) && !searching ? [] : section.data,
+    })),
+    [grouped, folded, searching],
+  );
+  const toggleSection = (key: string) =>
+    setFolded(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const listIndex = useMemo(
+    () => new Map(grouped.flatMap(section => section.data).map((conversation, index) => [conversation.id, index])),
+    [grouped],
+  );
+  const computerResults = selecting ? null : (
+    <PairedComputerSearchFooter
+      query={searchQuery}
+      conversations={conversations}
+      listed={visibleConversations}
+      onOpenChat={conversationId => {
+        setActiveConversation(conversationId);
+        navigation.navigate('Chat', { conversationId });
+      }}
+    />
+  );
+  // With no chats yet, a paired computer is still worth searching: the bar stays.
+  const hasComputer = useRemoteServerStore(s => !!pairedComputer(s.servers, s.activeServerId));
+  const searchBar = <ListSearchBar value={searchQuery} onChangeText={setSearchQuery} {...SEARCH_BAR} />;
   const allVisibleSelected =
     visibleConversations.length > 0 &&
     visibleConversations.every(conversation => selectedIds.has(conversation.id));
 
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {/* The living field behind the tab, resting while the tab is hidden. */}
+      <ScreenField />
       <ScreenHeader
         title="Chats"
         variant="tab"
+        barBelow={sortedConversations.length > 0 || hasComputer}
         right={
           selecting ? (
             <Button
@@ -253,6 +353,17 @@ export const ChatsListScreen: React.FC = () => {
               {conversations.length > 0 ? (
                 <Button
                   title=""
+                  accessibilityLabel="View options"
+                  variant="ghost"
+                  size="small"
+                  onPress={() => setViewMenuOpen(true)}
+                  icon={<Icon name="sliders" size={16} color={colors.text} />}
+                  testID="chats-view-options"
+                />
+              ) : null}
+              {conversations.length > 0 ? (
+                <Button
+                  title=""
                   accessibilityLabel="Select chats"
                   variant="ghost"
                   size="small"
@@ -262,7 +373,7 @@ export const ChatsListScreen: React.FC = () => {
               ) : null}
               <Button
                 title="New"
-                variant="primary"
+                variant="hero"
                 size="small"
                 onPress={handleNewChat}
                 icon={<Icon name="plus" size={16} color={colors.primary} />}
@@ -272,56 +383,38 @@ export const ChatsListScreen: React.FC = () => {
         }
       />
 
-      {sortedConversations.length === 0 ? (
-        <View style={styles.emptyState}>
-          <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
-            <View style={styles.emptyIcon}>
-              <Icon name="message-circle" size={32} color={colors.textMuted} />
-            </View>
-          </AnimatedEntry>
-          <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
-            <Text style={styles.emptyTitle}>No Chats Yet</Text>
-          </AnimatedEntry>
-          <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
-            <Text style={styles.emptyText}>
-              {hasModels
-                ? 'Start a new conversation to begin chatting with your local AI.'
-                : 'Download a model from the Models tab to start chatting.'}
-            </Text>
-          </AnimatedEntry>
-          {hasModels && (
-            <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
-              <Icon name="plus" size={18} color={colors.primary} />
-              <Text style={styles.emptyButtonText}>New Chat</Text>
-            </AnimatedListItem>
-          )}
-        </View>
-      ) : (
-        <>
-          <View style={styles.searchRow}>
-            <Icon name="search" size={16} color={colors.textMuted} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search chats"
-              placeholderTextColor={colors.textMuted}
-              style={styles.searchInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              testID="chat-search-input"
-            />
-            {searchQuery ? (
-              <TouchableOpacity
-                onPress={() => setSearchQuery('')}
-                accessibilityRole="button"
-                accessibilityLabel="Clear chat search"
-                hitSlop={SPACING.sm}
-              >
-                <Icon name="x" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : null}
+      {sortedConversations.length === 0 && hasComputer ? searchBar : null}
+      {sortedConversations.length === 0 && hasComputer && searchQuery.trim() ? computerResults : null}
+      {sortedConversations.length === 0 ? (hasComputer && searchQuery.trim() ? null : (
+        // Wide window: the way to start beside what a chat gives you.
+        <WideAside pictureIds={['phone-chat', 'phone-voice']}>
+          <View style={styles.emptyState}>
+            <AnimatedEntry index={0} staggerMs={60} trigger={focusTrigger}>
+              <View style={styles.emptyIcon}>
+                <Icon name="message-circle" size={32} color={colors.textMuted} />
+              </View>
+            </AnimatedEntry>
+            <AnimatedEntry index={1} staggerMs={60} trigger={focusTrigger}>
+              <Text style={styles.emptyTitle}>No chats yet</Text>
+            </AnimatedEntry>
+            <AnimatedEntry index={2} staggerMs={60} trigger={focusTrigger}>
+              {hasModels ? (
+                <Text style={styles.emptyText}>Start a new conversation to begin chatting with your local AI.</Text>
+              ) : (
+                <ChatsReadiness onChooseModel={handleNewChat} />
+              )}
+            </AnimatedEntry>
+            {hasModels && (
+              <AnimatedListItem index={3} staggerMs={60} trigger={focusTrigger} hapticType="impactLight" style={styles.emptyButton} onPress={handleNewChat}>
+                <Icon name="plus" size={18} color={colors.primary} />
+                <Text style={styles.emptyButtonText}>New chat</Text>
+              </AnimatedListItem>
+            )}
           </View>
+        </WideAside>
+      )) : (
+        <>
+          {searchBar}
           {selecting ? (
             <View style={styles.selectionBar}>
               <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
@@ -348,21 +441,59 @@ export const ChatsListScreen: React.FC = () => {
               />
             </View>
           ) : null}
-          <FlatList
-            data={visibleConversations}
+          <SectionList
+            {...SCROLL_DEPTH_PROPS}
+            onScrollBeginDrag={closeOpenRow}
+            sections={sections}
             renderItem={renderChat}
+            renderSectionHeader={({ section }) =>
+              // An ungrouped list has one untitled section and no header.
+              section.title ? (
+                // While searching every match shows, so the header reads open, and a tap there cannot
+                // change the fold that comes back when the search is cleared.
+                <TouchableOpacity
+                  style={styles.sectionHeader}
+                  onPress={() => toggleSection(section.key)}
+                  disabled={searching}
+                  accessibilityRole="header"
+                  accessibilityLabel={section.title}
+                  accessibilityHint={foldHint(section)}
+                  accessibilityState={{ expanded: !shut(section.key), disabled: searching }}
+                  testID={`chats-section-${section.key}`}
+                >
+                  <Text style={styles.sectionLabel}>{section.title}</Text>
+                  <Icon name={shut(section.key) ? 'chevron-right' : 'chevron-down'} size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              ) : null
+            }
+            stickySectionHeadersEnabled={false}
+            // Day headings count as items: render enough on first paint for the first screenful of chats.
+            initialNumToRender={20}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
-            removeClippedSubviews={Platform.OS !== 'android'}
+            {...LIST_CLIPPING_PROPS}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             ListEmptyComponent={
               <Text style={styles.noMatches}>No chats match your search.</Text>
             }
+            ListFooterComponent={computerResults}
             testID="conversation-list"
           />
         </>
       )}
+      <ChatListOptionsSheet
+        visible={viewMenuOpen}
+        onClose={() => setViewMenuOpen(false)}
+        groupBy={groupBy}
+        sortBy={sortBy}
+        working={regrouping}
+        onChange={next => {
+          setFolded(new Set());
+          updateSettings({ chatsGroupBy: next.groupBy, chatsSortBy: next.sortBy });
+        }}
+      />
       <CustomAlert
         visible={alertState.visible}
         title={alertState.title}
@@ -383,7 +514,8 @@ export const ChatsListScreen: React.FC = () => {
         }}
         onBrowseModels={(tab) => {
           setShowModelSelector(false);
-          navigation.navigate('ModelsTab', { initialTab: tab });
+          // Through Main: beside an open chat this list lives on the Chat route, outside the tabs.
+          navigation.navigate('Main', { screen: 'ModelsTab', params: { initialTab: tab === 'search' ? 'embedding' : tab } });
         }}
         onSelectionComplete={() => {
           setShowModelSelector(false);
@@ -394,40 +526,20 @@ export const ChatsListScreen: React.FC = () => {
   );
 };
 
-const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
+const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
-  swipeableContainer: {
-    overflow: 'visible' as const,
-  },
+  // brand Mobile profile: standard screen padding is 24px.
   list: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.lg,
   },
   headerActions: {
     flexDirection: 'row' as const,
     gap: SPACING.sm,
-  },
-  searchRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: SPACING.sm,
-    marginHorizontal: SPACING.md,
-    marginTop: SPACING.md,
-    paddingHorizontal: SPACING.md,
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceLight,
-  },
-  searchInput: {
-    ...TYPOGRAPHY.body,
-    color: colors.text,
-    flex: 1,
-    paddingVertical: SPACING.sm,
   },
   selectionBar: {
     flexDirection: 'row' as const,
@@ -441,58 +553,51 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textSecondary,
     flex: 1,
   },
-  selectionIcon: {
-    marginLeft: SPACING.sm,
-  },
   noMatches: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
     paddingVertical: SPACING.xxl,
   },
+  // One line per chat, flat on the page (no box, no hairlines), 48 pt tall. The row's own 8 pt inset
+  // plus the list's 16 pt puts every title on the 24 pt page edge.
   chatItem: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: colors.surface,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
+    ...listRowStyle,
+    gap: SPACING.sm,
+    minHeight: 48,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.sm,
     borderRadius: 10,
-    marginBottom: SPACING.md,
-    ...shadows.small,
   },
-  chatContent: {
-    flex: 1,
-  },
-  chatHeader: {
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-    alignItems: 'center' as const,
+  chatItemOpen: {
+    backgroundColor: colors.surfaceLight,
   },
   chatTitle: {
-    ...TYPOGRAPHY.bodySmall,
+    ...TYPOGRAPHY.body,
     color: colors.text,
     flex: 1,
-    marginRight: SPACING.sm,
   },
-  chatDate: {
-    ...TYPOGRAPHY.metaSmall,
+  projectName: {
+    ...TYPOGRAPHY.meta,
+    fontSize: 11,
     color: colors.textMuted,
+    maxWidth: 120,
   },
-  chatPreview: {
-    ...TYPOGRAPHY.meta,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  projectBadge: {
+  // A section's header: its name (a day or a project) and a chevron that folds it, like Claude's list.
+  sectionHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     alignSelf: 'flex-start' as const,
-    backgroundColor: colors.surfaceLight,
+    gap: SPACING.xs,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xs,
     paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs / 2,
-    borderRadius: 4,
-    marginTop: SPACING.sm - 2,
   },
-  projectBadgeText: {
-    ...TYPOGRAPHY.meta,
+  sectionLabel: {
+    ...TYPOGRAPHY.label,
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: 'uppercase' as const,
     color: colors.textMuted,
   },
   emptyState: {
@@ -538,13 +643,11 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.primary,
   },
-  deleteAction: {
-    backgroundColor: colors.errorBackground,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    width: 44,
-    borderRadius: 10,
-    marginBottom: SPACING.md,
-    marginLeft: SPACING.sm,
-  },
 });
+
+/** No model to chat with, or its computer is asleep: the line and its step, in place of a sentence. */
+const ChatsReadiness: React.FC<{ onChooseModel: () => void }> = ({ onChooseModel }) => {
+  const { readiness, retry } = useTextModelReadiness();
+  const onAction = useReadinessAction({ onChooseModel, onRetry: retry });
+  return <ReadinessCard readiness={readiness} onAction={onAction} testID="chats-readiness" />;
+};

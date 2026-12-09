@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, Platform } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Slider from '@react-native-community/slider';
+import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, FONTS } from '../../constants';
 
 interface SliderSettingProps {
   label: string;
@@ -23,6 +25,10 @@ interface SliderSettingProps {
   testID?: string;
   /** Tighter rhythm for sliders inside the in-chat settings sheet. */
   compact?: boolean;
+  /** Offered when the setting has an automatic value the person replaced: one icon puts it back. */
+  onReset?: () => void;
+  /** Names the reset for screen readers, e.g. "Use automatic threads". */
+  resetLabel?: string;
 }
 
 /**
@@ -46,6 +52,8 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
   onChange,
   testID,
   compact = false,
+  onReset,
+  resetLabel = 'Use automatic value',
 }) => {
   const { colors } = useTheme();
   const dp = decimals ?? (step < 1 ? 2 : 0);
@@ -53,6 +61,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
   // While dragging, track the value locally so the label updates live without
   // writing to the store on every gesture frame (commit happens on release).
   const [dragValue, setDragValue] = useState<number | null>(null);
+  const dragging = useRef(false);
   const shown = dragValue ?? value;
 
   // Tap-to-edit: tap the value to type an exact number.
@@ -86,10 +95,22 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
     <View style={[styles.group, compact && styles.compactGroup]}>
       <View style={[styles.header, compact && styles.compactHeader]}>
         <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+        {onReset && !editing ? (
+          <TouchableOpacity
+            testID={testID ? `${testID}-reset` : undefined}
+            onPress={onReset}
+            accessibilityRole="button"
+            accessibilityLabel={resetLabel}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.reset}
+          >
+            <Icon name="rotate-ccw" size={14} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
         {allowValueEditing && editing ? (
           <TextInput
             testID={testID ? `${testID}-input` : undefined}
-            style={[styles.value, { color: colors.primary, borderColor: colors.primary, backgroundColor: colors.surfaceLight }]}
+            style={[styles.value, { color: colors.text, borderColor: colors.heroBorder, backgroundColor: colors.surface }]}
             value={editText}
             onChangeText={setEditText}
             onSubmitEditing={commitEdit}
@@ -107,7 +128,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
           >
             <Text
               testID={testID ? `${testID}-value` : undefined}
-              style={[styles.value, { color: colors.primary, borderColor: colors.border, backgroundColor: colors.surfaceLight }]}
+              style={[styles.value, styles.valueBare, { color: colors.text }]}
             >
               {display}
             </Text>
@@ -115,7 +136,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
         ) : (
           <Text
             testID={testID ? `${testID}-value` : undefined}
-            style={[styles.value, { color: colors.primary, borderColor: colors.border, backgroundColor: colors.surfaceLight }]}
+            style={[styles.value, styles.valueBare, { color: colors.text }]}
           >
             {display}
           </Text>
@@ -136,14 +157,25 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
         maximumValue={max}
         step={step}
         value={value}
-        onValueChange={setDragValue}
+        onSlidingStart={() => {
+          dragging.current = true;
+        }}
+        onValueChange={(v) => {
+          // Native value updates can emit after typed input commits. Only a
+          // user drag may override the value supplied by the settings store.
+          if (dragging.current) setDragValue(v);
+        }}
         onSlidingComplete={(v) => {
+          dragging.current = false;
           setDragValue(null);
           commitFromSlider(v);
         }}
-        minimumTrackTintColor={colors.primary}
+        // A calm grey slider (desktop's): the value, not colour, says where it is; emerald is for the
+        // one main action and what is in use.
+        minimumTrackTintColor={colors.textSecondary}
         maximumTrackTintColor={colors.surfaceLight}
-        thumbTintColor={colors.primary}
+        // The platform's own knob (white, softly shadowed on iOS): calm, not a dark capsule.
+        thumbTintColor={Platform.OS === 'ios' ? undefined : colors.textSecondary}
       />
     </View>
   );
@@ -170,17 +202,26 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     marginRight: SPACING.sm,
   },
+  reset: {
+    marginLeft: 'auto',
+    marginRight: SPACING.sm,
+  },
+  // A figure in Mono on a hairline field, not an emerald pill.
   value: {
     ...TYPOGRAPHY.body,
+    fontFamily: FONTS.mono,
     fontWeight: '400',
     minWidth: 72,
     textAlign: 'center',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
+  // The value as a figure on its own (no box) until you tap to type one. It ends on the card's right
+  // edge, so "50" and "512x512" line up (centred in the 72 pt box, a short value sat inside it).
+  valueBare: { borderWidth: 0, textAlign: 'right', paddingHorizontal: 0 },
   description: {
     ...TYPOGRAPHY.bodySmall,
     marginBottom: SPACING.md,

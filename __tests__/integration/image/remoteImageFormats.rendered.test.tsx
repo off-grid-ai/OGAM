@@ -10,15 +10,12 @@
  * remote image runner and GalleryScreen. Fakes only at the network (fetch) and native file system
  * (RNFS) edges.
  */
+import { deleteOpenImage, galleryWithRoutes } from '../../harness/galleryRoutes';
 import { setupChatScreen } from '../../harness/chatHarness';
 import { REMOTE_IMAGE_URL, chooseRemoteImageModel, serveImageGeneration } from '../../harness/remoteImageServer';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
 
@@ -28,7 +25,7 @@ describe('remote image formats', () => {
   const imagesDir = () => `${h.boundary.fs!.DocumentDirectoryPath}/generated_images`;
 
   beforeEach(async () => {
-    h = await setupChatScreen({ engine: 'llama' });
+    h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     server = serveImageGeneration();
   });
 
@@ -39,7 +36,7 @@ describe('remote image formats', () => {
 
   function openGallery() {
     const { GalleryScreen } = require('../../../src/screens/GalleryScreen');
-    return h.rtl.render(h.React.createElement(GalleryScreen));
+    return h.renderAside(h.React.createElement(GalleryScreen));
   }
 
   it('an empty image from the server fails in the chat and leaves no image, no Gallery entry and no file', async () => {
@@ -81,8 +78,8 @@ describe('remote image formats', () => {
     expect(saved[0]).toMatch(/\.webp$/);
     h.view!.unmount();
 
-    // BEFORE: the Gallery lists the image.
-    const gallery = openGallery();
+    // BEFORE: the Gallery lists the image. It opens with its image route, as the app's stack has it.
+    const gallery = h.rtl.render(galleryWithRoutes());
     const tiles = await h.rtl.waitFor(() => {
       const found = gallery.queryAllByTestId(/^gallery-image-/);
       expect(found).toHaveLength(1);
@@ -91,11 +88,7 @@ describe('remote image formats', () => {
     expect(gallery.queryByText('No generated images yet')).toBeNull();
 
     h.rtl.fireEvent.press(tiles[0]);
-    h.rtl.fireEvent.press(gallery.getByText('Delete'));
-    await gallery.findByText('Delete Image');
-    await h.rtl.act(async () => {
-      h.rtl.fireEvent.press(gallery.getAllByText('Delete')[1]);
-    });
+    await deleteOpenImage(h.rtl, gallery);
 
     await h.rtl.waitFor(() => {
       expect(gallery.queryAllByTestId(/^gallery-image-/)).toHaveLength(0);

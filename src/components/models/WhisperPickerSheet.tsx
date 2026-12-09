@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View, Text } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../ScrollView';
 import { LoadingDots } from '../LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from '../../components/AppSheet';
@@ -9,17 +10,27 @@ import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 import { WHISPER_MODELS } from '../../services/whisperService';
+import { whisperDisplayName } from '../../services/whisperModels';
+import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useWhisperStore } from '../../stores/whisperStore';
 import { useSttDownloadState } from '../../hooks/useSttDownloadState';
 import { RemoteModelOptionsSection } from './RemoteModelOptionsSection';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { ModelCard } from '../ModelCard';
+import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
+import { hardwareService } from '../../services/hardware';
+import { isQwenAsrModelId, isQwenAsrOffered, qwenAsrCardFor, QWEN_ASR_MODEL_ID } from '../../services/qwenAsrModel';
 
 type Props = {
   visible: boolean;
   onClose: () => void;
   onClosed?: () => void;
   onBackToModels?: () => void;
+};
+
+const languagesFact = (model: { id: string; lang: 'en' | 'multi' }): string => {
+  if (isQwenAsrModelId(model.id)) return '30 languages';
+  return model.lang === 'multi' ? '99 languages' : 'English';
 };
 
 /**
@@ -38,6 +49,12 @@ export const WhisperPickerSheet: React.FC<Props> = ({
   const downloadedModelId = useWhisperStore(s => s.downloadedModelId);
   const isModelLoading = useWhisperStore(s => s.isModelLoading);
   const presentModelIds = useWhisperStore(s => s.presentModelIds);
+  const whisperModels = useWithRemoteCatalog('transcription', WHISPER_MODELS);
+  // Qwen3-ASR joins the list where this platform runs it and the phone memory guard admits it.
+  const asrModel = visible && isQwenAsrOffered(hardwareService.getTotalMemoryGB())
+    ? qwenAsrCardFor(QWEN_ASR_MODEL_ID)
+    : undefined;
+  const models = asrModel ? [...whisperModels, asrModel] : whisperModels;
   const downloadModel = useWhisperStore(s => s.downloadModel);
   const selectModel = useWhisperStore(s => s.selectModel);
   const deleteModelById = useWhisperStore(s => s.deleteModelById);
@@ -56,23 +73,26 @@ export const WhisperPickerSheet: React.FC<Props> = ({
   return (
     <>
     <AppSheet
+      sheet="whisper-picker"
       visible={visible}
       onClose={onClose}
       onClosed={onClosed}
       onBackPress={onBackToModels}
       title="TRANSCRIPTION MODEL"
-      enableDynamicSizing
+      // The same sizing as the text, image and video picker. Sized to its content, a long remote list
+      // pushed the on-device models below a scroll view that could not reach them.
+      snapPoints={['40%', '75%']}
     >
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        <RemoteModelOptionsSection
-          category="transcription"
-          onSelect={onClose}
-        />
-        <Text style={styles.sectionLabel}>On-device models</Text>
-        {WHISPER_MODELS.map(m => {
+        {/* This phone's models first, then other devices', the same order as the text and image pickers
+            (hand test 86: the Talk card opened on a list of Mac servers). */}
+        <Text style={styles.sectionLabel}>On this phone</Text>
+        {/* One glass group with hairlines between rows, as in the text picker (hand test 87). */}
+        <ListGroup>
+        {models.map(m => {
           const active = downloadedModelId === m.id;
           const present = presentModelIds.includes(m.id);
           // Per-model in-flight state from the shared owner: this row's own progress, disabled only
@@ -83,9 +103,10 @@ export const WhisperPickerSheet: React.FC<Props> = ({
             <ModelCard
               key={m.id}
               compact
-              model={{ id: m.id, name: m.name, author: 'On device', description: m.description }}
+              style={GROUPED_CARD_ROW}
+              model={{ id: m.id, name: whisperDisplayName(m), author: 'On device', description: m.description }}
               file={{ name: m.name, size: m.size * 1024 * 1024, quantization: '', downloadUrl: '' }}
-              facts={[m.lang === 'multi' ? '99 languages' : 'English', 'Transcription']}
+              facts={[languagesFact(m), 'Transcription']}
               isActive={active}
               isDownloaded={present}
               isDownloading={!!dl?.downloading}
@@ -158,6 +179,11 @@ export const WhisperPickerSheet: React.FC<Props> = ({
             />
           );
         })}
+        </ListGroup>
+        <RemoteModelOptionsSection
+          category="transcription"
+          onSelect={onClose}
+        />
       </ScrollView>
     </AppSheet>
     <CustomAlert
@@ -176,10 +202,10 @@ const createStyles = (colors: ThemeColors) => ({
     flexShrink: 1,
   },
   content: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.xl,
-    gap: SPACING.sm as number,
+    // No gap: each card brings its own bottom margin, the same spacing as the text and image pickers.
   },
   row: {
     flexDirection: 'row' as const,
@@ -195,11 +221,12 @@ const createStyles = (colors: ThemeColors) => ({
   rowInfo: { flex: 1, gap: 2 as number },
   name: { ...TYPOGRAPHY.body, color: colors.text },
   desc: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
-  meta: { ...TYPOGRAPHY.meta, color: colors.textMuted },
+  meta: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   sectionLabel: {
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
     letterSpacing: 0.3,
+    marginBottom: SPACING.sm,
   },
 });

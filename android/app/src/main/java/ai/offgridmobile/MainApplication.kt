@@ -5,18 +5,26 @@ import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
+import com.facebook.react.common.JavascriptException
+import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import ai.offgridmobile.crash.JsCrashFrames
 import ai.offgridmobile.download.DownloadManagerPackage
 import ai.offgridmobile.localdream.LocalDreamPackage
 import ai.offgridmobile.pdf.PDFExtractorPackage
 import ai.offgridmobile.litert.LiteRTPackage
 import ai.offgridmobile.devicememory.DeviceMemoryPackage
+import ai.offgridmobile.problemreport.ProblemReportPackage
+import ai.offgridmobile.mediashare.MediaSharePackage
 import ai.offgridmobile.clipboard.SyncClipboardPackage
+import ai.offgridmobile.scribe.ScribeEntryPackage
 import ai.offgridmobile.directory.SyncDirectorySourcePackage
 import ai.offgridmobile.downloads.SyncDownloadsPackage
 import ai.offgridmobile.sync.BlobChannelPackage
 import ai.offgridmobile.screenshot.SyncScreenshotPackage
 import ai.offgridmobile.sync.MeshResidencyPackage
+import ai.offgridmobile.enginepack.EnginePackBoot
+import ai.offgridmobile.enginepack.EnginePackPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -28,21 +36,39 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           add(DownloadManagerPackage())
           add(LocalDreamPackage())
+          add(ai.offgridmobile.video.VideoGenerationPackage())
           add(PDFExtractorPackage())
           add(LiteRTPackage())
           add(DeviceMemoryPackage())
+          add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())
+          add(ProblemReportPackage())
+          add(MediaSharePackage())
           add(SyncClipboardPackage())
+          add(ScribeEntryPackage())
           add(SyncDirectorySourcePackage())
           add(MeshResidencyPackage())
           add(SyncScreenshotPackage())
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
+          add(EnginePackPackage())
+          add(ai.offgridmobile.bundledmodel.BundledModelPackage())
+          add(ai.offgridmobile.reinstall.ReinstallStorePackage())
         },
+      // A fatal JS error still crashes the app, as React Native's default does, but with its JS
+      // stack as frames so Play Console can show and group it.
+      exceptionHandler = { error ->
+        throw if (error is JavascriptException) JsCrashFrames.withJsFrames(error) else error
+      },
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
+    EnginePackBoot.apply(this)
+    // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.
+    ReactFontManager.getInstance().addCustomFont(this, "Geist", R.font.geist)
+    ReactFontManager.getInstance().addCustomFont(this, "Geist Mono", R.font.geist_mono)
     loadReactNative(this)
   }
 }

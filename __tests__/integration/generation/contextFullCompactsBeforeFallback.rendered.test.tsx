@@ -1,14 +1,11 @@
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('context full in a tool-enabled chat', () => {
   it('retries after compaction on the selected model without a model-change notice', async () => {
-    const h = await setupChatScreen({ engine: 'llama', backupModel: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', backupModel: true });
     h.enableToolViaUI('calculator');
     h.enableGenerationDetailsViaUI();
     h.render();
@@ -29,12 +26,12 @@ describe('context full in a tool-enabled chat', () => {
       message => h.rtl.within(message).queryByText('Answer from selected model.') !== null,
     );
     expect(answerMessage).toBeDefined();
-    h.rtl.fireEvent.press(h.rtl.within(answerMessage!).getByText('Generation details'));
-    expect(h.view!.queryByText('Test Model')).not.toBeNull();
+    h.rtl.fireEvent.press(h.rtl.within(answerMessage!).getByTestId('generation-details-toggle'));
+    expect(h.view!.getAllByTestId('generation-meta').at(-1)!).toHaveTextContent(/(^| · )Test Model( · |$)/);
   });
 
   it('keeps reasoning already shown when a full context starts a retry', async () => {
-    const h = await setupChatScreen({ engine: 'llama' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     h.render();
     h.rtl.fireEvent.press(h.view!.getByTestId('quick-settings-button'));
     h.rtl.fireEvent.press(h.view!.getByTestId('quick-thinking-toggle'));
@@ -47,13 +44,12 @@ describe('context full in a tool-enabled chat', () => {
     await h.rtl.waitFor(() => expect(h.view!.queryByText('Answer after compaction.')).not.toBeNull());
     h.rtl.fireEvent.press(h.view!.getByTestId('assistant-work-toggle'));
     const firstThought = h.view!.getAllByTestId('thinking-block')[0];
-    h.rtl.fireEvent.press(h.rtl.within(firstThought).getByTestId('thinking-block-toggle'));
     expect(h.rtl.within(firstThought).getByTestId('thinking-block-content'))
       .toHaveTextContent('I was working through the first attempt.');
   });
 
   it('shows a context limit after the retry also fills, and ends the busy state', async () => {
-    const h = await setupChatScreen({ engine: 'llama', backupModel: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', backupModel: true });
     h.enableToolViaUI('calculator');
     h.render();
     h.boundary.llama!.scriptCompletions([
@@ -72,7 +68,7 @@ describe('context full in a tool-enabled chat', () => {
     expect(h.view!.queryByTestId('stop-button')).toBeNull();
     h.rtl.fireEvent.press(h.view!.getByText('Settings'));
     await h.rtl.waitFor(() => {
-      expect(h.view!.queryByText('Chat Settings')).not.toBeNull();
+      expect(h.view!.queryByText('Chat settings')).not.toBeNull();
     }, { timeout: 3000 });
   });
 });

@@ -24,7 +24,11 @@ export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
     return false; // proStub.js returns null — free build via metro extraNodeModules
   }
   if (typeof pro.configureProEntitlementProvider === 'function') {
-    pro.configureProEntitlementProvider(registerProEntitlementProvider);
+    pro.configureProEntitlementProvider(registerProEntitlementProvider, {
+      // A debug build's Pro (DEV) unlock has no licence to lose: a check that finds none keeps it.
+      keepWithoutLicence: () =>
+        __DEV__ && !require('../stores/appStore').useAppStore.getState().devProDisabled,
+    });
   }
   logger.log('[BOOT-PRO] proEntitlementLifecycle.start');
   await proEntitlementLifecycle.start();
@@ -67,6 +71,13 @@ export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
       },
     });
   }
+  if (expired && typeof pro.prepareLicenseActivation === 'function') {
+    // Sync stays off on an expired device, but a renewed key must still activate: without the
+    // activation owner, Activate waited 30 s and said activation was not ready.
+    pro.prepareLicenseActivation().catch((error: unknown) => {
+      logger.warn(`[BOOT-PRO] license activation did not prepare: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
   if (!active || !admitted) {
     // Sync stays reachable on purpose even here: claiming a seat again, by key or from a paired device,
     // goes through the mesh runtime, so tearing it down would strand a deactivated device with no way back.
@@ -96,6 +107,11 @@ export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
       // Non-fatal: header/none MCP auth still works; OAuth simply stays unavailable.
       console.warn('[pro] MCP OAuth adapters not configured:', err);
     }
+  }
+  // The native Improve entry gives Scribe's pick back to the app the text came from.
+  if (typeof pro.configureScribeEntry === 'function') {
+    const { finishImprove } = require('../services/scribeEntry');
+    pro.configureScribeEntry({ finishImprove });
   }
   logger.log('[BOOT-PRO] done');
   return true;

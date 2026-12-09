@@ -1,14 +1,12 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-} from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from './ScrollView';
 import { AppSheet } from './AppSheet';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { TYPOGRAPHY, SPACING, APP_CONFIG } from '../constants';
-import { DebugInfo, Project, Conversation } from '../types';
+import { DebugInfo, Project, Conversation, Message } from '../types';
+import { resolveSystemPrompt } from '../utils/systemPrompt';
 
 interface DebugSheetProps {
   visible: boolean;
@@ -31,6 +29,7 @@ export const DebugSheet: React.FC<DebugSheetProps> = ({
 
   return (
     <AppSheet
+      sheet="debug-log"
       visible={visible}
       onClose={onClose}
       snapPoints={['35%', '65%', '90%']}
@@ -103,7 +102,7 @@ export const DebugSheet: React.FC<DebugSheetProps> = ({
           <Text style={styles.debugSectionTitle}>System Prompt</Text>
           <View style={styles.debugCodeBlock}>
             <Text style={styles.debugCode} selectable>
-              {debugInfo?.systemPrompt || settings.systemPrompt || APP_CONFIG.defaultSystemPrompt}
+              {resolveSystemPrompt(debugInfo?.systemPrompt, settings.systemPrompt)}
             </Text>
           </View>
         </View>
@@ -126,27 +125,42 @@ export const DebugSheet: React.FC<DebugSheetProps> = ({
           <Text style={styles.debugSectionTitle}>
             Conversation Messages ({activeConversation?.messages.length || 0})
           </Text>
-          {(activeConversation?.messages || []).map((msg, index) => (
-            <View key={msg.id} style={styles.debugMessage}>
-              <View style={styles.debugMessageHeader}>
-                <Text style={[
-                  styles.debugMessageRole,
-                  msg.role === 'user' ? styles.debugRoleUser : styles.debugRoleAssistant
-                ]}>
-                  {msg.role.toUpperCase()}
-                </Text>
-                <Text style={styles.debugMessageIndex}>#{index + 1}</Text>
-              </View>
-              <Text style={styles.debugMessageContent} numberOfLines={3}>
-                {msg.content}
-              </Text>
-            </View>
-          ))}
+          <ConversationMessages messages={activeConversation?.messages ?? []} styles={styles} />
         </View>
       </ScrollView>
     </AppSheet>
   );
 };
+
+/**
+ * One row per message of the open chat. A component, not an inline map: the chat screen re-renders
+ * DebugSheet on every change (opening the project sheet, each streamed token) while the sheet is
+ * closed, and an inline map built a row for every message each time. AppSheet mounts its children only
+ * while open, so these rows are built only when someone is reading them.
+ */
+const ConversationMessages: React.FC<{
+  messages: Message[];
+  styles: ReturnType<typeof createStyles>;
+}> = ({ messages, styles }) => (
+  <>
+    {messages.map((msg, index) => (
+      <View key={msg.id} style={styles.debugMessage}>
+        <View style={styles.debugMessageHeader}>
+          <Text style={[
+            styles.debugMessageRole,
+            msg.role === 'user' ? styles.debugRoleUser : styles.debugRoleAssistant
+          ]}>
+            {msg.role.toUpperCase()}
+          </Text>
+          <Text style={styles.debugMessageIndex}>#{index + 1}</Text>
+        </View>
+        <Text style={styles.debugMessageContent} numberOfLines={3}>
+          {msg.content}
+        </Text>
+      </View>
+    ))}
+  </>
+);
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   debugContent: {
@@ -157,7 +171,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   debugSectionTitle: {
     ...TYPOGRAPHY.body,
-    fontWeight: '600' as const,
+    fontWeight: '500' as const,
     color: colors.primary,
     marginBottom: SPACING.sm,
     textTransform: 'uppercase' as const,
@@ -173,7 +187,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   debugStatValue: {
     ...TYPOGRAPHY.h1,
-    fontWeight: '700' as const,
+    fontWeight: '500' as const,
     color: colors.text,
   },
   debugStatLabel: {
@@ -225,7 +239,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     lineHeight: 16,
   },
   debugHint: {
-    ...TYPOGRAPHY.meta,
+    ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     fontStyle: 'italic' as const,
     marginBottom: SPACING.sm,
@@ -244,7 +258,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   debugMessageRole: {
     ...TYPOGRAPHY.meta,
-    fontWeight: '700' as const,
+    fontWeight: '500' as const,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -264,6 +278,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   debugMessageContent: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 16,
+    lineHeight: 18,
   },
 });

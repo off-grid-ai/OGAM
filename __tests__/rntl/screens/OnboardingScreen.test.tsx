@@ -1,241 +1,81 @@
 /**
- * OnboardingScreen Tests
+ * Onboarding — the one page about Off Grid AI shown on first launch, before "What do you want to do?".
  *
- * Tests for the onboarding screen including:
- * - First slide content rendering
- * - Navigation dots
- * - Get Started / Next button
+ * The real screen runs on a real stack navigator with the real intro, button and app store. Opening a
+ * link hands it to the OS (Linking), which is faked to record the URL. Each test reads what the person
+ * sees and which screen the app moves to.
  */
+jest.unmock('@react-navigation/native');
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
-
-// Navigation is globally mocked in jest.setup.ts
-
-jest.mock('../../../src/hooks/useFocusTrigger', () => ({
-  useFocusTrigger: () => 0,
-}));
-
-jest.mock('../../../src/components', () => ({
-  Card: ({ children, style }: any) => {
-    const { View } = require('react-native');
-    return <View style={style}>{children}</View>;
-  },
-  Button: ({ title, onPress, disabled, testID }: any) => {
-    const { TouchableOpacity, Text } = require('react-native');
-    return (
-      <TouchableOpacity onPress={onPress} disabled={disabled} testID={testID}>
-        <Text>{title}</Text>
-      </TouchableOpacity>
-    );
-  },
-}));
-
-jest.mock('../../../src/components/AnimatedEntry', () => ({
-  AnimatedEntry: ({ children }: any) => children,
-}));
-
-jest.mock('../../../src/components/CustomAlert', () => ({
-  CustomAlert: () => null,
-  showAlert: jest.fn(() => ({ visible: true })),
-  hideAlert: jest.fn(() => ({ visible: false })),
-  initialAlertState: { visible: false },
-}));
-
-jest.mock('../../../src/components/Button', () => ({
-  Button: ({ title, onPress, disabled, testID }: any) => {
-    const { TouchableOpacity, Text } = require('react-native');
-    return (
-      <TouchableOpacity onPress={onPress} disabled={disabled} testID={testID}>
-        <Text>{title}</Text>
-      </TouchableOpacity>
-    );
-  },
-}));
-
-const mockSetOnboardingComplete = jest.fn();
-
-jest.mock('../../../src/stores', () => {
-  // Getters resolve lazily at access time so the `mock*` closures are defined by then.
-  const state = {
-    get setOnboardingComplete() { return mockSetOnboardingComplete; },
-  };
-  const useAppStore: any = jest.fn((selector?: any) => (selector ? selector(state) : state));
-  useAppStore.getState = () => state;
-  return { useAppStore };
-});
-
-jest.mock('../../../src/constants', () => ({
-  ...jest.requireActual('../../../src/constants'),
-  ONBOARDING_SLIDES: [
-    {
-      id: 'slide1',
-      keyword: 'Welcome',
-      title: 'Off Grid',
-      description: 'Your AI companion',
-      accentColor: '#0066FF',
-    },
-    {
-      id: 'slide2',
-      keyword: 'Private',
-      title: 'On-Device',
-      description: 'Everything stays local',
-      accentColor: '#00CC66',
-    },
-  ],
-}));
-
+import { Linking, Text } from 'react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { OnboardingScreen } from '../../../src/screens/OnboardingScreen';
-import { WEDNESDAY_URL } from '../../../src/constants';
+import { useAppStore } from '../../../src/stores/appStore';
+import { onboardingIntro } from '../../../src/constants';
 
-const mockNavigate = jest.fn();
-const mockReset = jest.fn();
-const mockReplace = jest.fn();
-const navigation = {
-  navigate: mockNavigate,
-  reset: mockReset,
-  replace: mockReplace,
-} as any;
+const Stack = createNativeStackNavigator();
+const GroupsStub = () => <Text>What do you want to do?</Text>;
+
+function mount() {
+  const ref = createNavigationContainerRef<Record<string, undefined>>();
+  const view = render(
+    <NavigationContainer ref={ref}>
+      <Stack.Navigator>
+        <Stack.Screen name="Onboarding" component={OnboardingScreen as React.ComponentType<any>} />
+        <Stack.Screen name="OnboardingGroups" component={GroupsStub} />
+      </Stack.Navigator>
+    </NavigationContainer>,
+  );
+  return { view, route: () => ref.getCurrentRoute()?.name };
+}
 
 describe('OnboardingScreen', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    useAppStore.getState().setOnboardingComplete(false);
   });
 
-  it('renders first slide content', () => {
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    expect(getByText('Welcome')).toBeTruthy();
-    expect(getByText('Off Grid')).toBeTruthy();
-    expect(getByText('Your AI companion')).toBeTruthy();
-  });
+  it('is one page about Off Grid AI: no pager, no dots, no Skip, just Get Started', () => {
+    const { view } = mount();
 
-  it('renders second slide content', () => {
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    expect(getByText('Private')).toBeTruthy();
-    expect(getByText('On-Device')).toBeTruthy();
-    expect(getByText('Everything stays local')).toBeTruthy();
-  });
-
-  it('shows navigation dots', () => {
-    const { getByTestId } = render(
-      <OnboardingScreen navigation={navigation} />,
-    );
-    expect(getByTestId('onboarding-screen')).toBeTruthy();
-  });
-
-  it('shows Next button on first slide', () => {
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    expect(getByText('Next')).toBeTruthy();
-  });
-
-  it('shows Skip button on non-last slide', () => {
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    expect(getByText('Skip')).toBeTruthy();
-  });
-
-  it('calls completeOnboarding when Skip is pressed', () => {
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    fireEvent.press(getByText('Skip'));
-
-    expect(mockSetOnboardingComplete).toHaveBeenCalledWith(true);
-    expect(mockReplace).toHaveBeenCalledWith('AutoSetup');
-  });
-
-  it('does not complete onboarding when Next is pressed on non-last slide', () => {
-    // Note: scrollToIndex throws in test env, but the branch is covered
-    try {
-      const { getByText } = render(
-        <OnboardingScreen navigation={navigation} />,
-      );
-      fireEvent.press(getByText('Next'));
-    } catch {
-      // scrollToIndex invariant error is expected in test env
+    expect(view.getByTestId('onboarding-intro')).toBeTruthy();
+    expect(view.getByText(onboardingIntro().keyword)).toBeTruthy();
+    expect(view.getByText(onboardingIntro().title)).toBeTruthy();
+    expect(view.getByText(onboardingIntro().description)).toBeTruthy();
+    expect(view.getByText('Get Started')).toBeTruthy();
+    expect(view.queryByText('Next')).toBeNull();
+    expect(view.queryByText('Skip')).toBeNull();
+    expect(view.queryByTestId('onboarding-dots')).toBeNull();
+    // The old tour pages are gone.
+    for (const gone of ['MAGIC', 'CREATE', 'BIGGER', 'SYNC', 'READY']) {
+      expect(view.queryByText(gone)).toBeNull();
     }
-
-    // Should not complete onboarding on first slide
-    expect(mockSetOnboardingComplete).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('updates currentIndex on scroll end (onMomentumScrollEnd → setCurrentIndex)', async () => {
-    const { act: reactAct } = require('@testing-library/react-native');
-    const { Dimensions, FlatList } = require('react-native');
-    const width = Dimensions.get('window').width;
+  it('Get Started goes straight to what you want to do; onboarding is done only once the picks are', async () => {
+    const { view, route } = mount();
+    expect(route()).toBe('Onboarding');
 
-    const { getByText, queryByText, UNSAFE_getAllByType } = render(
-      <OnboardingScreen navigation={navigation} />,
-    );
+    fireEvent.press(view.getByTestId('onboarding-next'));
 
-    // On the first slide the footer button reads "Next" (not the last slide).
-    expect(getByText('Next')).toBeTruthy();
-    expect(queryByText('Get Started')).toBeNull();
-
-    // Scroll to the last slide (index 1 of the 2-slide mock) via onMomentumScrollEnd.
-    const flatLists = UNSAFE_getAllByType(FlatList);
-    await reactAct(async () => {
-      flatLists[0].props.onMomentumScrollEnd({
-        nativeEvent: { contentOffset: { x: width } },
-      });
-    });
-
-    // currentIndex advanced → isLastSlide flips the button to "Get Started". This FAILS
-    // if onMomentumScrollEnd no longer updates currentIndex (the coverage the gutted
-    // test had dropped).
-    expect(getByText('Get Started')).toBeTruthy();
-    expect(queryByText('Next')).toBeNull();
+    await waitFor(() => expect(route()).toBe('OnboardingGroups'));
+    expect(view.getByText('What do you want to do?')).toBeTruthy();
+    expect(useAppStore.getState().hasCompletedOnboarding).toBe(false);
   });
 
-  it('shows onboarding-skip testID', () => {
-    const { getByTestId } = render(
-      <OnboardingScreen navigation={navigation} />,
-    );
-    expect(getByTestId('onboarding-skip')).toBeTruthy();
-  });
+  it('"made with love by Wednesday" opens wednesday.is', () => {
+    const opened: string[] = [];
+    const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async url => { opened.push(url); });
+    try {
+      const { view } = mount();
 
-  it('shows onboarding-next testID', () => {
-    const { getByTestId } = render(
-      <OnboardingScreen navigation={navigation} />,
-    );
-    expect(getByTestId('onboarding-next')).toBeTruthy();
-  });
+      fireEvent.press(view.getByText('Wednesday'));
 
-  it('opens correct Wednesday URL when tapping Made with love', () => {
-    const { Linking } = require('react-native');
-    const spy = jest
-      .spyOn(Linking, 'openURL')
-      .mockImplementation(() => Promise.resolve());
-    const { getByText } = render(<OnboardingScreen navigation={navigation} />);
-    fireEvent.press(getByText('Wednesday'));
-    expect(spy).toHaveBeenCalledWith(WEDNESDAY_URL);
-    expect(WEDNESDAY_URL).toBe('https://wednesday.is');
-    spy.mockRestore();
-  });
-
-  it('completes onboarding when Get Started pressed on last slide', async () => {
-    const { act: reactAct } = require('@testing-library/react-native');
-    const { Dimensions } = require('react-native');
-    const width = Dimensions.get('window').width;
-
-    const { getByTestId, UNSAFE_getAllByType } = render(
-      <OnboardingScreen navigation={navigation} />,
-    );
-
-    // Simulate scrolling to last slide (index 1) via onMomentumScrollEnd
-    const { FlatList } = require('react-native');
-    const flatLists = UNSAFE_getAllByType(FlatList);
-
-    await reactAct(async () => {
-      if (flatLists.length > 0 && flatLists[0].props.onMomentumScrollEnd) {
-        flatLists[0].props.onMomentumScrollEnd({
-          nativeEvent: { contentOffset: { x: width } },
-        });
-      }
-    });
-
-    // Now on last slide, press Get Started to complete onboarding
-    fireEvent.press(getByTestId('onboarding-next'));
-
-    expect(mockSetOnboardingComplete).toHaveBeenCalledWith(true);
-    expect(mockReplace).toHaveBeenCalledWith('AutoSetup');
+      expect(opened).toEqual(['https://wednesday.is']);
+    } finally {
+      openURL.mockRestore();
+    }
   });
 });

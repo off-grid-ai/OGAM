@@ -1,13 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import RNFS from 'react-native-fs';
 import { unzip } from 'react-native-zip-archive';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
-import { showAlert, AlertState, initialAlertState } from '../../components/CustomAlert';
+import { showAlert, AlertState } from '../../components/CustomAlert';
 import { useFocusTrigger } from '../../hooks/useFocusTrigger';
-import { useAppStore } from '../../stores';
-import { useDownloadStore, isActiveStatus, isFailedStatus } from '../../stores/downloadStore';
+import { useAlertQueue } from '../../hooks/useAlertQueue';
+import { useAppStore, useWhisperStore } from '../../stores';
+import { useDownloadStore, isActiveStatus } from '../../stores/downloadStore';
+import { outstandingDownloadItems } from '../DownloadManagerScreen/outstandingDownloads';
+import { modelStoreCompletedItems, videoCompletedItems } from '../DownloadManagerScreen/downloadItemMapping';
 import { modelManager } from '../../services';
 import { isLiteRTAvailable } from '../../services/engines';
 import { resolveCoreMLModelDir } from '../../utils/coreMLModelUtils';
@@ -20,6 +23,8 @@ import { useImageModels } from './useImageModels';
 import { importGgufFiles, getErrorMessage } from './importHelpers';
 import { isPickerStuck } from '../../utils/pickerErrorUtils';
 import { isLiteRTFileName } from '../../utils/modelHelpers';
+import { flowStarted } from '../../services/analytics/analytics';
+import { subScreenShown } from '../../services/analytics/interactions';
 
 type ZipImportDeps = {
   addDownloadedImageModel: (model: ONNXImageModel) => void;
@@ -78,7 +83,7 @@ export function useModelsScreen() {
   const navigation = useNavigation<NavigationProp>();
   const focusTrigger = useFocusTrigger();
   const [activeTab, setActiveTabState] = useState<ModelTab>('text');
-  const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
+  const { alertState, setAlertState } = useAlertQueue();
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ fraction: number; fileName: string } | null>(null);
 
@@ -88,7 +93,11 @@ export function useModelsScreen() {
   const image = useImageModels(setAlertState);
 
   useEffect(() => {
-    if (activeTab === 'image' && image.availableHFModels.length === 0 && !image.hfModelsLoading) {
+    subScreenShown(activeTab);
+    if (activeTab === 'image') flowStarted('image_setup', 'opened');
+    if (activeTab === 'video') flowStarted('video_setup', 'opened');
+    if (activeTab === 'voice' || activeTab === 'transcription') flowStarted('voice_setup', 'opened');
+    if (activeTab === 'image' && !image.hfCatalogLoaded && !image.hfModelsLoading) {
       image.loadHFModels();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,12 +202,24 @@ export function useModelsScreen() {
       d => isActiveStatus(d.status),
     ).length,
   );
-  // The icon badge answers "is there download work outstanding?" — so it counts active AND
-  // failed/retriable (a failed download needs a retry or remove and must not be invisible).
-  const downloadBadgeCount = useDownloadStore(state =>
-    Object.values(state.downloads).filter(
-      d => isActiveStatus(d.status) || isFailedStatus(d.status) || d.status === 'paused',
-    ).length,
+  // The icon badge answers "is there download work outstanding?" — active, paused AND
+  // failed (a failed download needs a retry or remove and must not be invisible). It counts
+  // by the Download Manager's own rule, so a stale failed row for a model that is already
+  // downloaded counts 0 here exactly as it lists 0 there.
+  const downloads = useDownloadStore(state => state.downloads);
+  const downloadedVideoModels = useAppStore(state => state.downloadedVideoModels);
+  const presentSttIds = useWhisperStore(state => state.presentModelIds);
+  const downloadBadgeCount = useMemo(
+    () =>
+      outstandingDownloadItems({
+        downloads,
+        completed: [
+          ...modelStoreCompletedItems(text.downloadedModels, image.downloadedImageModels),
+          ...videoCompletedItems(downloadedVideoModels),
+          ...presentSttIds.map(modelId => ({ modelType: 'stt' as const, modelId })),
+        ],
+      }).length,
+    [downloads, text.downloadedModels, image.downloadedImageModels, downloadedVideoModels, presentSttIds],
   );
   const totalModelCount =
     text.downloadedModels.length +

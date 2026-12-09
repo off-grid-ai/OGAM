@@ -26,42 +26,39 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('T058/B20 — LiteRT vision-capable model exposes the same attach-photo affordance', () => {
   it('a LiteRT vision model (liteRTVision:true, mirroring native supportsVision:true) attaches a photo via the real gesture — no vision wall', async () => {
-    const h = await setupChatScreen({ engine: 'litert', vision: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', vision: true });
     h.render();
 
-    // REAL affordance gesture: attach button → Photo → Photo Library → faked picker adds the image.
+    // REAL affordance gesture: attach button → Choose photo → faked picker adds the image.
     // attachImageViaUI() asserts the attachments-container renders; it can ONLY succeed if the app
-    // exposed vision for this LiteRT model (else the Photo tap raises "Vision Not Supported" and no
+    // exposed vision for this LiteRT model (else the menu offers only a Photo row, which raises "Vision Not Supported" and no
     // attachment is added). This is the rendered UI artifact — the image chip the user sees.
     await h.attachImageViaUI();
 
     // The vision affordance produced a real, rendered attachment (the terminal artifact the user perceives).
     expect(h.view!.queryByTestId('attachments-container')).not.toBeNull();
     // And the app did NOT wall the LiteRT vision model with the no-vision alert.
-    expect(h.view!.queryByText('Vision Not Supported')).toBeNull();
+    expect(h.view!.queryByText('Needs a model that can see pictures.')).toBeNull();
   });
 
-  it('a LiteRT model WITHOUT vision walls the identical gesture with "Vision Not Supported" — proving the affordance is gated, not always-on', async () => {
-    const h = await setupChatScreen({ engine: 'litert', vision: false });
+  it('a LiteRT model WITHOUT vision walls the identical gesture with "Needs a model that can see pictures." — proving the affordance is gated, not always-on', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', vision: false });
     h.render();
 
-    // Same real gesture path up to the Photo tap. Without vision the app must NOT attach — it alerts.
+    // Same real gesture. Without vision the menu offers Photo, not the pickers, and Photo alerts.
     const view = h.view!;
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('attach-button')));
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('attach-photo')));
-    await h.settle(400);
+    expect(view.queryByTestId('attach-library')).toBeNull();
+    expect(view.queryByTestId('attach-camera')).toBeNull();
 
     // The rendered UI artifact for "vision not exposed": the alert wall, and NO attachment chip.
-    await h.rtl.waitFor(() => { expect(view.queryByText('Vision Not Supported')).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(view.queryByText('Needs a model that can see pictures.')).not.toBeNull(); });
     expect(view.queryByTestId('attachments-container')).toBeNull();
   });
 });

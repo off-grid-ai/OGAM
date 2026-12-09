@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import { LoadingDots } from '../LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from '../../components/AppSheet';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { ListGroup } from '../ListGroup';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { TYPOGRAPHY, SPACING } from '../../constants';
-import { useResidentRows, ejectResident, type ModelRowType } from './useResidentRows';
+import { useResidentRows, ejectResident, type ModelRowLabels, type ModelRowType } from './useResidentRows';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
 import logger from '../../utils/logger';
+import type { ReadinessAction } from '@offgrid/features';
+import { ReadinessLine } from '../ReadinessLine';
+import { useReadinessAction } from '../../hooks/useReadinessAction';
+import { useTextModelReadiness } from '../../hooks/useTextModelReadiness';
 
 // Defined in useResidentRows (breaks the sheet<->hook import cycle); re-exported here so existing
 // consumers (Home, Chat, ModelsSummaryRow) keep importing it from the sheet.
-export type { ModelRowType };
+export type { ModelRowLabels, ModelRowType };
 
 /** Minimal loading shape so this sheet is screen-agnostic (home + chat). */
 type LoadingState = { isLoading: boolean; type?: string | null };
@@ -24,8 +30,10 @@ type RowDef = { type: ModelRowType; icon: string; label: string };
 const ROWS: RowDef[] = [
   { type: 'text', icon: 'message-square', label: 'Text' },
   { type: 'image', icon: 'image', label: 'Image' },
+  { type: 'video', icon: 'video', label: 'Video' },
   { type: 'voice', icon: 'volume-2', label: 'Voice' },
   { type: 'speech', icon: 'mic', label: 'Speech' },
+  { type: 'search', icon: 'search', label: 'Search' },
 ];
 
 type Props = {
@@ -33,7 +41,7 @@ type Props = {
   onClose: () => void;
   /** Fired once the sheet has fully closed — used to open a picker safely after. */
   onClosed?: () => void;
-  labels: Record<ModelRowType, string>;
+  labels: ModelRowLabels;
   /** Rows whose active selection lives on a REMOTE server (gateway) — shown with a cloud marker,
    *  matching the chat header's remote indicator, so a remote model is never mistaken for local. */
   remote?: Partial<Record<ModelRowType, boolean>>;
@@ -50,7 +58,16 @@ type Props = {
  * type's picker.
  */
 export const ModelsManagerSheet: React.FC<Props> = ({
-  visible, onClose, onClosed, labels, remote, loadingState, isEjecting, hasActiveModel, onOpenRow, onEject,
+  visible,
+  onClose,
+  onClosed,
+  labels,
+  remote,
+  loadingState,
+  isEjecting,
+  hasActiveModel,
+  onOpenRow,
+  onEject,
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -60,13 +77,32 @@ export const ModelsManagerSheet: React.FC<Props> = ({
   const [ejectingRow, setEjectingRow] = useState<ModelRowType | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // No chat model, or its computer is asleep: say so above the rows with the step (a dash said nothing).
+  const text = useTextModelReadiness();
+  const runReadiness = useReadinessAction({ onChooseModel: () => onOpenRow('text'), onRetry: text.retry });
+  const pendingReadiness = useRef<ReadinessAction | null>(null);
+  const onReadinessAction = (action: ReadinessAction) => {
+    if (action.kind === 'retry') return runReadiness(action);
+    if (action.kind === 'choose-model') return onOpenRow('text');
+    // Models is a screen under this sheet: close first, then go.
+    pendingReadiness.current = action;
+    onClose();
+  };
+  const handleClosed = () => {
+    const action = pendingReadiness.current;
+    pendingReadiness.current = null;
+    if (action) runReadiness(action);
+    onClosed?.();
+  };
   const ejectRow = (row: ModelRowType) => {
     const resident = residentByRow[row];
     if (!resident || ejectingRow) return;
     setEjectingRow(row);
     logger.log(`[MODEL-SM] sheet eject → ${resident.type} (${resident.key}) ~${(resident.sizeMB / 1024).toFixed(1)}GB`);
     ejectResident(resident)
-      .catch((err) => logger.log(`[MODEL-SM] sheet eject ${resident.key} failed:`, err))
+      .catch(err =>
+        logger.log(`[MODEL-SM] sheet eject ${resident.key} failed:`, err),
+      )
       .finally(() => setEjectingRow(null));
   };
   const refreshModels = async () => {
@@ -88,7 +124,7 @@ export const ModelsManagerSheet: React.FC<Props> = ({
           if (selection.activeServerId === server.id) {
             remoteServerManager.clearActiveRemoteTextModel();
           }
-          (['image', 'transcription', 'voice'] as const).forEach(category => {
+          (['image', 'video', 'transcription', 'voice'] as const).forEach(category => {
             if (selection.activeRemoteMediaServerIds[category] === server.id) {
               remoteServerManager.clearActiveRemoteMediaModel(category);
             }
@@ -105,11 +141,21 @@ export const ModelsManagerSheet: React.FC<Props> = ({
   };
 
   return (
-    <AppSheet visible={visible} onClose={onClose} onClosed={onClosed} title="MODELS" enableDynamicSizing>
+    <AppSheet
+      sheet="models-manager"
+      visible={visible}
+      onClose={onClose}
+      onClosed={handleClosed}
+      title="Models"
+      enableDynamicSizing
+    >
       <View style={styles.content}>
-        {ROWS.map((row) => {
-          const isLoading = loadingState.isLoading && loadingState.type === row.type;
-          const value = labels[row.type];
+        <ReadinessLine readiness={text.readiness} onAction={onReadinessAction} testID="models-text-readiness" />
+        <ListGroup>
+        {ROWS.map(row => {
+          const isLoading =
+            loadingState.isLoading && loadingState.type === row.type;
+          const value = (labels[row.type] ?? '—');
           const isSet = value && value !== '—';
           const resident = residentByRow[row.type];
           return (
@@ -124,38 +170,49 @@ export const ModelsManagerSheet: React.FC<Props> = ({
               <Text style={styles.label}>{row.label}</Text>
               {/* Fixed-width eject column right of the label so all four rows align; empty when not resident. */}
               <View style={styles.ejectSlot}>
-                {resident && (ejectingRow === row.type
-                  ? <LoadingDots color={colors.error} />
-                  : (
+                {resident &&
+                  (ejectingRow === row.type ? (
+                    <LoadingDots color={colors.textMuted} />
+                  ) : (
                     <TouchableOpacity
                       testID={`models-row-${row.type}-eject`}
+                      accessibilityRole="button"
                       accessibilityLabel={`Eject ${row.label} model from memory`}
-                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                      style={styles.ejectButton}
                       onPress={() => ejectRow(row.type)}
                     >
-                      <Icon name="power" size={14} color={colors.error} style={styles.ejectGlyph} />
+                      <Icon name="power" size={14} color={colors.textSecondary} style={styles.ejectGlyph} />
                     </TouchableOpacity>
                   ))}
               </View>
               <View style={styles.valueGroup}>
                 {resident && (
-                  <View testID={`models-row-${row.type}-ram`} style={styles.ramChip}>
-                    <Text style={styles.ramChipText}>{`${(resident.sizeMB / 1024).toFixed(1)} GB`}</Text>
+                  <View
+                    testID={`models-row-${row.type}-ram`}
+                    style={styles.ramChip}
+                  >
+                    <Text
+                      style={styles.ramChipText}
+                    >{`${(resident.sizeMB / 1024).toFixed(1)} GB`}</Text>
                   </View>
                 )}
-                <Text style={[styles.value, isSet && styles.valueSet]} numberOfLines={1}>
+                <Text
+                  style={[styles.value, isSet && styles.valueSet]}
+                  numberOfLines={1}
+                >
                   {isLoading ? 'Loading…' : value}
                 </Text>
                 {!!remote?.[row.type] && isSet && (
-                  <Icon name="cloud" size={12} color={colors.primary} testID={`models-row-${row.type}-remote`} />
+                  <Icon name="cloud" size={12} color={colors.textMuted} testID={`models-row-${row.type}-remote`} />
                 )}
               </View>
               {isLoading
-                ? <LoadingDots color={colors.primary} />
+                ? <LoadingDots color={colors.textMuted} />
                 : <Icon name="chevron-right" size={16} color={colors.textMuted} />}
             </AnimatedPressable>
           );
         })}
+        </ListGroup>
 
         <View style={styles.actions}>
           {hasActiveModel && (
@@ -168,9 +225,9 @@ export const ModelsManagerSheet: React.FC<Props> = ({
               accessibilityLabel="Eject all models"
             >
               {isEjecting
-                ? <LoadingDots color={colors.error} />
-                : <Icon name="power" size={14} color={colors.error} />}
-              <Text style={styles.ejectText}>Eject All Models</Text>
+                ? <LoadingDots color={colors.textMuted} />
+                : <Icon name="power" size={14} color={colors.textSecondary} />}
+              <Text style={styles.ejectText}>Eject all models</Text>
             </AnimatedPressable>
           )}
           {!hasActiveModel && <View style={styles.actionButton} />}
@@ -180,13 +237,13 @@ export const ModelsManagerSheet: React.FC<Props> = ({
             disabled={isRefreshing || isEjecting}
             onPress={refreshModels}
             accessibilityRole="button"
-            accessibilityLabel="Refresh remote models"
+            accessibilityLabel="Refresh models"
             testID="models-refresh-remote"
           >
             {isRefreshing
-              ? <LoadingDots color={colors.primary} />
-              : <Icon name="refresh-cw" size={14} color={colors.primary} />}
-            <Text style={styles.refreshText}>Refresh Models</Text>
+              ? <LoadingDots color={colors.textMuted} />
+              : <Icon name="refresh-cw" size={14} color={colors.textSecondary} />}
+            <Text style={styles.refreshText}>Refresh models</Text>
           </AnimatedPressable>
         </View>
         {refreshError && <Text style={styles.refreshError}>{refreshError}</Text>}
@@ -196,21 +253,34 @@ export const ModelsManagerSheet: React.FC<Props> = ({
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  content: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm, paddingBottom: SPACING.md, gap: SPACING.sm as number },
+  content: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.md,
+    gap: SPACING.sm as number,
+  },
   row: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.md,
+    // A row of the one grouped surface (ListGroup draws the hairlines).
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.md,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
   },
-  label: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted, width: 64 },
+  label: {
+    ...TYPOGRAPHY.label,
+    textTransform: 'uppercase' as const,
+    color: colors.textMuted,
+    width: 64,
+  },
   // Fixed-width control column right of the label — all four rows align whether or not resident.
-  ejectSlot: { width: 22, alignItems: 'center' as const, justifyContent: 'center' as const },
+  // A 44 pt frame in the fixed column, pulled back so the rows keep their height.
+  ejectButton: { width: 44, height: 44, marginHorizontal: -11, marginVertical: -15, alignItems: 'center' as const, justifyContent: 'center' as const },
+  ejectSlot: {
+    width: 22,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
   ejectGlyph: { opacity: 0.8 },
   ramChip: {
     borderWidth: 1,
@@ -222,8 +292,19 @@ const createStyles = (colors: ThemeColors) => ({
   ramChipText: { ...TYPOGRAPHY.label, color: colors.textMuted },
   // Right-aligned value cluster: the name (shrinks/ellipsizes) with the remote cloud hugging its
   // right edge at the minimum token gap (xs) — the marker reads as part of the name, not the row.
-  valueGroup: { flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'flex-end' as const, gap: SPACING.xs },
-  value: { ...TYPOGRAPHY.body, color: colors.textMuted, flexShrink: 1, textAlign: 'right' as const },
+  valueGroup: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-end' as const,
+    gap: SPACING.xs,
+  },
+  value: {
+    ...TYPOGRAPHY.body,
+    color: colors.textMuted,
+    flexShrink: 1,
+    textAlign: 'right' as const,
+  },
   valueSet: { color: colors.text },
   actions: {
     flexDirection: 'row' as const,
@@ -238,7 +319,7 @@ const createStyles = (colors: ThemeColors) => ({
     gap: SPACING.sm,
     paddingVertical: SPACING.md,
   },
-  ejectText: { ...TYPOGRAPHY.bodySmall, color: colors.error },
-  refreshText: { ...TYPOGRAPHY.bodySmall, color: colors.primary },
+  ejectText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
+  refreshText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   refreshError: { ...TYPOGRAPHY.bodySmall, color: colors.error },
 });

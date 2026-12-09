@@ -12,13 +12,19 @@ export type ModelNotReadyReason =
   | 'not-downloaded' // the selected model is not on disk
   | 'insufficient-memory' // could not fit the model in the residency budget
   | 'load-in-progress' // a load is already running; do not start a second
+  | 'unloadable-file' // the file is damaged or of a kind the engine cannot read
   | 'load-threw'; // the native load attempt failed
 
 /** Map a thrown load error to a typed reason (the one place this heuristic lives). */
 export function reasonFromLoadError(err: unknown): ModelNotReadyReason {
+  // The engine says what failed when it knows (llmHelpers' loadFailure); trust that over the wording.
+  const typed = (err as { loadFailure?: string } | null)?.loadFailure;
+  if (typed === 'out-of-memory') return 'insufficient-memory';
+  if (typed === 'unloadable-file') return 'unloadable-file';
   const msg = err instanceof Error ? err.message : String(err);
   if (/not found|no such file|missing|does not exist/i.test(msg)) return 'not-downloaded';
-  if (/memory|insufficient|\boom\b|jetsam|out of/i.test(msg)) return 'insufficient-memory';
+  // "Insufficient credits" from a remote server is not memory: only memory or RAM words count.
+  if (/memory|\bram\b|\boom\b|jetsam/i.test(msg)) return 'insufficient-memory';
   return 'load-threw';
 }
 
@@ -29,28 +35,36 @@ export function modelNotReadyAlert(
 ): { title: string; message: string } {
   switch (reason) {
     case 'no-model-selected':
-      return { title: 'No Model Selected', message: 'Choose a text model to start chatting.' };
+      return { title: 'No model selected', message: 'Choose a text model to start chatting.' };
     case 'not-downloaded':
       return {
-        title: 'Model Not Downloaded',
+        title: 'Model not downloaded',
         message: "That model isn't on your device yet. Download it from the Models screen.",
       };
     case 'insufficient-memory':
       return {
-        title: 'Not Enough Memory',
+        title: 'Not enough memory',
         message:
           `${detail ? `${detail}\n\n` : ''}` +
-          'Close other apps to free up memory, then tap Retry. You can also unload other models from the Home screen.',
+          // The card's own button frees our models; no button is named here, because its label differs.
+          'Close other apps to free up memory, then try again.',
       };
     case 'load-in-progress':
       return {
-        title: 'Still Loading',
+        title: 'Still loading',
         message: 'The model is still loading. Give it a moment, then try again.',
+      };
+    case 'unloadable-file':
+      return {
+        title: "This model file can't be loaded",
+        message:
+          "This model file can't be loaded (damaged or unsupported). " +
+          'Delete it on the Models screen and download it again, or choose another model.',
       };
     case 'load-threw':
     default:
       return {
-        title: 'Failed to Load Model',
+        title: 'Failed to load model',
         message: detail
           ? `The model failed to load: ${detail}`
           : 'The model failed to load. Please try again.',

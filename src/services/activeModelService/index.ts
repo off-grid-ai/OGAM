@@ -5,8 +5,9 @@ import { getActiveEngineService } from '../engines';
 import { localDreamGeneratorService as onnxImageGeneratorService } from '../localDreamGenerator';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
+import { startsInLowMemory } from '../lowMemoryLoads';
 import { OverridableMemoryError, ImageModelIncompleteError } from '../modelLoadErrors';
-import { validateImageModelDir } from '../../utils/imageModelIntegrity';
+import { validateImageModelDir } from '../imageModelIntegrity';
 import { remoteServerManager } from '../remoteServerManager';
 import { useAppStore, useRemoteServerStore } from '../../stores';
 import logger from '../../utils/logger';
@@ -15,7 +16,7 @@ import {
   selectedTextModelIdOf,
 } from './selectedTextModel';
 import { activeModelSnapshot } from './snapshot';
-import type { DownloadedModel } from '../../types';
+import type { DownloadedModel, ONNXImageModel } from '../../types';
 import type {
   ActiveModelInfo,
   ResourceUsage,
@@ -28,13 +29,23 @@ import {
   checkMemoryForDualModel as _checkMemoryForDualModel,
   getCurrentlyLoadedMemoryGB as _getCurrentlyLoadedMemoryGB,
   estimateTextModelMemoryMB,
+  textPrefersCopy,
 } from './memory';
 import { doLoadTextModel, doLoadImageModel, checkImageModelCanLoad } from './loaders';
+import { modelSelected, trackModelLoad } from '../analytics/analytics';
+import { downloadedModelFacts, imageModelFacts } from '../analytics/modelFacts';
 import {
   getResourceUsage as _getResourceUsage,
   syncWithNativeState as _syncWithNativeState,
 } from './utils';
-;
+
+/** Our models in memory right now, for the load and crash records. */
+const residentKeys = (): string =>
+  modelResidencyManager.getResidents().map(resident => resident.key).join(',') || 'none';
+
+/** `utility`: a side-task load (the intent classifier) that borrows the engine without becoming the chat model. */
+type TextLoadOptions = { override?: boolean; utility?: boolean };
+
 class ActiveModelService {
   private readonly listeners: Set<ModelChangeListener> = new Set();
   private readonly loadingState = { text: false, image: false };
@@ -56,6 +67,11 @@ class ActiveModelService {
   private setLoadedText(id: string | null): void {
     this.loadedTextModelId = id;
     useAppStore.getState().setLoadedTextModelId(id);
+  }
+  /** The SINGLE writer for the loaded-image-model id, kept in lockstep with its store projection. */
+  private setLoadedImage(id: string | null): void {
+    this.loadedImageModelId = id;
+    useAppStore.getState().setLoadedImageModelId(id);
   }
   /**
    * The selected text model, resolved. The ONE answer to "which text model is chosen", so no surface
@@ -104,6 +120,44 @@ class ActiveModelService {
     }
     return llmService.isModelLoaded() && !!llmService.getMultimodalSupport()?.audio;
   }
+  /**
+   * A switch the person cancelled (the new model did not fit): the selection goes back to the model
+   * that is still loaded, so the chat keeps answering with it instead of retrying a load that cannot
+   * fit on every send. No loaded model: the selection is left as it is.
+   */
+  keepLoadedTextModelSelected(): void {
+    const loaded = this.loadedTextModelId;
+    const store = useAppStore.getState();
+    // The classifier can still be resident after a side task; it is kept as the chat pick only when the
+    // person picked it (lastTextModelId is written by real picks only).
+    if (loaded === store.settings.classifierModelId && store.lastTextModelId !== loaded) return;
+    if (loaded && store.activeModelId !== loaded) this.markSelected(loaded);
+  }
+  /**
+   * Runs `work` on a utility text model (the image-intent classifier) without making it the person's
+   * chat model. Loading goes through the one text loader, which records what it loads as the
+   * selection; with no chat model loaded (a switch the memory gate refused) nothing restored that, so
+   * the classifier became the chat model and answered the next turn under the chosen model's name.
+   * The chat model that was selected is loaded back, and the selection is put back as it was.
+   */
+  async withUtilityTextModel<T>(modelId: string, work: () => Promise<T>): Promise<T> {
+    const before = useAppStore.getState();
+    const selection = { activeModelId: before.activeModelId, lastTextModelId: before.lastTextModelId };
+    const chatModelId = this.resolveSelectedTextModel()?.id ?? null;
+    try {
+      // Inside the try: a failed or partial load still gets its selection put back.
+      await this.loadTextModel(modelId, undefined, { utility: true });
+      return await work();
+    } finally {
+      try {
+        if (chatModelId && chatModelId !== modelId) await this.loadTextModel(chatModelId);
+      } finally {
+        const store = useAppStore.getState();
+        store.setActiveModelId(selection.activeModelId);
+        store.setLastTextModelId(selection.lastTextModelId);
+      }
+    }
+  }
   getLoadedModelIds(): {
     textModelId: string | null;
     imageModelId: string | null;
@@ -128,18 +182,18 @@ class ActiveModelService {
     const model = useAppStore.getState().downloadedModels.find(m => m.id === modelId);
     return model?.engine === 'litert'
       ? liteRTService.isModelLoaded()
-      : llmService.isModelLoaded();
+      : llmService.isContextUsable(); // a context that stopped answering is reloaded, not reused
   }
 
   async loadTextModel(
     modelId: string,
     timeoutMs: number = 120000,
-    opts?: { override?: boolean },
+    opts?: TextLoadOptions,
   ): Promise<void> {
     // Fast path — model already loaded (no lock; just sync the store).
     if (this.isTextModelCurrent(modelId)) {
       const store = useAppStore.getState();
-      if (store.activeModelId !== modelId) {
+      if (!opts?.utility && store.activeModelId !== modelId) {
         store.setActiveModelId(modelId);
       }
       return;
@@ -153,12 +207,12 @@ class ActiveModelService {
   private async doLoadTextModelLocked(
     modelId: string,
     timeoutMs: number,
-    opts?: { override?: boolean },
+    opts?: TextLoadOptions,
   ): Promise<void> {
     // Re-check after acquiring — a queued call may have loaded it already.
     if (this.isTextModelCurrent(modelId)) {
       const store = useAppStore.getState();
-      if (store.activeModelId !== modelId) {
+      if (!opts?.utility && store.activeModelId !== modelId) {
         store.setActiveModelId(modelId);
       }
       return;
@@ -168,6 +222,19 @@ class ActiveModelService {
     if (!model) {
       throw new Error('Model not found');
     }
+    await trackModelLoad(
+      { ...downloadedModelFacts(model, store.settings), residents: residentKeys() },
+      () => this.loadFoundTextModel(model, modelId, timeoutMs, opts),
+      () => (model.engine === 'llama' ? { low_memory: llmService.isLowMemoryMode() } : {}),
+    );
+  }
+  private async loadFoundTextModel(
+    model: DownloadedModel,
+    modelId: string,
+    timeoutMs: number,
+    opts?: TextLoadOptions,
+  ): Promise<void> {
+    const store = useAppStore.getState();
     // Use estimated runtime RAM (file size + overhead), not just file size,
     // so the residency budget reflects the model's real memory footprint.
     // GPU-aware overhead: a GPU/NPU backend adds working buffers in system RAM the flat CPU 1.5× misses.
@@ -175,17 +242,28 @@ class ActiveModelService {
     // LiteRT weights + KV are dirty/accelerator memory → gated on REAL free RAM (mmap GGUF
     // stays clean/physical-cap). Derived once so makeRoomFor and register agree.
     const textIsDirty = model.engine === 'litert';
+    const prefersCopy = await textPrefersCopy(model);
+    const textSpec = {
+      key: 'text', type: 'text' as const, modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty, prefersCopy,
+      // A model that died loading as a copy loads mapped from the start (llm.ts): no room is made for a copy.
+      startsMapped: prefersCopy && await startsInLowMemory(model.filePath),
+    };
     // Residency manager is authoritative: evict other generation models to fit the budget.
     // Evicted unloads are the non-locking internal variants (we hold the lock), so no deadlock.
-    const room = await modelResidencyManager.makeRoomFor(
-      { key: 'text', type: 'text', modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty },
-      { override: opts?.override },
-    );
+    const room = await modelResidencyManager.makeRoomFor(textSpec, { override: opts?.override });
     // First refusal is OVERRIDABLE ("Load Anyway"); a refusal UNDER override is a hard limit → plain Error.
     if (!room.fits) {
+      // A LiteRT model is refused on what free RAM can spare (budgetMB already holds back the OS
+      // headroom), so the two numbers say how far off the phone is. They are quoted only when they
+      // plainly disagree, so the copy can never say the model fits while refusing it.
+      const needGB = (textSizeMB / 1024).toFixed(1);
+      const spareGB = (room.budgetMB / 1024).toFixed(1);
+      const shortfall = textIsDirty && Number(needGB) > Number(spareGB)
+        ? `: it needs about ${needGB} GB and the phone can spare ${spareGB} GB right now`
+        : '';
       throw opts?.override
-        ? new Error('Not enough free memory to load this model, even after freeing other models. Close other apps or choose a smaller model.')
-        : new OverridableMemoryError('Not enough free memory to load this model. Close other apps or choose a smaller model.');
+        ? new Error(`Not enough free memory to load this model, even after freeing other models${shortfall}. Close other apps or choose a smaller model.`)
+        : new OverridableMemoryError(`Not enough free memory to load this model${shortfall}. Close other apps or choose a smaller model.`);
     }
     this.loadingState.text = true;
     this.notifyListeners();
@@ -196,11 +274,13 @@ class ActiveModelService {
       timeoutMs,
       override: !!opts?.override || modelResidencyManager.hasSessionOverride(modelId),
       loadedTextModelId: this.loadedTextModelId,
+      recordSelection: opts?.utility ? () => {} : id => useAppStore.getState().setActiveModelId(id),
       onLoaded: id => {
         this.setLoadedText(id);
         useAppStore.getState().setTextModelEvicted(false); // loaded → clear any prior eviction
         modelResidencyManager.register(
-          { key: 'text', type: 'text', modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty },
+          // Loaded as a copy (not in low-memory mode), the weights are dirty memory from now on.
+          { ...textSpec, dirtyMemory: textSpec.dirtyMemory || (textSpec.prefersCopy && !llmService.isLowMemoryMode()) },
           () => this.doUnloadTextModelLocked(true), // eviction keeps the selection
         );
       },
@@ -223,6 +303,11 @@ class ActiveModelService {
    * load-success (loaders), and cleared on load-failure/unload — so it can never drift from reality.
    */
   selectTextModel(modelId: string): void {
+    if (useAppStore.getState().activeModelId !== modelId) modelSelected('text', modelId);
+    this.markSelected(modelId);
+  }
+  /** Record the selection without reporting it: a cancelled switch going back is not a pick. */
+  private markSelected(modelId: string): void {
     const store = useAppStore.getState();
     store.setActiveModelId(modelId);
     store.setLastTextModelId(modelId); // remembered choice → routing reloads it on demand after eviction
@@ -301,6 +386,20 @@ class ActiveModelService {
     if (!model) {
       throw new Error('Model not found');
     }
+    await trackModelLoad({ ...imageModelFacts(model), residents: residentKeys() }, () =>
+      this.loadFoundImageModel(model, modelId, imageThreads, needsThreadReload, timeoutMs, opts),
+    );
+  }
+  // eslint-disable-next-line max-params
+  private async loadFoundImageModel(
+    model: ONNXImageModel,
+    modelId: string,
+    imageThreads: number,
+    needsThreadReload: boolean,
+    timeoutMs: number,
+    opts?: { override?: boolean },
+  ): Promise<void> {
+    const store = useAppStore.getState();
     // Integrity gate (B): a partial extraction crashes the native server as a misleading "backend unsupported" — throw typed error so the UI says "re-download".
     if (model.backend === 'mnn' || model.backend === 'qnn') {
       const integ = await validateImageModelDir(model.modelPath, model.backend);
@@ -325,7 +424,7 @@ class ActiveModelService {
       timeoutMs,
       loadedImageModelId: this.loadedImageModelId,
       onLoaded: (id, threads) => {
-        this.loadedImageModelId = id;
+        this.setLoadedImage(id);
         this.loadedImageModelThreads = threads;
         modelResidencyManager.register(
           // dirtyMemory: a resident CoreML/ONNX image model's working set can't be paged
@@ -333,12 +432,12 @@ class ActiveModelService {
           // os_proc RAM (budgetForSpec dirty-pressure), or a sidecar stacks onto its
           // generation spike and jetsams the app. Without this flag the resident-dirty
           // arm of the gate is a no-op.
-          { key: 'image', type: 'image', dirtyMemory: true, sizeMB: Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024)) },
+          { key: 'image', type: 'image', dirtyMemory: true, canEvict: () => !onnxImageGeneratorService.isGenerating(), sizeMB: Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024)) },
           () => this.doUnloadImageModelLocked(true), // eviction keeps the selection
         );
       },
       onError: () => {
-        this.loadedImageModelId = null;
+        this.setLoadedImage(null);
         this.loadedImageModelThreads = null;
       },
       onFinally: () => {
@@ -376,9 +475,11 @@ class ActiveModelService {
     this.notifyListeners();
     try {
       if (isNativeLoaded) {
-        await onnxImageGeneratorService.unloadModel();
+        if (!(await onnxImageGeneratorService.unloadModel())) {
+          throw new Error('The image model is still in use and could not be unloaded.');
+        }
       }
-      this.loadedImageModelId = null;
+      this.setLoadedImage(null);
       this.loadedImageModelThreads = null;
       if (!keepSelection) {
         store.setActiveImageModelId(null);
@@ -481,7 +582,7 @@ class ActiveModelService {
         this.setLoadedText(id);
       },
       setLoadedImageModelId: id => {
-        this.loadedImageModelId = id;
+        this.setLoadedImage(id);
       },
       setLoadedImageModelThreads: n => {
         this.loadedImageModelThreads = n;

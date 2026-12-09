@@ -16,6 +16,7 @@ import {
   emitSyncMutation,
   projectPutMutation,
 } from '../services/sync/mutation';
+import { itemDeleted, track } from '../services/analytics/analytics';
 
 interface ProjectState {
   projects: Project[];
@@ -121,6 +122,7 @@ export const useProjectStore = create<ProjectState>()(
           projects: [...state.projects, project],
         }));
         emitSyncMutation(projectPutMutation(project));
+        track('project_created');
 
         return project;
       },
@@ -163,6 +165,7 @@ export const useProjectStore = create<ProjectState>()(
           entityId: id,
           kind: 'delete',
         });
+        itemDeleted('project');
         return { ok: true };
       },
 
@@ -193,8 +196,10 @@ export const useProjectStore = create<ProjectState>()(
     {
       name: 'local-llm-project-storage',
       storage: projectStorage.storage,
-      onRehydrateStorage: () => (_state, error) => { if (!error) projectStorage.markHydrated(); },
+      onRehydrateStorage: projectStorage.onRehydrateStorage(),
+      merge: projectStorage.merge<ProjectState>(),
       partialize: (state): PersistedProjectState => ({ projects: state.projects }),
     },
   ),
 );
+projectStorage.attach(useProjectStore);

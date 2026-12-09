@@ -80,6 +80,8 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "ai.offgridmobile"
+    // The bundled chat model ships in the app bundle as two fast-follow AI packs (../bundled-model.gradle).
+    assetPacks = [":chat_model", ":chat_mmproj"]
     // java.time on API 24. minSdk is 24, but Instant/Duration and friends only exist from API 26, so the
     // Kotlin sync modules (screenshot watcher, directory source, downloads) would throw NoSuchMethodError on
     // Android 7 - a crash, not a lint nag. Desugaring backports them instead of us hand-rolling date
@@ -89,12 +91,23 @@ android {
         coreLibraryDesugaringEnabled true
     }
 
+    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
+    sourceSets.main.assets.srcDir("../../.video-build/hexagon-assets")
     defaultConfig {
-        applicationId "ai.offgridmobile"
+        // Google Play lists the app as co.getoffgridai (a new listing, 2 Dec 2026). The website, GitHub and every
+        // other store keep ai.offgridmobile so their installs still update. The Play AAB passes
+        // -PoffgridApplicationId=co.getoffgridai (fastlane android lanes, scripts/release.sh); everything else
+        // builds the default.
+        applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1791863375
-        versionName "0.0.114"
+        versionCode 1796375273
+        versionName "0.0.130"
+        // An engine pack fits only the llama.rn Java/JS bridge this APK carries (see enginepack/).
+        def llamaRn = new groovy.json.JsonSlurper().parse(file("../../node_modules/llama.rn/package.json"))
+        buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaRn.offgrid?.engineBridge ?: ''}\""
+        // ...and is taken only when its version is newer than the engine the APK bundles.
+        buildConfigField "String", "LLAMA_ENGINE_VERSION", "\"${llamaRn.version}\""
     }
     signingConfigs {
         debug {
@@ -146,11 +159,46 @@ android {
             // stores .so files inside the APK zip — File.exists() returns false for them and
             // exec() fails with EACCES (error=13) because you can't fork-exec from a zip entry.
             useLegacyPackaging = true
+            // The OpenCL engines link a Khronos loader stub; the phone's own libOpenCL.so must load instead.
+            excludes += ["**/libOpenCL.so"]
         }
     }
     aaptOptions {
-        // Prevent AAPT from compressing .gguf model files — they must be copied byte-for-byte
-        noCompress 'gguf'
+        // Prevent AAPT from compressing .gguf and .pte model files — they must be copied byte-for-byte
+        noCompress 'gguf', 'pte'
+    }
+}
+
+// The "with model" APK on GitHub releases: -PmodelInApk puts the bundled chat model's files inside the APK
+// under assets/<pack>/ (hard links to the packs' fetched files), so the app has it with no network at all.
+// BundledModelModule copies them out once and reports them as arrived packs. Without the flag (Play's
+// bundle, the plain APK) nothing changes.
+if (project.hasProperty("modelInApk")) {
+    def modelAssets = layout.buildDirectory.dir("model-in-apk/assets")
+    def packs = ["chat_model", "chat_mmproj"]
+    def linkModelIntoApk = tasks.register("linkModelIntoApk") {
+        dependsOn(packs.collect { ":${it}:fetchBundledModel" })
+        outputs.dir(modelAssets)
+        doLast {
+            packs.each { pack ->
+                def out = new File(modelAssets.get().asFile, pack)
+                out.mkdirs()
+                file("${rootDir}/${pack}/src/main/assets").eachFile { src ->
+                    def dest = new File(out, src.name)
+                    if (dest.exists() && dest.length() == src.length()) return
+                    dest.delete()
+                    try {
+                        java.nio.file.Files.createLink(dest.toPath(), src.toPath())
+                    } catch (Exception ignored) {
+                        java.nio.file.Files.copy(src.toPath(), dest.toPath())
+                    }
+                }
+            }
+        }
+    }
+    android.sourceSets.main.assets.srcDir(modelAssets)
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+        dependsOn(linkModelIntoApk)
     }
 }
 
@@ -171,6 +219,12 @@ dependencies {
         implementation jscFlavor
     }
 
+    // Play AI packs: the state and location of the bundled chat model's packs (bundledmodel/).
+    implementation("com.google.android.play:ai-delivery:0.2.0-beta01")
+
+    // Block Store: the device id and Pro licence outlive a reinstall on this phone (reinstall/).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
+
     // Coroutines for async operations (used by LocalDreamModule)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
@@ -178,7 +232,7 @@ dependencies {
     implementation("io.legere:pdfiumandroid:1.0.35")
 
     // LiteRT-LM on-device LLM inference (pinned — do not use latest.release)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
 
     // Download layer — Room + WorkManager + OkHttp
     def room_version = "2.8.2"
@@ -194,4 +248,26 @@ dependencies {
     testImplementation("org.mockito:mockito-core:5.11.0")
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0")
     testImplementation("androidx.test:core:1.6.1")
+}
+
+// Native video setup is shared by command-line, IDE, and CI builds.
+// Configure tasks need the source tree before CMake evaluates it.
+def videoRoot = rootProject.projectDir.parentFile
+def prepareVideoRuntime = tasks.register("prepareVideoRuntime", Exec) {
+    workingDir videoRoot
+    commandLine "bash", new File(videoRoot, "scripts/prepare-video-runtime.sh").absolutePath, "--android"
+    inputs.files(fileTree(new File(videoRoot, "scripts/video")), new File(videoRoot, "scripts/prepare-video-runtime.sh"))
+    outputs.files(new File(videoRoot, ".video-build/runtime-ready"), new File(videoRoot, ".video-build/shaderc/bin/glslc"),
+        new File(videoRoot, ".video-build/hexagon-runtime/htp_iface_stub.c"), new File(videoRoot, ".video-build/hexagon-runtime/htp_iface.h"))
+    outputs.dir(new File(videoRoot, ".video-build/hexagon-assets/video-hexagon"))
+}
+// JVM unit tests never load the native video engine. Building it needs the shader compiler and
+// the Hexagon SDK, so a unit-test-only invocation (CI's Android test step) skips it.
+def unitTestsOnly = !gradle.startParameter.taskNames.isEmpty() &&
+    gradle.startParameter.taskNames.every { it.toLowerCase().contains("unittest") }
+tasks.configureEach { task ->
+    if (unitTestsOnly) return
+    if (task.name.startsWith("configureCMake") || (task.name.startsWith("merge") && task.name.endsWith("Assets"))) task.dependsOn(prepareVideoRuntime)
+    // The release JS bundle reads the project root, where the video runtime writes .video-build.
+    if (task.name.startsWith("createBundle") && task.name.endsWith("JsAndAssets")) task.mustRunAfter(prepareVideoRuntime)
 }

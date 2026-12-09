@@ -603,6 +603,16 @@ describe('appStore', () => {
       expect(images[1].prompt).toBe('First');
     });
 
+    it('addGeneratedImage keeps one entry per image id', () => {
+      const { addGeneratedImage } = useAppStore.getState();
+      const image = createGeneratedImage({ prompt: 'Once' });
+
+      addGeneratedImage(image);
+      addGeneratedImage({ ...image });
+
+      expect(getAppState().generatedImages.map(item => item.id)).toEqual([image.id]);
+    });
+
     it('removeGeneratedImage removes by ID', () => {
       const { addGeneratedImage, removeGeneratedImage } =
         useAppStore.getState();
@@ -795,6 +805,31 @@ describe('appStore', () => {
         (useAppStore.getState().settings as any).modelLoadingStrategy,
       ).toBeUndefined();
 
+      await AsyncStorage.removeItem('local-llm-app-storage');
+    });
+
+    it('takes a model\'s reasoning out of saved video prompts, and leaves plain prompts alone', async () => {
+      const AsyncStorage = require('@react-native-async-storage/async-storage');
+      // An older build kept a thinking model's whole rewrite as the clip's prompt (and so its title).
+      const clip = (id: string, prompt: string) => ({ id, prompt, videoPath: `/v/${id}.mp4`, createdAt: '2026-11-03T10:00:00.000Z' });
+      await AsyncStorage.setItem('local-llm-app-storage', JSON.stringify({
+        state: {
+          generatedVideos: [
+            clip('answered', '<think>The user wants calm water.</think>A sailboat drifts at sunset.'),
+            clip('cut-off', '<think>The user wants a car on a wet road'),
+            clip('plain', 'A dog running on a beach.'),
+          ],
+        },
+        version: 0,
+      }));
+
+      await (useAppStore as any).persist.rehydrate();
+
+      expect(useAppStore.getState().generatedVideos.map(video => video.prompt)).toEqual([
+        'A sailboat drifts at sunset.',
+        'The user wants a car on a wet road',
+        'A dog running on a beach.',
+      ]);
       await AsyncStorage.removeItem('local-llm-app-storage');
     });
   });
@@ -1344,6 +1379,20 @@ describe('appStore', () => {
         p: any,
         c: any,
       ) => any;
+
+    it('an install from before onboarding asked keeps no picks, and finished onboarding stays finished', () => {
+      const merge = getMergeFn();
+      const result = merge({ hasCompletedOnboarding: true }, useAppStore.getState());
+      expect(result.onboardingPicks).toBeNull();
+      expect(result.hasCompletedOnboarding).toBe(true);
+    });
+
+    it('saved picks come back, and unreadable ones become none', () => {
+      const merge = getMergeFn();
+      const picks = { groups: ['chat', 'create'], parts: ['chat', 'images'] };
+      expect(merge({ onboardingPicks: picks }, useAppStore.getState()).onboardingPicks).toEqual(picks);
+      expect(merge({ onboardingPicks: { groups: 'chat' } }, useAppStore.getState()).onboardingPicks).toBeNull();
+    });
 
     it('migrates missing cacheType with flashAttn=true to q8_0', () => {
       const merge = getMergeFn();

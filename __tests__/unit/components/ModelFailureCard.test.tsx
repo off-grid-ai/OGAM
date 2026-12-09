@@ -7,14 +7,6 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 
-jest.mock('../../../src/components/AnimatedPressable', () => {
-  const { TouchableOpacity } = require('react-native');
-  return {
-    AnimatedPressable: ({ children, onPress, testID }: any) => (
-      <TouchableOpacity testID={testID} onPress={onPress}>{children}</TouchableOpacity>
-    ),
-  };
-});
 
 import { ModelFailureCard } from '../../../src/components/ModelFailureCard';
 import { useModelFailureStore, type ModelFailure } from '../../../src/stores/modelFailureStore';
@@ -66,4 +58,20 @@ describe('ModelFailureCard — Load Anyway affordance', () => {
     fireEvent.press(getByTestId('model-failure-load-anyway-tts'));
     expect(onLoadAnyway).toHaveBeenCalledTimes(1);
   });
+
+  it('the close control removes the card, with or without an owner to tell', () => {
+    push({ modelType: 'text' });
+    push({ modelType: 'image', onDismiss: () => useModelFailureStore.getState().report({
+      id: 'note', modelType: 'tts', severity: 'warning', title: 'Owner told', message: 'The image owner let go.',
+    }) });
+    const { getByTestId, queryByTestId, getByText } = render(<ModelFailureCard />);
+
+    fireEvent.press(getByTestId('model-failure-dismiss-text'));
+    expect(queryByTestId('model-failure-text')).toBeNull();
+
+    fireEvent.press(getByTestId('model-failure-dismiss-image'));
+    expect(queryByTestId('model-failure-image')).toBeNull();
+    expect(getByText('The image owner let go.')).toBeTruthy();
+  });
 });
+

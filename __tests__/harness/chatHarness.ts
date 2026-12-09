@@ -34,16 +34,28 @@ export const routeHolder: { params: Record<string, unknown> } = { params: {} };
 
 export interface ChatHarnessOptions {
   engine: 'llama' | 'litert';
+  /**
+   * 'real': the screens mount inside the app's own NavigationContainer and AppNavigator, so routes,
+   * focus and navigate are the real ones. The test file calls `jest.unmock('@react-navigation/native')`
+   * and declares no navigation mock; Home, the model picker and Chat are reached as a person reaches them.
+   */
+  navigation?: 'real';
+  /** Suggest a next message after each reply (Chat settings). Off unless a test is about it: it is one
+   *  more model call after every reply, and the other tests count and read the chat's own calls. */
+  nextMessageSuggestions?: boolean;
   /** 'ios' surfaces the Metal accelerator path for llama; default 'android'. */
   platform?: 'ios' | 'android';
   ram?: RamProfile;
-  /** Make the (LiteRT) model vision-capable so the attach-photo gesture is allowed. */
+  /** Make the model vision-capable so the attach-photo gesture is allowed: LiteRT carries vision in the
+   *  bundle; llama gets a projector file beside its weights and a native projector that starts. */
   vision?: boolean;
   /** Make the (LiteRT) model audio-capable (liteRTAudio) — so supportsDirectAudio() is true and chat-mode
    *  hold-to-talk exercises the direct-audio recording path (not the whisper-realtime path). */
   audio?: boolean;
   /** Install the driveable whisper.rn STT fake (for chat-mode voice input flows). */
   whisper?: boolean;
+  /** (llama) A llama.rn audio projector starts, as Qwen3-ASR's does (speech-to-text on llama.rn). */
+  llamaAudio?: boolean;
   /** Install the stateful background-download native fake (drive DownloadProgress/Complete/Error
    *  events through the real backgroundDownloadService — e.g. an in-flight STT model download). */
   download?: boolean;
@@ -63,10 +75,136 @@ export interface ChatHarnessOptions {
   modelFileSizeBytes?: number;
   /** Place a second downloaded model at the native storage boundary for fallback journeys. */
   backupModel?: boolean;
+  /** More downloaded models (record + file on disk), listed after the main one — e.g. a model too big
+   *  for the device's RAM, to switch to from the chat's model sheet. */
+  extraModels?: Array<{ id: string; name: string; fileName: string; fileSizeBytes: number; engine?: 'llama' | 'litert' }>;
+  /** The absolute path the main model's saved record names, when it differs from where the file is now:
+   *  iOS moves the app's folder on reinstall and update, so a record saved earlier names the OLD folder
+   *  while the file sits under the current one. Default: the current path. */
+  storedModelFilePath?: string;
   /** (llama) GGUF chat_template on the model context's metadata — drives the REAL Thinking-capability
    *  detection. Omit for the reasoning-capable default; pass a marker-free template (Mistral's tool-use
    *  template) to model a model that does NOT support thinking so the Thinking toggle stays hidden. */
   chatTemplate?: string;
+  /** Launch with the FIRST read of this AsyncStorage key failing (an unreadable store on device), as
+   *  `relaunchApp` does. Pair with `closeApp()` first to model a relaunch onto persisted storage. */
+  failFirstReadOf?: string;
+  /** This launch is a RELAUNCH onto saved storage (after closeApp()): the model the user picked before is
+   *  still selected, so Home shows it and there is no picker tap; the user goes straight to New Chat. */
+  relaunched?: boolean;
+  /** (llama) GGUF header fields the native metadata reader returns for the model file. */
+  llamaModelInfo?: Record<string, unknown>;
+  /** Device identity leaves (see InstallOpts): getHardware() and the SoC model. */
+  deviceHardware?: string;
+  socModel?: string;
+}
+
+/**
+ * The chat as the user reads it: every rendered message bubble, top to bottom, as `role: text`
+ * (the bubble's visible strings joined by a space). Scoped to the bubbles, so the header title
+ * (which repeats the first question) never counts as a message. Assert the whole thread with it:
+ * order, what is shown, and what is not.
+ */
+export function renderedThread(view: { queryAllByTestId: (id: RegExp) => unknown[] }): string[] {
+  type Node = { props?: { testID?: string }; children?: Array<Node | string> };
+  const textOf = (node: Node | string): string[] =>
+    typeof node === 'string' ? [node] : (node.children ?? []).flatMap(textOf);
+  return (view.queryAllByTestId(/^(user|assistant)-message$/) as Node[]).map(bubble => {
+    const role = bubble.props?.testID === 'user-message' ? 'user' : 'assistant';
+    const text = textOf(bubble).map(t => t.trim()).filter(Boolean).join(' ');
+    return `${role}: ${text}`;
+  });
+}
+
+/** The AsyncStorage key the chat store saves conversations under. */
+export const CHAT_STORE_KEY = 'local-llm-chat-storage';
+
+/**
+ * BOUNDARY: the next read of `key` from AsyncStorage fails, once, as an unreadable store does on device;
+ * every other read, and every later read of `key`, goes to the stored data. Patches the AsyncStorage
+ * module of the CURRENT module graph, so call it after a module reset and before the stores are required.
+ * Resolves `failed` once the failing read has been answered.
+ */
+export function failFirstStorageRead(key: string): { failed: Promise<void> } {
+  const mod = require('@react-native-async-storage/async-storage');
+  const AsyncStorage = mod.default ?? mod;
+  const read = AsyncStorage.getItem.getMockImplementation() as (k: string) => Promise<string | null>;
+  let signal: () => void = () => {};
+  const failed = new Promise<void>(resolve => {
+    signal = resolve;
+  });
+  let pending = true;
+  AsyncStorage.getItem.mockImplementation((k: string) => {
+    if (pending && k === key) {
+      pending = false;
+      setTimeout(signal, 0);
+      return Promise.reject(new Error(`I/O error reading ${k}`));
+    }
+    return read(k);
+  });
+  return { failed };
+}
+
+/**
+ * Close the app: stop any reply in flight, unmount every screen, and wait until the chat store's last
+ * write is durable — what is in AsyncStorage is what a relaunch finds.
+ */
+export async function closeApp(): Promise<void> {
+  const g = globalThis as unknown as {
+    __GEN_CLEANUP__?: () => Promise<void>;
+    __RTL_CLEANUP__?: () => void;
+  };
+  await g.__GEN_CLEANUP__?.();
+  g.__RTL_CLEANUP__?.();
+  const { waitForChatPersistence } = require('../../src/stores/chatStore');
+  await waitForChatPersistence();
+}
+
+/**
+ * fixture (a) — relaunch the app onto its persisted storage. Closes the app (closeApp), then starts a
+ * fresh module graph over a fresh native boundary (llama + filesystem fakes; the in-memory disk starts
+ * empty, AsyncStorage keeps what was saved). The stores hydrate the way they do at launch — from storage,
+ * as they are created; nothing is seeded. `failFirstReadOf` makes that launch's first read of one key fail.
+ *
+ * For a relaunch that goes on to chat with a model, call closeApp() and then
+ * setupChatScreen({ ..., failFirstReadOf }) instead: that is the same fresh launch, plus picking the model.
+ */
+export async function relaunchApp(relaunch: { failFirstReadOf?: string } = {}) {
+  await closeApp();
+  installNativeBoundary({ llama: true, fs: true });
+  const readFailure = relaunch.failFirstReadOf
+    ? failFirstStorageRead(relaunch.failFirstReadOf)
+    : undefined;
+  const React = require('react');
+  const rtl = requireRTL();
+  const { useChatStore } = require('../../src/stores');
+  if (readFailure) await readFailure.failed;
+  else await rtl.waitFor(() => expect(useChatStore.persist.hasHydrated()).toBe(true));
+  await rtl.act(() => new Promise(resolve => setTimeout(resolve, 0)));
+  // The relaunched app itself is mounted with real navigation: the list and the chat are its routes.
+  const nav = require('@react-navigation/native');
+  const navRef = nav.createNavigationContainerRef();
+  const { useAppStore } = require('../../src/stores');
+  await rtl.waitFor(() => expect(useAppStore.persist.hasHydrated()).toBe(true));
+  return {
+    React,
+    rtl,
+    /** Mount the relaunched app on the Chats tab. */
+    renderChatList() {
+      const { AppNavigator } = require('../../src/navigation');
+      const app = rtl.render(
+        React.createElement(nav.NavigationContainer, { ref: navRef }, React.createElement(AppNavigator)),
+      );
+      rtl.act(() => navRef.navigate('Main', { screen: 'ChatsTab' }));
+      return app;
+    },
+    /** Tap a chat's row on the mounted chat list; the app opens that chat. Returns the app's view. */
+    async openChatFromList(list: ReturnType<typeof rtl.render>, title: string) {
+      rtl.fireEvent.press(list.getByText(title));
+      await rtl.waitFor(() => expect(navRef.getCurrentRoute()?.name).toBe('Chat'));
+      return list;
+    },
+  };
 }
 
 export async function setupChatScreen(opts: ChatHarnessOptions) {
@@ -75,11 +213,18 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
   const boundary = installNativeBoundary({
     llama: opts.engine === 'llama',
     llamaChatTemplate: opts.chatTemplate,
+    llamaModelInfo: opts.llamaModelInfo,
+    llamaVision: opts.engine === 'llama' && opts.vision,
+    llamaAudio: opts.engine === 'llama' && opts.llamaAudio,
+    deviceHardware: opts.deviceHardware,
+    socModel: opts.socModel,
     fs: true,
     ram,
     whisper: opts.whisper,
     download: opts.download,
   });
+  // The storage read must fail before any store is required: a store reads its saved state as it is created.
+  if (opts.failFirstReadOf) failFirstStorageRead(opts.failFirstReadOf);
 
   // Global boundary polyfill: React 19's error reporter calls window.dispatchEvent; in the node test
   // env there is no window, so an unrelated crash would mask real errors. This is a jsdom/global shim,
@@ -121,11 +266,19 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
   // A realistic small model (2GB) is device-faithful and loads under the budget; memory/OOM tests set
   // their own explicit sizes + RAM profiles and are unaffected.
   const fileSize = opts.modelFileSizeBytes ?? 2 * 1024 * 1024 * 1024;
+  // A llama vision model has its projector file beside the weights, linked on the record.
+  const mmProjFileName = opts.engine === 'llama' && opts.vision ? `mmproj-${fileName}` : undefined;
+  if (mmProjFileName) boundary.fs!.seedFile(`${docs}/models/${mmProjFileName}`, 100 * 1024 * 1024);
   const model = createDownloadedModel({
     id: 'm',
+    ...(mmProjFileName && {
+      mmProjPath: `${docs}/models/${mmProjFileName}`,
+      mmProjFileName,
+      mmProjFileSize: 100 * 1024 * 1024,
+    }),
     name: opts.modelName ?? 'Test Model',
     engine: opts.engine,
-    filePath: modelPath,
+    filePath: opts.storedModelFilePath ?? modelPath,
     fileName,
     fileSize,
     liteRTVision: opts.vision,
@@ -141,6 +294,14 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       filePath: backupPath, fileName: backupFileName, fileSize: fileSize / 2,
     }));
   }
+  for (const extra of opts.extraModels ?? []) {
+    const extraPath = `${docs}/models/${extra.fileName}`;
+    boundary.fs!.seedFile(extraPath, 500 * 1024 * 1024);
+    downloadedModels.push(createDownloadedModel({
+      id: extra.id, name: extra.name, engine: extra.engine ?? opts.engine,
+      filePath: extraPath, fileName: extra.fileName, fileSize: extra.fileSizeBytes,
+    }));
+  }
   await AsyncStorage.setItem(
     '@local_llm/downloaded_models',
     JSON.stringify(downloadedModels),
@@ -152,6 +313,8 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
   // gesture in tests. The tour is unrelated to any behavior under test, so mark it done up front.
 
   useAppStore.setState({ checklistDismissed: true });
+  // Boundary: the suggested next message is a setting a person turns on or off; it stays off unless asked.
+  useAppStore.getState().updateSettings({ chatSuggestions: opts.nextMessageSuggestions === true });
 
   // Activate PRO (audio/voice mode header toggle, audio layout, TTS, MCP) via the real bootstrap BEFORE any
   // screen mounts, so pro slots render in Home + ChatScreen. Reusable seam (proHarness.installPro).
@@ -160,36 +323,104 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     await installPro();
   }
 
+  // Real navigation: the app opens where a returning person's app opens, on Home. Onboarding was finished
+  // on an earlier launch (the store action Onboarding calls), and the downloaded model is known the way
+  // Home learns it (modelManager), so AppNavigator's first route is Main, as on device.
+  const realNav = opts.navigation === 'real';
+  const nav = realNav ? require('@react-navigation/native') : undefined;
+  const navRef = nav?.createNavigationContainerRef();
+  const appShell = (beside: React.ReactElement | null = null): React.ReactElement => {
+    const { AppNavigator } = require('../../src/navigation');
+    const { getSlot, SLOTS } = require('../../src/bootstrap/slotRegistry');
+    const AppRoot = opts.pro ? getSlot(SLOTS.appRoot) : undefined;
+    // One host root, as App.tsx has: RNTL queries from the first host root, so an element mounted beside
+    // the app (mountBeside) is only found inside it.
+    const { View } = require('react-native');
+    return React.createElement(
+      View,
+      { style: { flex: 1 } },
+      AppRoot ? React.createElement(AppRoot, {}) : null,
+      React.createElement(nav.NavigationContainer, { ref: navRef }, React.createElement(AppNavigator)),
+      beside,
+    );
+  };
+  /**
+   * Real navigation: a screen or section rendered on its own (the tools list, a settings section) sits as
+   * the one screen of a real React Navigation stack, so its useNavigation / useFocusEffect are the
+   * library's own, not a stub. Without real navigation it renders as before.
+   */
+  const inNavigator = (element: React.ReactElement): React.ReactElement => {
+    if (!realNav) return element;
+    const { createNativeStackNavigator } = require('@react-navigation/native-stack');
+    const Stack = createNativeStackNavigator();
+    return React.createElement(
+      nav.NavigationContainer,
+      null,
+      React.createElement(
+        Stack.Navigator,
+        { screenOptions: { headerShown: false } },
+        React.createElement(Stack.Screen, { name: 'Host' }, () => element),
+      ),
+    );
+  };
+  /**
+   * Real navigation: RNTL fires events only into its current screen, the last render. A section rendered
+   * in its own root (renderAside) takes that over, so when it is unmounted the app shell is the screen again;
+   * otherwise every later tap on the app would be dropped without a word.
+   */
+  let shell: ReturnType<typeof rtl.render> | undefined;
+  const backToShell = () => {
+    if (shell) require('@testing-library/react-native/build/screen').setRenderResult(shell);
+  };
+  const renderAside = (element: React.ReactElement) => {
+    const aside = rtl.render(inNavigator(element));
+    const unmount = aside.unmount;
+    aside.unmount = () => {
+      unmount();
+      backToShell();
+    };
+    return aside;
+  };
+  if (realNav) {
+    const { modelManager } = require('../../src/services');
+    useAppStore.getState().setDownloadedModels(await modelManager.getDownloadedModels());
+    useAppStore.getState().setOnboardingComplete(true);
+  }
+
   // GESTURE: mount the real Home screen — its REAL hydration loads the record — then open the picker and TAP
   // the model row. The real handleSelectTextModel sets it active (no setState activeModelId shortcut).
-  const home = rtl.render(
-    React.createElement(HomeScreen, {
-      navigation: {
-        navigate: () => {},
-        goBack: () => {},
-        setOptions: () => {},
-        addListener: () => () => {},
-      },
-    }),
-  );
+  const home = realNav
+    ? (shell = rtl.render(appShell()))
+    : rtl.render(
+        React.createElement(HomeScreen, {
+          navigation: {
+            navigate: () => {},
+            goBack: () => {},
+            setOptions: () => {},
+            addListener: () => () => {},
+          },
+        }),
+      );
   await rtl.waitFor(
     () => {
       expect(useAppStore.getState().downloadedModels.length).toBeGreaterThan(0);
     },
     { timeout: 4000 },
   );
-  rtl.fireEvent.press(
-    await rtl.waitFor(() => home.getByTestId('browse-models-button')),
-  );
-  const rows = await rtl.waitFor(
-    () => {
-      const r = home.queryAllByTestId(/^text-model-row-/);
-      expect(r.length).toBeGreaterThan(0);
-      return r;
-    },
-    { timeout: 4000 },
-  );
-  rtl.fireEvent.press(rows[0]);
+  if (!opts.relaunched) {
+    rtl.fireEvent.press(
+      await rtl.waitFor(() => home.getByTestId('browse-models-button')),
+    );
+    const rows = await rtl.waitFor(
+      () => {
+        const r = home.queryAllByTestId(/^text-model-row-/);
+        expect(r.length).toBeGreaterThan(0);
+        return r;
+      },
+      { timeout: 4000 },
+    );
+    rtl.fireEvent.press(rows[0]);
+  }
   await rtl.waitFor(
     () => {
       expect(useAppStore.getState().activeModelId).toBe('m');
@@ -199,10 +430,13 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
 
   // GESTURE: with the model now selected, tap "New Chat" on Home — the real way a user starts a chat. A new
   // chat has NO conversation yet; it is created on the first message (real app behavior). No createConversation.
-  rtl.fireEvent.press(
-    await rtl.waitFor(() => home.getByTestId('new-chat-button')),
-  );
-  home.unmount();
+  // Real navigation keeps the app mounted and waits on Home: render() taps New Chat, so the chat screen
+  // mounts when the test opens it, after the test has set up the device (a denied mic, a seeded chat).
+  const newChatButton = await rtl.waitFor(() => home.getByTestId('new-chat-button'));
+  if (!realNav) {
+    rtl.fireEvent.press(newChatButton);
+    home.unmount();
+  }
 
   // Load via the REAL load path (the app loads lazily on the first send; we trigger the same path so the
   // readiness gate passes deterministically). This is the real native-faked load, not a state shortcut.
@@ -246,7 +480,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       const { ToolsScreen } = require('../../src/screens/ToolsScreen');
       const { Switch } = require('react-native');
 
-      const tools = rtl.render(React.createElement(ToolsScreen, {}));
+      const tools = renderAside(React.createElement(ToolsScreen, {}));
       const row = tools.getByTestId(`tool-picker-row-${toolId}`);
       // The RN Switch toggles via onValueChange (not press) — locate it in the row and flip it.
       rtl.fireEvent(
@@ -265,7 +499,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       const {
         TextGenerationSection,
       } = require('../../src/components/GenerationSettingsModal/TextGenerationSection');
-      const s = rtl.render(React.createElement(TextGenerationSection, {}));
+      const s = renderAside(React.createElement(TextGenerationSection, {}));
       if (!s.queryByTestId(`setting-${key}-value-button`)) {
         rtl.fireEvent.press(s.getByTestId('modal-text-advanced-toggle'));
       }
@@ -415,7 +649,9 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
         parent?: PressNode | null;
       };
       await rtl.act(async () => {
-        const xIcons = this.view!.root.findAll(
+        // Inside the chat screen only: the whole app (real navigation) has other "x" icons.
+        const chat = this.view!.queryAllByTestId('chat-screen')[0] ?? this.view!.root;
+        const xIcons = chat.findAll(
           (n: PressNode) =>
             n.type === 'Icon' && (n.props as { name?: string })?.name === 'x',
         );
@@ -481,9 +717,13 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     },
 
     /**
-     * REAL attach-photo gesture: open the attach popover, tap "Photo" — the (faked) native image picker
-     * returns an image, which the real useAttachments hook adds as a pending attachment. Requires a
-     * vision-capable model (setupChatScreen({vision:true})), else the app alerts instead of attaching.
+     * REAL attach-photo gesture: open the attach popover, tap "Choose photo" (or "Take photo") — the
+     * (faked) native image picker returns an image, which the real useAttachments hook adds as a pending
+     * attachment. Requires a vision-capable model (setupChatScreen({vision:true})); without one the menu
+     * shows a single "Photo" row that alerts instead of attaching.
+     * The two sources matter for a MULTI-image turn: the faked library returns one fixed uri every time,
+     * so two library picks are indistinguishable from one image arriving twice. The camera returns a
+     * different uri, which is what makes "both images reached the engine" an assertion rather than a hope.
      */
     async attachImageViaUI(source: 'library' | 'camera' = 'library') {
       const view = this.view!;
@@ -491,19 +731,11 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
         await rtl.waitFor(() => view.getByTestId('attach-button')),
       );
       rtl.fireEvent.press(
-        await rtl.waitFor(() => view.getByTestId('attach-photo')),
-      );
-      // Android: attach-photo opens a "Choose image source" alert — tap "Photo Library" or "Camera" (both
-      // real gestures), which (after a short delay) launches the faked picker and adds the attachment.
-      // The two sources matter for a MULTI-image turn: the faked library returns one fixed uri every time,
-      // so two library picks are indistinguishable from one image arriving twice. The camera returns a
-      // different uri, which is what makes "both images reached the engine" an assertion rather than a hope.
-      rtl.fireEvent.press(
         await rtl.waitFor(() =>
-          view.getByText(source === 'camera' ? 'Camera' : 'Photo Library'),
+          view.getByTestId(source === 'camera' ? 'attach-camera' : 'attach-library'),
         ),
       );
-      await this.settle(400); // the handler defers pickFromLibrary via setTimeout(300)
+      await this.settle(50); // let the async picker resolve and the attachment render
       await rtl.waitFor(() => {
         expect(view.queryByTestId('attachments-container')).not.toBeNull();
       });
@@ -518,9 +750,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       const {
         ShowGenerationDetailsToggle,
       } = require('../../src/components/settings/textGenAdvancedSections');
-      const s = rtl.render(
-        React.createElement(ShowGenerationDetailsToggle, {}),
-      );
+      const s = renderAside(React.createElement(ShowGenerationDetailsToggle, {}));
       rtl.fireEvent.press(s.getByTestId('show-gen-details-on-button'));
       s.unmount();
     },
@@ -542,7 +772,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
         75 * 1024 * 1024,
       );
       await useWhisperStore.getState().refreshPresentModels(); // real disk scan → present
-      const t = rtl.render(React.createElement(TranscriptionModelsTab, {}));
+      const t = renderAside(React.createElement(TranscriptionModelsTab, {}));
       await rtl.waitFor(
         () => {
           expect(useWhisperStore.getState().presentModelIds).toContain(modelId);
@@ -564,6 +794,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     /** Start a real chat-mode mic gesture. Tests can release it as a hold or keep it pressed. */
     async tapMic() {
       const view = this.view!;
+      await this.settle(require('../../src/components/ChatInput/useStopTapGuard').STOP_TAP_GRACE_MS); // past the late-Stop grace
       const btn = await rtl.waitFor(() =>
         view.getByTestId('voice-record-button'),
       );
@@ -592,6 +823,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     /** One short tap: start recording and lock it until the next tap. */
     async tapMicOnce() {
       const view = this.view!;
+      await this.settle(require('../../src/components/ChatInput/useStopTapGuard').STOP_TAP_GRACE_MS); // past the late-Stop grace
       const btn = await rtl.waitFor(() =>
         view.getByTestId('voice-record-button'),
       );
@@ -722,6 +954,10 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       // BOUNDARY: the whisper model transcribes the recorded audio file to this text.
       boundary.whisper!.setFileTranscript(transcript);
       const btn = () => view.getByTestId('voice-record-button-audio');
+      // A person reaching for the mic after a reply takes longer than the late-Stop grace
+      // (useStopTapGuard); a tap inside it is a late Stop tap and starts nothing.
+      const { STOP_TAP_GRACE_MS } = require('../../src/components/ChatInput/useStopTapGuard');
+      await this.settle(STOP_TAP_GRACE_MS);
       rtl.fireEvent.press(await rtl.waitFor(btn)); // tap: start recording
       await this.settle(50);
       rtl.fireEvent.press(await rtl.waitFor(btn)); // tap: stop & send → transcribeFile → onTranscript → send
@@ -729,9 +965,63 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
 
     /** Mount the real ChatScreen (plus the real app.root slot when pro is active, so the TTS EngineBridge
      *  mounts and the voice engine can load over the executorch fake — the same slot App.tsx renders). */
+    /** Wrap an element rendered on its own so it has real navigation (see inNavigator above). */
+    inNavigator,
+    /** Render a section on its own, with real navigation; unmounting it makes the app the screen again. */
+    renderAside,
+
     render() {
+      if (realNav) {
+        // The app is already mounted on Chat (New Chat opened it); a chat chosen by the test opens there.
+        backToShell();
+        this.view = home;
+        const params = require('./chatHarness').routeHolder.params;
+        if (Object.keys(params).length) rtl.act(() => navRef.navigate('Chat', params));
+        else if (navRef.getCurrentRoute()?.name !== 'Chat') rtl.fireEvent.press(home.getByTestId('new-chat-button'));
+        return this.view;
+      }
       this.view = rtl.render(this.screenTree());
       return this.view;
+    },
+
+    /**
+     * Real navigation only: go to one of the app's routes (ModelSettings, StorageSettings, ...) in the
+     * mounted app, as a tap that navigates there does, and return the app's view.
+     */
+    async openScreen(name: string, params?: Record<string, unknown>) {
+      if (!realNav) throw new Error("openScreen needs setupChatScreen({ navigation: 'real' })");
+      await rtl.act(async () => navRef.navigate(name, params));
+      await rtl.waitFor(() => expect(navRef.getCurrentRoute()?.name).toBe(name));
+      this.view = home;
+      return home;
+    },
+
+    /**
+     * Real navigation only: mount an element beside the app, as one more child of the app's root (a probe
+     * that reads the stores). The app stays mounted where it is.
+     */
+    mountBeside(element: React.ReactElement) {
+      if (!realNav) throw new Error("mountBeside needs setupChatScreen({ navigation: 'real' })");
+      shell!.rerender(appShell(element));
+    },
+
+    /** Real navigation only: open one of Home's tabs (ChatsTab, ProjectsTab, ...), as tapping it does. */
+    async openTab(tab: string) {
+      if (!realNav) throw new Error("openTab needs setupChatScreen({ navigation: 'real' })");
+      await rtl.act(async () => navRef.navigate('Main', { screen: tab }));
+      await rtl.waitFor(() => expect(navRef.getCurrentRoute()?.name).toBe(tab));
+      this.view = home;
+      return home;
+    },
+
+    /** Real navigation only: open the Chats tab in the mounted app; returns the app's view. */
+    openChatList() {
+      return this.openTab('ChatsTab');
+    },
+
+    /** Real navigation only: the route the app is on (the leaf route, inside Home's tabs). */
+    currentRoute(): string | undefined {
+      return navRef?.getCurrentRoute()?.name;
     },
 
     /** The mounted tree: ChatScreen, plus the app.root slot when pro is active. Fresh elements each call. */
@@ -755,6 +1045,14 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
      * still in flight in the composer (a transcription, a send) stays alive across the switch.
      */
     async openConversation(conversationId?: string) {
+      if (realNav) {
+        // The native stack keeps the Chat screen and hands it the new params.
+        await rtl.act(async () => navRef.navigate('Chat', conversationId ? { conversationId } : {}));
+        await rtl.waitFor(() => {
+          expect(useChatStore.getState().activeConversationId).toBe(conversationId ?? null);
+        });
+        return;
+      }
       // The screen reads the route through the module registry the harness reset into, which holds its
       // own copy of this module; set the params there.
       require('./chatHarness').routeHolder.params = conversationId ? { conversationId } : {};
@@ -763,6 +1061,37 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       });
       await rtl.waitFor(() => {
         expect(useChatStore.getState().activeConversationId).toBe(conversationId ?? null);
+      });
+    },
+
+    /**
+     * Leave this chat for Home and tap New Chat, as the user does: the chat screen closes, Home's real
+     * New Chat button opens a fresh chat screen with no conversation (created on the first send).
+     */
+    async newChatViaHome() {
+      if (realNav) {
+        // Back to Home with the chat's own Back button, then Home's real New Chat button.
+        rtl.fireEvent.press(home.getByLabelText('Back'));
+        await rtl.waitFor(() => expect(navRef.getCurrentRoute()?.name).toBe('HomeTab'));
+        rtl.fireEvent.press(await rtl.waitFor(() => home.getByTestId('new-chat-button')));
+        await rtl.waitFor(() => {
+          expect(navRef.getCurrentRoute()?.name).toBe('Chat');
+          expect(useChatStore.getState().activeConversationId).toBeNull();
+        });
+        return;
+      }
+      this.view?.unmount();
+      const homeView = rtl.render(
+        React.createElement(HomeScreen, {
+          navigation: { navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} },
+        }),
+      );
+      rtl.fireEvent.press(await rtl.waitFor(() => homeView.getByTestId('new-chat-button')));
+      homeView.unmount();
+      require('./chatHarness').routeHolder.params = {};
+      this.render();
+      await rtl.waitFor(() => {
+        expect(useChatStore.getState().activeConversationId).toBeNull();
       });
     },
 
@@ -888,6 +1217,49 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       else boundary.litert.scriptTurn(scripted as { content?: string });
       await this.openActionMenu('assistant', via);
       rtl.fireEvent.press(this.view!.getByTestId('action-retry'));
+    },
+
+    /**
+     * Switch this chat to a REMOTE (OpenAI-compatible) model the way the user does: a Desktop server is
+     * added and its model list discovered (the network is the boundary: `/v1/models` answers over a fake
+     * fetch), then the user opens the chat's model selector and taps the remote model. Replies then come
+     * over the streaming XHR boundary: queue each with remoteHarness.installRemoteStream before the send.
+     * Returns a cleanup that restores fetch and removes the server.
+     */
+    async selectRemoteModelViaUI(remote: { modelId?: string; endpoint?: string } = {}) {
+      const { modelId = 'gemini', endpoint = 'http://localhost:1234' } = remote;
+      const view = this.view!;
+      const { remoteServerManager } = require('../../src/services/remoteServerManager');
+      const { useRemoteServerStore } = require('../../src/stores');
+      const originalFetch = global.fetch;
+      global.fetch = (async (input: RequestInfo | URL) => {
+        if (String(input).includes('/v1/models')) {
+          return {
+            ok: true,
+            json: async () => ({
+              object: 'list',
+              data: [{ id: modelId, object: 'model', owned_by: 'test', kind: 'chat' }],
+            }),
+          } as Response;
+        }
+        return { ok: false, status: 404, json: async () => ({}) } as Response;
+      }) as typeof global.fetch;
+      const server = await remoteServerManager.addServer({
+        name: 'Desktop',
+        endpoint,
+        providerType: 'openai-compatible',
+      });
+      await remoteServerManager.testConnection(server.id);
+      rtl.fireEvent.press(view.getByTestId('model-selector'));
+      rtl.fireEvent.press(await rtl.waitFor(() => view.getByTestId('models-row-text')));
+      rtl.fireEvent.press(await rtl.waitFor(() => view.getByText(modelId)));
+      await rtl.waitFor(() => {
+        expect(useRemoteServerStore.getState().activeRemoteTextModelId).toBe(modelId);
+      });
+      return async () => {
+        global.fetch = originalFetch;
+        await remoteServerManager.clearAllServers();
+      };
     },
 
     /**

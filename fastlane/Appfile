@@ -1,9 +1,9 @@
 # Fastlane Appfile — app identifiers
 # Docs: https://docs.fastlane.tools/advanced/#appfile
 
-# Android package name (from android/app/build.gradle applicationId).
-# A `.dev` suffix is applied to debug/dev builds via applicationIdSuffix.
-package_name("ai.offgridmobile")
+# Google Play package name. Play lists the app as co.getoffgridai; the Fastfile builds the Play AAB with this
+# id (android/app/build.gradle offgridApplicationId). APKs for the website and other stores keep ai.offgridmobile.
+package_name("co.getoffgridai")
 
 # iOS bundle identifier (from ios project PRODUCT_BUNDLE_IDENTIFIER).
 app_identifier("ai.offgridmobile")

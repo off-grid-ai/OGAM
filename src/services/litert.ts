@@ -25,6 +25,12 @@ const EVENT_COMPLETE  = 'litert_complete';
 const EVENT_ERROR     = 'litert_error';
 const EVENT_TOOL_CALL = 'litert_tool_call';
 
+/** Context a summary session keeps free of transcript: the instruction and the summary it writes. */
+const SUMMARY_SESSION_RESERVE_TOKENS = 260;
+
+/** The smallest context native gives a load it can afford (LiteRTModule's MIN_TOKEN_FLOOR). */
+const MIN_USABLE_CONTEXT_TOKENS = 1024;
+
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
 
 interface GenerateRawHandlers {
@@ -59,7 +65,14 @@ interface LiteRTGenerationCallbacks {
 }
 
 class LiteRTService {
+  /** Ends the turn in flight when the person stops it: a Stop clears the native event listeners, so
+   *  neither litert_complete nor litert_error reaches that turn's callbacks any more. Every sendMessage
+   *  therefore ends with exactly one onComplete or onError, a Stop included (as llama.rn resolves a
+   *  stopped completion), and a caller awaiting the turn is never left waiting. */
+  private endStoppedTurn: (() => void) | null = null;
   private loaded = false;
+  /** The file the engine holds, so "is this model ready" means this model, not any LiteRT model. */
+  private loadedModelPath: string | null = null;
   private modelSupportsAudio = false;
   private activeBackend: LiteRTBackend | null = null;
   private readonly emitter: NativeEventEmitter | null = null;
@@ -100,9 +113,13 @@ class LiteRTService {
 
   async loadModel(modelPath: string, preferredBackend: LiteRTBackend, opts: { supportsVision?: boolean; supportsAudio?: boolean; maxNumTokens?: number } = {}): Promise<void> {
     if (!this.isAvailable()) throw new Error('LiteRT is not available on this platform');
+    const requestedBackend = preferredBackend;
     // NPU was exposed in a test build, but is not part of this release.
     // Keep saved selections usable without attempting an unsupported native load.
-    if (preferredBackend === 'npu') preferredBackend = 'gpu';
+    if (preferredBackend === 'npu') {
+      logger.warn(TAG, 'LiteRT NPU is disabled in this release; trying GPU, then CPU.');
+      preferredBackend = 'gpu';
+    }
     const { supportsVision = false, supportsAudio = false, maxNumTokens = 4096 } = opts;
     this.configuredMaxTokens = maxNumTokens;
     logger.log(TAG, `loadModel — path=${modelPath} backend=${preferredBackend} supportsVision=${supportsVision} supportsAudio=${supportsAudio} maxNumTokens=${maxNumTokens}`);
@@ -114,20 +131,31 @@ class LiteRTService {
       // older native build (backward-compatible).
       const res: string | { backend: string; maxNumTokens?: number } =
         await LiteRTModule.loadModel(modelPath, preferredBackend, supportsVision, supportsAudio, maxNumTokens);
-      logger.log(`[WIRE-LITERT-LOAD] ${JSON.stringify({ requested: preferredBackend, supportsVision, supportsAudio, maxNumTokens, res })}`); // [WIRE]
+      logger.log(`[WIRE-LITERT-LOAD] ${JSON.stringify({ requested: requestedBackend, attempted: preferredBackend, supportsVision, supportsAudio, maxNumTokens, res })}`); // [WIRE]
       const actualBackend = typeof res === 'string' ? res : res.backend;
       if (typeof res === 'object' && typeof res.maxNumTokens === 'number' && res.maxNumTokens > 0) {
         if (res.maxNumTokens !== this.configuredMaxTokens) {
           logger.log(TAG, `loadModel — native clamped context ${this.configuredMaxTokens} → ${res.maxNumTokens}`);
         }
+        // Native clamps below its own floor only when free RAM cannot hold even the weights; it leaves
+        // refusing to the caller, and a Load Anyway has no other guard. A context that small cannot fit
+        // the system prompt, so every turn would fail as "context full".
+        if (res.maxNumTokens < maxNumTokens && res.maxNumTokens < MIN_USABLE_CONTEXT_TOKENS) {
+          await LiteRTModule.unloadModel().catch(() => {});
+          throw new Error(
+            'Not enough free memory to run this model right now. Close other apps or choose a smaller model.',
+          );
+        }
         this.configuredMaxTokens = res.maxNumTokens;
       }
       this.activeBackend = actualBackend as LiteRTBackend;
       this.loaded = true;
+      this.loadedModelPath = modelPath;
       this.modelSupportsAudio = supportsAudio;
       logger.log(TAG, `loadModel — loaded on ${this.activeBackend}`);
     } catch (e) {
       this.loaded = false;
+      this.loadedModelPath = null;
       this.activeBackend = null;
       this.modelSupportsAudio = false;
       logger.log(TAG, `loadModel — failed: ${String(e)}`);
@@ -213,11 +241,9 @@ class LiteRTService {
         history,
         systemPrompt,
         maxTokens,
-        cumulativeTokens: this.cumulativeTokens,
         conversationId,
-        activeConversationId: this.activeConversationId,
         opts: { samplerConfig: opts?.samplerConfig, tools: opts?.tools },
-        summarize: (fullHistory) => this.summarizeCurrentSession(systemPrompt, fullHistory, opts?.tools),
+        summarize: (droppedTurns) => this.summarizeTurns(droppedTurns, maxTokens),
         resetFn: (p, o) => this.resetConversation(p, o),
       });
       this.activeConversationId = conversationId;
@@ -245,19 +271,24 @@ class LiteRTService {
     }
   }
 
-  private async summarizeCurrentSession(
-    systemPrompt: string,
-    fullHistory: Array<{ role: 'user' | 'assistant'; content: string }>,
-    tools?: any[],
+  /**
+   * Summarizes the turns compaction drops, as a transcript sent to an empty session. Those turns are
+   * what overflowed the context, so they are never replayed as history; the oldest text is cut first
+   * when even the transcript would not fit beside the instruction and the summary.
+   */
+  private async summarizeTurns(
+    droppedTurns: Array<{ role: 'user' | 'assistant'; content: string }>,
+    maxTokens: number,
   ): Promise<string | null> {
-    // Strip <|think|> prefix so the summary call doesn't burn context on reasoning
-    const noThinkPrompt = systemPrompt.replace(/^<\|think\|>\n?/, '');
-    await this.resetConversation(noThinkPrompt, { tools, history: fullHistory });
+    const transcriptChars = Math.max(0, maxTokens - SUMMARY_SESSION_RESERVE_TOKENS) * 4;
+    const transcript = droppedTurns.map(turn => `${turn.role}: ${turn.content}`).join('\n').slice(-transcriptChars);
+    await this.resetConversation('', { history: [] });
     return summarizeSession(
       (text, cbs) => this.sendMessage(text, cbs),
       this.isAvailable() && this.loaded,
       (h) => { const p = this.currentToolCallHandler; this.currentToolCallHandler = h; return () => { this.currentToolCallHandler = p; }; },
       () => this.stopGeneration(),
+      transcript,
     );
   }
 
@@ -311,6 +342,7 @@ class LiteRTService {
 
     // Register event listeners for this generation
     this.clearSubscriptions();
+    this.endStoppedTurn = () => callbacks.onComplete(this.currentContent, this.currentReasoning);
     this.subscriptions = [
       this.emitter!.addListener(EVENT_TOKEN, (token: string) => {
         firstTokenTime ??= Date.now();
@@ -328,7 +360,8 @@ class LiteRTService {
       this.emitter!.addListener(EVENT_COMPLETE, (benchmarkJson: string) => {
         logger.log(TAG, `sendMessage — complete, content=${this.currentContent.length} chars`);
         // [WIRE] Full raw event stream + accumulated content/reasoning, for real-format fixtures.
-        logger.log(`[WIRE-LITERT] ${JSON.stringify({ stream: __wire, content: this.currentContent, reasoning: this.currentReasoning })}`);
+        // Shape only: the reply and reasoning never go in the log.
+        logger.log(`[WIRE-LITERT] ${JSON.stringify({ events: __wire.length, contentLength: this.currentContent.length, reasoningLength: this.currentReasoning.length })}`);
         this.clearSubscriptions();
 
         this.currentToolCallHandler = null;
@@ -382,8 +415,8 @@ class LiteRTService {
         callbacks.onError(new Error(message));
       }),
       this.emitter!.addListener(EVENT_TOOL_CALL, async (json: string) => {
-        logger.log(TAG, `sendMessage — tool call received: ${json.substring(0, 200)}`);
-        logger.log(`[WIRE-LITERT-TOOL] ${json}`); // [WIRE] full untruncated raw litert tool_call json from-device
+        // Never the arguments: they can hold what the person asked for.
+        logger.log(TAG, `sendMessage — tool call received: ${json.length}ch`);
         try {
           const { id, name, arguments: args } = JSON.parse(json) as {
             id: string;
@@ -434,14 +467,14 @@ class LiteRTService {
   ): Promise<string> {
     const { imageUris, audioUris } = media ?? {};
     const { onToken, onToolCall, onReasoning } = handlers ?? {};
-    logger.log(TAG, `generateRaw — text=${text.length}ch, hasToolHandler=${!!onToolCall}, imageCount=${imageUris?.length ?? 0}, audioCount=${audioUris?.length ?? 0}, first100="${text.substring(0, 100)}"`);
+    logger.log(TAG, `generateRaw — text=${text.length}ch, hasToolHandler=${!!onToolCall}, imageCount=${imageUris?.length ?? 0}, audioCount=${audioUris?.length ?? 0}`);
     this.currentToolCallHandler = onToolCall ?? null;
     return new Promise((resolve, reject) => {
       this.sendMessage(text, {
         onToken: t => onToken?.(t),
         onReasoning: t => onReasoning?.(t),
         onComplete: (fullContent, _reasoning, stats) => {
-          logger.log(TAG, `generateRaw — complete, response=${fullContent.length}ch, first200="${fullContent.substring(0, 200)}"`);
+          logger.log(TAG, `generateRaw — complete, response=${fullContent.length}ch`);
           this._lastBenchmarkStats = stats;
           resolve(fullContent);
         },
@@ -482,7 +515,9 @@ class LiteRTService {
   async stopGeneration(): Promise<void> {
     if (!this.isAvailable()) return;
     logger.log(TAG, 'stopGeneration');
+    const endTurn = this.endStoppedTurn;
     this.clearSubscriptions();
+    endTurn?.(); // the stopped turn ends with what streamed
     // Don't null activeConversationId — the native conversation is still loaded and
     // its KV cache still reflects cumulativeTokens. Clearing the id would force the
     // next prepareConversation to classify the same conversation as "new", falling
@@ -514,6 +549,7 @@ class LiteRTService {
       logger.log(TAG, `unloadModel — error (ignored): ${String(e)}`);
     } finally {
       this.loaded = false;
+      this.loadedModelPath = null;
       this.modelSupportsAudio = false;
       this.activeBackend = null;
     }
@@ -525,6 +561,10 @@ class LiteRTService {
 
   isModelLoaded(): boolean {
     return this.loaded;
+  }
+
+  getLoadedModelPath(): string | null {
+    return this.loaded ? this.loadedModelPath : null;
   }
 
   isNPU(): boolean {
@@ -569,6 +609,7 @@ class LiteRTService {
   private clearSubscriptions(): void {
     this.subscriptions.forEach(s => s.remove());
     this.subscriptions = [];
+    this.endStoppedTurn = null;
   }
 }
 

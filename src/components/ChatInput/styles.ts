@@ -1,34 +1,43 @@
+import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { FONTS, TYPOGRAPHY, SPACING } from '../../constants';
 import { Platform } from 'react-native';
 
-export const PILL_ICON_SIZE = 32;
+// 44 pt: the frame is what a screen reader and a thumb measure, not hitSlop (hand test 37).
+export const PILL_ICON_SIZE = 44;
 export const ANIM_DURATION_IN = 180;
 export const ANIM_DURATION_OUT = 200;
-const TOOL_WARNING_COLOR = '#F59E0B';
 
 export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
+  // The bar holds one box, edge to edge: anything queued or attached above it keeps the side inset.
+  // Transparent: the living field shows around the floating composer.
   container: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 8,
-    backgroundColor: colors.background,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    backgroundColor: 'transparent',
   },
+  aboveComposer: { paddingHorizontal: SPACING.xl },
   // Attachment previews row
+  // Inside the composer, above the text: room on top and right for each remove control.
   attachmentsContainer: {
-    marginBottom: 6,
+    flexGrow: 0,
   },
   attachmentsContent: {
-    gap: 8,
+    gap: 14,
+    paddingTop: 14,
+    paddingLeft: 12,
+    paddingRight: 14,
   },
   attachmentPreview: {
     position: 'relative' as const,
-    width: 60,
-    height: 60,
-    borderRadius: 8,
+    width: 56,
+    height: 56,
+  },
+  // The picture's own corners. A photo with no background shows the composer's glass, never white.
+  attachmentClip: {
+    width: '100%' as const,
+    height: '100%' as const,
+    borderRadius: 12,
     overflow: 'hidden' as const,
+    backgroundColor: colors.surfaceGlass,
   },
   attachmentImage: {
     width: '100%' as const,
@@ -56,28 +65,58 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     textAlign: 'center' as const,
     marginTop: 2,
   },
+  // A quiet ×: a small dark disc on the corner, in a 44 pt frame (remove loses nothing; never red).
   removeAttachment: {
     position: 'absolute' as const,
-    top: 2,
-    right: 2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.error,
+    top: -14,
+    right: -14,
+    width: 44,
+    height: 44,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  removeAttachmentText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: 'bold' as const,
-    marginTop: -2,
+  removeAttachmentDisc: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  // Queue badge row (above input)
+  // Queued messages (above input)
+  queueList: {
+    marginBottom: 4,
+    gap: 2,
+  },
+  queueItem: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: colors.surface,
+    borderRadius: 8,
+    paddingLeft: 8,
+    gap: 2,
+  },
+  queueItemText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  queueResumeButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  queueResumeText: {
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '500' as const,
+    color: colors.background,
+  },
+  // Queue header row
   queueRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    marginBottom: 4,
     gap: 4,
   },
   queueBadge: {
@@ -107,10 +146,23 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     padding: 4,
   },
   // Main input row (pill + circular button)
+  transcriptionNotice: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textSecondary,
+    marginBottom: SPACING.xs,
+  },
+  // The send button sits 12 in from the right edge; the styles above scroll to the edge.
   mainRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    alignItems: 'flex-end' as const,
     gap: 8,
+    paddingRight: 12,
+  },
+  // Send / mic / stop: centred on one line of the pill (the 44 god button, 6 padding and a 1 border each
+  // side = 58), so they sit level with the icons; a longer message grows the pill up and they stay at its foot.
+  actionSlot: {
+    height: 58,
+    justifyContent: 'center' as const,
   },
   // Pill container
   pill: {
@@ -123,16 +175,48 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     paddingRight: 4,
     paddingVertical: 6,
     minHeight: 56,
+    borderWidth: 1,
+    borderColor: 'transparent',
     ...shadows.small,
   },
+  pillFocused: {
+    borderColor: `${colors.primary}80`,
+    ...shadows.glow,
+  },
+  // One box, edge to edge, in every mode: image or video mode adds the styles at its top, and nothing else moves.
+  // Only the top corners are rounded; the input inside draws no edge of its own (the theme shadow is a boxShadow,
+  // so it is cleared as one). Its bottom padding (with the home-indicator inset) is set where it is drawn.
+  // Full width, edge to edge (Mac, 2026-11-07: the floating box read small and cramped). A straight top
+  // edge with a hairline, like a system bar: rounded top corners left notches of the field showing
+  // beside the screen's own curved corners. Image or video mode adds its style row inside.
+  composer: {
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderLight,
+    marginHorizontal: 0,
+    paddingHorizontal: SPACING.sm,
+    overflow: 'hidden' as const,
+    paddingTop: 4,
+    paddingBottom: 8,
+    ...shadows.small,
+  },
+  // Focus draws light to the field: the edge turns emerald with a soft emerald ring (desktop's composer).
+  // Focus changes nothing: the keyboard coming up says it already (Mac, 2026-11-07: a line lit up
+  // along the top while typing).
+  composerFocused: {},
+  pillInComposer: { backgroundColor: 'transparent', borderRadius: 0, boxShadow: [] },
   pillInput: {
     flex: 1,
     color: colors.text,
     fontSize: 15,
-    fontFamily: FONTS.mono,
+    // What you type is reading text: Geist, not the Mono kept for labels and numbers.
+    fontFamily: FONTS.sans,
     minHeight: 36,
     maxHeight: 150,
-    textAlignVertical: 'top' as const,
+    // One line sits on the row's centre, level with the god icon; more lines grow the field down.
+    textAlignVertical: 'center' as const,
+    // Android adds space above the font's ascent, which pushed the text above the icons' centre.
+    includeFontPadding: false,
     paddingTop: Platform.OS === 'ios' ? 10 : 6,
     paddingBottom: Platform.OS === 'ios' ? 10 : 6,
     paddingRight: 4,
@@ -210,7 +294,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: TOOL_WARNING_COLOR,
+    // One accent only (brand): the hint dot is emerald, not orange.
+    backgroundColor: colors.primary,
   },
   // Small badge on image gen icon
   iconBadge: {
@@ -236,7 +321,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   iconBadgeText: {
     fontSize: 7,
     fontFamily: FONTS.mono,
-    fontWeight: '700' as const,
+    fontWeight: '500' as const,
     color: colors.background,
     lineHeight: 10,
   },
@@ -248,10 +333,13 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.primary,
-    ...shadows.small,
   },
+  // Stop is a quiet control (no shadow): red is kept for errors, and a full-contrast disc would outshine
+  // the emerald that marks the one important thing on screen.
   circleButtonStop: {
-    backgroundColor: `${colors.error}`,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
   },
   // Stop control sized to match the audio-mode mic (AUDIO_MIC_SIZE), so the
   // center slot keeps one footprint across mic / loading / stop — no layout jump
@@ -262,7 +350,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     borderRadius: 28,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    backgroundColor: colors.error,
+    backgroundColor: colors.surfaceLight,
   },
   circleButtonIdle: {
     backgroundColor: colors.surface,
@@ -298,7 +386,6 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   audioControlButton: {
     backgroundColor: colors.surface,
-    ...shadows.small,
   },
   audioVoiceLabel: {
     ...TYPOGRAPHY.meta,

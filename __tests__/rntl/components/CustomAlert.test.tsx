@@ -11,28 +11,38 @@
  */
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
 
 // Mock AppSheet to render children and expose onClose
-jest.mock('../../../src/components/AppSheet', () => ({
-  AppSheet: ({ visible, children, onClose, title }: any) => {
-    if (!visible) return null;
-    const { View, Text, TouchableOpacity } = require('react-native');
-    return (
-      <View testID="app-sheet">
-        <Text>{title}</Text>
-        <TouchableOpacity testID="sheet-close" onPress={onClose}>
-          <Text>Close</Text>
-        </TouchableOpacity>
-        {children}
-      </View>
-    );
-  },
-}));
 
 import { CustomAlert, showAlert, hideAlert, initialAlertState } from '../../../src/components/CustomAlert';
 
 describe('CustomAlert', () => {
+  it('a failure offers the info guide: one tap closes it and opens What it does for you', () => {
+    const { NavigationContext } = require('@react-navigation/native');
+    const opened: string[] = [];
+    let closed = 0;
+    const navigation = { navigate: (name: string) => opened.push(name) };
+    const { getByTestId } = render(
+      <NavigationContext.Provider value={navigation}>
+        <CustomAlert visible title="Download failed" message="The connection dropped." onClose={() => { closed += 1; }} />
+      </NavigationContext.Provider>,
+    );
+    fireEvent.press(getByTestId('app-alert-guide'));
+    expect(closed).toBe(1);
+    expect(opened).toEqual(['Guide']);
+  });
+
+  it('a question is not a failure, so it shows no guide line', () => {
+    const { NavigationContext } = require('@react-navigation/native');
+    const { queryByTestId } = render(
+      <NavigationContext.Provider value={{ navigate: () => undefined }}>
+        <CustomAlert visible title="Delete chat?" buttons={[{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive' }]} />
+      </NavigationContext.Provider>,
+    );
+    expect(queryByTestId('app-alert-guide')).toBeNull();
+  });
+
   it('renders title and message when visible', () => {
     const { getByText } = render(
       <CustomAlert visible={true} title="Test Alert" message="Test message" />,
@@ -48,14 +58,15 @@ describe('CustomAlert', () => {
     expect(getByText('OK')).toBeTruthy();
   });
 
-  it('calls onClose when AppSheet close is triggered', () => {
+  it('calls onClose when the sheet header Done is pressed', async () => {
     const onClose = jest.fn();
     const { getByTestId } = render(
       <CustomAlert visible={true} title="Alert" onClose={onClose} />,
     );
 
-    fireEvent.press(getByTestId('sheet-close'));
-    expect(onClose).toHaveBeenCalled();
+    fireEvent.press(getByTestId('app-sheet-close'));
+    // The real sheet animates out, then reports the close.
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('calls button onPress and onClose when button pressed', () => {
@@ -89,6 +100,28 @@ describe('CustomAlert', () => {
       <CustomAlert visible={true} title="Loading" loading={true} />,
     );
     expect(queryByText('Loading')).toBeTruthy();
+  });
+
+  it('lists a recommended answer first among three, each one a button that runs its action', () => {
+    const choose = jest.fn();
+    const anyway = jest.fn();
+    const { getAllByRole, getByRole } = render(
+      <CustomAlert
+        visible={true}
+        title="Insufficient Memory"
+        buttons={[
+          { text: 'Choose another model', style: 'primary', onPress: choose },
+          { text: 'Load Anyway', onPress: anyway },
+          { text: 'Cancel', style: 'cancel' },
+        ]}
+      />,
+    );
+    expect(getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(
+      expect.arrayContaining(['Choose another model', 'Load Anyway', 'Cancel']),
+    );
+    fireEvent.press(getByRole('button', { name: 'Choose another model' }));
+    expect(choose).toHaveBeenCalledTimes(1);
+    expect(anyway).not.toHaveBeenCalled();
   });
 
   it('renders destructive button with style', () => {

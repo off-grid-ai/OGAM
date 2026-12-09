@@ -6,6 +6,8 @@ import logger from '../utils/logger';
 // existing `from '../stores/downloadStore'` importer of these keeps working unchanged.
 import { DownloadStatus, DownloadEntry, isActiveStatus } from '../utils/downloadStatus';
 import { sampleProgressRate } from '@offgrid/ui';
+import { downloadDropped, downloadEnded, downloadStarted } from '../services/analytics/analytics';
+import { modelRef } from '../services/analytics/values';
 
 export type { DownloadStatus, DownloadEntry };
 export type { ModelType } from '../utils/downloadStatus';
@@ -23,6 +25,7 @@ interface DownloadStoreState {
   setMmProjDownloadId: (modelKey: ModelKey, mmProjDownloadId: string) => void
   updateProgress: (downloadId: string, bytes: number, total: number) => void
   updateMmProjProgress: (mmProjDownloadId: string, bytes: number) => void
+  setCompanionBytes: (modelKey: ModelKey, bytes: number) => void
   setStatus: (downloadId: string, status: DownloadStatus, error?: { message: string; code?: string }) => void
   setProcessing: (downloadId: string) => void
   setCompleted: (downloadId: string) => void
@@ -57,7 +60,45 @@ function terminalRateFields(
     : { rateSample: undefined, bytesPerSecond: undefined };
 }
 
-export const useDownloadStore = create<DownloadStoreState>((set) => ({
+function addEntry(state: DownloadStoreState, entry: DownloadEntry): Partial<DownloadStoreState> {
+  if (state.downloads[entry.modelKey]) return state;
+  return {
+    downloads: { ...state.downloads, [entry.modelKey]: entry },
+    downloadIdIndex: {
+      ...state.downloadIdIndex,
+      [entry.downloadId]: entry.modelKey,
+      ...(entry.mmProjDownloadId ? { [entry.mmProjDownloadId]: entry.modelKey } : {}),
+    },
+  };
+}
+/** Report a download start. A hydrated or restored row is not a new start, so only add/retry call this. */
+function reportStarted(entry: DownloadEntry | undefined): void {
+  if (!entry) return;
+  downloadStarted(entry.modelKey, {
+    model: modelRef(entry.modelId),
+    quant: entry.quantization || undefined,
+    sizeBytes: entry.combinedTotalBytes || entry.totalBytes,
+    modelType: entry.modelType,
+  });
+}
+
+/** Report the end of the main file's download (a vision sidecar never ends the download). */
+function reportEnd(
+  state: DownloadStoreState,
+  downloadId: string,
+  status: DownloadStatus,
+  code?: string,
+): void {
+  const entry = state.downloads[state.downloadIdIndex[downloadId] ?? ''];
+  if (entry?.downloadId !== downloadId) return;
+  // A cancel the person chose is not a failure: it closes the attempt quietly, as removing the row
+  // does. Counted as one, 0.0.122's numbers had 44 "failed" downloads a day that were cancels.
+  if (status === 'failed' && code === 'user_cancelled') downloadDropped(entry.modelKey);
+  else if (status === 'failed') downloadEnded(entry.modelKey, 'failed', { code });
+  else if (status === 'completed') downloadEnded(entry.modelKey, 'done');
+}
+
+export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
   downloads: {},
   downloadIdIndex: {},
   repairingVisionIds: {},
@@ -95,12 +136,16 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
       const existing = state.downloads[next.modelKey];
       let merged: DownloadEntry;
       if (existing && existing.bytesDownloaded >= next.bytesDownloaded) {
-        // Local listeners are ahead — keep them, just refresh metadataJson + total
+        // Local listeners are ahead — keep them, just refresh metadataJson + total. Progress can be
+        // ahead locally; a failure cannot: a hydrate that finds the download failed (its native row,
+        // or its native task gone) says so, or the card would sit "downloading" or "paused" forever.
+        const failed = next.status === 'failed' && existing.status !== 'failed';
         merged = {
           ...existing,
           totalBytes: next.totalBytes || existing.totalBytes,
           combinedTotalBytes: next.combinedTotalBytes || existing.combinedTotalBytes,
           metadataJson: next.metadataJson ?? existing.metadataJson,
+          ...(failed ? { status: next.status, errorMessage: next.errorMessage, errorCode: next.errorCode } : {}),
         };
       } else {
         merged = next;
@@ -120,17 +165,11 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
   // remove() them first. This enforces "one logical entry per model/file"
   // and prevents a fresh start path from silently replacing a visible failed
   // entry that the product rules say must persist until explicit user action.
-  add: (entry) => set(state => {
-    if (state.downloads[entry.modelKey]) return state;
-    return {
-      downloads: { ...state.downloads, [entry.modelKey]: entry },
-      downloadIdIndex: {
-        ...state.downloadIdIndex,
-        [entry.downloadId]: entry.modelKey,
-        ...(entry.mmProjDownloadId ? { [entry.mmProjDownloadId]: entry.modelKey } : {}),
-      },
-    };
-  }),
+  add: (entry) => {
+    if (get().downloads[entry.modelKey]) return;
+    set(state => addEntry(state, entry));
+    reportStarted(get().downloads[entry.modelKey]);
+  },
 
   setMmProjDownloadId: (modelKey, mmProjDownloadId) => set(state => {
     const entry = state.downloads[modelKey];
@@ -152,12 +191,12 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
     const entry = state.downloads[modelKey];
     if (!entry || entry.downloadId !== downloadId) return state;
     const combinedTotal = entry.combinedTotalBytes || total;
-    const mmProjBytes = entry.mmProjBytesDownloaded ?? 0;
-    const liveRate = rateFields(entry, bytes + mmProjBytes);
+    const otherBytes = (entry.mmProjBytesDownloaded ?? 0) + (entry.companionBytesDownloaded ?? 0);
+    const liveRate = rateFields(entry, bytes + otherBytes);
     // Clamp: when combinedTotalBytes isn't set yet, the denominator is the main file
     // only, so adding the mmproj sidecar's bytes can push this past 1.0 (the >100%
     // progress bar). A wrong total can also overshoot. Never report >1 or <0.
-    const progress = combinedTotal > 0 ? Math.min(1, Math.max(0, (bytes + mmProjBytes) / combinedTotal)) : 0;
+    const progress = combinedTotal > 0 ? Math.min(1, Math.max(0, (bytes + otherBytes) / combinedTotal)) : 0;
     return {
       downloads: {
         ...state.downloads,
@@ -189,9 +228,10 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
       return state;
     }
     const combinedTotal = entry.combinedTotalBytes || entry.totalBytes;
-    const liveRate = rateFields(entry, entry.bytesDownloaded + bytes);
+    const done = entry.bytesDownloaded + bytes + (entry.companionBytesDownloaded ?? 0);
+    const liveRate = rateFields(entry, done);
     // Clamp to [0,1] — same reason as updateProgress (main-only denominator + mmproj bytes).
-    const progress = combinedTotal > 0 ? Math.min(1, Math.max(0, (entry.bytesDownloaded + bytes) / combinedTotal)) : 0;
+    const progress = combinedTotal > 0 ? Math.min(1, Math.max(0, done / combinedTotal)) : 0;
     return {
       downloads: {
         ...state.downloads,
@@ -206,7 +246,28 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
     };
   }),
 
-  setStatus: (downloadId, status, error) => set(state => {
+  setCompanionBytes: (modelKey, bytes) => set(state => {
+    const entry = state.downloads[modelKey];
+    if (!entry) return state;
+    const combinedTotal = entry.combinedTotalBytes || entry.totalBytes;
+    const done = entry.bytesDownloaded + (entry.mmProjBytesDownloaded ?? 0) + bytes;
+    return {
+      downloads: {
+        ...state.downloads,
+        [modelKey]: {
+          ...entry,
+          companionBytesDownloaded: bytes,
+          status: 'running',
+          progress: combinedTotal > 0 ? Math.min(1, Math.max(0, done / combinedTotal)) : 0,
+          ...rateFields(entry, done),
+        },
+      },
+    };
+  }),
+
+  setStatus: (downloadId, status, error) => {
+    reportEnd(get(), downloadId, status, error?.code);
+    set(state => {
     const modelKey = state.downloadIdIndex[downloadId];
     if (!modelKey) return state;
     const entry = state.downloads[modelKey];
@@ -244,7 +305,8 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
         },
       },
     };
-  }),
+  });
+  },
 
   setProcessing: (downloadId) => set(state => {
     const modelKey = state.downloadIdIndex[downloadId];
@@ -256,7 +318,9 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
     };
   }),
 
-  setCompleted: (downloadId) => set(state => {
+  setCompleted: (downloadId) => {
+    reportEnd(get(), downloadId, 'completed');
+    set(state => {
     const modelKey = state.downloadIdIndex[downloadId];
     if (!modelKey) return state;
     const entry = state.downloads[modelKey];
@@ -272,7 +336,8 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
         },
       },
     };
-  }),
+  });
+  },
 
   setMmProjCompleted: (mmProjDownloadId, bytes) => set(state => {
     const modelKey = state.downloadIdIndex[mmProjDownloadId];
@@ -292,7 +357,8 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
     };
   }),
 
-  retryEntry: (modelKey, newDownloadId) => set(state => {
+  retryEntry: (modelKey, newDownloadId) => {
+    set(state => {
     const entry = state.downloads[modelKey];
     if (!entry) return state;
     const newIndex = { ...state.downloadIdIndex };
@@ -311,7 +377,10 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
           downloadId: newDownloadId,
           status: 'pending',
           bytesDownloaded: 0,
-          progress: 0,
+          // The job's other files stay on disk across a retry and still count.
+          progress: (entry.combinedTotalBytes ?? 0) > 0
+            ? Math.min(1, (entry.companionBytesDownloaded ?? 0) / entry.combinedTotalBytes!)
+            : 0,
           rateSample: undefined,
           bytesPerSecond: undefined,
           errorMessage: undefined,
@@ -326,11 +395,16 @@ export const useDownloadStore = create<DownloadStoreState>((set) => ({
       },
       downloadIdIndex: newIndex,
     };
-  }),
+  });
+    reportStarted(get().downloads[modelKey]);
+  },
 
   remove: (modelKey) => set(state => {
     const entry = state.downloads[modelKey];
     if (!entry) return state;
+    // A row removed mid-attempt (a cancel) closes the attempt, so a later download starts fresh. A
+    // finished download registered its model first, which already reported it done.
+    downloadDropped(modelKey);
     const newIndex = { ...state.downloadIdIndex };
     delete newIndex[entry.downloadId];
     if (entry.mmProjDownloadId) delete newIndex[entry.mmProjDownloadId];

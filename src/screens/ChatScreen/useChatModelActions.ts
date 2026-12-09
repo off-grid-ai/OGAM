@@ -5,12 +5,15 @@ import {
   hideAlert,
 } from '../../components';
 import { llmService, activeModelService, modelManager, generationService } from '../../services';
-import { isModelReady, activeLocalTextCapabilities, activeTextCapabilities, backendFallbackNotice } from '../../services/engines';
-import { useAppStore } from '../../stores';
+import { isModelReady, activeLocalTextCapabilities, activeTextCapabilities, backendFallbackNotice, lowMemoryNotice } from '../../services/engines';
+import { useAppStore, useChatStore } from '../../stores';
 import { DownloadedModel, RemoteModel, ONNXImageModel, isLiteRTModel } from '../../types';
 import logger from '../../utils/logger';
 import { ModelReadyOutcome, reasonFromLoadError } from './modelReadiness';
 import { isOverridableMemoryError } from '../../services/modelLoadErrors';
+import { loadModelWithOverride, memoryRefusalAlert } from '../../services/loadModelWithOverride';
+import { smallerModelAction } from '../../services/smallerModelOffer';
+import { noteTurnNotGood } from '../../utils/sharePrompt';
 
 type SetState<T> = Dispatch<SetStateAction<T>>;
 
@@ -62,25 +65,29 @@ function addSystemMsg(
   if (!deps.activeConversationId || !deps.settings.showGenerationDetails) return;
   deps.addMessage(deps.activeConversationId, {
     role: 'assistant',
-    content: `_${content}_`,
+    content,
     isSystemInfo: true,
   });
 }
 
 /**
- * Surface a silent backend downgrade after a successful load — NOT gated on showGenerationDetails:
+ * Surface a silent backend downgrade, or low-memory mode, after a successful load — NOT gated on showGenerationDetails:
  * a user who explicitly selected GPU and got CPU must see it without any debug setting (the
  * device-reported "Backend=GPU but the turn ran on CPU" class). The verdict is owned by the
  * engine layer (engines.backendFallbackNotice); this only renders it.
  */
-function addBackendFallbackMsg(deps: Pick<ModelActionDeps, 'activeModel' | 'activeConversationId' | 'addMessage'>) {
-  const notice = backendFallbackNotice(deps.activeModel);
-  if (!notice || !deps.activeConversationId) return;
-  deps.addMessage(deps.activeConversationId, {
-    role: 'assistant',
-    content: `_${notice}_`,
-    isSystemInfo: true,
-  });
+function addBackendFallbackMsg(deps: Pick<ModelActionDeps, 'activeModel' | 'addMessage'>) {
+  // The chat as it is now: a first send creates the chat after these deps were taken, so their id is
+  // still null and the notice was dropped.
+  const conversationId = useChatStore.getState().activeConversationId;
+  for (const notice of [backendFallbackNotice(deps.activeModel), lowMemoryNotice(deps.activeModel)]) {
+    if (!notice || !conversationId) continue;
+    deps.addMessage(conversationId, {
+      role: 'assistant',
+      content: notice,
+      isSystemInfo: true,
+    });
+  }
 }
 
 async function doLoadTextModel(deps: ModelActionDeps, opts?: { override?: boolean }): Promise<boolean> {
@@ -103,6 +110,60 @@ async function doLoadTextModel(deps: ModelActionDeps, opts?: { override?: boolea
     deps.setLoadingModel(null);
     deps.modelLoadStartTimeRef.current = null;
   }
+}
+
+interface SmallerModelDeps {
+  setAlertState: (alert: AlertState) => void;
+  setIsModelLoading: (loading: boolean) => void;
+  setLoadingModel: (model: DownloadedModel | null) => void;
+  setShowModelSelector: (show: boolean) => void;
+}
+
+/**
+ * Load the chat model chosen in place of one memory refused, then send the waiting turn. Another
+ * refusal shows the same sheet again, with a still smaller model when there is one.
+ */
+function loadChosenSmallerModel(
+  deps: SmallerModelDeps,
+  onLoaded?: () => void,
+): void {
+  const modelId = activeModelService.selectedTextModelId();
+  if (!modelId) return;
+  const model = useAppStore.getState().downloadedModels.find(m => m.id === modelId) ?? null;
+  loadModelWithOverride(opts => activeModelService.loadTextModel(modelId, undefined, opts), {
+    setAlertState: deps.setAlertState,
+    onAttemptStart: () => {
+      deps.setLoadingModel(model);
+      deps.setIsModelLoading(true);
+    },
+    onAttemptEnd: () => {
+      deps.setIsModelLoading(false);
+      deps.setLoadingModel(null);
+    },
+    onSuccess: () => onLoaded?.(),
+    onChooseModel: () => {
+      deps.setAlertState(hideAlert());
+      activeModelService.keepLoadedTextModelSelected();
+      deps.setShowModelSelector(true);
+    },
+    smaller: () => smallerOffer(deps, modelId, onLoaded),
+  }).catch(e => logger.error('[ModelLoad] smaller model load failed:', e));
+}
+
+/** The memory sheet's smaller-model button for `refusedId`: it closes the sheet, then acts. */
+function smallerOffer(
+  deps: SmallerModelDeps,
+  refusedId: string,
+  onLoaded?: () => void,
+): { label: string; onPress: () => void } | undefined {
+  const action = smallerModelAction(refusedId, () => loadChosenSmallerModel(deps, onLoaded));
+  return action && {
+    label: action.label,
+    onPress: () => {
+      deps.setAlertState(hideAlert());
+      action.onPress();
+    },
+  };
 }
 
 export async function initiateModelLoad(
@@ -149,29 +210,33 @@ export async function initiateModelLoad(
       // That is overridable — offer "Load Anyway" (force the load) rather than a
       // dead-end "Failed to load model" the user can only dismiss.
       if (isOverridableMemoryError(error)) {
-        deps.setAlertState(showAlert(
-          'Insufficient Memory',
-          `${detail}\n\nWould you like to override these safeguards and load it anyway?`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Load Anyway', style: 'destructive', onPress: () => {
-                deps.setAlertState(hideAlert());
-                deps.setIsModelLoading(true);
-                deps.setLoadingModel(activeModel);
-                deps.modelLoadStartTimeRef.current = Date.now();
-                waitForRenderFrame()
-                  .then(() => doLoadTextModel(deps, { override: true }))
-                  // Resume once the load resolves — don't gate on isModelLoaded() (races
-                  // false after a multimodal load, dropping the resume). See the sibling path.
-                  .then(loaded => { if (loaded) onLoadedResume?.(); })
-                  .catch((e) => logger.error('[ModelLoad] Load Anyway resume failed:', e));
-              },
-            },
-          ],
-        ));
+        deps.setAlertState(memoryRefusalAlert(detail, {
+          smaller: smallerOffer(deps, activeModelId, onLoadedResume),
+          onCancel: () => {
+            deps.setAlertState(hideAlert());
+            activeModelService.keepLoadedTextModelSelected();
+          },
+          onChooseModel: () => {
+            deps.setAlertState(hideAlert());
+            activeModelService.keepLoadedTextModelSelected();
+            deps.setShowModelSelector(true);
+          },
+          onTryAnyway: () => {
+            deps.setAlertState(hideAlert());
+            deps.setIsModelLoading(true);
+            deps.setLoadingModel(activeModel);
+            deps.modelLoadStartTimeRef.current = Date.now();
+            waitForRenderFrame()
+              .then(() => doLoadTextModel(deps, { override: true }))
+              // Resume once the load resolves — don't gate on isModelLoaded() (races
+              // false after a multimodal load, dropping the resume). See the sibling path.
+              .then(loaded => { if (loaded) onLoadedResume?.(); })
+              .catch((e) => logger.error('[ModelLoad] Load Anyway resume failed:', e));
+          },
+        }));
         return { ok: false, reason: 'insufficient-memory', detail, alerted: true };
       }
+      noteTurnNotGood();
       deps.setAlertState(showAlert('Error', `Failed to load model: ${detail}`));
     }
     return { ok: false, reason: reasonFromLoadError(error), detail, alerted: !alreadyLoading };
@@ -193,6 +258,9 @@ export async function ensureTextModelForChatFn(deps: {
   setShowModelSelector: (v: boolean) => void;
   setLoadingModel: (m: DownloadedModel | null) => void;
   setIsModelLoading: (v: boolean) => void;
+  setAlertState: (a: AlertState) => void;
+  /** Sends the stashed turn once a "Load Anyway" retry has loaded the model. */
+  resumePendingMessage: () => void;
 }): Promise<boolean> {
   // The SELECTION first, remembered choice second - from the service, which owns that order. Reading
   // lastTextModelId alone loaded the previously-picked model and left the selected one on screen.
@@ -201,19 +269,39 @@ export async function ensureTextModelForChatFn(deps: {
     deps.setShowModelSelector(true);
     return false;
   }
-  deps.setLoadingModel(
-    useAppStore.getState().downloadedModels.find(m => m.id === modelId) ?? null,
+  const model = useAppStore.getState().downloadedModels.find(m => m.id === modelId) ?? null;
+  // A refused or failed load is shown (with "Load Anyway" when the memory gate refused it). This
+  // path used to swallow the error: the turn waited with no reply and nothing on screen.
+  let loadedNow = false;
+  let retrying = false;
+  await loadModelWithOverride(
+    opts => activeModelService.loadTextModel(modelId, undefined, opts),
+    {
+      setAlertState: deps.setAlertState,
+      onAttemptStart: () => {
+        deps.setLoadingModel(model);
+        deps.setIsModelLoading(true);
+      },
+      onAttemptEnd: () => {
+        deps.setIsModelLoading(false);
+        deps.setLoadingModel(null);
+      },
+      onSuccess: () => {
+        if (retrying) deps.resumePendingMessage();
+        else loadedNow = true;
+      },
+      // The way forward from a refusal: pick a model that fits. The waiting turn goes out after the pick.
+      onChooseModel: () => {
+        deps.setAlertState(hideAlert());
+        activeModelService.keepLoadedTextModelSelected();
+        deps.setShowModelSelector(true);
+      },
+      // Or take the smaller model in one tap: it loads, then the waiting turn goes.
+      smaller: () => smallerOffer(deps, modelId, deps.resumePendingMessage),
+    },
   );
-  deps.setIsModelLoading(true);
-  try {
-    await activeModelService.loadTextModel(modelId);
-    return true;
-  } catch {
-    return false;
-  } finally {
-    deps.setIsModelLoading(false);
-    deps.setLoadingModel(null);
-  }
+  retrying = true;
+  return loadedNow;
 }
 
 export async function ensureModelLoadedFn(
@@ -233,6 +321,9 @@ export async function ensureModelLoadedFn(
     return { ok: true };
   }
   deps.setSupportsVision(loadedModelVision(activeModel)); // LiteRT: known from the flag pre-load
+  // The model is resident without its projector: a plain load returns at once ("already loaded"), so free
+  // it first (keeping the selection) and the load below starts it again with the projector.
+  if (needsVisionRepair && isModelReady(activeModel)) await activeModelService.unloadTextModel(true);
   const outcome = await initiateModelLoad(deps, activeModelService.getActiveModels().text.isLoading, onLoadedResume);
   if (!outcome.ok) return outcome;
   // Post-verify against native truth — catches a load that reported ok but left no resident model.
@@ -336,5 +427,5 @@ export function useChatModelStateSync(deps: ModelStateSyncDeps): void {
     });
     setSupportsToolCalling(caps.tools);
     setSupportsThinking(caps.thinking);
-  }, [activeModelId, activeModel?.engine, isModelLoading, activeRemoteTextModelId, activeRemoteModel?.capabilities?.supportsToolCalling, activeRemoteModel?.capabilities?.supportsThinking, activeRemoteModel?.capabilities?.thinkingLevelsOnly]);
+  }, [activeModelId, activeModel?.engine, activeModel?.reasoning, isModelLoading, activeRemoteTextModelId, activeRemoteModel?.capabilities?.supportsToolCalling, activeRemoteModel?.capabilities?.supportsThinking, activeRemoteModel?.capabilities?.thinkingLevelsOnly]);
 }

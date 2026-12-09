@@ -339,13 +339,30 @@ export interface LlamaCompletionScript {
   throwMessage?: string;
   throwAfter?: string;
   pauseAfter?: string;
+  /** Tokens llama.cpp already decoded and queued to JS when Stop landed: they still arrive after it. */
+  tokensAfterStop?: number;
   holdBeforeStream?: boolean;
   thinkingText?: string;
   reasoning?: string;
   completionMeta?: CompletionMeta;
+  /** Model the n_predict cap: the output stops after n_predict × charsPerToken characters, without
+   *  EOS, as a device does when the budget runs out. Unset: the whole text comes back. */
+  charsPerToken?: number;
 }
 
+/** The backend a context was initialised on, read off the initLlama params as llama.rn reads them:
+ *  `devices: ['HTP0']` is the Hexagon NPU, GPU layers without a device list is OpenCL (Android) or
+ *  Metal (iOS), no GPU layers is the CPU. */
+export type LlamaBenchBackend = 'cpu' | 'htp' | 'opencl' | 'metal';
+
+/** What a backend's `context.bench()` does: report this generation speed (tok/s), throw (a backend
+ *  that fails mid-run), hang (never answers), or run on the CPU while asked for an accelerator (llama.rn
+ *  reports nGpuLayers 0 when the offload silently fell back). */
+export type LlamaBenchOutcome = number | 'fail' | 'hang' | { cpuFallback: number };
+
 export interface LlamaFake {
+  /** Errors the app's token callback threw: uncaught on a phone, never a rejected completion. */
+  tokenCallbackErrors: unknown[];
   /** Set the result the NEXT context.completion() resolves with (text drives the text tool-call parser).
    *  Pass { throwMessage } to make completion REJECT (e.g. a native context-overflow error).
    *  Pass { thinkingText } to model a reasoning-capable model: when the request carries
@@ -361,8 +378,13 @@ export interface LlamaFake {
    *  accelerator init does — so initContextWithFallback falls back to the CPU attempt (n_gpu_layers:0).
    *  Models B24 (GPU init timeout → CPU/partial fallback). Persistent until cleared. */
   scriptGpuInitFailure(fail?: boolean): void;
+  /** The Hexagon session did not open, so llama.rn's registry has no HTP0 (ggml-hexagon drops a device
+   *  whose session probe fails). A device list naming HTP0 then resolves as llama.rn resolves it: to the
+   *  other names on the list, or — when none of them is registered either — to the Android default,
+   *  the Adreno OpenCL GPU. Persistent until cleared. */
+  scriptHtpUnavailable(unavailable?: boolean): void;
   /** Make EVERY init attempt fail (a model that can't load on any backend) — the real load path throws. */
-  scriptInitFailure(fail?: boolean): void;
+  scriptInitFailure(fail?: boolean, message?: string, nativeLogLine?: string): void;
   /** HOLD the next post-init multimodal-support check (context.getMultimodalSupport) open until
    *  releaseMultimodalHold() — the device-shaped load window between context init and capability
    *  detection (the 2026-07-13 18:50 device log shows ~3.4s there for gemma-4-E2B: init succeeded
@@ -374,15 +396,59 @@ export interface LlamaFake {
   multimodalHoldActive(): boolean;
   /** react-native module object to inject for 'llama.rn'. */
   module: Record<string, jest.Mock>;
-  calls: { completion: unknown[][]; clearCache: boolean[] };
+  calls: {
+    completion: unknown[][];
+    clearCache: boolean[];
+    /** Every initLlama params object, in order. */
+    initLlama: Array<Record<string, unknown>>;
+    /** Every context.bench() run, with the backend its context was loaded on. */
+    bench: Array<{ backend: LlamaBenchBackend; args: unknown[] }>;
+    /** Every context.saveSession(path) / loadSession(path) path. */
+    saveSession: string[];
+    loadSession: string[];
+  };
+  /** The OS changed the app's state. iOS forbids Metal command buffers in background: a completion in
+   *  flight on a Metal context when the app goes to 'background' ends where it is (llama.rn sets
+   *  has_next_token=false: no EOS, no stop word, no cap, not interrupted), and the backend error STICKS
+   *  to the context (ggml-metal has_error) — every later completion on it returns empty with
+   *  stopped_eos:false, until the context is released and initLlama runs again. 'inactive' does nothing.
+   *  Called by the boundary's emitAppStateChange before the app's own listeners hear the change. */
+  osAppStateChanged(state: 'active' | 'background' | 'inactive'): void;
+  /** Script what context.bench() reports per backend (default: 10 tok/s on every backend). */
+  scriptBench(outcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>>): void;
+  /** Release every bench() held by a 'hang' outcome (it then reports 1 tok/s). */
+  releaseBench(): void;
 }
 
 function makeLlamaFake(
   onRelease?: () => void,
   chatTemplate?: string,
   modelInfo?: Record<string, unknown>,
+  fs?: NativeFileSystemBoundary,
+  vision = false,
+  audio = false,
 ): LlamaFake {
-  const calls: LlamaFake['calls'] = { completion: [], clearCache: [] };
+  const calls: LlamaFake['calls'] = {
+    completion: [],
+    clearCache: [],
+    initLlama: [],
+    bench: [],
+    saveSession: [],
+    loadSession: [],
+  };
+  // bench(): the backend the context was last initialised on decides what it reports.
+  let benchOutcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>> = {};
+  let initBackend: LlamaBenchBackend = 'cpu';
+  const heldBenches: Array<() => void> = [];
+  const backendOf = (params?: Record<string, unknown>): LlamaBenchBackend => {
+    const gpuLayers = Number((params?.n_gpu_layers as number) ?? 0);
+    const devices = Array.isArray(params?.devices) ? (params!.devices as string[]) : [];
+    if (devices.some(d => d.startsWith('HTP'))) return 'htp';
+    if (gpuLayers <= 0) return 'cpu';
+    return require('react-native').Platform.OS === 'ios' ? 'metal' : 'opencl';
+  };
+  // A saved KV session is a file the native side writes; restoring needs it on disk.
+  let sessionTokens = 0;
   type PreparedCompletion = Omit<LlamaCompletionScript, 'text'> & {
     text: string;
   };
@@ -400,21 +466,47 @@ function makeLlamaFake(
   // `interrupted: true` (the exact device wire shape: predicted stops, stopped_eos=false). The flag
   // is per-completion (a fresh completion starts un-stopped), matching the native abort behavior.
   let stopRequested = false;
+  const tokenCallbackErrors: unknown[] = [];
+  let htpUnavailable = false; // when true, the registry has no HTP device (session probe failed)
   let gpuInitFails = false; // when true, initLlama with n_gpu_layers>0 rejects (GPU/HTP init timeout → CPU fallback)
   let initFails = false; // when true, EVERY initLlama attempt rejects (a model that fails to load on any backend)
+  let initFailMessage = 'Failed to load model: unsupported architecture'; // what llama.cpp says when it does
+  // What llama.cpp writes to its own log as it refuses the file, while rnllama throws only initFailMessage.
+  let initFailNativeLog: string | undefined;
+  // Sticky Metal backend error (ggml-metal-context has_error): set when the app goes to background with a
+  // completion in flight on Metal; cleared only by a fresh initLlama (a new native context).
+  let backendFault = false;
+  // llama.cpp's own log (llama.rn toggleNativeLog / addNativeLogListener). While a lazy tool grammar
+  // waits for its trigger, llama.cpp logs every sampled token, with the token's text, at info level.
+  let nativeLogOn = false;
+  const nativeLogListeners: Array<(level: string, text: string) => void> = [];
+  const nativeLog = (level: string, text: string) => {
+    if (nativeLogOn) for (const listener of nativeLogListeners) listener(level, text);
+  };
+  let completionInFlight = false;
+  // The device shape of a completion that the backend fault ended: what streamed so far, no EOS, no stop
+  // word, no cap, NOT interrupted (rn-completion.cpp just sets has_next_token=false on the failed decode).
+  const backendFaultResult = (streamed: string) => ({
+    text: streamed,
+    content: streamed,
+    tool_calls: undefined,
+    interrupted: false,
+    tokens_predicted: [...streamed].length,
+    tokens_evaluated: 4,
+    stopped_eos: false,
+    stopped_word: false,
+    stopped_limit: 0,
+    truncated: false,
+    context_full: false,
+    timings: { predicted_per_token_ms: 50, predicted_per_second: 20 },
+  });
   // Multimodal-check hold: opens the post-init capability window a real slow device has.
   let mmHoldPending = false;
   let mmHoldEngaged = false;
   let mmHoldRelease: (() => void) | null = null;
 
-  const context: Record<string, jest.Mock> = {
-    // Faithful to llama.rn: completion(params, onToken) STREAMS token-by-token through the callback
-    // (each call carries the delta `token` + the cumulative `content`, as the native lib does) BEFORE
-    // resolving with the final result. This drives the REAL streaming render path (getStreamingDelta →
-    // streamingMessage), not a single-shot final text. onToken stops being fed once isGenerating flips
-    // false (a real stop), because the service's own callback guards on `data.token` + isGenerating.
-    completion: jest.fn(
-      async (
+  // The native completion body (streaming, stop, scripted faults); `completion` wraps it to track in-flight.
+  const runCompletion = async (
         params: unknown,
         onToken?: (data: {
           token: string;
@@ -426,6 +518,8 @@ function makeLlamaFake(
         const scripted = completionQueue.shift() ?? pending;
         if (completionQueue.length === 0) pending = { text: '' };
         stopRequested = false; // per-completion abort flag — a fresh completion starts un-stopped
+        // A context whose backend already failed decodes nothing: the prefill fails, the completion ends.
+        if (backendFault) return backendFaultResult('');
         if (scripted.throwMessage) throw new Error(scripted.throwMessage);
         // holdBeforeStream models PREFILL-in-progress: the completion is in flight but has emitted ZERO
         // tokens. llama cannot honor a stop mid-prefill; on release-by-stop it resolves interrupted with
@@ -449,16 +543,17 @@ function makeLlamaFake(
         ) {
           let accR = '';
           for (const c of [...scripted.reasoning]) {
-            if (stopRequested) break;
+            if (stopRequested || backendFault) break;
             accR += c;
             onToken({ token: c, reasoning_content: accR });
           }
           let accC = '';
           for (const c of [...scripted.text]) {
-            if (stopRequested) break;
+            if (stopRequested || backendFault) break;
             accC += c;
             onToken({ token: c, content: accC, reasoning_content: accR });
           }
+          if (!stopRequested && backendFault) return backendFaultResult(accC);
           if (!stopRequested) {
             const metaR = scripted.completionMeta ?? {};
             return {
@@ -479,18 +574,32 @@ function makeLlamaFake(
         // Device-faithful: a reasoning model emits its reasoning-style output when thinking is on. If the
         // caller left enable_thinking on for a request that shouldn't reason (B30 enhancement), it gets the
         // reasoning dump; disabling thinking yields the clean text. Emergent from the caller's own decision.
-        const outText =
+        const fullText =
           wantsThinking && scripted.thinkingText != null
             ? scripted.thinkingText
             : scripted.text;
+        const nPredict = (params as { n_predict?: number })?.n_predict;
+        const cap = scripted.charsPerToken && nPredict ? nPredict * scripted.charsPerToken : Infinity;
+        const hitCap = !!fullText && [...fullText].length > cap;
+        const outText = hitCap ? [...fullText!].slice(0, cap).join('') : fullText;
+        let streamed = '';
         if (outText && typeof onToken === 'function') {
           // Char-by-char streaming so a pauseAfter lands EXACTLY (never spanning a delimiter like </think>).
           const chars = [...outText];
           let acc = '';
           let paused = false;
+          let lateTokens = scripted.tokensAfterStop ?? 0;
           for (const c of chars) {
-            if (stopRequested) break; // native abort: no further tokens after stopCompletion()
+            // Native abort: no further decode after stopCompletion(), only tokens already queued to JS.
+            if (stopRequested && lateTokens-- <= 0) break;
+            if (backendFault) break; // the GPU refused the next decode (app went to background)
             acc += c;
+            streamed = acc;
+            // A real token is about a word: log the word this character ends.
+            const word = /(\S+)$/.exec(acc.slice(0, -1))?.[1];
+            if (/\s/.test(c) && word) {
+              nativeLog('info', `Grammar still awaiting trigger after token ${acc.length} (\` ${word}\`)`);
+            }
             onToken({ token: c, content: acc });
             if (
               scripted.pauseAfter &&
@@ -508,10 +617,13 @@ function makeLlamaFake(
         // streamed (B13 wire: tokens flow, then `llama_decode: failed to decode, ret = -1` →
         // "Failed to evaluate chunks"). Distinct from throwMessage (fails at the very start): throwAfter
         // reproduces the case where the spinner is already up + streaming when the runtime dies.
+        if (!stopRequested && backendFault) return backendFaultResult(streamed);
         if (scripted.throwAfter) throw new Error(scripted.throwAfter);
         // Defaults model a NORMAL complete turn (stopped on EOS, under the cap); a scripted completionMeta
         // overrides them to model a truncated turn (B15: stopped_eos=false, stopped_limit=1 at n_predict).
-        const meta = scripted.completionMeta ?? {};
+        const meta: CompletionMeta = hitCap
+          ? { stopped_eos: false, stopped_limit: 1, truncated: true, tokens_predicted: nPredict, ...scripted.completionMeta }
+          : scripted.completionMeta ?? {};
         // An aborted completion carries the device wire shape: interrupted=true, no EOS, and only
         // what streamed before the stop (tool_calls are dropped — the turn never finished them).
         if (stopRequested) {
@@ -540,9 +652,38 @@ function makeLlamaFake(
           context_full: meta.context_full ?? false,
           timings: { predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
+      };
+  const context: Record<string, jest.Mock> = {
+    // Faithful to llama.rn: completion(params, onToken) STREAMS token-by-token through the callback
+    // (each call carries the delta `token` + the cumulative `content`, as the native lib does) BEFORE
+    // resolving with the final result. This drives the REAL streaming render path (getStreamingDelta →
+    // streamingMessage), not a single-shot final text. onToken stops being fed once isGenerating flips
+    // false (a real stop), because the service's own callback guards on `data.token` + isGenerating.
+    completion: jest.fn(
+      async (
+        params: unknown,
+        onToken?: (data: { token: string; content?: string; reasoning_content?: string }) => void,
+      ) => {
+        completionInFlight = true;
+        // llama.rn's JSI calls the token callback from native: a throw there never rejects the
+        // completion, it is an uncaught error on the JS thread (a red screen in a dev build).
+        const fromNative = onToken && ((data: { token: string; content?: string; reasoning_content?: string }) => {
+          try {
+            onToken(data);
+          } catch (error) {
+            tokenCallbackErrors.push(error);
+          }
+        });
+        try {
+          return await runCompletion(params, fromNative);
+        } finally {
+          completionInFlight = false;
+        }
       },
     ),
-    stopCompletion: jest.fn(async () => {
+    // llama.rn types stopCompletion() as a Promise, but its JSI (llamaStopCompletion) sets the
+    // interrupt flag and returns undefined, synchronously. The fake does the same.
+    stopCompletion: jest.fn(() => {
       stopRequested = true;
       const f = releaseFn;
       releaseFn = null;
@@ -551,6 +692,41 @@ function makeLlamaFake(
     clearCache: jest.fn(async (clearData: boolean = false) => {
       calls.clearCache.push(clearData);
     }),
+    // llama.rn bench(pp, tg, pl, nr): loads nothing new, runs on the context's own backend and reports
+    // its speeds plus how many layers actually ran off the CPU.
+    bench: jest.fn(async (...args: unknown[]) => {
+      const backend = initBackend;
+      calls.bench.push({ backend, args });
+      const outcome = benchOutcomes[backend] ?? 10;
+      if (outcome === 'fail') throw new Error(`${backend} bench failed`);
+      if (outcome === 'hang') {
+        await new Promise<void>(res => heldBenches.push(res));
+        return { modelDesc: 'fake', modelSize: 0, modelNParams: 0, speedPp: 1, speedTg: 1, nGpuLayers: backend === 'cpu' ? 0 : 99 };
+      }
+      const cpuFallback = typeof outcome === 'object';
+      const speedTg = cpuFallback ? outcome.cpuFallback : outcome;
+      return {
+        modelDesc: 'fake',
+        modelSize: 0,
+        modelNParams: 0,
+        speedPp: speedTg * 10,
+        speedTg,
+        nGpuLayers: backend === 'cpu' || cpuFallback ? 0 : 99,
+      };
+    }),
+    // Session state: the native side writes the KV state to `path` and reports the tokens saved; a
+    // restore reads it back. With the in-memory disk installed the file really appears there.
+    saveSession: jest.fn(async (path: string) => {
+      calls.saveSession.push(path);
+      sessionTokens += 16;
+      fs?.seedFile(path, 4 * 1024 * 1024);
+      return sessionTokens;
+    }),
+    loadSession: jest.fn(async (path: string) => {
+      calls.loadSession.push(path);
+      if (fs && !(await fs.exists(path))) throw new Error(`session file not found: ${path}`);
+      return { tokens_loaded: sessionTokens, prompt: '' };
+    }),
     // Releasing the native context frees its memory — but the OS reclaims it SHORTLY AFTER release()
     // returns (device-faithful), not synchronously. Defer the free so the reclaim barrier captures the
     // still-high footprint as its baseline and then observes the drop on a later poll (as on device).
@@ -558,7 +734,25 @@ function makeLlamaFake(
       setTimeout(() => onRelease?.(), 50);
     }),
     tokenize: jest.fn().mockResolvedValue({ tokens: [1, 2, 3] }),
-    initMultimodal: jest.fn().mockResolvedValue(false),
+    initMultimodal: jest.fn().mockResolvedValue(vision || audio),
+    // llama.rn renders the chat with the model's template; each media part becomes its marker and
+    // its path joins media_paths, in order.
+    getFormattedChat: jest.fn(async (messages: Array<{ role: string; content?: unknown }>) => {
+      const mediaPaths: string[] = [];
+      const turns = messages.map(message => {
+        const parts = Array.isArray(message.content) ? message.content : [{ type: 'text', text: message.content }];
+        const body = parts.map((part: { type: string; text?: string; input_audio?: { url?: string }; image_url?: { url?: string } }) => {
+          if (part.type === 'input_audio' || part.type === 'image_url') {
+            mediaPaths.push(String(part.input_audio?.url ?? part.image_url?.url ?? '').replace(/^file:\/\//, ''));
+            return '<__media__>';
+          }
+          return part.text ?? '';
+        }).join('');
+        return `<|im_start|>${message.role}\n${body}<|im_end|>\n`;
+      }).join('');
+      const prompt = `${turns}<|im_start|>assistant\n`;
+      return { type: 'jinja', prompt, has_media: mediaPaths.length > 0, media_paths: mediaPaths };
+    }),
     // The post-init multimodal probe. A scripted hold parks the caller here — the real device's
     // window between context init and capability detection — until releaseMultimodalHold().
     getMultimodalSupport: jest.fn(async () => {
@@ -570,7 +764,7 @@ function makeLlamaFake(
         });
         mmHoldEngaged = false;
       }
-      return { vision: false, audio: false };
+      return { vision, audio };
     }),
     // Embedding boundary (embedding-model contexts, initLlama({embedding:true})): return a device-shaped
     // 384-dim vector derived from the text so RAG cosine ranking is real. Matches all-MiniLM-L6-v2 (384).
@@ -602,32 +796,55 @@ function makeLlamaFake(
   };
 
   const module: Record<string, jest.Mock> = {
+    // The native libraries load here on device; nothing to load in node.
+    installJsi: jest.fn(async () => {}),
     loadLlamaModelInfo: jest.fn(async () => modelInfo ?? {}),
+    toggleNativeLog: jest.fn(async (enabled: boolean) => {
+      nativeLogOn = enabled;
+    }),
+    addNativeLogListener: jest.fn((listener: (level: string, text: string) => void) => {
+      nativeLogListeners.push(listener);
+      return { remove: () => nativeLogListeners.splice(nativeLogListeners.indexOf(listener), 1) };
+    }),
     // Faithful to llama.rn/llama.cpp: the native loader reports gpu=true (+ the offload device
     // list) when it actually offloaded layers (n_gpu_layers > 0), and gpu=false for a pure-CPU
     // init. Echo that from the requested load params so the REAL captureGpuInfo → GenerationMeta
     // path surfaces the true backend — EMERGENT from the settings→load flow, never programmed.
     initLlama: jest.fn(async (params?: Record<string, unknown>) => {
+      calls.initLlama.push({ ...(params ?? {}) });
+      backendFault = false; // a new native context starts without the old one's backend error
       const n = Number((params?.n_gpu_layers as number) ?? 0);
       // A model that fails to load on EVERY backend (corrupt file / unsupported arch) — all 3 attempts reject.
-      if (initFails)
-        throw new Error('Failed to load model: unsupported architecture');
+      if (initFails) {
+        if (initFailNativeLog) nativeLog('error', initFailNativeLog);
+        throw new Error(initFailMessage);
+      }
       // Device-faithful GPU/HTP init failure: a hung/timed-out accelerator init rejects, so the real
       // initContextWithFallback falls back to the CPU attempt (which requests n_gpu_layers:0 and succeeds).
       if (gpuInitFails && n > 0)
         throw new Error('GPU context init timed out after 8000ms');
-      const devices = Array.isArray(params?.devices)
+      const requested = Array.isArray(params?.devices)
         ? (params!.devices as string[])
         : [];
-      (context as Record<string, unknown>).gpu = n > 0;
-      (context as Record<string, unknown>).devices = n > 0 ? devices : [];
+      // llama.rn's device resolution (cpp/jsi/RNLlamaJSI.cpp buildDeviceOverrides): the requested
+      // names that are registered, minus 'CPU' (always the fallback, never an offload target). An
+      // empty result counts as a CPU-only list only when 'CPU' was named; otherwise the request is
+      // treated as absent and the platform default applies (Android: the OpenCL GPU).
+      const registered = (d: string) => d === 'CPU' || !(htpUnavailable && d.startsWith('HTP'));
+      const selected = requested.filter(d => d !== 'CPU' && registered(d));
+      const cpuOnlyList = requested.length > 0 && selected.length === 0 && requested.includes('CPU');
+      const usedDefault = requested.length > 0 && selected.length === 0 && !cpuOnlyList;
+      const onDevice = n > 0 && !cpuOnlyList;
+      (context as Record<string, unknown>).gpu = onDevice;
+      (context as Record<string, unknown>).devices = onDevice && !usedDefault ? selected : [];
       (context as Record<string, unknown>).reasonNoGPU =
-        n > 0 ? '' : 'gpu layers not requested';
+        onDevice ? '' : 'gpu layers not requested';
+      initBackend = cpuOnlyList ? 'cpu' : backendOf(usedDefault ? { n_gpu_layers: n } : params);
       return context;
     }),
     releaseContext: jest.fn().mockResolvedValue(undefined),
     completion: jest.fn().mockResolvedValue({ text: '' }),
-    stopCompletion: jest.fn().mockResolvedValue(undefined),
+    stopCompletion: jest.fn(() => undefined),
     tokenize: jest.fn().mockResolvedValue({ tokens: [1, 2, 3] }),
     detokenize: jest.fn().mockResolvedValue({ text: '' }),
   };
@@ -635,6 +852,15 @@ function makeLlamaFake(
   return {
     module,
     calls,
+    tokenCallbackErrors,
+    osAppStateChanged: state => {
+      // iOS refuses Metal command buffers once the app is in background; 'inactive' keeps the GPU.
+      if (state !== 'background' || !completionInFlight || initBackend !== 'metal') return;
+      backendFault = true;
+      const f = releaseFn;
+      releaseFn = null;
+      f?.(); // a stream held mid-reply resumes into the failed decode
+    },
     scriptCompletion: r => {
       completionQueue.length = 0;
       pending = prepareCompletion(r);
@@ -649,11 +875,20 @@ function makeLlamaFake(
       releaseFn = null;
       f?.();
     },
+    scriptHtpUnavailable: (unavailable = true) => {
+      htpUnavailable = unavailable;
+    },
     scriptGpuInitFailure: (fail = true) => {
       gpuInitFails = fail;
     },
-    scriptInitFailure: (fail = true) => {
+    /**
+     * Every load fails, with llama.cpp's message: an unsupported file by default, or e.g. an allocation failure.
+     * `nativeLog` is the line llama.cpp logs as it refuses the file, for rnllama's bare "Failed to load model".
+     */
+    scriptInitFailure: (fail = true, message = 'Failed to load model: unsupported architecture', nativeLogLine?: string) => {
       initFails = fail;
+      initFailMessage = message;
+      initFailNativeLog = nativeLogLine;
     },
     scriptMultimodalHold: () => {
       mmHoldPending = true;
@@ -664,6 +899,12 @@ function makeLlamaFake(
       f?.();
     },
     multimodalHoldActive: () => mmHoldEngaged,
+    scriptBench: outcomes => {
+      benchOutcomes = { ...outcomes };
+    },
+    releaseBench: () => {
+      heldBenches.splice(0).forEach(release => release());
+    },
   };
 }
 
@@ -742,7 +983,12 @@ function makeDiffusionFake(
         });
       }
       seedCounter += 1;
-      const imagePath = `/generated/img-${seedCounter}.png`;
+      // Where the real native modules save it: <documents>/generated_images/<id>.png (LocalDreamModule.kt,
+      // CoreMLDiffusionModule.swift). The app's delete checks that exact path, so a fake elsewhere would
+      // make every local image look undeletable.
+      const imagePath = fs
+        ? `${fs.DocumentDirectoryPath}/generated_images/img-${seedCounter}.png`
+        : `/generated/img-${seedCounter}.png`;
       // The real native module writes the rendered PNG to disk — mirror that so the app's
       // downstream file reads (save-to-gallery, thumbnails) find a real file.
       fs?.seedFile(imagePath, 1024);
@@ -792,6 +1038,12 @@ export interface DownloadRow {
   bytesDownloaded?: number;
   totalBytes?: number;
   reason?: string;
+  modelKey?: string;
+  combinedTotalBytes?: number;
+  createdAt?: number;
+  /** The native row's v3 columns the app stores with a download. */
+  quantization?: string;
+  mmProjDownloadId?: string;
 }
 
 export interface DownloadFake {
@@ -807,6 +1059,12 @@ export interface DownloadFake {
 
 function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
   const rows = new Map<string, DownloadRow>();
+  // A new id no row has, seeded ones included (a row kept across a restart may hold "dl-2").
+  const nextDownloadId = () => {
+    let n = rows.size + 1;
+    while (rows.has(`dl-${n}`)) n += 1;
+    return `dl-${n}`;
+  };
   const module: Record<string, jest.Mock> = {
     startDownload: jest.fn(async (params: DownloadRow) => {
       const row: DownloadRow = {
@@ -814,7 +1072,7 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
         bytesDownloaded: 0,
         totalBytes: 0,
         ...params,
-        downloadId: params.downloadId ?? `dl-${rows.size + 1}`,
+        downloadId: params.downloadId ?? nextDownloadId(),
       };
       rows.set(row.downloadId, row);
       return row;
@@ -861,30 +1119,31 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
 }
 
 // ---------------------------------------------------------------------------
-// Fake: whisper.rn (STT). initWhisper returns a driveable CONTEXT (whisperService calls
-// this.context.transcribeRealtime / transcribeFile). Realtime is the chat-mode hold-to-talk path; the
-// fake lets the test emit device-shaped RealtimeTranscribeEvents ({ isCapturing, data:{result}, ... }) so
-// the REAL whisperService → useWhisperTranscription → onTranscript → input wiring runs on top. transcribeFile
-// is the voice-mode path. Opt-in ({ whisper: true }); overrides the dumb global jest.setup whisper.rn mock.
+// Fake: whisper.rn (STT). initWhisper returns a driveable CONTEXT. Realtime is the chat-mode
+// hold-to-talk path: whisper.rn's RealtimeTranscriber (faked in jest.setup) delivers the live preview a
+// slice at a time, and on stop the recording is transcribed (context.transcribe) for the final text, so
+// the REAL whisperService → useWhisperTranscription → onTranscript → input wiring runs on top. The file
+// pass is also the voice-mode path. Opt-in ({ whisper: true }); overrides the dumb global whisper.rn mock.
 // ---------------------------------------------------------------------------
 
 export interface WhisperFake {
   module: Record<string, jest.Mock>;
-  /** Emit a device-shaped realtime event to the LIVE subscriber (isCapturing:true = partial; false = final).
-   *  Pass { noData: true } to model the B26 device symptom (spoke, but the mic captured no audio). */
+  /** The live realtime session decodes a slice: the preview the person sees while speaking. The final
+   *  text comes from the recording on stop (setFileTranscript). Pass { noData: true } for a slice that
+   *  decoded nothing. */
   emitRealtime(opts: {
     text?: string;
-    isCapturing: boolean;
+    sliceIndex?: number;
     recordingTime?: number;
     noData?: boolean;
   }): void;
-  /** Set what the NEXT transcribeFile resolves with (voice-mode path). */
+  /** Set what the NEXT file transcription resolves with: a stopped recording, or the voice-mode path. */
   setFileTranscript(text: string): void;
   /** True once whisperService has started a realtime session (subscribe wired). */
   hasRealtimeSubscriber(): boolean;
-  /** True while the native mic realtime session is CAPTURING — set on transcribeRealtime(), cleared on
-   *  its stop() or on release(). Models the device mic: capture continues until explicitly stopped, so a
-   *  leaked session (never stopped on navigate-away) reads true. The device-boundary residue for B11. */
+  /** True while the realtime session is CAPTURING — from its start() until its stop(). Capture continues
+   *  until explicitly stopped, so a leaked session (never stopped on navigate-away) reads true. The
+   *  device-boundary residue for B11. */
   realtimeActive(): boolean;
   /** HOLD the next model load (initWhisper) open until releaseLoad() — the device-shaped load window a
    *  real ggml init has (seconds on device), so an in-flight tap-triggered load is observable. One-shot. */
@@ -899,9 +1158,12 @@ export interface WhisperFake {
 }
 
 function makeWhisperFake(): WhisperFake {
-  let realtimeCb: ((evt: unknown) => void) | null = null;
+  // whisper.rn's realtime sessions, from the jest.setup fake, in the registry whisperService runs in.
+  const lastSession = () => {
+    const sessions: any[] = require('whisper.rn/realtime-transcription/RealtimeTranscriber').__sessions;
+    return sessions[sessions.length - 1];
+  };
   let fileTranscript = 'Transcribed text';
-  let rtActive = false; // the native mic session is capturing until stop()/release()
   // Load hold: opens the in-flight model-load window a real (seconds-long) ggml init has.
   let loadHoldPending = false;
   let loadHoldRelease: (() => void) | null = null;
@@ -929,22 +1191,12 @@ function makeWhisperFake(): WhisperFake {
       result: fileTranscript,
       segments: [{ text: fileTranscript, t0: 0, t1: 100 }],
     })),
-    transcribeRealtime: jest.fn(async () => {
-      rtActive = true; // native mic session starts capturing
-      return {
-        stop: jest.fn(async () => {
-          rtActive =
-            false; /* native stop; test drives the final event explicitly */
-        }),
-        subscribe: (cb: (evt: unknown) => void) => {
-          realtimeCb = cb;
-        },
-      };
-    }),
-    release: jest.fn(async () => {
-      realtimeCb = null;
-      rtActive = false;
-    }),
+    // whisper.rn's realtime transcriber decodes PCM slices through this.
+    transcribeData: jest.fn(() => ({
+      stop: jest.fn(async () => {}),
+      promise: Promise.resolve({ result: '', segments: [] }),
+    })),
+    release: jest.fn(async () => {}),
     bench: jest.fn(async () => ''),
   };
   const module: Record<string, jest.Mock> = {
@@ -965,25 +1217,16 @@ function makeWhisperFake(): WhisperFake {
   };
   return {
     module,
-    emitRealtime: ({ text, isCapturing, recordingTime, noData }) => {
-      if (!realtimeCb) return;
-      realtimeCb({
-        isCapturing,
-        data: noData
-          ? undefined
-          : {
-              result: text ?? '',
-              segments: text ? [{ text, t0: 0, t1: 100 }] : [],
-            },
-        processTime: 10,
-        recordingTime: recordingTime ?? 500,
-      });
+    emitRealtime: ({ text, sliceIndex, recordingTime, noData }) => {
+      const session = lastSession();
+      if (!session?.active) return;
+      session.emitSlice(noData ? undefined : text ?? '', sliceIndex ?? 0, recordingTime ?? 500);
     },
     setFileTranscript: t => {
       fileTranscript = t;
     },
-    hasRealtimeSubscriber: () => realtimeCb != null,
-    realtimeActive: () => rtActive,
+    hasRealtimeSubscriber: () => !!lastSession()?.active,
+    realtimeActive: () => !!lastSession()?.active,
     holdNextLoad: () => {
       loadHoldPending = true;
     },
@@ -1014,6 +1257,8 @@ export interface RamProfile {
   totalBytes: number;
   /** Truly-free RAM right now, in bytes (os_proc_available). */
   availBytes: number;
+  /** iOS only: pages the whole phone can still hand out (free + inactive + purgeable). Unset: not reported. */
+  systemAvailBytes?: number;
 }
 
 export const GB = 1024 * 1024 * 1024;
@@ -1045,10 +1290,20 @@ export interface InstallOpts {
   llamaChatTemplate?: string;
   /** GGUF header fields returned by the native metadata reader. */
   llamaModelInfo?: Record<string, unknown>;
+  /** The projector starts: initMultimodal resolves true and the context reports vision support. */
+  llamaVision?: boolean;
+  /** An audio projector starts: initMultimodal resolves true and the context reports audio support. */
+  llamaAudio?: boolean;
   /** Seed a stateful background-download native module (boundary.download). */
   download?: boolean;
   /** Replace the global whisper.rn stub with a driveable STT context (boundary.whisper). */
   whisper?: boolean;
+  /** What react-native-device-info's getHardware() reports, e.g. 'qcom' for a Snapdragon (Adreno
+   *  GPU), 'mt6989' for a MediaTek (Mali). Default: the global stub's 'unknown'. */
+  deviceHardware?: string;
+  /** The SoC model the native module reports (LocalDreamModule.getSoCModel), e.g. 'SM8650' for a
+   *  Snapdragon 8 Gen 3, which carries a Hexagon NPU. Default: none. */
+  socModel?: string;
 }
 
 export interface NativeBoundary {
@@ -1099,7 +1354,8 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   // context FREES memory (footprint drops, available rises), so the post-unload reclaim barrier
   // (memoryBudget.awaitMemoryReclaim) observes the drop and resolves — instead of timing out on a
   // frozen snapshot. A released llama context frees roughly a heavy model's worth (~3GB).
-  const memState = {
+  const memState: { availBytes: number; footprintBytes: number; systemAvailBytes?: number } = {
+    systemAvailBytes: ram.systemAvailBytes,
     availBytes: ram.availBytes,
     footprintBytes: ram.totalBytes - ram.availBytes,
   };
@@ -1107,6 +1363,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     const freed = Math.min(memState.footprintBytes, 3 * GB);
     memState.footprintBytes -= freed;
     memState.availBytes += freed;
+    if (memState.systemAvailBytes !== undefined) memState.systemAvailBytes += freed;
   };
 
   const litert = makeLiteRTFake(handle);
@@ -1121,7 +1378,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
 
   // Scriptable llama.rn: override the global stub so completion output is under test control.
   const llamaFake = opts.llama
-    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo)
+    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo, fsFake, opts.llamaVision, opts.llamaAudio)
     : undefined;
   if (llamaFake) jest.doMock('llama.rn', () => llamaFake.module);
 
@@ -1134,6 +1391,42 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   // Both platform names point at the same fake; localDreamGenerator's Platform.select picks one.
   RN.NativeModules.LocalDreamModule = diffusion.module;
   RN.NativeModules.CoreMLDiffusionModule = diffusion.module;
+  // The video player's commands (seek, pause, volume) go to the native player: they resolve, and the
+  // player's props (paused, muted) stay observable.
+  RN.NativeModules.VideoManager = new Proxy({}, { get: () => jest.fn(() => Promise.resolve()) });
+  // The system share sheet: what was handed to it (a file path and its type).
+  RN.NativeModules.MediaShareModule = { shareFile: jest.fn(async () => true) };
+  // The film module (pro/native/film: OffgridFilm) ships in every build. A test that installs the full
+  // engine fake (nativeVideoEngine) replaces this one. Here, as on the device, frameAt (the content
+  // safety check's sampler) reads a frame only from a clip on the disk; there is no film joining, and
+  // lastFrame finds nothing, so thumbnails stay as they were.
+  const filmError = (code: string, message: string) => Object.assign(new Error(message), { code });
+  RN.NativeModules.OffgridFilm = {
+    addListener: () => undefined,
+    removeListeners: () => undefined,
+    beginSession: async () => null,
+    updateSession: async () => null,
+    endSession: async () => null,
+    cancel: async () => null,
+    notifyReady: async () => null,
+    askToNotify: async () => true,
+    compose: async () => {
+      throw filmError('FILM_FAILED', 'This build cannot join films yet.');
+    },
+    lastFrame: async () => {
+      throw filmError('FILM_FRAME', 'The operation could not be completed.');
+    },
+    frameAt: async (videoPath: string, _fraction: number, outputPath: string) => {
+      if (!(await require('react-native-fs').exists(videoPath)))
+        throw filmError('FILM_FRAME', 'The operation could not be completed.');
+      fsFake?.seedFile(outputPath, 4096);
+      return outputPath;
+    },
+  };
+  if (opts.socModel) {
+    const socModel = opts.socModel;
+    diffusion.module.getSoCModel = jest.fn(async () => socModel);
+  }
   if (downloadFake)
     RN.NativeModules.DownloadManagerModule = downloadFake.module;
   let micPermission: 'Granted' | 'Denied' | 'Undetermined' | 'Unreadable' = 'Granted';
@@ -1156,6 +1449,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     // must be able to SEE the footprint drop, exactly as it does on device.
     getMemoryInfo: jest.fn(async () => ({
       processAvailableBytes: memState.availBytes,
+      ...(memState.systemAvailBytes === undefined ? {} : { systemAvailableBytes: memState.systemAvailBytes }),
       footprintBytes: memState.footprintBytes,
     })),
   };
@@ -1220,9 +1514,12 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   (DeviceInfo.getUsedMemory as jest.Mock).mockResolvedValue(
     ram.totalBytes - ram.availBytes,
   );
+  if (opts.deviceHardware)
+    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue(opts.deviceHardware);
 
   const setRam = (profile: RamProfile) => {
     memState.availBytes = profile.availBytes;
+    memState.systemAvailBytes = profile.systemAvailBytes;
     memState.footprintBytes = profile.totalBytes - profile.availBytes;
     (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(
       profile.totalBytes,
@@ -1247,7 +1544,11 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     whisper: whisperFake,
     setRam,
     emitMemoryWarning: () => appState.handle.emit('memoryWarning'),
-    emitAppStateChange: state => appState.handle.emit('change', state),
+    emitAppStateChange: state => {
+      // The native engine meets the OS change first (the GPU refuses work at once); JS hears it after.
+      llamaFake?.osAppStateChanged(state);
+      appState.handle.emit('change', state);
+    },
     setMicPermission: status => {
       micPermission = status;
     },

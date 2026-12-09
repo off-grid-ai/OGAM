@@ -1,14 +1,22 @@
+import { VIDEO_SETTING_KEYS, acceptsVideoSetting } from '@offgrid/models';
 import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
 import {
   KNOWLEDGE_DOCUMENT_ENTITY,
+  NOTE_FILE_ENTITY,
   SHARED_FILE_ENTITY,
   TASK_LAUNCH_ENTITY,
   TASK_CONTROL_ENTITY,
   TASK_RUN_ENTITY,
+  WRITING_LEARNED_ENTITY,
+  WRITING_PREFERENCE_ENTITY,
+  WRITING_STYLE_GUIDE_ENTITY,
   createKnowledgeDocumentStateFields,
+  createWritingLearnedFields,
+  writingLearnedEntityId,
   createSharedFileStateFields,
   isRuntimeOnlyMessage,
   type SharedFileDescriptor,
+  type WritingLearned,
 } from '@offgrid/sync';
 import type { Conversation, Message, Project } from '../../types';
 import type { KnowledgeDocumentSnapshot } from './knowledgeDocument';
@@ -22,10 +30,16 @@ export const CORE_SYNC_ENTITIES = {
   message: 'message',
   knowledgeDocument: KNOWLEDGE_DOCUMENT_ENTITY,
   sharedFile: SHARED_FILE_ENTITY,
+  // Notes vault revisions (Pro). Immutable records with no parent in this list.
+  noteFile: NOTE_FILE_ENTITY,
   modelSetting: 'model_setting',
   taskLaunch: TASK_LAUNCH_ENTITY,
   taskRun: TASK_RUN_ENTITY,
   taskControl: TASK_CONTROL_ENTITY,
+  // Scribe (Pro): learned words and muted rules, Scribe-wide preferences, style guides.
+  writingLearned: WRITING_LEARNED_ENTITY,
+  writingPreference: WRITING_PREFERENCE_ENTITY,
+  writingStyleGuide: WRITING_STYLE_GUIDE_ENTITY,
 } as const;
 
 export type CoreSyncEntity =
@@ -62,6 +76,15 @@ const integerInRange =
 const MODEL_SETTING_DESCRIPTORS: Readonly<
   Record<string, ModelSettingDescriptor>
 > = {
+  ...Object.fromEntries(
+    VIDEO_SETTING_KEYS.map(key => [
+      key,
+      {
+        localKey: key,
+        accepts: (value: unknown) => acceptsVideoSetting(key, value),
+      },
+    ]),
+  ),
   temperature: { localKey: 'temperature', accepts: finiteInRange(0, 2) },
   ctxSize: {
     localKey: 'contextLength',
@@ -91,7 +114,8 @@ const MODEL_SETTING_DESCRIPTORS: Readonly<
   },
   gpuLayers: { localKey: 'gpuLayers', accepts: integerInRange(-1, 999) },
   threads: { localKey: 'nThreads', accepts: integerInRange(0, 256) },
-  batchSize: { localKey: 'nBatch', accepts: integerInRange(1, 65_536) },
+  // 0 is auto on both apps: the engine's own batch for this device.
+  batchSize: { localKey: 'nBatch', accepts: integerInRange(0, 65_536) },
   // Portable generation behaviour: these mean the same thing on every device, so a preference set
   // on one is a preference everywhere. Hardware choices deliberately do NOT appear here — see below.
   thinkingEnabled: {
@@ -268,6 +292,18 @@ export function deleteSyncMutation(
 }
 
 /** Core commits first; Pro optionally records the resulting canonical mutation. */
+/** A learned word or muted rule as a sync record: a put learns it, a delete forgets it. */
+export function writingLearnedMutation(
+  item: WritingLearned,
+  kind: 'put' | 'delete',
+  learnedAt = Date.now(),
+): SyncMutation {
+  const entityId = writingLearnedEntityId(item);
+  return kind === 'put'
+    ? { entity: CORE_SYNC_ENTITIES.writingLearned, entityId, kind, fields: createWritingLearnedFields(item, learnedAt) }
+    : { entity: CORE_SYNC_ENTITIES.writingLearned, entityId, kind };
+}
+
 export function emitSyncMutation(mutation: SyncMutation | null): void {
   if (!mutation) return;
   try {

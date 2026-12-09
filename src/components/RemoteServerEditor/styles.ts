@@ -20,8 +20,9 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       flex: 1,
     },
     content: {
-      paddingHorizontal: SPACING.lg,
-      paddingVertical: SPACING.lg,
+      // The 24 pt gutter every pushed screen uses; 16 put the fields almost at the glass edge.
+      paddingHorizontal: SPACING.xl,
+      paddingTop: SPACING.sm,
       paddingBottom: SPACING.xxl,
     },
 
@@ -30,7 +31,8 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       ...TYPOGRAPHY.label,
       textTransform: 'uppercase' as const,
       color: colors.textMuted,
-      marginBottom: SPACING.xs,
+      marginBottom: SPACING.sm,
+      // Room above each label so it does not read as the end of the help text before it.
       marginTop: SPACING.lg,
     },
     input: {
@@ -40,8 +42,9 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 8,
+      minHeight: 44,
       paddingHorizontal: SPACING.md,
-      paddingVertical: SPACING.md,
+      paddingVertical: SPACING.sm,
     },
     inputError: {
       borderColor: colors.error,
@@ -66,17 +69,29 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       marginTop: 1,
     },
     warningText: {
-      ...TYPOGRAPHY.meta,
+      ...TYPOGRAPHY.bodySmall,
       color: colors.error,
       flex: 1,
-      lineHeight: 16,
+      lineHeight: 18,
     },
 
     helperText: {
-      ...TYPOGRAPHY.meta,
+      ...TYPOGRAPHY.bodySmall,
       color: colors.textMuted,
-      marginTop: SPACING.xs,
-      lineHeight: 15,
+      marginTop: SPACING.sm,
+      lineHeight: 18,
+    },
+    // Boost: where the key comes from, with the link to get one on the same line.
+    boostKeyRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'baseline' as const,
+      gap: SPACING.sm,
+    },
+    boostKeyLine: { flexShrink: 1 },
+    boostKeyLink: {
+      ...TYPOGRAPHY.bodySmall,
+      color: colors.primary,
+      marginTop: SPACING.sm,
     },
 
     buttonRow: {
@@ -130,11 +145,11 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       flex: 1,
     },
 
+    // A section title reads above the field labels inside it, not as one more label.
     sectionHeader: {
-      ...TYPOGRAPHY.label,
-      textTransform: 'uppercase' as const,
-      color: colors.textMuted,
-      marginTop: SPACING.md,
+      ...TYPOGRAPHY.h3,
+      color: colors.text,
+      marginTop: SPACING.xl,
       marginBottom: SPACING.xs,
     },
     notesInput: {

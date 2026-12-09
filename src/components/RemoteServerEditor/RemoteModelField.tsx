@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
+import { ScrollView } from '../ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from '../AppSheet';
 import { AnimatedPressable } from '../AnimatedPressable';
@@ -8,6 +9,7 @@ import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import type { RemoteModelOption } from '../../types';
 import { displayModelName } from '../../stores/remoteServerHelpers';
+import { CapabilityBadges, type ModelCardCapabilities } from '../ModelCardContent';
 
 interface Props {
   label: string;
@@ -18,6 +20,8 @@ interface Props {
   testID: string;
   loading?: boolean;
   allowManualEntry?: boolean;
+  /** What each option can do (vision, tools, thinking), shown under its name as on the model cards. */
+  capabilitiesOf?: (option: RemoteModelOption) => ModelCardCapabilities | undefined;
 }
 
 /** A server-owned model choice. Manual ID entry remains the fallback for standard APIs without kinds. */
@@ -30,6 +34,7 @@ export const RemoteModelField: React.FC<Props> = ({
   testID,
   loading = false,
   allowManualEntry = true,
+  capabilitiesOf,
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -67,6 +72,7 @@ export const RemoteModelField: React.FC<Props> = ({
             <Icon name="chevron-right" size={16} color={colors.textMuted} />
           </AnimatedPressable>
           <AppSheet
+            sheet="remote-model-picker"
             visible={open}
             onClose={() => setOpen(false)}
             title={label.toUpperCase()}
@@ -86,9 +92,15 @@ export const RemoteModelField: React.FC<Props> = ({
                       setOpen(false);
                     }}
                   >
-                    <Text style={styles.optionName} numberOfLines={2}>
-                      {option.name}
-                    </Text>
+                    <View style={styles.optionText}>
+                      <Text style={styles.optionName} numberOfLines={2}>
+                        {option.name}
+                      </Text>
+                      <CapabilityBadges
+                        capabilities={capabilitiesOf?.(option)}
+                        isVisionModel={false}
+                      />
+                    </View>
                     {active ? (
                       <Icon name="check" size={16} color={colors.primary} />
                     ) : null}
@@ -119,7 +131,8 @@ export const RemoteModelField: React.FC<Props> = ({
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  field: { gap: SPACING.xs as number },
+  // Room above each field so its label does not touch the field before it (hand test 67).
+  field: { gap: SPACING.sm as number, marginTop: SPACING.lg },
   label: {
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
@@ -134,7 +147,7 @@ const createStyles = (colors: ThemeColors) => ({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.surfaceLight,
+    backgroundColor: colors.surface,
   },
   value: { ...TYPOGRAPHY.body, color: colors.text, flex: 1 },
   placeholder: { color: colors.textMuted },
@@ -142,7 +155,7 @@ const createStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.body,
     minHeight: 44,
     color: colors.text,
-    backgroundColor: colors.surfaceLight,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 8,
@@ -165,5 +178,6 @@ const createStyles = (colors: ThemeColors) => ({
     backgroundColor: colors.surface,
   },
   optionActive: { borderColor: colors.primary },
-  optionName: { ...TYPOGRAPHY.body, color: colors.text, flex: 1 },
+  optionText: { flex: 1, gap: SPACING.xs },
+  optionName: { ...TYPOGRAPHY.body, color: colors.text },
 });

@@ -61,8 +61,14 @@ const catalog: AutoSetupCatalogBoundaries = {
   ],
 };
 
+/** Open a plan's details; the device's own plan starts open, and its heading toggles. */
+function openPlan(ui: ReturnType<typeof render>, tier: string): void {
+  const heading = ui.getByTestId(`auto-setup-plan-heading-${tier}`);
+  if (!heading.props.accessibilityState?.expanded) fireEvent.press(heading);
+}
+
 test('Auto Setup shows Absolute Reality when the device catalog would choose NAI Anime', async () => {
-  const navigation = { push() {}, replace() {} } as never;
+  const navigation = { push() {}, replace() {}, canGoBack: () => false } as never;
   const ui = render(
     <AutoSetupScreen
       navigation={navigation}
@@ -70,11 +76,13 @@ test('Auto Setup shows Absolute Reality when the device catalog would choose NAI
     />,
   );
 
+  // First launch leads with Start chatting; the plans are behind Choose another.
+  fireEvent.press(await waitFor(() => ui.getByTestId('auto-setup-choose-another')));
   await waitFor(() =>
     expect(ui.getByTestId('auto-setup-plan-lean')).toBeTruthy(),
   );
   for (const tier of ['lean', 'balanced', 'extreme']) {
-    fireEvent.press(ui.getByTestId(`auto-setup-plan-${tier}`));
+    openPlan(ui, tier);
     expect(ui.getByText('Absolute Reality (NPU 8gen2)')).toBeTruthy();
     expect(ui.queryByText('Absolute Reality (GPU)')).toBeNull();
     expect(ui.queryByText('NAI Anime (NPU 8gen2)')).toBeNull();
@@ -82,7 +90,7 @@ test('Auto Setup shows Absolute Reality when the device catalog would choose NAI
 });
 
 test('Auto Setup offers the GPU model when the device recommends GPU', async () => {
-  const navigation = { push() {}, replace() {} } as never;
+  const navigation = { push() {}, replace() {}, canGoBack: () => false } as never;
   const ui = render(
     <AutoSetupScreen
       navigation={navigation}
@@ -101,16 +109,18 @@ test('Auto Setup offers the GPU model when the device recommends GPU', async () 
     />,
   );
 
+  // First launch leads with Start chatting; the plans are behind Choose another.
+  fireEvent.press(await waitFor(() => ui.getByTestId('auto-setup-choose-another')));
   await waitFor(() =>
     expect(ui.getByTestId('auto-setup-plan-balanced')).toBeTruthy(),
   );
-  fireEvent.press(ui.getByTestId('auto-setup-plan-balanced'));
+  openPlan(ui, 'balanced');
   expect(ui.getByText('Absolute Reality (GPU)')).toBeTruthy();
   expect(ui.queryByText('Absolute Reality (NPU 8gen2)')).toBeNull();
 });
 
 test('Android Auto Setup presents complementary image models across its three plans', async () => {
-  const navigation = { push() {}, replace() {} } as never;
+  const navigation = { push() {}, replace() {}, canGoBack: () => false } as never;
   const ui = render(
     <AutoSetupScreen
       navigation={navigation}
@@ -137,13 +147,41 @@ test('Android Auto Setup presents complementary image models across its three pl
     />,
   );
 
+  // First launch leads with Start chatting; the plans are behind Choose another.
+  fireEvent.press(await waitFor(() => ui.getByTestId('auto-setup-choose-another')));
   await waitFor(() => expect(ui.getByTestId('auto-setup-plan-lean')).toBeTruthy());
   for (const [tier, name] of [
     ['lean', 'Anything V5 (NPU 8gen2)'],
     ['balanced', 'Absolute Reality (NPU 8gen2)'],
     ['extreme', 'Dream Shaper V8 (NPU 8gen2)'],
   ]) {
-    fireEvent.press(ui.getByTestId(`auto-setup-plan-${tier}`));
+    openPlan(ui, tier);
     expect(ui.getByText(name)).toBeTruthy();
   }
+});
+
+describe('Choose models opened from Storage (hand test 13)', () => {
+  it('has Back, says Not now, and returns there instead of going Home', async () => {
+    const navigation = { push: jest.fn(), replace: jest.fn(), goBack: jest.fn(), canGoBack: () => true };
+    const ui = render(
+      <AutoSetupScreen navigation={navigation as never} sessionFactory={() => createAutoSetupSession({ catalog })} />,
+    );
+    await waitFor(() => expect(ui.getByTestId('auto-setup-plan-lean')).toBeTruthy());
+    expect(ui.getByText('Choose models')).toBeTruthy();
+    expect(ui.queryByText('Skip for Now')).toBeNull();
+    fireEvent.press(ui.getByText('Not now'));
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it('on first launch keeps Skip for Now and goes Home', async () => {
+    const navigation = { push: jest.fn(), replace: jest.fn(), goBack: jest.fn(), canGoBack: () => false };
+    const ui = render(
+      <AutoSetupScreen navigation={navigation as never} sessionFactory={() => createAutoSetupSession({ catalog })} />,
+    );
+    await waitFor(() => expect(ui.getByTestId('auto-setup-start-chatting')).toBeTruthy());
+    expect(ui.queryByText('Choose models')).toBeNull();
+    fireEvent.press(ui.getByText('Skip for Now'));
+    expect(navigation.replace).toHaveBeenCalledWith('Main');
+  });
 });

@@ -25,12 +25,27 @@ try {
   // RNTL not present in a given suite's module graph — nothing to configure.
 }
 
+// React reports an uncaught render error through window.ErrorEvent + window.dispatchEvent when both
+// look present. The RN preset makes `window` the Node global, and Node 26 added a global ErrorEvent
+// but no global dispatchEvent, so React threw "window.dispatchEvent is not a function" and hid the
+// real error. Without ErrorEvent, React takes its Node path (process 'uncaughtException'), which Jest
+// reports as the real error on the test that caused it, as it did before Node 26.
+{
+  const w = (globalThis as { window?: { ErrorEvent?: unknown; dispatchEvent?: unknown } }).window;
+  if (w && typeof w.ErrorEvent === 'function' && typeof w.dispatchEvent !== 'function') {
+    delete (w as { ErrorEvent?: unknown }).ErrorEvent;
+    if (w !== globalThis) delete (globalThis as { ErrorEvent?: unknown }).ErrorEvent;
+  }
+}
+
 const shouldPrintJestConsole = process.env.DEBUG_JEST_CONSOLE === '1';
 
 // Rendered screens can start provider refreshes during teardown. Keep Jest from
 // opening real network sockets when a test has not installed its own boundary fake.
 // Tests that exercise a remote service replace fetch at this same external boundary.
-globalThis.fetch = (async (input: RequestInfo | URL) => {
+// The one exception: UPDATE_HF_FIXTURES=1 refreshes the cached real Hugging Face data, which needs
+// the real network; every normal run stays offline.
+if (process.env.UPDATE_HF_FIXTURES !== '1') globalThis.fetch = (async (input: RequestInfo | URL) => {
   const url =
     typeof input === 'string'
       ? input
@@ -45,6 +60,11 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 jest.mock('react-native-keyboard-controller', () =>
   require('react-native-keyboard-controller/jest'),
 );
+
+// The WebView is a device boundary: Notes' editor page runs in it. Any test that loads Pro (the
+// licensed app harness) imports the Notes screens, and the real module reaches for its native half.
+// Behind it, the real editor page runs in jsdom, as the Notes tests use it.
+jest.mock('react-native-webview', () => require('./__tests__/harness/noteWebView').webViewModule());
 
 // react-native-edge-to-edge drives the system bars natively; stub its components
 // so tests rendering App don't reach the native module.
@@ -195,13 +215,39 @@ jest.mock('whisper.rn', () => ({
     result: 'Transcribed text',
     segments: [],
   })),
-  transcribeRealtime: jest.fn(() => Promise.resolve()),
-  AudioSessionIos: {
-    setCategory: jest.fn(() => Promise.resolve()),
-    setMode: jest.fn(() => Promise.resolve()),
-    setActive: jest.fn(() => Promise.resolve()),
-  },
 }), { virtual: true });
+
+// whisper.rn's realtime transcriber: library JS over the native transcribeData and the microphone.
+// The fake keeps every session, so a test can read what it was given and deliver the live preview
+// one decoded slice at a time (emitSlice).
+jest.mock('whisper.rn/realtime-transcription/RealtimeTranscriber', () => {
+  const sessions: any[] = [];
+  class RealtimeTranscriber {
+    active = false;
+    released = false;
+    options: any;
+    callbacks: any;
+    constructor(_mockDependencies: any, mockOptions: any, mockCallbacks: any) {
+      this.options = mockOptions;
+      this.callbacks = mockCallbacks;
+      sessions.push(this);
+    }
+    async start() { this.active = true; }
+    async stop() { this.active = false; }
+    async release() { this.active = false; this.released = true; }
+    emitSlice(text: string | undefined, sliceIndex = 0, recordingTime = 500) {
+      this.callbacks?.onTranscribe?.({
+        type: 'transcribe',
+        sliceIndex,
+        data: text === undefined ? undefined : { result: text },
+        isCapturing: this.active,
+        processTime: 10,
+        recordingTime,
+      });
+    }
+  }
+  return { RealtimeTranscriber, __sessions: sessions };
+}, { virtual: true });
 
 // RN host-component native-measurement boundary. The RN jest preset stubs measure/measureInWindow as
 // no-op jest.fns that never invoke their callback, so any component that anchors UI off a measured node
@@ -298,7 +344,7 @@ const mockKokoroConfig = (voice: string, language: string) => ({
     neuralModelSource: `https://example.test/kokoro/${language}/phonemizer.pte`,
   },
 });
-jest.mock('react-native-executorch', () => ({
+jest.mock('react-native-executorch/legacy', () => ({
   // Faithful init leaf for the executorch native runtime (a genuine external native boundary):
   // initExecutorch registers the resource fetcher so the runtime is ready to load models through
   // it. With models faked at the fetcher + useTextToSpeech boundary there is nothing further to
@@ -373,6 +419,25 @@ jest.mock('react-native-executorch', () => ({
   KOKORO_HINDI_MALE_PSI: mockKokoroConfig('hm_psi', 'hi'),
   KOKORO_POLISH_MALE_MATEUSZ: mockKokoroConfig('pm_mateusz', 'pl'),
   KOKORO_GERMAN_FEMALE_ANNA: mockKokoroConfig('df_anna', 'de'),
+  // The image safety classifier (contentSafety/imageSafety.ts) at the executorch native boundary.
+  // Default: every image scores safe. A test sets globalThis.__nsfwClassifier to change the score,
+  // make loading fail, or read which images were classified.
+  ClassificationModule: {
+    fromCustomModel: jest.fn(async (modelSource: string) => {
+      const fake = (globalThis as any).__nsfwClassifier ?? {};
+      if (fake.loadError) throw fake.loadError;
+      fake.loadedFrom?.push?.(modelSource);
+      return {
+        forward: jest.fn(async (uri: string) => {
+          fake.classified?.push?.(uri);
+          if (fake.forwardError) throw fake.forwardError;
+          const nsfw = typeof fake.nsfw === 'number' ? fake.nsfw : 0.01;
+          return { NSFW: nsfw, SFW: 1 - nsfw };
+        }),
+        delete: jest.fn(() => { fake.deleted = (fake.deleted ?? 0) + 1; }),
+      };
+    }),
+  },
 }));
 
 // react-native-executorch-bare-resource-fetcher mock.
@@ -466,6 +531,25 @@ jest.mock('react-native-device-info', () => ({
   getDeviceId: jest.fn(() => 'test-device-id'),
   getHardware: jest.fn(() => Promise.resolve('unknown')),
   getIpAddress: jest.fn(() => Promise.resolve('192.168.1.20')),
+  // Battery + form factor (analytics `battery_pct`, `charging`, `device_class`).
+  getPowerState: jest.fn(() => Promise.resolve({ batteryLevel: 0.64, batteryState: 'unplugged', lowPowerMode: false })),
+  isTablet: jest.fn(() => false),
+  // Synchronous build/device identity the PostHog SDK reads for its app properties.
+  getApplicationName: jest.fn(() => 'Off Grid'),
+  getBundleId: jest.fn(() => 'ai.offgridmobile'),
+  getManufacturerSync: jest.fn(() => 'Google'),
+  isEmulatorSync: jest.fn(() => false),
+  // Who installed the app (Android). Play is com.android.vending; adb / a sideload gives ''.
+  getInstallerPackageName: jest.fn(() => Promise.resolve('com.android.vending')),
+}));
+
+// The stores' own review dialog (SKStoreReviewController / Play In-App Review) - the phone's UI.
+jest.mock('react-native-in-app-review', () => ({
+  __esModule: true,
+  default: {
+    isAvailable: jest.fn(() => true),
+    RequestInAppReview: jest.fn(() => Promise.resolve(true)),
+  },
 }));
 
 // react-native-image-picker mock
@@ -495,7 +579,11 @@ jest.mock('react-native-keychain', () => ({
   setGenericPassword: jest.fn(() => Promise.resolve(true)),
   getGenericPassword: jest.fn(() => Promise.resolve(false)),
   resetGenericPassword: jest.fn(() => Promise.resolve(true)),
-  ACCESSIBLE: { AFTER_FIRST_UNLOCK: 'AfterFirstUnlock' },
+  ACCESSIBLE: {
+    AFTER_FIRST_UNLOCK: 'AfterFirstUnlock',
+    WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'AccessibleWhenPasscodeSetThisDeviceOnly',
+  },
+  ACCESS_CONTROL: { BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'BiometryAnyOrDevicePasscode' },
 }));
 
 
@@ -562,6 +650,11 @@ jest.mock('react-native-gesture-handler', () => {
       onStart: () => gesture,
       onUpdate: () => gesture,
       onEnd: () => gesture,
+      // The alive layer's listen-only gesture (AliveProvider): its touch callbacks are worklets.
+      onTouchesDown: () => gesture,
+      onTouchesMove: () => gesture,
+      onTouchesUp: () => gesture,
+      onTouchesCancelled: () => gesture,
     };
     return gesture;
   };
@@ -578,6 +671,7 @@ jest.mock('react-native-gesture-handler', () => {
       Pan: mockGestureBuilder,
       Tap: mockGestureBuilder,
       LongPress: mockGestureBuilder,
+      Manual: mockGestureBuilder,
       Race: (..._gestures: any[]) => ({}),
       Simultaneous: (..._gestures: any[]) => ({}),
       Exclusive: (..._gestures: any[]) => ({}),
@@ -593,11 +687,12 @@ jest.mock('react-native-worklets', () => ({}));
 
 // react-native-reanimated mock — fully manual to avoid loading native worklets
 jest.mock('react-native-reanimated', () => {
-  const { View, Text, Image } = require('react-native');
+  const { View, Text, Image, ScrollView } = require('react-native');
   return {
     __esModule: true,
     default: {
       createAnimatedComponent: (component: any) => component || View,
+      ScrollView,
       addWhitelistedNativeProps: jest.fn(),
       addWhitelistedUIProps: jest.fn(),
       View,
@@ -607,6 +702,10 @@ jest.mock('react-native-reanimated', () => {
     useSharedValue: jest.fn((init: any) => ({ value: init })),
     useAnimatedStyle: jest.fn((fn: any) => fn()),
     useDerivedValue: jest.fn((fn: any) => ({ value: fn() })),
+    // AliveProvider's scroll link: the ref, its offset, and the reaction that carries it to the field.
+    useAnimatedRef: jest.fn(() => ({ current: null })),
+    useScrollOffset: jest.fn(() => ({ value: 0 })),
+    useAnimatedReaction: jest.fn(),
     useAnimatedProps: jest.fn((fn: any) => fn()),
     useReducedMotion: jest.fn(() => false),
     css: {
@@ -629,6 +728,12 @@ jest.mock('react-native-reanimated', () => {
     },
     FadeIn: { duration: jest.fn().mockReturnThis(), delay: jest.fn().mockReturnThis() },
     FadeOut: { duration: jest.fn().mockReturnThis(), delay: jest.fn().mockReturnThis() },
+    FadeInDown: {
+      duration: jest.fn().mockReturnThis(),
+      delay: jest.fn().mockReturnThis(),
+      springify: jest.fn().mockReturnThis(),
+      damping: jest.fn().mockReturnThis(),
+    },
     SlideInDown: { duration: jest.fn().mockReturnThis() },
     SlideOutDown: { duration: jest.fn().mockReturnThis() },
     LinearTransition: { duration: jest.fn().mockReturnThis() },
@@ -654,6 +759,8 @@ jest.mock('@op-engineering/op-sqlite', () => {
     execute: jest.fn(() => Promise.resolve(mockResults)),
     close: jest.fn(),
     delete: jest.fn(),
+    // op-sqlite's real DB answers where its file lives (Storage sizes the document index, 8bc6073e3).
+    getDbPath: jest.fn(() => '/mock/databases/rag.db'),
   };
   return {
     open: jest.fn(() => mockDb),

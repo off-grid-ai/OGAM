@@ -20,6 +20,8 @@ object BlobCrypto {
         val isLinkLocal: Boolean,
         val isAnyLocal: Boolean,
         val isMulticast: Boolean,
+        /** The subnet's prefix length, so pairing by code can look for peers on it when mDNS is blocked. */
+        val prefixLength: Int? = null,
     )
 
     fun decode(value: String): ByteArray = Base64.decode(value, Base64.DEFAULT)
@@ -52,9 +54,8 @@ object BlobCrypto {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching emptyList()
             while (interfaces.hasMoreElements()) {
                 val networkInterface = interfaces.nextElement()
-                val addresses = networkInterface.inetAddresses
-                while (addresses.hasMoreElements()) {
-                    val address = addresses.nextElement()
+                for (interfaceAddress in networkInterface.interfaceAddresses) {
+                    val address = interfaceAddress.address
                     if (address !is Inet4Address) continue
                     records +=
                         InterfaceCandidate(
@@ -65,6 +66,7 @@ object BlobCrypto {
                             isLinkLocal = address.isLinkLocalAddress,
                             isAnyLocal = address.isAnyLocalAddress,
                             isMulticast = address.isMulticastAddress,
+                            prefixLength = interfaceAddress.networkPrefixLength.toInt(),
                         )
                 }
             }

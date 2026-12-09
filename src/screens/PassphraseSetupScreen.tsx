@@ -1,21 +1,15 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableOpacity,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
+import { TouchableOpacity } from '../components/Touchable';
+import { AliveScreen } from '../components/AliveScreen';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button, Card } from '../components';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { TYPOGRAPHY, SPACING } from '../constants';
-import { authService } from '../services/authService';
+import { authService, PassphraseCheckUnavailable } from '../services/authService';
 import { useAuthStore } from '../stores/authStore';
 import logger from '../utils/logger';
 
@@ -91,14 +85,14 @@ export const PassphraseSetupScreen: React.FC<PassphraseSetupScreenProps> = ({
       onComplete();
     } catch (err) {
       logger.warn('[PassphraseSetup] Operation failed:', err);
-      setAlertState(showAlert('Error', 'An error occurred. Please try again.'));
+      setAlertState(showAlert('Error', err instanceof PassphraseCheckUnavailable ? err.message : 'An error occurred. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <AliveScreen style={styles.container} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -129,7 +123,7 @@ export const PassphraseSetupScreen: React.FC<PassphraseSetupScreenProps> = ({
           <Card style={styles.inputCard}>
             {isChanging && (
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Current Passphrase</Text>
+                <Text style={styles.inputLabel}>Current passphrase</Text>
                 <TextInput
                   style={styles.input}
                   value={currentPassphrase}
@@ -160,7 +154,7 @@ export const PassphraseSetupScreen: React.FC<PassphraseSetupScreenProps> = ({
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Confirm Passphrase</Text>
+              <Text style={styles.inputLabel}>Confirm passphrase</Text>
               <TextInput
                 style={styles.input}
                 value={confirmPassphrase}
@@ -182,6 +176,7 @@ export const PassphraseSetupScreen: React.FC<PassphraseSetupScreenProps> = ({
           </View>
 
           <Button
+            variant="hero"
             title={(() => {
               if (isSubmitting) return 'Saving...';
               return isChanging ? 'Change Passphrase' : 'Enable Lock';
@@ -199,7 +194,7 @@ export const PassphraseSetupScreen: React.FC<PassphraseSetupScreenProps> = ({
         buttons={alertState.buttons}
         onClose={() => setAlertState(hideAlert())}
       />
-    </SafeAreaView>
+    </AliveScreen>
   );
 };
 

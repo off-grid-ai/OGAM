@@ -1,3 +1,11 @@
+import type { ImageParameterStore, WebSearchSettings } from '@offgrid/models';
+import type { ModalityName, ProcessorPlace } from '../types';
+import { videoModelDisplayName } from '../utils/modelHelpers';
+import type {
+  ModelEntry,
+  VideoGenerationRequestContract,
+} from '@offgrid/models';
+import type { VideoModel } from '../services/videoModelFiles';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Platform } from 'react-native';
@@ -8,8 +16,17 @@ import {
   DEFAULT_SILENCE_AFTER_SPEECH_MS,
   DEFAULT_SPEAKER_DRAIN_MS,
 } from '@offgrid/speech';
-import { DEFAULT_MAX_TOOL_CALLS, REASONING_BUDGET_AUTO } from '@offgrid/models';
+import {
+  DEFAULT_MAX_TOOL_CALLS,
+  MOBILE_MTP_DRAFT_TOKENS,
+  REASONING_BUDGET_AUTO,
+  modelThinkingOf,
+  withModelThinking,
+  type ModelThinking,
+  type ModelThinkingMap,
+} from '@offgrid/models';
 import { APP_CONFIG } from '../constants';
+import type { ChatGroupBy, ChatSortBy } from '../utils/chatGrouping';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
 import {
   VoiceTurnMode,
@@ -24,6 +41,7 @@ import {
   INFERENCE_BACKENDS,
   LiteRTBackend,
   GeneratedImage,
+  GeneratedVideo,
 } from '../types';
 import {
   emitChangedModelSettings,
@@ -35,6 +53,14 @@ import {
   isSuspiciousRecoveredImageModel,
 } from '../utils/modelSelectorFilters';
 import { migratePersistedState } from './appStoreMigrations';
+import {
+  DEFAULT_FEATURE_SWITCHES,
+  withFeatureSwitch,
+  type FeatureSwitches,
+  type Picks,
+  type SwitchableFeature,
+} from '@offgrid/features';
+import { repairedTextSelection } from '../services/activeModelService/selectedTextModel';
 import { defaultImageSteps } from '../utils/imageGenAdvice';
 
 type OnboardingChecklist = {
@@ -56,23 +82,35 @@ export type AppSettings = {
   repeatPenalty: number;
   contextLength: number;
   nThreads: number;
+  /** 0 is "auto": the shared backend row's batch (128 on HTP, 512 elsewhere). */
   nBatch: number;
   imageGenerationMode: ImageGenerationMode;
   autoDetectMethod: AutoDetectMethod;
   classifierModelId: string | null;
+  videoParams: Record<string, Partial<VideoGenerationRequestContract>>;
+  videoSeed: number;
+  videoNegative: string;
+  enhanceVideoPrompts: boolean;
   imageSteps: number;
+  /** sd.cpp models keep their own steps, guidance and size, as on Off Grid Desktop (shared
+   *  ImageParameterStore): one global value would give a 4-step Lightning model 50 steps. */
+  imageParameterOverrides?: ImageParameterStore;
   imageGuidanceScale: number;
   imageThreads: number;
   imageWidth: number;
   imageHeight: number;
   imageUseOpenCL: boolean;
   enhanceImagePrompts: boolean;
+  /** Android: a newer llama.cpp engine downloads and installs without an app update (services/enginePacks). */
+  engineUpdates: boolean;
   enableGpu: boolean;
   gpuLayers: number;
   flashAttn: boolean;
   /** MTP speculative decoding: the model drafts several tokens per step and verifies them in one
    *  pass. Only models carrying MTP draft layers benefit; the engine ignores it on the rest. */
   speculativeDecoding: boolean;
+  /** MTP draft tokens per step: the shared, cited default (llama.cpp's own 3). */
+  speculativeDraftMax: number;
   /** Aggressive model loading: commit more RAM + a smaller reserve so large models
    *  load (with a "Load Anyway" override when the budget still blocks). Off by
    *  default (behaviour-neutral). Single source of truth read by both the Settings
@@ -83,6 +121,10 @@ export type AppSettings = {
    *  'conservative' = one model at a time; 'balanced' = co-reside within budget;
    *  'aggressive' = co-reside with a larger RAM commitment. */
   modelLoadingMode?: 'conservative' | 'balanced' | 'aggressive';
+  /** How the Chats list groups and orders chats (its menu, like Claude's). Optional: absent means
+   *  the default, so settings saved before these existed need no migration. */
+  chatsGroupBy?: ChatGroupBy;
+  chatsSortBy?: ChatSortBy;
   cacheType: CacheType;
   showGenerationDetails: boolean;
   /**
@@ -100,12 +142,28 @@ export type AppSettings = {
    *  physical tail - too short and the recorder hears the assistant's own voice. */
   voiceSpeakerDrainMs: number;
   enabledTools: string[];
+  /** Where web_search sends searches. Optional so installs persisted before it read as built in. The
+   *  key for a key provider lives in the Keychain (services/webSearchKey), never here. */
+  webSearch?: WebSearchSettings;
   thinkingEnabled: boolean;
   /** Cap on the tokens the model may spend thinking per reply. REASONING_BUDGET_AUTO (0) sends no
    *  cap so the model reasons for as long as it wants. Applies only while Thinking is on; the
    *  answer still streams after the cap closes the thinking block. Optional so installs persisted
    *  before this setting read as auto. */
   reasoningBudget?: number;
+  /** Each text model's own thinking switch and budget, keyed by modelThinkingKey. thinkingEnabled and
+   *  reasoningBudget above are the ACTIVE model's values, swapped in on a model change. Optional so
+   *  installs persisted before it read as empty. */
+  thinkingByModel?: ModelThinkingMap;
+  /** What a model nobody has chosen for yet starts with: the app-wide values from before thinking
+   *  was kept per model. Captured on the first model swap. */
+  thinkingFallback?: ModelThinking;
+  /** Offer a suggested next message after each reply (chat settings). Optional: absent means on, so
+   *  installs saved before it need no migration. */
+  chatSuggestions?: boolean;
+  /** Where each modality runs, as Fastest settings measured or decided it (npu / gpu / cpu).
+   *  Optional: absent means each loader keeps its own default. */
+  modalityBackends?: Partial<Record<ModalityName, ProcessorPlace>>;
   inferenceBackend: InferenceBackend;
   /** True once the user has explicitly picked an inference backend in Settings.
    *  While false, the boot-time backendSync may upgrade the default to the GPU
@@ -123,6 +181,13 @@ export type AppSettings = {
   autoDiscoverRemoteModels?: boolean;
   /** LAN server types to probe when Scan network is used. */
   remoteScanKinds?: Array<'gateway' | 'ollama' | 'lmstudio'>;
+  /** Opt-in analytics consent. Per device: never part of the synced model settings. */
+  analyticsUsage: boolean;
+  analyticsCrashes: boolean;
+  /** The person has seen the consent choice (Auto Setup or a prompt). */
+  analyticsAsked: boolean;
+  /** When a consent prompt was last shown, so a declined prompt waits 30 days. */
+  analyticsLastPromptAt: number | null;
 };
 
 type ThemeMode = 'system' | 'light' | 'dark';
@@ -134,6 +199,13 @@ export interface AppState extends ProAccessSlice {
   setThemeMode: (mode: ThemeMode) => void;
   hasCompletedOnboarding: boolean;
   setOnboardingComplete: (complete: boolean) => void;
+  /** What onboarding asked: the groups and features picked. Null when nothing was picked (skipped,
+   *  or set up before onboarding asked): the app then looks as it always did. */
+  onboardingPicks: Picks | null;
+  setOnboardingPicks: (picks: Picks | null) => void;
+  /** Features turned off in Settings (Vault, Scribe). On unless the person turned one off. */
+  featureSwitches: FeatureSwitches;
+  setFeatureSwitch: (id: SwitchableFeature, on: boolean) => void;
   onboardingChecklist: OnboardingChecklist;
   checklistDismissed: boolean;
   completeChecklistStep: (key: string) => void;
@@ -157,6 +229,14 @@ export interface AppState extends ProAccessSlice {
    *  activeModelId). Not persisted (a relaunch has nothing loaded). */
   loadedTextModelId: string | null;
   setLoadedTextModelId: (modelId: string | null) => void;
+  /** The active text model's key in settings.thinkingByModel. Not persisted. */
+  thinkingModelKey: string | null;
+  /** Make `key` the active text model for thinking: its own thinking switch and budget become the
+   *  live ones. Called by modelThinkingSync only. */
+  setThinkingModel: (key: string | null) => void;
+  /** The image model in memory now, the same projection as loadedTextModelId. Not persisted. */
+  loadedImageModelId: string | null;
+  setLoadedImageModelId: (modelId: string | null) => void;
   /** The active text model was EVICTED to free RAM (e.g. an image/TTS load in voice mode)
    *  while still selected. Drives the chat "tap to continue" reload affordance so a big
    *  model that got unloaded can be brought back on demand. Set by the service, cleared
@@ -180,6 +260,13 @@ export interface AppState extends ProAccessSlice {
     provenance?: RecordProvenance,
   ) => void;
   resetSettings: () => void;
+  downloadedVideoModels: VideoModel[];
+  videoDownloads: Record<string, ModelEntry>;
+  activeVideoModelId: string | null;
+  setActiveVideoModelId: (id: string | null) => void;
+  addDownloadedVideoModel: (model: VideoModel) => void;
+  removeDownloadedVideoModel: (id: string) => void;
+  setVideoDownload: (id: string, model: ModelEntry | null) => void;
   downloadedImageModels: ONNXImageModel[];
   activeImageModelId: string | null;
   setDownloadedImageModels: (models: ONNXImageModel[]) => void;
@@ -197,6 +284,10 @@ export interface AppState extends ProAccessSlice {
   setImageGenerationStatus: (status: string | null) => void;
   setImagePreviewPath: (path: string | null) => void;
   generatedImages: GeneratedImage[];
+  generatedVideos: GeneratedVideo[];
+  addGeneratedVideo: (video: GeneratedVideo) => void;
+  removeGeneratedVideo: (videoId: string) => void;
+  removeVideosByConversationId: (conversationId: string) => string[];
   addGeneratedImage: (image: GeneratedImage) => void;
   removeGeneratedImage: (imageId: string) => void;
   removeImagesByConversationId: (conversationId: string) => string[];
@@ -211,9 +302,20 @@ export interface AppState extends ProAccessSlice {
   imageGenerationCount: number;
   incrementTextGenerationCount: () => number;
   incrementImageGenerationCount: () => number;
+  /**
+   * The rating ask in chat is done for good: the person tapped Rate or "Don't ask again". Only the
+   * rating ask sets it; GitHub lives in Settings and never touches it. (Key kept from the old
+   * "Support Open-Source AI" sheet so earlier answers still hold.)
+   */
   hasEngagedSharePrompt: boolean;
+  /** The backend the "Use fastest settings" benchmark measured fastest on this device. */
+  speedBenchmarkBackend: InferenceBackend | null;
+  setSpeedBenchmarkBackend: (backend: InferenceBackend | null) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
+  /** The Boost promo version the person closed; a newer version shows the promo once more. */
+  boostPromoClosedVersion: string | null;
+  closeBoostPromo: (version: string) => void;
   setToolCountHintDismissed: () => void;
   loadedSettings: Partial<AppSettings> | null;
   setLoadedSettings: (settings: Partial<AppSettings> | null) => void;
@@ -240,11 +342,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   repeatPenalty: 1.1,
   contextLength: 4096,
   nThreads: 0,
-  nBatch: 512,
+  nBatch: 0,
   speculativeDecoding: false,
+  speculativeDraftMax: MOBILE_MTP_DRAFT_TOKENS,
   imageGenerationMode: 'auto' as ImageGenerationMode,
   autoDetectMethod: 'pattern' as AutoDetectMethod,
   classifierModelId: null,
+  videoParams: {},
+  videoSeed: -1,
+  videoNegative: '',
+  enhanceVideoPrompts: false,
   imageSteps: defaultImageSteps(Platform.OS),
   imageGuidanceScale: 7.5,
   imageThreads: 4,
@@ -252,6 +359,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   imageHeight: 512,
   imageUseOpenCL: true,
   enhanceImagePrompts: false,
+  engineUpdates: true,
   enableGpu: Platform.OS === 'ios',
   inferenceBackend:
     Platform.OS === 'ios' ? INFERENCE_BACKENDS.METAL : INFERENCE_BACKENDS.CPU,
@@ -273,6 +381,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   liteRTTemperature: 0.7,
   liteRTTopP: 0.9,
   liteRTMaxTokens: 4096,
+  analyticsUsage: false,
+  analyticsCrashes: false,
+  analyticsAsked: false,
+  analyticsLastPromptAt: null,
 };
 
 export const selectIsLiteRT = (state: AppState): boolean =>
@@ -292,13 +404,18 @@ const appStorage = createHydrationGatedStorage<PersistedAppState>(
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      showSyncStatusBar: true,
+      showSyncStatusBar: false,
       setShowSyncStatusBar: visible => set({ showSyncStatusBar: visible }),
       themeMode: 'system' as ThemeMode,
       setThemeMode: mode => set({ themeMode: mode }),
       hasCompletedOnboarding: false,
       setOnboardingComplete: complete =>
         set({ hasCompletedOnboarding: complete }),
+      onboardingPicks: null,
+      setOnboardingPicks: picks => set({ onboardingPicks: picks }),
+      featureSwitches: DEFAULT_FEATURE_SWITCHES,
+      setFeatureSwitch: (id, on) =>
+        set(state => ({ featureSwitches: withFeatureSwitch(state.featureSwitches, id, on) })),
       onboardingChecklist: { ...DEFAULT_CHECKLIST },
       checklistDismissed: false,
       completeChecklistStep: key =>
@@ -317,7 +434,18 @@ export const useAppStore = create<AppState>()(
       setModelRecommendation: rec => set({ modelRecommendation: rec }),
       downloadedModels: [],
       setDownloadedModels: models =>
-        set({ downloadedModels: models.filter(m => !isExcludedTextModel(m)) }),
+        set(state => {
+          const downloadedModels = models.filter(m => !isExcludedTextModel(m));
+          return {
+            downloadedModels,
+            activeModelId: repairedTextSelection({
+              activeModelId: state.activeModelId,
+              lastTextModelId: state.lastTextModelId,
+              classifierModelId: state.settings.classifierModelId,
+              models: downloadedModels,
+            }),
+          };
+        }),
       addDownloadedModel: model =>
         set(state => {
           if (isExcludedTextModel(model)) return state;
@@ -340,6 +468,30 @@ export const useAppStore = create<AppState>()(
       setActiveModelId: modelId => set({ activeModelId: modelId }),
       loadedTextModelId: null,
       setLoadedTextModelId: modelId => set({ loadedTextModelId: modelId }),
+      thinkingModelKey: null,
+      setThinkingModel: key => {
+        const state = get();
+        if (key === state.thinkingModelKey) return;
+        const before = state.settings;
+        const fallback = before.thinkingFallback ?? {
+          thinking: before.thinkingEnabled,
+          budget: before.reasoningBudget ?? REASONING_BUDGET_AUTO,
+        };
+        const live = modelThinkingOf(before.thinkingByModel ?? {}, key, {
+          thinking: fallback.thinking ?? false,
+          budget: fallback.budget ?? REASONING_BUDGET_AUTO,
+        });
+        const after = {
+          ...before,
+          thinkingFallback: fallback,
+          thinkingEnabled: live.thinking ?? false,
+          reasoningBudget: live.budget,
+        };
+        set({ thinkingModelKey: key, settings: after });
+        emitChangedModelSettings(before, after);
+      },
+      loadedImageModelId: null,
+      setLoadedImageModelId: modelId => set({ loadedImageModelId: modelId }),
       textModelEvicted: false,
       setTextModelEvicted: evicted => set({ textModelEvicted: evicted }),
       lastTextModelId: null,
@@ -353,6 +505,18 @@ export const useAppStore = create<AppState>()(
       updateSettings: newSettings => {
         const before = get().settings;
         const after = { ...before, ...newSettings };
+        // A thinking choice belongs to the active model: keep it in that model's own entry too.
+        const patch: ModelThinking = {
+          ...(newSettings.thinkingEnabled !== undefined && { thinking: newSettings.thinkingEnabled }),
+          ...(newSettings.reasoningBudget !== undefined && { budget: newSettings.reasoningBudget }),
+        };
+        if (Object.keys(patch).length > 0) {
+          after.thinkingByModel = withModelThinking(
+            before.thinkingByModel ?? {},
+            get().thinkingModelKey,
+            patch,
+          );
+        }
         set({ settings: after });
         emitChangedModelSettings(before, after);
       },
@@ -373,11 +537,47 @@ export const useAppStore = create<AppState>()(
       },
       resetSettings: () => {
         const before = get().settings;
-        const after = { ...DEFAULT_SETTINGS };
+        // Consent resets to off (analytics opts out); whether the person was already asked does not,
+        // so a reset never brings back the one-time prompt.
+        const after = {
+          ...DEFAULT_SETTINGS,
+          analyticsAsked: before.analyticsAsked,
+          analyticsLastPromptAt: before.analyticsLastPromptAt,
+        };
         set({ settings: after });
         emitChangedModelSettings(before, after);
       },
       // Image models (ONNX-based)
+      downloadedVideoModels: [],
+      videoDownloads: {},
+      activeVideoModelId: null,
+      setActiveVideoModelId: id => set({ activeVideoModelId: id }),
+      addDownloadedVideoModel: model =>
+        set(state => ({
+          downloadedVideoModels: [
+            ...state.downloadedVideoModels.filter(m => m.id !== model.id),
+            { ...model, name: videoModelDisplayName(model.id, model.name) },
+          ],
+        })),
+      removeDownloadedVideoModel: id =>
+        set(state => ({
+          downloadedVideoModels: state.downloadedVideoModels.filter(
+            m => m.id !== id,
+          ),
+          activeVideoModelId:
+            state.activeVideoModelId === id ? null : state.activeVideoModelId,
+        })),
+      setVideoDownload: (id, model) =>
+        set(state => {
+          const videoDownloads = { ...state.videoDownloads };
+          if (model) {
+            videoDownloads[id] = {
+              ...model,
+              name: videoModelDisplayName(model.id, model.name),
+            };
+          } else delete videoDownloads[id];
+          return { videoDownloads };
+        }),
       downloadedImageModels: [],
       activeImageModelId: null,
       setDownloadedImageModels: models =>
@@ -421,9 +621,29 @@ export const useAppStore = create<AppState>()(
       setImagePreviewPath: path => set({ imagePreviewPath: path }),
       // Gallery
       generatedImages: [],
+      generatedVideos: [],
+      addGeneratedVideo: video =>
+        set(state => ({
+          generatedVideos: [
+            video,
+            ...state.generatedVideos.filter(item => item.id !== video.id),
+          ],
+        })),
+      removeGeneratedVideo: videoId =>
+        set(state => ({
+          generatedVideos: state.generatedVideos.filter(
+            video => video.id !== videoId,
+          ),
+        })),
+      removeVideosByConversationId: conversationId => {
+        const videos = get().generatedVideos.filter(video => video.conversationId === conversationId);
+        set(state => ({ generatedVideos: state.generatedVideos.filter(video => video.conversationId !== conversationId) }));
+        return videos.map(video => video.id);
+      },
       addGeneratedImage: image =>
         set(state => ({
-          generatedImages: [image, ...state.generatedImages],
+          // One entry per image: the Gallery's disk sync and the generator may both add the same one.
+          generatedImages: [image, ...state.generatedImages.filter(img => img.id !== image.id)],
         })),
       removeGeneratedImage: imageId =>
         set(state => ({
@@ -465,51 +685,66 @@ export const useAppStore = create<AppState>()(
         return c;
       },
       hasEngagedSharePrompt: false,
+      speedBenchmarkBackend: null,
+      setSpeedBenchmarkBackend: backend => set({ speedBenchmarkBackend: backend }),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
       setToolCountHintDismissed: () => set({ toolCountHintDismissed: true }),
+      boostPromoClosedVersion: null,
+      closeBoostPromo: version => set({ boostPromoClosedVersion: version }),
       loadedSettings: null,
       setLoadedSettings: settings => set({ loadedSettings: settings }),
     }),
     {
       name: 'local-llm-app-storage',
       storage: appStorage.storage,
-      onRehydrateStorage: () => (_state, error) => { if (!error) appStorage.markHydrated(); },
-      merge: (persisted, current) =>
+      onRehydrateStorage: appStorage.onRehydrateStorage(),
+      merge: appStorage.merge<AppState>((persisted, current) =>
         migratePersistedState(persisted, current, {
           defaultSettings: DEFAULT_SETTINGS,
           documentsPath: RNFS.DocumentDirectoryPath,
         }),
+      ),
       partialize: persistedAppState,
     },
   ),
 );
+appStorage.attach(useAppStore);
 
 function persistedAppState(state: AppState) {
   return {
-        showSyncStatusBar: state.showSyncStatusBar,
-        themeMode: state.themeMode,
-        hasCompletedOnboarding: state.hasCompletedOnboarding,
-        onboardingChecklist: state.onboardingChecklist,
-        checklistDismissed: state.checklistDismissed,
-        activeModelId: state.activeModelId,
-        lastTextModelId: state.lastTextModelId,
-        settings: state.settings,
-        modelSettingProvenance: state.modelSettingProvenance,
-        activeImageModelId: state.activeImageModelId,
-        generatedImages: state.generatedImages,
-        warmedImageModels: state.warmedImageModels,
-        textGenerationCount: state.textGenerationCount,
-        imageGenerationCount: state.imageGenerationCount,
-        hasEngagedSharePrompt: state.hasEngagedSharePrompt,
-        hasRegisteredPro: state.hasRegisteredPro,
-        // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
-        proDeviceAdmission: state.proDeviceAdmission,
-        devProDisabled: state.devProDisabled,
-        proBannerDismissed: state.proBannerDismissed,
-        desktopPromoDismissed: state.desktopPromoDismissed,
-        proAhaTriggeredBy: state.proAhaTriggeredBy,
-        loadedSettings: state.loadedSettings,
+    showSyncStatusBar: state.showSyncStatusBar,
+    themeMode: state.themeMode,
+    boostPromoClosedVersion: state.boostPromoClosedVersion,
+    hasCompletedOnboarding: state.hasCompletedOnboarding,
+    onboardingPicks: state.onboardingPicks,
+    featureSwitches: state.featureSwitches,
+    onboardingChecklist: state.onboardingChecklist,
+    checklistDismissed: state.checklistDismissed,
+    activeModelId: state.activeModelId,
+    lastTextModelId: state.lastTextModelId,
+    settings: state.settings,
+    modelSettingProvenance: state.modelSettingProvenance,
+    activeVideoModelId: state.activeVideoModelId,
+    downloadedVideoModels: state.downloadedVideoModels,
+    videoDownloads: state.videoDownloads,
+    activeImageModelId: state.activeImageModelId,
+    generatedImages: state.generatedImages,
+    generatedVideos: state.generatedVideos,
+    warmedImageModels: state.warmedImageModels,
+    textGenerationCount: state.textGenerationCount,
+    imageGenerationCount: state.imageGenerationCount,
+    hasEngagedSharePrompt: state.hasEngagedSharePrompt,
+    speedBenchmarkBackend: state.speedBenchmarkBackend,
+    hasRegisteredPro: state.hasRegisteredPro,
+    // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
+    proDeviceAdmission: state.proDeviceAdmission,
+    licenceRemovedBy: state.licenceRemovedBy,
+    devProDisabled: state.devProDisabled,
+    proBannerDismissed: state.proBannerDismissed,
+    desktopPromoDismissed: state.desktopPromoDismissed,
+    proAhaTriggeredBy: state.proAhaTriggeredBy,
+    loadedSettings: state.loadedSettings,
   };
 }

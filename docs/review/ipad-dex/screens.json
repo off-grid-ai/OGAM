@@ -1,0 +1,1145 @@
+[
+ {
+  "id": "settings-android-tablet",
+  "name": "Settings \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build: reading width beside the rail.",
+  "file": "screens/v/settings-android-tablet-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/v/settings-android-tablet-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/settings-android-tablet-2.jpg",
+    "what": "Two columns that fill the window."
+   }
+  ]
+ },
+ {
+  "id": "chats-android-tablet",
+  "name": "Chats, no chats yet \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build: the list takes the window until there is a chat.",
+  "file": "screens/v/chats-android-tablet-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/v/chats-android-tablet-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/chats-android-tablet-2.jpg",
+    "what": "The list beside the open chat, no centred column."
+   }
+  ]
+ },
+ {
+  "id": "home-android-tablet",
+  "name": "Home \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Real Android tablet build (Pixel Tablet, 2560\u00d71600): rail, reading column, cards inside it.",
+  "file": "screens/v/home-android-tablet-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Real device build",
+    "at": "2026-12-03T08:45:44Z",
+    "file": "screens/v/home-android-tablet-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/home-android-tablet-2.jpg",
+    "what": "Two columns that fill the window: what you can do, then models and your places."
+   }
+  ]
+ },
+ {
+  "id": "home-ipad-land",
+  "name": "Home \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/v/home-ipad-land-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/v/home-ipad-land-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/home-ipad-land-2.jpg",
+    "what": "Two columns that fill the window."
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-ipad-land",
+  "name": "Chats, no chats yet \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-ipad-land",
+  "name": "Chat, after Enter \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-ipad-land.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-ipad-land.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-ipad-land",
+  "name": "Chat beside the list \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/v/chat-with-list-ipad-land-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/v/chat-with-list-ipad-land-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/chat-with-list-ipad-land-2.jpg",
+    "what": "The chat fills its pane beside the list; no reading-width bands."
+   }
+  ]
+ },
+ {
+  "id": "settings-ipad-land",
+  "name": "Settings \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/settings-ipad-land-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/v/settings-ipad-land-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/settings-ipad-land-2.jpg",
+    "what": "Two columns that fill the window."
+   }
+  ]
+ },
+ {
+  "id": "models-ipad-land",
+  "name": "Models \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/models-ipad-land-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/v/models-ipad-land-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/models-ipad-land-2.jpg",
+    "what": "Every model is a tile in a three-column grid."
+   }
+  ]
+ },
+ {
+  "id": "projects-ipad-land",
+  "name": "Projects \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/projects-ipad-land-3.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/v/projects-ipad-land-1.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/projects-ipad-land-2.jpg",
+    "what": "Projects are tiles across the window, each with what it is for."
+   },
+   {
+    "v": 3,
+    "label": "Pictures fill under the tiles",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/projects-ipad-land-3.jpg",
+    "what": "Tiles on top; what a project gives you fills the rest."
+   }
+  ]
+ },
+ {
+  "id": "home-ipad-port",
+  "name": "Home \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/v/home-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/home-ipad-port-2.jpg",
+    "what": "Two columns that end near the same line: your picks moved beside what you can do."
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-ipad-port",
+  "name": "Chats, no chats yet \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/v/chats-empty-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/chats-empty-ipad-port-2.jpg",
+    "what": "No chat open: what a chat can do fills the pane beside the list."
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-ipad-port",
+  "name": "Chat, after Enter \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-ipad-port.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-ipad-port.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-ipad-port",
+  "name": "Chat beside the list \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/v/chat-with-list-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-with-list-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/chat-with-list-ipad-port-2.jpg",
+    "what": "The chat fills its pane beside the list."
+   }
+  ]
+ },
+ {
+  "id": "settings-ipad-port",
+  "name": "Settings \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/settings-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/settings-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/settings-ipad-port-2.jpg",
+    "what": "Two columns that fill the window."
+   }
+  ]
+ },
+ {
+  "id": "models-ipad-port",
+  "name": "Models \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/models-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/models-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/models-ipad-port-2.jpg",
+    "what": "Every model is a tile across the window."
+   }
+  ]
+ },
+ {
+  "id": "projects-ipad-port",
+  "name": "Projects \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/projects-ipad-port-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/projects-ipad-port.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/projects-ipad-port-2.jpg",
+    "what": "Tiles on top; what a project gives you fills the rest."
+   }
+  ]
+ },
+ {
+  "id": "home-dex",
+  "name": "Home \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/v/home-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/home-dex-2.jpg",
+    "what": "Two columns fill the DeX window."
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-dex",
+  "name": "Chats, no chats yet \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/v/chats-empty-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/chats-empty-dex-2.jpg",
+    "what": "No chats: how to start beside what a chat gives you."
+   }
+  ]
+ },
+ {
+  "id": "chat-sent-dex",
+  "name": "Chat, after Enter \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Enter on a hardware keyboard sent the message; the chat appears in the list beside it. Sheets cap at 640pt.",
+  "file": "screens/chat-sent-dex.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-sent-dex.jpg"
+   }
+  ]
+ },
+ {
+  "id": "pick-chat-dex",
+  "name": "No chat open \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "No chat open: what a chat can do, filling the pane.",
+  "file": "screens/v/pick-chat-dex-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/pick-chat-dex-1.jpg",
+    "what": "No chat open: what a chat can do, filling the pane."
+   }
+  ]
+ },
+ {
+  "id": "chat-with-list-dex",
+  "name": "Chat beside the list \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Master-detail: the chats list stays beside the open chat.",
+  "file": "screens/v/chat-with-list-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chat-with-list-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/chat-with-list-dex-2.jpg",
+    "what": "A chat open beside the list."
+   }
+  ]
+ },
+ {
+  "id": "settings-dex",
+  "name": "Settings \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/settings-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/settings-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/settings-dex-2.jpg",
+    "what": "Settings fill the window."
+   }
+  ]
+ },
+ {
+  "id": "models-dex",
+  "name": "Models \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/models-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/models-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-dex-2.jpg",
+    "what": "Model tiles across the window."
+   }
+  ]
+ },
+ {
+  "id": "projects-dex",
+  "name": "Projects \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Reading width, centred beside the rail.",
+  "file": "screens/v/projects-dex-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/projects-dex.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/projects-dex-2.jpg",
+    "what": "Projects fill the window."
+   }
+  ]
+ },
+ {
+  "id": "home-phone",
+  "name": "Home \u00b7 Phone (unchanged)",
+  "group": "Phone (unchanged)",
+  "what": "Rail on the left; Home keeps a reading width, its cards stay inside it.",
+  "file": "screens/home-phone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/home-phone.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chats-empty-phone",
+  "name": "Chats, no chats yet \u00b7 Phone (unchanged)",
+  "group": "Phone (unchanged)",
+  "what": "The list takes the window until there is a chat to pick.",
+  "file": "screens/chats-empty-phone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "First wide layout",
+    "at": "2026-12-03T08:43:25Z",
+    "file": "screens/chats-empty-phone.jpg"
+   }
+  ]
+ },
+ {
+  "id": "projects-android-tablet",
+  "name": "Projects \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Projects are tiles across the window, each with what it is for.",
+  "file": "screens/v/projects-android-tablet-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/projects-android-tablet-1.jpg",
+    "what": "Projects are tiles across the window, each with what it is for."
+   }
+  ]
+ },
+ {
+  "id": "models-android-tablet",
+  "name": "Models \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Models are tiles in a grid.",
+  "file": "screens/v/models-android-tablet-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/models-android-tablet-1.jpg",
+    "what": "Models are tiles in a grid."
+   }
+  ]
+ },
+ {
+  "id": "pro-android-tablet",
+  "name": "Pro \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Pro and the licence on the left, every Pro feature on the right.",
+  "file": "screens/v/pro-android-tablet-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/pro-android-tablet-1.jpg",
+    "what": "Pro and the licence on the left, every Pro feature on the right."
+   }
+  ]
+ },
+ {
+  "id": "guide-android-tablet",
+  "name": "A Pro feature page \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "The picture beside the words, full height.",
+  "file": "screens/v/guide-android-tablet-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/guide-android-tablet-1.jpg",
+    "what": "The picture beside the words, full height."
+   }
+  ]
+ },
+ {
+  "id": "model-settings-android-tablet",
+  "name": "Model settings \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "The controls beside the default instructions, shown in full.",
+  "file": "screens/v/model-settings-android-tablet-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/model-settings-android-tablet-1.jpg",
+    "what": "The controls beside the default instructions, shown in full."
+   }
+  ]
+ },
+ {
+  "id": "pro-ipad-land",
+  "name": "Pro \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "Pro and the licence on the left, every Pro feature on the right.",
+  "file": "screens/v/pro-ipad-land-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/pro-ipad-land-1.jpg",
+    "what": "Pro and the licence on the left, every Pro feature on the right."
+   },
+   {
+    "v": 2,
+    "label": "Pro features fill the rest",
+    "at": "2026-12-03T13:00:00Z",
+    "file": "screens/v/pro-ipad-land-2.jpg",
+    "what": "Under the two columns, four Pro features fill the rest in one row."
+   }
+  ]
+ },
+ {
+  "id": "guide-ipad-land",
+  "name": "A Pro feature page \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "The picture beside the words, full height.",
+  "file": "screens/v/guide-ipad-land-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/guide-ipad-land-1.jpg",
+    "what": "The picture beside the words, full height."
+   }
+  ]
+ },
+ {
+  "id": "model-settings-ipad-land",
+  "name": "Model settings \u00b7 iPad landscape",
+  "group": "iPad landscape",
+  "what": "The controls beside the default instructions, shown in full.",
+  "file": "screens/v/model-settings-ipad-land-1.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T10:15:00Z",
+    "file": "screens/v/model-settings-ipad-land-1.jpg",
+    "what": "The controls beside the default instructions, shown in full."
+   }
+  ]
+ },
+ {
+  "id": "welcome-android-tablet",
+  "name": "Welcome \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Words on the left, real screens of what the app does on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/welcome-android-tablet-1.jpg",
+    "what": "Words on the left, real screens of what the app does on the right."
+   }
+  ],
+  "file": "screens/v/welcome-android-tablet-1.jpg"
+ },
+ {
+  "id": "onb-groups-android-tablet",
+  "name": "What you want it for \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "The choices fill the height; the picks sit beside pictures of them.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/onb-groups-android-tablet-1.jpg",
+    "what": "The choices fill the height; the picks sit beside pictures of them."
+   }
+  ],
+  "file": "screens/v/onb-groups-android-tablet-1.jpg"
+ },
+ {
+  "id": "onb-details-android-tablet",
+  "name": "The details \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Choices on one half, pictures of what you picked on the other.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/onb-details-android-tablet-1.jpg",
+    "what": "Choices on one half, pictures of what you picked on the other."
+   }
+  ],
+  "file": "screens/v/onb-details-android-tablet-1.jpg"
+ },
+ {
+  "id": "onb-how-android-tablet",
+  "name": "How it works \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Every topic is a picture tile; tap one to read it.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/onb-how-android-tablet-1.jpg",
+    "what": "Every topic is a picture tile; tap one to read it."
+   }
+  ],
+  "file": "screens/v/onb-how-android-tablet-1.jpg"
+ },
+ {
+  "id": "guide-topic-android-tablet",
+  "name": "A guide topic \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "The picture fills the height; more like it sit under the words.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/guide-topic-android-tablet-1.jpg",
+    "what": "The picture fills the height; more like it sit under the words."
+   }
+  ],
+  "file": "screens/v/guide-topic-android-tablet-1.jpg"
+ },
+ {
+  "id": "onb-what-you-use-android-tablet",
+  "name": "What you use \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Choices beside pictures; the footer runs the full width.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/onb-what-you-use-android-tablet-1.jpg",
+    "what": "Choices beside pictures; the footer runs the full width."
+   }
+  ],
+  "file": "screens/v/onb-what-you-use-android-tablet-1.jpg"
+ },
+ {
+  "id": "onb-choose-models-android-tablet",
+  "name": "Choose models \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "The models to set up beside pictures of what they do.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/onb-choose-models-android-tablet-1.jpg",
+    "what": "The models to set up beside pictures of what they do."
+   }
+  ],
+  "file": "screens/v/onb-choose-models-android-tablet-1.jpg"
+ },
+ {
+  "id": "models-image-android-tablet",
+  "name": "Image models \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Tiles across the window, like the Text tab.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-image-android-tablet-1.jpg",
+    "what": "Tiles across the window, like the Text tab."
+   }
+  ],
+  "file": "screens/v/models-image-android-tablet-1.jpg"
+ },
+ {
+  "id": "models-voice-android-tablet",
+  "name": "Voice models (Pro) \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Tiles across the window.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-voice-android-tablet-1.jpg",
+    "what": "Tiles across the window."
+   }
+  ],
+  "file": "screens/v/models-voice-android-tablet-1.jpg"
+ },
+ {
+  "id": "models-speech-android-tablet",
+  "name": "Speech-to-text models \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Tiles across the window.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-speech-android-tablet-1.jpg",
+    "what": "Tiles across the window."
+   }
+  ],
+  "file": "screens/v/models-speech-android-tablet-1.jpg"
+ },
+ {
+  "id": "models-documents-android-tablet",
+  "name": "Document models \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Tiles across the window.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-documents-android-tablet-1.jpg",
+    "what": "Tiles across the window."
+   }
+  ],
+  "file": "screens/v/models-documents-android-tablet-1.jpg"
+ },
+ {
+  "id": "models-video-android-tablet",
+  "name": "Video models (Pro) \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Tiles across the window.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/models-video-android-tablet-1.jpg",
+    "what": "Tiles across the window."
+   }
+  ],
+  "file": "screens/v/models-video-android-tablet-1.jpg"
+ },
+ {
+  "id": "remote-servers-android-tablet",
+  "name": "Remote servers \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Settings on the left, pictures of what they give you on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/remote-servers-android-tablet-1.jpg",
+    "what": "Settings on the left, pictures of what they give you on the right."
+   }
+  ],
+  "file": "screens/v/remote-servers-android-tablet-1.jpg"
+ },
+ {
+  "id": "security-android-tablet",
+  "name": "Security \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Settings on the left, pictures on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/security-android-tablet-1.jpg",
+    "what": "Settings on the left, pictures on the right."
+   }
+  ],
+  "file": "screens/v/security-android-tablet-1.jpg"
+ },
+ {
+  "id": "device-info-android-tablet",
+  "name": "Device info \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Hardware beside what runs here.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/device-info-android-tablet-1.jpg",
+    "what": "Hardware beside what runs here."
+   }
+  ],
+  "file": "screens/v/device-info-android-tablet-1.jpg"
+ },
+ {
+  "id": "storage-android-tablet",
+  "name": "Storage \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Space and what uses it, beside the clean-up tools.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/storage-android-tablet-1.jpg",
+    "what": "Space and what uses it, beside the clean-up tools."
+   }
+  ],
+  "file": "screens/v/storage-android-tablet-1.jpg"
+ },
+ {
+  "id": "engine-updates-android-tablet",
+  "name": "Engine updates \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Updates on the left, pictures on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/engine-updates-android-tablet-1.jpg",
+    "what": "Updates on the left, pictures on the right."
+   }
+  ],
+  "file": "screens/v/engine-updates-android-tablet-1.jpg"
+ },
+ {
+  "id": "project-detail-android-tablet",
+  "name": "A project \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "What it knows beside its chats.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/project-detail-android-tablet-1.jpg",
+    "what": "What it knows beside its chats."
+   }
+  ],
+  "file": "screens/v/project-detail-android-tablet-1.jpg"
+ },
+ {
+  "id": "project-files-android-tablet",
+  "name": "Project files \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "With no files yet: how to add one beside what it gives you.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/project-files-android-tablet-1.jpg",
+    "what": "With no files yet: how to add one beside what it gives you."
+   }
+  ],
+  "file": "screens/v/project-files-android-tablet-1.jpg"
+ },
+ {
+  "id": "notes-android-tablet",
+  "name": "Notes (Pro) \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Empty: how to start beside what notes give you.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/notes-android-tablet-1.jpg",
+    "what": "Empty: how to start beside what notes give you."
+   }
+  ],
+  "file": "screens/v/notes-android-tablet-1.jpg"
+ },
+ {
+  "id": "vault-android-tablet",
+  "name": "Vault (Pro) \u00b7 Android tablet",
+  "group": "Android tablet (real build)",
+  "what": "Empty: how to start beside what the vault gives you.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/vault-android-tablet-1.jpg",
+    "what": "Empty: how to start beside what the vault gives you."
+   }
+  ],
+  "file": "screens/v/vault-android-tablet-1.jpg"
+ },
+ {
+  "id": "pro-dex",
+  "name": "Pro \u00b7 Samsung DeX window",
+  "group": "Samsung DeX window",
+  "what": "Pro fills the DeX window.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window",
+    "at": "2026-12-03T11:30:00Z",
+    "file": "screens/v/pro-dex-1.jpg",
+    "what": "Pro fills the DeX window."
+   }
+  ],
+  "file": "screens/v/pro-dex-1.jpg"
+ },
+ {
+  "id": "pro-ipad-port",
+  "name": "Pro \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Pro and the licence on the left, every Pro feature on the right.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/pro-ipad-port-1.jpg",
+    "what": "Pro and the licence on the left, every Pro feature on the right."
+   },
+   {
+    "v": 2,
+    "label": "Pro features fill the rest",
+    "at": "2026-12-03T13:00:00Z",
+    "file": "screens/v/pro-ipad-port-2.jpg",
+    "what": "Under the two columns, real screens of Pro features fill the rest, two by two."
+   }
+  ],
+  "file": "screens/v/pro-ipad-port-2.jpg"
+ },
+ {
+  "id": "welcome-ipad-port",
+  "name": "Welcome \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Held upright: the words on top, real screens across the width, the way in below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/welcome-ipad-port-1.jpg",
+    "what": "Held upright: the words on top, real screens across the width, the way in below."
+   }
+  ],
+  "file": "screens/v/welcome-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-groups-ipad-port",
+  "name": "What you want it for \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The picks at their own height; the pictures of what you picked fill the rest.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-groups-ipad-port-1.jpg",
+    "what": "The picks at their own height; the pictures of what you picked fill the rest."
+   }
+  ],
+  "file": "screens/v/onb-groups-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-details-ipad-port",
+  "name": "The details \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "A long list on top; the pictures line up across the band below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-details-ipad-port-1.jpg",
+    "what": "A long list on top; the pictures line up across the band below."
+   }
+  ],
+  "file": "screens/v/onb-details-ipad-port-1.jpg"
+ },
+ {
+  "id": "onb-how-ipad-port",
+  "name": "How it works \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "Every pick is a picture tile, three by two.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/onb-how-ipad-port-1.jpg",
+    "what": "Every pick is a picture tile, three by two."
+   }
+  ],
+  "file": "screens/v/onb-how-ipad-port-1.jpg"
+ },
+ {
+  "id": "guide-topic-ipad-port",
+  "name": "A guide topic \u00b7 iPad portrait",
+  "group": "iPad portrait",
+  "what": "The picture whole at its own shape beside the words; more like this across the width below.",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Fills the window, upright too",
+    "at": "2026-12-03T12:45:00Z",
+    "file": "screens/v/guide-topic-ipad-port-1.jpg",
+    "what": "The picture whole at its own shape beside the words; more like this across the width below."
+   }
+  ],
+  "file": "screens/v/guide-topic-ipad-port-1.jpg"
+ }
+]

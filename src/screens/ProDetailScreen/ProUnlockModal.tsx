@@ -1,12 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  Linking,
-  ScrollView,
-} from 'react-native';
+import { View, Text, TextInput } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
+import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import {
   projectPersonalMeshActivationFailure,
@@ -15,11 +10,8 @@ import {
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { SPACING, TYPOGRAPHY } from '../../constants';
-import {
-  activateProByKey,
-  PRO_PAY_PAGE_URL,
-} from '../../services/proLicenseService';
-import { withUtm } from '../../utils/utm';
+import { activateProByKey } from '../../services/proLicenseService';
+import { OfflineError, openProCheckout } from '../../services/proCheckout';
 import { AppSheet } from '../../components/AppSheet';
 
 type ErrorMsg = Pick<
@@ -41,7 +33,7 @@ export const ProUnlockModal: React.FC<Props> = ({
   onClose,
   onUnlocked,
 }) => {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   const [licenseKey, setLicenseKey] = useState('');
@@ -102,14 +94,15 @@ export const ProUnlockModal: React.FC<Props> = ({
     }
   };
 
-  // Not a member yet — send them to the web pay page. The buyer's key is emailed
+  // Not a member yet — open checkout in a sheet. The buyer's key is emailed
   // to them after checkout, then pasted here.
   const handleGetPro = () => {
-    Linking.openURL(withUtm(PRO_PAY_PAGE_URL, 'pro-unlock')).catch(() => {
-      setError({
-        title: 'Could not open Pro',
-        description: 'Please try again.',
-      });
+    openProCheckout('pro-unlock', isDark ? 'dark' : 'light').catch((e: unknown) => {
+      setError(
+        e instanceof OfflineError
+          ? { title: "You're offline", description: 'Connect to the internet to buy Pro.' }
+          : { title: 'Could not open Pro', description: 'Please try again.' },
+      );
     });
   };
 
@@ -122,6 +115,7 @@ export const ProUnlockModal: React.FC<Props> = ({
 
   return (
     <AppSheet
+      sheet="pro-activate"
       visible={sheetVisible}
       onClose={success ? finishSuccess : close}
       onHeaderClosePress={success ? finishSuccess : close}
@@ -192,6 +186,7 @@ export const ProUnlockModal: React.FC<Props> = ({
               ]}
               onPress={handleActivate}
               disabled={loading || !hasInput}
+              aria-busy={loading}
               activeOpacity={0.85}
             >
               <Text style={styles.primaryBtnText}>
@@ -276,7 +271,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   primaryBtnText: {
     fontSize: 16,
-    fontWeight: '600' as const,
+    fontWeight: '500' as const,
     color: '#FFFFFF',
     letterSpacing: 0.2,
   },

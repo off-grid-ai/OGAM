@@ -1,6 +1,7 @@
 import React from 'react';
-import { TouchableOpacity, Text, ViewStyle, TextStyle } from 'react-native';
-import type { AccessibilityState } from 'react-native';
+import { StyleSheet, Text, ViewStyle, TextStyle } from 'react-native';
+import { TouchableOpacity } from './Touchable';
+import type { AccessibilityRole, AccessibilityState } from 'react-native';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { SPACING, TYPOGRAPHY } from '../constants';
@@ -12,7 +13,9 @@ const LOADER_LINE_BOX = 1.4;
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  /** `hero`: the one main action on a screen or sheet: an emerald wash with emerald text (a solid
+   *  block of colour was too loud). An icon beside its label takes `colors.primary`. */
+  variant?: 'primary' | 'hero' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'small' | 'medium' | 'large';
   /** Highlighted state for toggle buttons */
   active?: boolean;
@@ -24,6 +27,7 @@ interface ButtonProps {
   testID?: string;
   accessibilityLabel?: string;
   accessibilityState?: AccessibilityState;
+  accessibilityRole?: AccessibilityRole;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -40,6 +44,7 @@ export const Button: React.FC<ButtonProps> = ({
   testID,
   accessibilityLabel,
   accessibilityState,
+  accessibilityRole = 'button',
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -69,7 +74,7 @@ export const Button: React.FC<ButtonProps> = ({
       disabled={disabled || loading}
       activeOpacity={0.7}
       testID={testID}
-      accessibilityRole="button"
+      accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={accessibilityState}
     >
@@ -77,7 +82,7 @@ export const Button: React.FC<ButtonProps> = ({
         // The dots, not a ring spinner: a rotating ring on a button reads as a retry glyph, so
         // "Pair" and "Share" both looked like they had failed the moment they started working.
         <LoadingDots
-          color={variant === 'primary' ? colors.primary : colors.textSecondary}
+          color={variant === 'hero' || variant === 'primary' ? colors.primary : colors.textSecondary}
           style={styles[`loader_${size}`]}
         />
       ) : (
@@ -98,10 +103,22 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderRadius: 8,
     gap: SPACING.sm,
   },
+  // The screen's main action: lifted on the surface layer with the brand's soft emerald halo
+  // (brand/DESIGN_PHILOSOPHY.md: "Primary actions carry a soft emerald halo"), not a flat bright outline.
+  // A quiet action on the field: the card surface and a hairline, no glow (the slab look on Model
+  // settings and Storage). The one main action uses `hero`.
   button_primary: {
-    backgroundColor: 'transparent',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderLight,
+  },
+  // The one main action: a wash of emerald, an emerald hairline and the brand's faint halo. Clearly the
+  // way on, without a block of colour (brand: "Primary actions carry a soft emerald halo").
+  button_hero: {
+    backgroundColor: `${colors.primary}1A`,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: `${colors.primary}59`,
+    boxShadow: '0px 0px 22px rgba(52,211,153,0.12)',
   },
   button_secondary: {
     backgroundColor: 'transparent',
@@ -136,8 +153,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.xl,
   },
+  // A disabled button dims once and its label turns neutral: a faded emerald on a faded pill read
+  // about 2:1 (hand test 67), and grey text under 40% opacity was worse (hand test 65).
   button_disabled: {
-    opacity: 0.4,
+    opacity: 0.6,
   },
   text: {
     ...TYPOGRAPHY.body,
@@ -145,6 +164,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   text_primary: {
     color: colors.primary,
+  },
+  text_hero: {
+    color: colors.primary,
+    fontWeight: '500' as const,
   },
   text_secondary: {
     color: colors.text,
@@ -161,6 +184,9 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   text_active: {
     color: colors.primary,
   },
+  text_disabled: {
+    color: colors.textSecondary,
+  },
   text_small: {
     fontSize: TYPOGRAPHY.h3.fontSize,
   },
@@ -169,9 +195,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   text_large: {
     fontSize: TYPOGRAPHY.h2.fontSize,
-  },
-  text_disabled: {
-    color: colors.textDisabled,
   },
   // A 6pt row of dots is shorter than the label it replaces, so a button would shrink the
   // instant it started working. The loader claims the same line box as the text it stands in

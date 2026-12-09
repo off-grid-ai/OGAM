@@ -1,10 +1,15 @@
+import { modelReadiness } from '@offgrid/features';
+import { ReadinessLine } from '../components/ReadinessLine';
+import { useReadinessAction } from '../hooks/useReadinessAction';
 import { deleteChatImages, imagesNotDeletedAlert } from '../services/chatImageCleanup';
 import React, { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, FlatList, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { View, Text, FlatList } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
+import { LIST_CLIPPING_PROPS } from '../constants/listClipping';
+import { AliveScreen } from '../components/AliveScreen';
+import { useNavigation, useRoute, RouteProp, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Swipeable from 'react-native-gesture-handler/Swipeable';
+import { SwipeToDelete } from '../components/SwipeToDelete';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../components/Button';
 import {
@@ -16,15 +21,19 @@ import {
 } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import { createStyles } from './ProjectDetailScreen.styles';
-import { useChatStore, useProjectStore, useAppStore } from '../stores';
+import { useChatStore, useProjectStore, useAppStore, useRemoteServerStore } from '../stores';
 import { Conversation } from '../types';
 import { RootStackParamList } from '../navigation/types';
-import { KnowledgeBaseSection } from './ProjectDetailKnowledgeBaseSection';
-import { openDocumentPage } from '../components/ChatDocumentsSheet';
+import { SectionLabel } from '../components/SectionLabel';
+import { HeaderStatusFill } from '../components/ScreenHeader';
+import { useProjectDocumentCounts } from '../hooks/useProjectDocumentCounts';
 import { formatWhen } from '../utils/localTime';
 import { useConversationPreviewLine } from '../hooks/useConversationPreviewLine';
-import { PROJECT_DELETE_FALLBACK_REASON } from '../stores/projectDeleteOutcome';
 import { byRecentActivity } from '../utils/conversationOrdering';
+import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
+import { chatTitle } from '../utils/chatTitle';
+import { useWideLayout } from '../hooks/useWideLayout';
+import { GuideTiles } from './GuideScreen/GuideTiles';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, 'ProjectDetail'>;
@@ -35,11 +44,14 @@ export const ProjectDetailScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const { projectId } = route.params;
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
+  const isFocused = useIsFocused();
+  const projectIds = useMemo(() => [projectId], [projectId]);
+  const fileCount = useProjectDocumentCounts(projectIds, isFocused)[projectId] ?? 0;
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { wide } = useWideLayout();
 
   const project = useProjectStore(state => state.projects.find(p => p.id === projectId));
-  const deleteProject = useProjectStore(state => state.deleteProject);
   const conversations = useChatStore(state => state.conversations);
   const deleteConversation = useChatStore(state => state.deleteConversation);
   const setActiveConversation = useChatStore(state => state.setActiveConversation);
@@ -47,7 +59,10 @@ export const ProjectDetailScreen: React.FC = () => {
   const downloadedModels = useAppStore(state => state.downloadedModels);
   const activeModelId = useAppStore(state => state.activeModelId);
 
-  const hasModels = downloadedModels.length > 0;
+  const activeVideoModelId = useAppStore(s => s.activeVideoModelId);
+  const remoteVideoServerId = useRemoteServerStore(s => s.activeRemoteMediaServerIds.video);
+  const hasVideoModel = !!activeVideoModelId || !!remoteVideoServerId;
+  const hasModels = downloadedModels.length > 0 || hasVideoModel;
 
   // Get chats for this project
   const projectChats = useMemo(
@@ -60,7 +75,13 @@ export const ProjectDetailScreen: React.FC = () => {
     navigation.navigate('Chat', { conversationId: conversation.id });
   };
 
+  const runReadiness = useReadinessAction();
+
   const handleNewChat = () => {
+    if (hasVideoModel && downloadedModels.length === 0) {
+      navigation.navigate('Chat', { projectId });
+      return;
+    }
     if (!hasModels) {
       setAlertState(
         showAlert(
@@ -84,35 +105,6 @@ export const ProjectDetailScreen: React.FC = () => {
     }
   };
 
-  const handleDeleteProject = () => {
-    setAlertState(
-      showAlert(
-        'Delete Project',
-        `Delete "${project?.name}"? This will not delete the chats associated with this project.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: async () => {
-              const outcome = await deleteProject(projectId);
-              if (outcome.ok) {
-                navigation.goBack();
-                return;
-              }
-              setAlertState(
-                showAlert(
-                  'Project Not Deleted',
-                  outcome.reason || PROJECT_DELETE_FALLBACK_REASON,
-                ),
-              );
-            },
-          },
-        ],
-      ),
-    );
-  };
-
   const handleDeleteChat = (conversation: Conversation) => {
     setAlertState(
       showAlert('Delete Chat', `Delete "${conversation.title}"?`, [
@@ -133,69 +125,128 @@ export const ProjectDetailScreen: React.FC = () => {
 
   const formatDate = (dateString: string): string => formatWhen(dateString);
 
-  const renderChatRightActions = (conversation: Conversation) => (
-    <TouchableOpacity
-      style={styles.deleteAction}
-      accessibilityRole="button"
-      accessibilityLabel={`Delete ${conversation.title}`}
-      onPress={() => handleDeleteChat(conversation)}
-    >
-      <Icon name="trash-2" size={16} color={colors.error} />
-    </TouchableOpacity>
-  );
-
   const renderChat = ({ item }: { item: Conversation }) => {
     const preview = previewLine(item.messages);
 
     return (
-      <Swipeable
-        renderRightActions={() => renderChatRightActions(item)}
-        overshootRight={false}
-        containerStyle={styles.swipeableContainer}
-      >
+      <SwipeToDelete onDelete={() => handleDeleteChat(item)} label={item.title}>
         <TouchableOpacity
           style={styles.chatItem}
           onPress={() => handleChatPress(item)}
         >
-          <View style={styles.chatIcon}>
-            <Icon name="message-circle" size={14} color={colors.textMuted} />
-          </View>
+          {/* Title, date, preview: as the Chats list. A chat glyph on every row and a chevron under
+              the date said nothing the row did not (hand test 33). */}
           <View style={styles.chatContent}>
             <View style={styles.chatHeader}>
               <Text style={styles.chatTitle} numberOfLines={1}>
-                {item.title}
+                {chatTitle(item.title)}
               </Text>
               <Text style={styles.chatDate}>{formatDate(item.updatedAt)}</Text>
             </View>
-            {preview ? (
-              <Text style={styles.chatPreview} numberOfLines={1}>
-                {preview}
-              </Text>
-            ) : null}
+            {/* Always the second line, empty or not, so every row is the same height. */}
+            <Text style={styles.chatPreview} numberOfLines={1}>
+              {preview || ' '}
+            </Text>
           </View>
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
         </TouchableOpacity>
-      </Swipeable>
+      </SwipeToDelete>
     );
   };
 
   if (!project) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
+      <AliveScreen style={styles.container}>
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>Project not found</Text>
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <Text style={styles.errorLink}>Go back</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </AliveScreen>
     );
   }
 
+  const instructionsLine = project.systemPrompt?.trim().split('\n')[0] ?? '';
+  const hasPurpose = !!project.description?.trim()
+    && project.description.trim().toLowerCase() !== project.name.trim().toLowerCase();
+
+  const knows = (
+    <>
+      {/* What makes this a project: its instructions and its files, in view rather than behind a tab
+          (screen review). Each row opens its own screen. */}
+      <SectionLabel title="What it knows" style={styles.chatsLabel} />
+      <View style={styles.knowsGroup}>
+        <TouchableOpacity
+          style={styles.knowsRow}
+          onPress={() => navigation.navigate('ProjectEdit', { projectId })}
+          accessibilityRole="button"
+          accessibilityLabel={instructionsLine ? `Instructions: ${instructionsLine}` : 'Add instructions'}
+          testID="project-instructions"
+        >
+          <Icon name="align-left" size={16} color={colors.textSecondary} />
+          <View style={styles.knowsText}>
+            <Text style={styles.knowsTitle}>{instructionsLine ? 'Instructions' : 'Add instructions'}</Text>
+            <Text style={styles.knowsDesc} numberOfLines={1}>
+              {instructionsLine || 'Tell every chat here how to answer.'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.knowsRow, styles.knowsRowDivided]}
+          onPress={() => navigation.navigate('KnowledgeBase', { projectId })}
+          accessibilityRole="button"
+          accessibilityLabel={fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
+          testID="project-files"
+        >
+          <Icon name="file-text" size={16} color={colors.textSecondary} />
+          <View style={styles.knowsText}>
+            <Text style={styles.knowsTitle} testID="project-knowledge-base-count">
+              {fileCount === 0 ? 'Add a file' : fileCount === 1 ? '1 file' : `${fileCount} files`}
+            </Text>
+            <Text style={styles.knowsDesc} numberOfLines={1}>
+              {fileCount === 0 ? 'Chats here then answer from it.' : fileCount === 1 ? 'Chats here answer from it.' : 'Chats here answer from these.'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+  const chats = (
+    <>
+      <SectionLabel title={`Chats · ${projectChats.length}`} style={styles.chatsLabel} testID="project-chats-count" />
+      {projectChats.length === 0 ? (
+        // Under its label, right below the card: centred in the page it floated 330 pt away (hand test 74).
+        hasModels ? (
+          <Text style={styles.emptyChatsText}>Start a chat. It follows this project's instructions.</Text>
+        ) : (
+          <ReadinessLine readiness={modelReadiness({ need: 'chat', ready: false })} onAction={runReadiness} style={styles.readinessLine} testID="project-readiness" />
+        )
+      ) : (
+        <>
+          <FlatList
+            {...SCROLL_DEPTH_PROPS}
+            style={styles.sectionList}
+            // The chats on one surface with hairlines, as on Chats (hand test 61: bare rows on the field).
+            contentContainerStyle={styles.chatGroup}
+            data={projectChats}
+            keyExtractor={item => item.id}
+            renderItem={({ item }) => (
+              <View style={styles.chatItemWrapper}>{renderChat({ item })}</View>
+            )}
+            {...LIST_CLIPPING_PROPS}
+          />
+        </>
+      )}
+    </>
+  );
+
   return (
-    <SafeAreaView style={styles.container} edges={['top']} testID="project-detail-screen">
-      {/* Header */}
+    <AliveScreen style={styles.container} testID="project-detail-screen">
+      {/* Header: back, the name, edit. */}
       <View style={styles.header}>
+        <HeaderStatusFill />
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backButton}
@@ -205,11 +256,6 @@ export const ProjectDetailScreen: React.FC = () => {
           <Icon name="arrow-left" size={20} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
-          <View style={styles.projectIcon}>
-            <Text style={styles.projectIconText}>
-              {project.name.charAt(0).toUpperCase()}
-            </Text>
-          </View>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {project.name}
           </Text>
@@ -217,116 +263,57 @@ export const ProjectDetailScreen: React.FC = () => {
         <TouchableOpacity
           onPress={() => navigation.navigate('ProjectEdit', { projectId })}
           style={styles.editButton}
+          accessibilityRole="button"
+          accessibilityLabel="Edit project"
         >
           <Icon name="edit-2" size={16} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
-      <View style={styles.sectionsContainer}>
-        {/* Knowledge Base Section */}
-        <View style={styles.sectionHalf}>
-          <KnowledgeBaseSection
-            projectId={projectId}
-            colors={colors}
-            styles={styles}
-            setAlertState={setAlertState}
-            onNavigateToKb={() =>
-              navigation.navigate('KnowledgeBase', { projectId })
-            }
-            onDocumentPress={doc =>
-              openDocumentPage(navigation, {
-                documentId: doc.document_id,
-                name: doc.name,
-              })
-            }
+      {/* What it is for, beside the page's one main action, as on Home. */}
+      <View style={styles.purposeRow}>
+        <Text style={styles.projectPurpose} numberOfLines={2}>
+          {hasPurpose ? project.description.trim() : 'Chats here share these instructions and files.'}
+        </Text>
+        {hasModels ? (
+          <Button
+            title="New chat"
+            variant="hero"
+            size="small"
+            icon={<Icon name="plus" size={16} color={colors.primary} />}
+            onPress={handleNewChat}
+            style={styles.newChatButton}
+            testID="project-new-chat"
           />
-        </View>
+        ) : null}
+      </View>
 
-        {/* Chats Section */}
-        <View style={styles.sectionHalf}>
-          <TouchableOpacity
-            style={styles.sectionHeader}
-            onPress={() => navigation.navigate('ProjectChats', { projectId })}
-            activeOpacity={0.7}
-          >
-            <View style={styles.sectionTitleRow}>
-              <Text style={styles.sectionTitle}>Chats</Text>
-              {projectChats.length > 0 && (
-                <Text style={styles.sectionCount}>{projectChats.length}</Text>
-              )}
-            </View>
-            <View style={styles.sectionActions}>
-              <Button
-                title="New"
-                variant="primary"
-                size="small"
-                onPress={handleNewChat}
-                disabled={!hasModels}
-                testID="project-new-chat"
-                icon={
-                  <Icon
-                    name="plus"
-                    size={16}
-                    color={hasModels ? colors.primary : colors.textDisabled}
-                  />
-                }
-              />
-              <Icon
-                name="chevron-right"
-                size={16}
-                color={colors.textMuted}
-                style={styles.navIcon}
-              />
-            </View>
-          </TouchableOpacity>
-
-          {projectChats.length === 0 ? (
-            <View style={styles.sectionList}>
-              <View style={styles.emptyState}>
-                <Icon
-                  name="message-circle"
-                  size={24}
-                  color={colors.textMuted}
+      {/* Wide window: what it knows on the left, its chats on the right. An empty project shows what a
+          chat and a file here give you, so the page is never a blank field. */}
+      {wide ? (
+        <View style={styles.wideRow}>
+          <View style={styles.wideKnows}>{knows}</View>
+          <View style={styles.wideChats}>
+            {chats}
+            {projectChats.length === 0 ? (
+              <View style={styles.wideEmptyPictures}>
+                <GuideTiles
+                  ids={['phone-chat', 'phone-documents']}
+                  only
+                  onPick={id => navigation.push('GuideTopic', { id })}
                 />
-                <Text style={styles.emptyStateText}>No chats yet</Text>
-                {hasModels && (
-                  <Button
-                    title="Start a Chat"
-                    variant="primary"
-                    size="small"
-                    onPress={handleNewChat}
-                    style={styles.emptyStateButton}
-                    testID="project-start-chat"
-                  />
-                )}
               </View>
-            </View>
-          ) : (
-            <FlatList
-              style={styles.sectionList}
-              data={projectChats}
-              keyExtractor={item => item.id}
-              renderItem={({ item }) => (
-                <View style={styles.chatItemWrapper}>{renderChat({ item })}</View>
-              )}
-              removeClippedSubviews={Platform.OS !== 'android'}
-            />
-          )}
+            ) : null}
+          </View>
         </View>
-      </View>
+      ) : (
+        <>
+          {knows}
+          {chats}
+        </>
+      )}
 
-      {/* Delete Project Button */}
-      <View style={styles.footer}>
-        <Button
-          title="Delete Project"
-          variant="ghost"
-          size="medium"
-          onPress={handleDeleteProject}
-          icon={<Icon name="trash-2" size={16} color={colors.error} />}
-          textStyle={{ color: colors.error }}
-        />
-      </View>
       <CustomAlert {...alertState} onClose={() => setAlertState(hideAlert())} />
-    </SafeAreaView>
+    </AliveScreen>
   );
 };

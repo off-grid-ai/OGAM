@@ -30,15 +30,12 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('realtime hold-to-talk dictation recovers when whisper load is blocked (free→retry) — device', () => {
   it('frees the generation model, loads whisper, and the transcript lands in the composer', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android', whisper: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', whisper: true });
     const { useWhisperStore } = require('../../../src/stores/whisperStore');
     const { modelResidencyManager } = require('../../../src/services/modelResidency');
 
@@ -61,14 +58,12 @@ describe('realtime hold-to-talk dictation recovers when whisper load is blocked 
     expect(inputBefore.props.value ?? '').toBe('');
 
     // REAL chat-mode hold-to-talk on a non-audio (llama) model → the whisper REALTIME path.
+    // The finished utterance is the recording's transcript.
+    h.boundary.whisper!.setFileTranscript('take a note');
     await h.tapMic();      // grant → onStartRecording → the whisper realtime dictation path
     await h.settle(200);   // let the (blocked→free→retry) load resolve and the realtime session start
     await h.releaseMic();  // release → onStopRecording (whisper path finalizes)
 
-    // The realtime stream delivers the finished utterance (final event, isCapturing:false).
-    await h.rtl.act(async () => {
-      h.boundary.whisper!.emitRealtime({ text: 'take a note', isCapturing: false });
-    });
     await h.settle(800); // MIN_TRANSCRIBING_TIME + the finalResult → onTranscript effect
 
     // THE FIX — dictation RECOVERED: the transcript is in the INPUT BOX.

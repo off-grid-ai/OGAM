@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
 import { createStyles } from './styles';
@@ -66,8 +67,8 @@ export const ConversationActionsSection: React.FC<ConversationActionsSectionProp
       )}
       {onDeleteConversation && (
         <TouchableOpacity style={styles.actionRow} onPress={handleDeleteConversation}>
-          <Icon name="trash-2" size={16} color={colors.error} />
-          <Text style={styles.actionTextError}>Delete Conversation</Text>
+          <Icon name="trash-2" size={16} color={colors.textMuted} />
+          <Text style={styles.actionTextError}>Delete chat</Text>
         </TouchableOpacity>
       )}
     </View>

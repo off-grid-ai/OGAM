@@ -1,3 +1,4 @@
+import { listRowStyle } from '../../components/ListGroup';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 const createLayoutStyles = (colors: ThemeColors) => ({
@@ -8,64 +9,104 @@ const createLayoutStyles = (colors: ThemeColors) => ({
   scrollView: {
     flex: 1,
   },
+  // brand Mobile profile: standard screen padding is 24px.
   content: {
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.md,
     paddingBottom: SPACING.xxl,
     gap: SPACING.xs,
   },
+  // The phone's one stack: the same gap the content uses between its sections.
+  stack: {
+    gap: SPACING.xs,
+  },
+  // Wide: two columns side by side that share the window; the side column holds your places.
+  wideColumns: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: SPACING.xl,
+  },
+  wideMain: {
+    flex: 3,
+    minWidth: 0,
+    gap: SPACING.xs,
+  },
+  wideSide: {
+    flex: 2,
+    minWidth: 0,
+    gap: SPACING.xs,
+  },
   header: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    marginBottom: SPACING.md,
-  },
-  headerLeft: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
     gap: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
-  appLogo: {
-    width: SPACING.xxl + SPACING.sm,
-    height: SPACING.xxl + SPACING.sm,
-  },
+  // The gap covers the crown's -4 pt pulled-back frame, so neighbours meet but never overlap.
+  // The icons centre on the title's line, and the crown's glyph ends where New chat ends below it, so
+  // the header's right edge is one line (screen review: the icons sat inset and high).
   headerActions: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 8,
+    alignSelf: 'center' as const,
+    gap: SPACING.xs,
+    marginRight: -9,
   },
+  // A compact pill that sits level with the title, not a slab that outweighs it (Mac, 2026-11-06).
+  newChatButton: { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md },
+  // The website's lockup: the mark is the larger part and the gap is a third of it. 32 pt sat below
+  // the 30 pt title and read small (Mac, 2026-11-08); the file is 192 px so it stays sharp at 3x.
+  brand: { flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.md },
+  appLogo: { width: 44, height: 44 },
+  promiseRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: SPACING.md },
   crownButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    width: 44,
+    height: 44,
+    margin: -4,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
+  titleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: SPACING.md,
+  },
+  titleText: {
+    flex: 1,
+    gap: 2,
+  },
+  // Home is the app's front door, so its name is the large title (h1), as desktop's Home page header.
+  // h1 (24 pt) at a regular weight: 300 read thin beside the pill (Mac, 2026-11-06), and a hand-sized
+  // 30 read too big (Mac, 2026-11-30).
   title: {
-    ...TYPOGRAPHY.h2,
+    ...TYPOGRAPHY.h1,
+    fontWeight: '400' as const,
     color: colors.text,
+    flexShrink: 1,
+  },
+  subtitle: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textSecondary,
+    flexShrink: 1,
   },
 });
 const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   modelsRow: {
     flexDirection: 'row' as const,
-    gap: 16,
-    marginBottom: 20,
+    gap: SPACING.lg,
+    marginBottom: SPACING.lg,
   },
   modelCard: {
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: 12,
-    padding: 16,
+    padding: SPACING.lg,
     ...shadows.small,
   },
   modelCardHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
-    marginBottom: 8,
+    gap: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
   modelCardLabel: {
     ...TYPOGRAPHY.labelSmall,
@@ -81,12 +122,12 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   modelCardNameRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
   },
   remoteBadge: {
     backgroundColor: colors.surfaceLight,
     borderRadius: 4,
-    paddingHorizontal: 4,
+    paddingHorizontal: SPACING.xs,
     paddingVertical: 2,
   },
   modelCardMeta: {
@@ -107,41 +148,34 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    gap: 8,
-    paddingVertical: 12,
-    marginBottom: 20,
+    gap: SPACING.sm,
+    paddingVertical: SPACING.md,
+    marginBottom: SPACING.lg,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
   ejectAllText: {
-    fontSize: 14,
+    ...TYPOGRAPHY.body,
     color: colors.error,
     fontWeight: '500' as const,
   },
-  newChatButton: {
-    marginBottom: SPACING.md,
-  },
 });
 const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
-  galleryCard: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+  linksGroup: {
     marginBottom: SPACING.md,
+  },
+  galleryCard: {
+    ...listRowStyle,
     gap: SPACING.md,
-    ...shadows.small,
   },
   galleryCardInfo: {
     flex: 1,
   },
+  // The same weight as the Clipboard and Sync rows above it (brand: 400; hand test 80).
   galleryCardTitle: {
     ...TYPOGRAPHY.body,
-    fontWeight: '600' as const,
     color: colors.text,
   },
   galleryCardMeta: {
@@ -162,11 +196,11 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   desktopCardHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 8,
+    gap: SPACING.sm,
   },
   desktopCardTitle: {
     ...TYPOGRAPHY.body,
-    fontWeight: '600' as const,
+    fontWeight: '500' as const,
     color: colors.text,
     flex: 1,
   },
@@ -174,7 +208,7 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     borderWidth: 1,
     borderColor: colors.primary,
     borderRadius: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: 1,
   },
   desktopBadgeText: {
@@ -195,30 +229,25 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   desktopCardCta: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
   },
   desktopCardCtaText: {
     ...TYPOGRAPHY.bodySmall,
-    fontWeight: '600' as const,
+    fontWeight: '500' as const,
     color: colors.primary,
   },
   desktopCardCopy: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
   },
   desktopCardCopyText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
   },
   supportCard: {
-    marginBottom: SPACING.md,
+    ...listRowStyle,
     gap: SPACING.md,
-  },
-  supportHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: SPACING.sm,
   },
   supportTitle: {
     ...TYPOGRAPHY.h3,
@@ -238,7 +267,7 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   setupActions: {
     flexDirection: 'row' as const,
-    gap: 10,
+    gap: SPACING.sm,
   },
   setupText: {
     ...TYPOGRAPHY.body,
@@ -262,53 +291,29 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
   },
+  // A row in the Recent ListGroup: flat, the group draws the surface and the hairlines.
+  // Glass like every card: the row sits in a ListGroup, so it draws no fill of its own.
+  // One line per chat: the title and a quiet time, 44 pt tall.
   conversationItem: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
-    marginBottom: SPACING.sm + SPACING.xs,
-    ...shadows.small,
-  },
-  conversationInfo: {
-    flex: 1,
-  },
-  conversationHeader: {
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-    alignItems: 'center' as const,
+    ...listRowStyle,
+    gap: SPACING.sm,
+    minHeight: 44,
+    paddingVertical: SPACING.sm,
   },
   conversationTitle: {
-    ...TYPOGRAPHY.bodySmall,
+    ...TYPOGRAPHY.body,
     color: colors.text,
     flex: 1,
-    marginRight: SPACING.sm,
   },
   conversationMeta: {
     ...TYPOGRAPHY.metaSmall,
     color: colors.textMuted,
   },
-  conversationPreview: {
-    ...TYPOGRAPHY.meta,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  deleteAction: {
-    backgroundColor: colors.errorBackground,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    width: 44,
-    borderRadius: 10,
-    marginBottom: SPACING.sm + SPACING.xs,
-    marginLeft: SPACING.sm,
-  },
   statsRow: {
     flexDirection: 'row' as const,
     backgroundColor: colors.surface,
     borderRadius: 12,
-    padding: 16,
+    padding: SPACING.lg,
     ...shadows.small,
   },
   statItem: {
@@ -329,9 +334,6 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     width: 1,
     backgroundColor: colors.border,
   },
-  swipeableContainer: {
-    overflow: 'visible' as const,
-  },
 });
 const createPickerStyles = (colors: ThemeColors) => ({
   modalOverlay: {
@@ -349,7 +351,7 @@ const createPickerStyles = (colors: ThemeColors) => ({
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'center' as const,
-    padding: 16,
+    padding: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -358,15 +360,15 @@ const createPickerStyles = (colors: ThemeColors) => ({
     color: colors.text,
   },
   modalScroll: {
-    padding: 16,
+    padding: SPACING.lg,
   },
   pickerItem: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: colors.surface,
     borderRadius: 10,
-    padding: 14,
-    marginBottom: 8,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   pickerItemActive: {
     backgroundColor: colors.surfaceLight,
@@ -376,8 +378,6 @@ const createPickerStyles = (colors: ThemeColors) => ({
   },
   pickerItemName: {
     ...TYPOGRAPHY.body,
-    fontSize: 15,
-    fontWeight: '500' as const,
     color: colors.text,
   },
   pickerItemMeta: {
@@ -401,12 +401,12 @@ const createPickerStyles = (colors: ThemeColors) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    padding: 12,
-    marginBottom: 12,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 8,
+    gap: SPACING.sm,
   },
   unloadButtonText: {
     ...TYPOGRAPHY.body,
@@ -414,8 +414,8 @@ const createPickerStyles = (colors: ThemeColors) => ({
   },
   emptyPicker: {
     alignItems: 'center' as const,
-    padding: 24,
-    gap: 12,
+    padding: SPACING.xl,
+    gap: SPACING.md,
   },
   emptyPickerText: {
     ...TYPOGRAPHY.body,
@@ -425,17 +425,17 @@ const createPickerStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.labelSmall,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   browseMoreButton: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    padding: 16,
+    padding: SPACING.lg,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    gap: 8,
+    gap: SPACING.sm,
   },
   browseMoreText: {
     ...TYPOGRAPHY.body,

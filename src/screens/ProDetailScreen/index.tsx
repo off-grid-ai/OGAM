@@ -1,14 +1,10 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Linking,
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import React, { useEffect, useState } from 'react';
+import { FEATURE_NAMES } from '@offgrid/features';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
+import { TouchableOpacity } from '../../components/Touchable';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../../components';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -17,19 +13,22 @@ import {
   SPACING,
   TYPOGRAPHY,
   OFF_GRID_DESKTOP_BENEFIT,
-  OFF_GRID_DESKTOP_URL,
 } from '../../constants';
 import { selectHasProAccess } from '../../stores/proAccessSlice';
 import { useAppStore } from '../../stores';
-import { PRO_PAY_PAGE_URL } from '../../services/proLicenseService';
-import { withUtm } from '../../utils/utm';
+import { OfflineError, openProCheckout } from '../../services/proCheckout';
+import { useOtherProduct } from '../../hooks/useOtherProduct';
 import { loadProFeatures } from '../../bootstrap/loadProFeatures';
 import { getPricingCopy } from '../../utils/proPricing';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { ProManageSection } from './ProManageSection';
 import { ProIncludedSection } from './ProIncludedSection';
 import { ProUnlockModal } from './ProUnlockModal';
+import { LicenceNotice } from '../../components/LicenceNotice';
+import { useHasRegisteredScreen } from '../../navigation/screenRegistry';
 import type { RootStackParamList } from '../../navigation/types';
+import { proPaywallViewed, proPurchased } from '../../services/analytics/analytics';
+import { AliveScreen } from '../../components/AliveScreen';
 
 // Off Grid AI Pro is the ambient intelligence layer across desktop + phone, not a
 // mobile feature list. These pillars mirror the early-access page framing.
@@ -47,11 +46,11 @@ const PILLARS = [
   {
     icon: 'shield',
     title: 'Private by architecture',
-    desc: 'The model runs on your own hardware. No training on your data, no server to leak. Open source, so you can check.',
+    desc: 'The model runs on your own hardware. Your chats and files never leave your devices, and nothing trains on them. Open source, so you can check.',
   },
   {
     icon: 'refresh-cw',
-    title: 'Live sync across your devices',
+    title: FEATURE_NAMES.sync,
     desc: 'Your chats, projects, files, models, and copied text stay current over your own network, never a cloud relay.',
   },
   {
@@ -69,11 +68,12 @@ const PILLARS = [
 export const ProDetailScreen: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
   const hasSavedProCredential = useAppStore(s => s.hasSavedProCredential);
   const isProActive = useAppStore(s => s.isProActive);
   const hasProAccess = useAppStore(selectHasProAccess);
+  const route = useRoute<RouteProp<RootStackParamList, 'ProDetail'>>();
   const [verifyModalVisible, setVerifyModalVisible] = useState(false);
   const pricing = getPricingCopy();
   const isDevelopmentAccess = __DEV__ && isProActive && !hasSavedProCredential;
@@ -84,29 +84,55 @@ export const ProDetailScreen: React.FC = () => {
     : null;
   const deviceStatusColor = hasProAccess ? colors.primary : colors.textMuted;
 
+  // Offline, the checkout page cannot load: this page says so under the buy button, and the next
+  // tap tries again.
+  const [offline, setOffline] = useState(route.params?.offline === true);
+  const [opening, setOpening] = useState(false);
   const openPayPage = () => {
-    Linking.openURL(withUtm(PRO_PAY_PAGE_URL, 'pro-detail')).catch(() => {});
+    setOpening(true);
+    openProCheckout('pro-detail', isDark ? 'dark' : 'light')
+      .then(() => setOffline(false))
+      .catch((e: unknown) => setOffline(e instanceof OfflineError))
+      .finally(() => setOpening(false));
   };
-  const openDesktop = () => {
-    Linking.openURL(withUtm(OFF_GRID_DESKTOP_URL, 'pro-detail')).catch(
-      () => {},
-    );
-  };
+  // Get the desktop app, or Open it when one is already paired (the shared rule).
+  const desktop = useOtherProduct('pro-detail')('desktop');
   const openVerifyModal = () => setVerifyModalVisible(true);
+  // Sync stays open without Pro so a device that has Pro can hand it to this phone.
+  const canPair = useHasRegisteredScreen('Sync');
+  const openPairing = () => navigation.navigate('Sync' as never);
+  // Back from the checkout sheet after paying: the key field opens, ready to paste.
+  const unlockOnArrival = route.params?.unlock === true;
+  useEffect(() => {
+    if (!unlockOnArrival) return;
+    setVerifyModalVisible(true);
+    navigation.setParams({ unlock: undefined });
+  }, [unlockOnArrival, navigation]);
+
+  useEffect(() => {
+    // "Have a key?" lands here to enter the key: the paywall was already counted when the sheet opened.
+    if (!hasProAccess && !unlockOnArrival) proPaywallViewed();
+    // Once per visit: a paywall view is the screen opening, not every access change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Activation verified: load the pro bundle now so Pro lights up live (the
   // reactive appRoot slot mounts the engine without a restart). Registries dedupe.
   const handleUnlocked = () => {
+    proPurchased();
     loadProFeatures(true).catch(() => {});
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+    <AliveScreen style={styles.container} edges={['top', 'bottom']}>
       {/* The app's one header, like every other screen: a back arrow, the title, and this device's
           entitlement state where a screen's actions go. */}
       <ScreenHeader
         title="Off Grid AI Pro"
-        onBack={() => navigation.goBack()}
+        onBack={() => {
+          if (navigation.canGoBack()) navigation.goBack();
+          else navigation.replace('Main', { screen: 'HomeTab' });
+        }}
         right={
 <View style={styles.headerActions}>
             {deviceStatus ? (
@@ -169,6 +195,14 @@ export const ProDetailScreen: React.FC = () => {
           </>
         ) : (
           <>
+            {/* Had Pro and lost it: the reason and the way back come before the pitch. */}
+            <LicenceNotice
+              onAction={{
+                renew: openPayPage,
+                'enter-key': openVerifyModal,
+                ...(canPair ? { 'pair-again': openPairing } : {}),
+              }}
+            />
             {/* Hero */}
             <View style={styles.hero}>
               <Text style={styles.heroTitle}>Intelligence, democratized.</Text>
@@ -176,7 +210,7 @@ export const ProDetailScreen: React.FC = () => {
               <Text style={styles.heroSubtitle}>
                 Ambient and proactive. It sees your day, remembers it, and gets
                 ahead of you - and the model runs on your own hardware, so
-                nothing is sent anywhere.
+                your chats and files never leave your devices.
               </Text>
             </View>
 
@@ -196,7 +230,7 @@ export const ProDetailScreen: React.FC = () => {
               {PILLARS.map(p => (
                 <View key={p.title} style={styles.pillarRow}>
                   <View style={styles.pillarIconWrap}>
-                    <Icon name={p.icon} size={18} color={colors.primary} />
+                    <Icon name={p.icon} size={18} color={colors.textSecondary} />
                   </View>
                   <View style={styles.pillarText}>
                     <Text style={styles.pillarTitle}>{p.title}</Text>
@@ -209,17 +243,33 @@ export const ProDetailScreen: React.FC = () => {
             {/* CTAs — shared Button (outline). Buy is primary, verify is secondary. */}
             <Button
               title={pricing.cta}
-              variant="primary"
+              variant="hero"
               size="large"
               onPress={openPayPage}
+              loading={opening}
               style={styles.ctaButton}
+              testID="pro-buy"
             />
+            {offline ? (
+              <Text style={styles.offlineNote} testID="pro-offline">
+                You're offline. Connect to the internet to buy Pro.
+              </Text>
+            ) : null}
             <Button
               title="I have a license key"
               variant="secondary"
               onPress={openVerifyModal}
               style={styles.verifyButton}
             />
+            {canPair ? (
+              <Button
+                title="Pair with a device that has Pro"
+                variant="ghost"
+                onPress={openPairing}
+                style={styles.verifyButton}
+                testID="pro-pair-for-pro"
+              />
+            ) : null}
           </>
         )}
 
@@ -227,18 +277,18 @@ export const ProDetailScreen: React.FC = () => {
             Pro surface points to Off Grid AI Desktop. Shown in both states. */}
         <TouchableOpacity
           style={styles.desktopRow}
-          onPress={openDesktop}
-          accessibilityRole="link"
-          accessibilityLabel="Get Off Grid AI Desktop"
+          onPress={desktop.onPress}
+          accessibilityRole={desktop.external ? 'link' : 'button'}
+          accessibilityLabel={desktop.label}
         >
           <View style={styles.desktopIconWrap}>
             <Icon name="monitor" size={18} color={colors.primary} />
           </View>
           <View style={styles.desktopText}>
-            <Text style={styles.desktopTitle}>Get Off Grid AI Desktop</Text>
+            <Text style={styles.desktopTitle}>{desktop.label}</Text>
             <Text style={styles.desktopDesc}>{OFF_GRID_DESKTOP_BENEFIT}</Text>
           </View>
-          <Icon name="external-link" size={16} color={colors.textMuted} />
+          <Icon name={desktop.icon} size={16} color={colors.primary} />
         </TouchableOpacity>
       </ScrollView>
 
@@ -247,7 +297,7 @@ export const ProDetailScreen: React.FC = () => {
         onClose={() => setVerifyModalVisible(false)}
         onUnlocked={handleUnlocked}
       />
-    </SafeAreaView>
+    </AliveScreen>
   );
 };
 
@@ -305,15 +355,11 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.xs,
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: 8,
+    // A status, not a button: a tick and words, no outline to tap at.
+    paddingVertical: SPACING.xs,
   },
   proActiveBadgeText: { ...TYPOGRAPHY.bodySmall, color: colors.primary },
-  proInactiveBadge: { borderColor: colors.border },
+  proInactiveBadge: {},
   proInactiveBadgeText: { color: colors.textMuted },
 
   // Hero
@@ -412,6 +458,13 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginBottom: SPACING.md,
   },
   verifyButton: { marginHorizontal: SPACING.xl, marginBottom: SPACING.xl },
+  offlineNote: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textMuted,
+    textAlign: 'center' as const,
+    marginHorizontal: SPACING.xl,
+    marginBottom: SPACING.md,
+  },
 
   // Desktop companion link
   desktopRow: {
@@ -433,7 +486,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
   },
   desktopText: { flex: 1, gap: 3 as number },
-  desktopTitle: { ...TYPOGRAPHY.body, color: colors.text },
+  desktopTitle: { ...TYPOGRAPHY.body, color: colors.primary, textDecorationLine: 'underline' as const },
   desktopDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,

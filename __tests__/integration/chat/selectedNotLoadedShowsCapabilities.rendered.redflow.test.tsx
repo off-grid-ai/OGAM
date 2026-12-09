@@ -18,15 +18,12 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('selected-but-not-loaded GGUF shows its real capability settings (rendered)', () => {
   it('Gemma 4 selected (NOT loaded): the quick-settings popover shows the Thinking toggle and a Tools count', async () => {
-    const h = await setupChatScreen({
+    const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama', platform: 'android', deferInitialLoad: true,
       modelName: 'Gemma 4 E2B', modelFileName: 'gemma-4-E2B-it-Q4_K_M.gguf',
     });
@@ -40,11 +37,12 @@ describe('selected-but-not-loaded GGUF shows its real capability settings (rende
     // Terminal artifacts (pre-load): the Thinking toggle renders (RED: hidden until first send
     // loads the model) and Tools shows its enabled count badge, not the unsupported "N/A".
     await rtl.waitFor(() => { expect(view.queryByTestId('quick-thinking-toggle')).not.toBeNull(); }, { timeout: 4000 });
-    expect(view.queryByText('N/A')).toBeNull();
+    expect(view.getByTestId('quick-tools')).not.toHaveTextContent(/N\/a/i);
+    expect(view.getByTestId('quick-tools')).toHaveTextContent(/Tools\s*\d+/);
   });
 
   it('falsifier — an unknown-named GGUF in the same unloaded state promises nothing (no Thinking toggle, Tools N/A)', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android', deferInitialLoad: true });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deferInitialLoad: true });
     h.render();
     const { rtl } = h; const view = h.view!;
 
@@ -53,8 +51,9 @@ describe('selected-but-not-loaded GGUF shows its real capability settings (rende
 
     // The popover is open (Tools row renders)…
     await rtl.waitFor(() => { expect(view.queryByTestId('quick-tools')).not.toBeNull(); }, { timeout: 4000 });
-    // …but an unrecognized model gets no predicted promise: Thinking hidden, Tools reads N/A.
+    // …but an unrecognized model gets no predicted promise: Thinking hidden, Tools reads N/A
+    // (the quick-settings badge reads every value as a word).
     expect(view.queryByTestId('quick-thinking-toggle')).toBeNull();
-    expect(view.queryByText('N/A')).not.toBeNull();
+    expect(view.getByTestId('quick-tools')).toHaveTextContent(/N\/A/);
   });
 });

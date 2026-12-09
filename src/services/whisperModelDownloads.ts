@@ -4,7 +4,37 @@ import { useDownloadStore } from '../stores/downloadStore';
 import { makeModelKey } from '../utils/modelKey';
 import { backgroundDownloadService } from './backgroundDownloadService';
 import * as whisperModelFiles from './whisperModelFiles';
-import { WHISPER_MODELS } from './whisperModels';
+import { WHISPER_MODELS, findTranscriptionModel } from './whisperModels';
+import { withRemoteCatalog } from '../stores/modelCatalogStore';
+import type { MobileWhisperCatalogModel } from '@offgrid/models';
+import { failureDetails } from '../utils/downloadErrors';
+
+/** One file of a transcription model download: Whisper has one, Qwen3-ASR two. */
+interface ModelDownloadFile {
+  url: string;
+  fileName: string;
+  destPath: string;
+  totalBytes: number;
+  /** Exact catalog sizes are checked by the downloader; rounded MB sizes are not. */
+  exactSize: boolean;
+  sha256?: string;
+}
+
+/** The files to fetch for a transcription model. Qwen3-ASR's projector comes first, its weights last. */
+function downloadFilesFor(model: MobileWhisperCatalogModel, fileName: string, destPath: string): ModelDownloadFile[] {
+  const asr = whisperModelFiles.getQwenAsrFiles(model.id);
+  if (!asr) {
+    return [{ url: model.url, fileName, destPath, totalBytes: model.size * 1024 * 1024, exactSize: false }];
+  }
+  return [asr.mmproj, asr.primary].map(file => ({
+    url: file.url,
+    fileName: file.name,
+    destPath: file.path,
+    totalBytes: file.sizeBytes,
+    exactSize: true,
+    ...(file.sha256 ? { sha256: file.sha256 } : {}),
+  }));
+}
 
 export interface DownloadedWhisperModel {
   modelId: string;
@@ -19,6 +49,8 @@ interface ActiveDownloadOwner {
   nativeDownloadId: string | null;
   nativeCancel: Promise<void> | null;
   queuePublished: boolean;
+  /** Why the download failed (unset for a success or a cancel). */
+  failure?: unknown;
 }
 
 function createDownloadOwner(modelKey: string): ActiveDownloadOwner {
@@ -42,9 +74,10 @@ function cancelNativeOwner(
 }
 
 interface MissingModelDownloadInput {
-  model: (typeof WHISPER_MODELS)[number];
+  model: MobileWhisperCatalogModel;
   fileName: string;
   destPath: string;
+  files: ModelDownloadFile[];
   owner: ActiveDownloadOwner;
   onProgress?: (progress: number) => void;
 }
@@ -58,8 +91,10 @@ export class WhisperModelDownloads {
     owner: ActiveDownloadOwner,
     path: string,
   ): Promise<void> {
-    const activeOwner = this.activeDownloads.get(modelId);
-    if (activeOwner && activeOwner !== owner) return;
+    // Only the download that still owns the model may remove its file. A stale owner whose replacement has
+    // already finished must not delete the finished model (there is no active owner then, which the old
+    // check took as permission).
+    if (this.activeDownloads.get(modelId) !== owner) return;
     await RNFS.unlink(path);
   }
 
@@ -67,9 +102,10 @@ export class WhisperModelDownloads {
     modelId: string,
     onProgress?: (progress: number) => void,
   ): Promise<string> {
-    const model = WHISPER_MODELS.find(candidate => candidate.id === modelId);
+    const model = findTranscriptionModel(withRemoteCatalog('transcription', WHISPER_MODELS), modelId);
     if (!model) throw new Error(`Unknown model: ${modelId}`);
-    const fileName = `ggml-${modelId}.bin`;
+    const destPath = whisperModelFiles.getModelPath(modelId);
+    const fileName = whisperModelFiles.getQwenAsrFiles(modelId)?.primary.name ?? `ggml-${modelId}.bin`;
     const modelKey = makeModelKey(`whisper-${modelId}`, fileName);
     const owner = createDownloadOwner(modelKey);
     // Ownership exists before the first asynchronous boundary. A delete that
@@ -78,8 +114,7 @@ export class WhisperModelDownloads {
 
     try {
       await whisperModelFiles.ensureModelsDirExists();
-      const destPath = whisperModelFiles.getModelPath(modelId);
-      if (await RNFS.exists(destPath)) return destPath;
+      if (await whisperModelFiles.isModelDownloaded(modelId)) return destPath;
       if (owner.cancelRequested) {
         const cancelled = new Error('Download cancelled') as Error & {
           cancelled?: boolean;
@@ -92,15 +127,19 @@ export class WhisperModelDownloads {
         model,
         fileName,
         destPath,
+        files: downloadFilesFor(model, fileName, destPath),
         owner,
         onProgress,
       });
+    } catch (error) {
+      // A failure (not a cancel) keeps its row as failed, so the Download Manager offers Retry, the same
+      // as a failed row restored after a relaunch. Removing it here made a mid-session failure vanish.
+      if (!(error as { cancelled?: boolean })?.cancelled) owner.failure = error;
+      throw error;
     } finally {
       if (this.activeDownloads.get(modelId) === owner) {
         this.activeDownloads.delete(modelId);
-        if (owner.queuePublished) {
-          useDownloadStore.getState().remove(owner.modelKey);
-        }
+        if (owner.queuePublished) this.settleRow(owner);
       }
     }
   }
@@ -109,6 +148,7 @@ export class WhisperModelDownloads {
     model,
     fileName,
     destPath,
+    files,
     owner,
     onProgress,
   }: MissingModelDownloadInput): Promise<string> {
@@ -117,7 +157,7 @@ export class WhisperModelDownloads {
     logger.log(
       `[Whisper] Downloading ${model.name} via background download service...`,
     );
-    const totalBytes = model.size * 1024 * 1024;
+    const totalBytes = files.reduce((sum, file) => sum + file.totalBytes, 0);
     const { modelKey } = owner;
     const queuedId = `queued:${modelKey}`;
 
@@ -139,22 +179,60 @@ export class WhisperModelDownloads {
       createdAt: Date.now(),
     });
 
+    // Files fetched earlier count toward the one progress bar, as a model's companion files do.
+    let doneBytes = 0;
+    for (const file of files) {
+      if (file.exactSize && (await RNFS.exists(file.destPath))) {
+        doneBytes += file.totalBytes;
+        continue;
+      }
+      if (doneBytes > 0) useDownloadStore.getState().setCompanionBytes(modelKey, doneBytes);
+      await this.downloadFile(file, { model, owner, doneBytes, totalBytes, onProgress });
+      doneBytes += file.totalBytes;
+    }
+
+    logger.log(`[Whisper] Downloaded to ${destPath}`);
+    return destPath;
+  }
+
+  private async downloadFile(
+    file: ModelDownloadFile,
+    job: {
+      model: MobileWhisperCatalogModel;
+      owner: ActiveDownloadOwner;
+      doneBytes: number;
+      totalBytes: number;
+      onProgress?: (progress: number) => void;
+    },
+  ): Promise<void> {
+    const { model, owner, doneBytes, totalBytes, onProgress } = job;
+    const modelId = model.id;
+    const { modelKey } = owner;
+    const { destPath } = file;
+    if (owner.cancelRequested) {
+      const cancelled = new Error('Download cancelled') as Error & { cancelled?: boolean };
+      cancelled.cancelled = true;
+      throw cancelled;
+    }
     const { downloadIdPromise, promise } =
       backgroundDownloadService.downloadFileTo({
         params: {
-          url: model.url,
-          fileName,
+          url: file.url,
+          fileName: file.fileName,
           modelId: `whisper-${modelId}`,
           modelKey,
           modelType: 'stt',
-          totalBytes,
+          totalBytes: file.totalBytes,
+          ...(file.sha256 ? { sha256: file.sha256 } : {}),
           // Catalog sizes are rounded MB values, not byte-exact checksums.
-          metadataJson: JSON.stringify({ skipSizeValidation: true }),
+          ...(file.exactSize ? {} : { metadataJson: JSON.stringify({ skipSizeValidation: true }) }),
         },
         destPath,
         onProgress: onProgress
           ? (bytesDownloaded, total) => {
-              onProgress(total > 0 ? bytesDownloaded / total : 0);
+              // This file at the size the downloader reports, the files after it at their catalog size.
+              const overall = total > 0 ? totalBytes - file.totalBytes + total : 0;
+              onProgress(overall > 0 ? (doneBytes + bytesDownloaded) / overall : 0);
             }
           : undefined,
         silent: true,
@@ -184,6 +262,9 @@ export class WhisperModelDownloads {
       await this.unlinkOwnedFile(modelId, owner, destPath).catch(() => {});
       throw error;
     }
+    // A finished file starts a new native transfer for the next one.
+    owner.nativeDownloadId = null;
+    owner.nativeCancel = null;
 
     try {
       await whisperModelFiles.validateModelFile(destPath);
@@ -197,9 +278,19 @@ export class WhisperModelDownloads {
           : 'unknown error';
       throw new Error(`Downloaded model file is invalid: ${reason}`);
     }
+  }
 
-    logger.log(`[Whisper] Downloaded to ${destPath}`);
-    return destPath;
+  /** A finished or cancelled download leaves the list; a failed one stays as failed, with its reason. */
+  private settleRow(owner: ActiveDownloadOwner): void {
+    const store = useDownloadStore.getState();
+    const entry = store.downloads[owner.modelKey];
+    if (owner.failure === undefined || !entry) {
+      store.remove(owner.modelKey);
+      return;
+    }
+    // Its code too (disk_full from the space check, a native reason): without it every failure here
+    // counted as a bare "error" (0.0.122: a Whisper retry failed in 10 ms, again and again, uncoded).
+    store.setStatus(entry.downloadId, 'failed', failureDetails(owner.failure, 'download_failed'));
   }
 
   listDownloadedModels(): Promise<DownloadedWhisperModel[]> {
@@ -226,8 +317,8 @@ export class WhisperModelDownloads {
       }
     }
 
-    const path = whisperModelFiles.getModelPath(modelId);
-    if (await RNFS.exists(path)) {
+    for (const path of whisperModelFiles.getModelFilePaths(modelId)) {
+      if (!(await RNFS.exists(path))) continue;
       const replacement = this.activeDownloads.get(modelId);
       if (replacement && replacement !== owner) return;
       await RNFS.unlink(path);

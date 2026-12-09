@@ -1,5 +1,6 @@
 import { Dispatch, MutableRefObject, SetStateAction, useCallback } from 'react';
-import { AlertState } from '../../components';
+import { AlertState, showAlert } from '../../components';
+import { shareMarkedImage } from '../../services/shareCard';
 import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
 import { useAppStore, useChatStore } from '../../stores';
 import {
@@ -21,6 +22,7 @@ import {
   handleSelectProjectFn,
   handleSendFn,
   handleStopFn,
+  sendQueuedNowFn,
   startGenerationFn,
 } from './useChatGenerationActions';
 import {
@@ -116,14 +118,16 @@ export function useChatScreenActions({
   const handleSend = (
     text: string,
     attachments?: MediaAttachment[],
-    imageMode?: 'auto' | 'force' | 'disabled',
+    imageMode?: 'auto' | 'force' | 'disabled' | 'video',
     assistantEnabled?: boolean,
+    sendNow?: boolean,
   ) =>
     handleSendFn(generationDeps, {
       text,
       attachments,
       imageMode,
       assistantEnabled,
+      sendNow,
       startGeneration,
       setDebugInfo,
     });
@@ -146,13 +150,18 @@ export function useChatScreenActions({
     ],
   );
 
-  const handleModelSelect = async (model: DownloadedModel) => {
-    await handleModelSelectFn(modelDeps, model);
+  /** Sends the turn that waited for a text model (after a pick, or a "Load Anyway" that loaded it). */
+  const resumePendingMessage = () => {
     const pending = pendingMessageRef.current;
     if (pending) {
       pendingMessageRef.current = null;
       handleSend(pending.text, pending.attachments);
     }
+  };
+
+  const handleModelSelect = async (model: DownloadedModel) => {
+    await handleModelSelectFn(modelDeps, model);
+    resumePendingMessage();
   };
 
   const enabledTools = supportsToolCalling
@@ -171,6 +180,7 @@ export function useChatScreenActions({
       computePendingSettings(activeModel?.engine, settings, loadedSettings),
     handleReloadTextModel,
     handleSend,
+    resumePendingMessage,
     handleModelSelect,
     handleToggleTool: (toolId: string) => {
       const current = settings.enabledTools || [];
@@ -181,6 +191,7 @@ export function useChatScreenActions({
       });
     },
     handleStop: () => handleStopFn(generationDeps),
+    handleSendQueuedNow: (id: string) => sendQueuedNowFn(generationDeps, id),
     handleUnloadModel: () => handleUnloadModelFn(modelDeps),
     handleDeleteConversation: () =>
       handleDeleteConversationFn(generationDeps, {
@@ -191,7 +202,10 @@ export function useChatScreenActions({
     handleCopyMessage: (content: string) => {
       callHook(HOOKS.clipboardRecordLocalText, content, Date.now());
     },
-    handleRetryMessage: (message: ChatStoreState['conversations'][number]['messages'][number], assistantEnabled = false) => {
+    handleRetryMessage: (
+      message: ChatStoreState['conversations'][number]['messages'][number],
+      assistantEnabled = false,
+    ) => {
       const currentDeps = generationDepsRef.current ?? generationDeps;
       return handleRetryMessageFn(message, currentDeps, {
         activeConversationId: currentDeps.activeConversationId,
@@ -253,6 +267,16 @@ export function useChatScreenActions({
       setViewerImageUri(null);
       setTimeout(() => {
         saveImageToGallery(uri, setAlertState).catch(() => {});
+      }, VIEWER_FADE_OUT_MS);
+    },
+    handleShareImage: () => {
+      const uri = viewerImageUri;
+      setViewerImageUri(null);
+      setTimeout(() => {
+        if (!uri) return;
+        shareMarkedImage(uri).catch(() => {
+          setAlertState(showAlert('Could not share', 'The image could not be shared. Save still works.'));
+        });
       }, VIEWER_FADE_OUT_MS);
     },
   };

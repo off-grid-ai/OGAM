@@ -1,10 +1,12 @@
 import { useAppStore, useRemoteServerStore } from '../stores';
+import { configuredContextTokens } from './contextWindow';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
 import logger from '../utils/logger';
+import { parseModelOutput } from '../utils/messageContent';
 
 /** Every text-generation engine, defined ONCE here so callers never hardcode the concrete set. */
 const TEXT_ENGINES = [liteRTService, llmService];
@@ -79,6 +81,19 @@ export function deriveEngineCapabilities(i: CapabilityInputs): EngineCapabilitie
  * cross-engine swap (LiteRT <-> llama) can't leave the previous model resident, without the
  * caller branching on which concrete engine held it. Adding an engine is one entry above (OCP).
  */
+/** Unload every text engine except `keep`: the engine about to load swaps its own model, checking
+ *  the new one fits before it lets the current one go. */
+export async function unloadOtherTextEngines(keep: { unloadModel: () => Promise<void> }): Promise<void> {
+  for (const engine of TEXT_ENGINES) {
+    if (engine === keep) continue;
+    try {
+      await engine.unloadModel();
+    } catch (e) {
+      logger.warn('[engines] text engine unload during switch failed, continuing:', e);
+    }
+  }
+}
+
 export async function unloadAllTextEngines(): Promise<void> {
   for (const engine of TEXT_ENGINES) {
     try {
@@ -128,15 +143,18 @@ export function invalidateActiveConversation(): void {
 
 /**
  * Is this LOCAL text model actually resident on its engine? The per-engine readiness predicate
- * in ONE place: LiteRT tracks only "a model is loaded"; llama must have the SELECTED model's path
- * loaded (a different llama model resident is NOT ready). Callers pass their own model and use
+ * in ONE place: the SELECTED model's file must be the one loaded on its engine (a different model
+ * resident on the same engine is NOT ready). Callers pass their own model and use
  * this instead of branching on engine === 'litert' for readiness.
  */
 export function isModelReady(model: { engine?: string; filePath?: string } | null | undefined): boolean {
   if (!model) return false;
+  // Both engines: ready means THIS model's file is the one loaded. "Any LiteRT model loaded" kept
+  // answering with the previous LiteRT model after the person picked another one.
   return model.engine === 'litert'
-    ? liteRTService.isModelLoaded()
-    : llmService.isModelLoaded() && llmService.getLoadedModelPath() === model.filePath;
+    ? liteRTService.isModelLoaded() && liteRTService.getLoadedModelPath() === model.filePath
+    // llama: a context that stopped answering (backend fault) is not ready — the load replaces it.
+    : llmService.isContextUsable() && llmService.getLoadedModelPath() === model.filePath;
 }
 
 /**
@@ -161,6 +179,13 @@ export function backendFallbackNotice(model: { engine?: string } | null | undefi
   return llmService.getBackendFallbackNotice();
 }
 
+/** The notice when a just-loaded chat model runs in low-memory mode (mapped, because a copy would
+ *  not fit in free RAM). Null = loaded at full speed. */
+export function lowMemoryNotice(model: { engine?: string } | null | undefined): string | null {
+  if (!model || model.engine === 'litert' || !llmService.isLowMemoryMode()) return null;
+  return 'Running in low-memory mode. Close other apps for full speed.';
+}
+
 /**
  * Live capabilities of the ACTIVE text model (remote OR local), read from the running services
  * and fed through the one pure rule (deriveEngineCapabilities). The imperative counterpart to the
@@ -177,15 +202,19 @@ export function activeTextCapabilities(i: {
   model: DownloadedModel | null | undefined;
 }): EngineCapabilities {
   const litert = i.model && isLiteRTModel(i.model) ? i.model : null;
+  // The live engine speaks for THIS model only when it holds this model's file. Picking a model does
+  // not load it until the next send, so another model can still be resident; reading that one's
+  // capabilities hid Photo and refused images for a vision model picked while a text-only one was loaded.
+  const isThisModelLoaded = !!i.model && isModelReady(i.model);
   return deriveEngineCapabilities({
     isRemote: i.isRemote,
     remoteCaps: i.remoteCaps,
     engine: i.model?.engine,
     liteRTVision: litert ? litert.liteRTVision : undefined,
     liteRTAudio: litert ? litert.liteRTAudio : undefined,
-    liteRTLoaded: liteRTService.isModelLoaded(),
+    liteRTLoaded: !!litert && isThisModelLoaded,
     llama: {
-      loaded: llmService.isModelLoaded(),
+      loaded: i.model?.engine === 'llama' && isThisModelLoaded,
       vision: llmService.getMultimodalSupport()?.vision ?? false,
       audio: false,
       tools: llmService.supportsToolCalling(),
@@ -238,6 +267,36 @@ export function getActiveEngineService(): typeof llmService | typeof liteRTServi
   const model = downloadedModels.find(m => m.id === activeModelId);
   if (!model) return null;
   return model.engine === 'litert' ? liteRTService : llmService;
+}
+
+/**
+ * The context the loaded LiteRT engine holds, when LiteRT is the active text engine; otherwise undefined.
+ * Native clamps the requested budget to free RAM, so the context setting can be far larger than this.
+ */
+export function activeLiteRTContextTokens(): number | undefined {
+  if (isRemoteTextModelActive()) return undefined;
+  if (getActiveEngineService() !== liteRTService || !liteRTService.isModelLoaded()) return undefined;
+  return liteRTService.getContextUsage().max;
+}
+
+/**
+ * The context window the active text model really has, in tokens: what LiteRT loaded; for a remote
+ * server, what that server reports for the model (LM Studio, Ollama, llama-server); otherwise llama.cpp's
+ * setting. Compaction, history, documents and tool results all budget against this one number, so a
+ * 32K model on a computer is not compacted as if it were a 4K model on the phone.
+ */
+export function activeContextTokens(): number {
+  return activeLiteRTContextTokens() ?? configuredContextTokens();
+}
+
+/**
+ * Writes a compaction summary on the active local engine. llama.cpp is not loaded beside a LiteRT model,
+ * so a loaded LiteRT model writes it.
+ */
+export function summarizeWithActiveEngine(messages: Message[], maxTokens: number): Promise<string> {
+  return getActiveEngineService() === liteRTService
+    ? generateStandalone(messages)
+    : llmService.generateWithMaxTokens(messages, maxTokens);
 }
 
 /**
@@ -294,10 +353,56 @@ export async function stopStandalone(): Promise<void> {
  * Callers depend on this seam, never on a concrete engine (the enhancement path used to
  * hardcode llmService, so a LiteRT text model reported "not loaded" and enhancement was
  * skipped even though the model was resident).
+ *
+ * Returns the answer only. Thinking is asked off, yet some models reason anyway (a `<think>` block,
+ * Gemma/Qwen channels, or one cut off mid-thought); that text became a video's prompt and title.
+ * A reply that was all reasoning returns '' and each caller keeps what it had. `onToken` still
+ * streams the raw text, for live progress.
  */
 export async function generateStandalone(
   messages: Message[],
   onToken?: (token: string) => void,
+  options: { maxTokens?: number } = {},
+): Promise<string> {
+  return (await generateStandaloneOutput(messages, onToken, options)).answer;
+}
+
+/** generateStandalone's answer, plus the reasoning a model wrote anyway (empty when it wrote none). */
+export async function generateStandaloneOutput(
+  messages: Message[],
+  onToken?: (token: string) => void,
+  options: { maxTokens?: number } = {},
+): Promise<{ answer: string; thought: string }> {
+  const { answer, reasoning } = parseModelOutput(await standaloneRaw(messages, onToken, options));
+  return { answer: answer.trim(), thought: (reasoning ?? '').trim() };
+}
+
+/**
+ * Let the active text model carry on a reply whose start is already written: the last message is the
+ * assistant's own opening, and only what the model adds after it comes back. llama builds the template's
+ * prompt and appends the opening; a remote server continues a last assistant message itself. LiteRT
+ * sessions take one user turn only, so there it returns '' and the caller keeps what it had.
+ */
+export async function continueStandalone(
+  messages: Message[],
+  options: { maxTokens: number },
+): Promise<string> {
+  const opening = messages.at(-1);
+  if (opening?.role !== 'assistant' || typeof opening.content !== 'string') return '';
+  if (isRemoteTextModelActive() && getActiveEngineService() !== liteRTService) {
+    return standaloneRaw(messages, undefined, options);
+  }
+  if (getActiveEngineService() === liteRTService) return '';
+  return trackStandalone(
+    () => llmService.stopGeneration(),
+    () => llmService.continueAfter(messages.slice(0, -1), opening.content as string, options.maxTokens),
+  );
+}
+
+async function standaloneRaw(
+  messages: Message[],
+  onToken: ((token: string) => void) | undefined,
+  options: { maxTokens?: number },
 ): Promise<string> {
   // Remote/gateway text model active with no local engine loaded: enhancement used to
   // fall through to the (unloaded) local llama and throw, so it was silently skipped
@@ -314,16 +419,22 @@ export async function generateStandalone(
     }
     return trackStandalone(() => provider.stopGeneration(), async () => {
       let content = '';
+      let reasoning = '';
       await provider.generate(
         messages,
-        { enableThinking: false },
+        { enableThinking: false, maxTokens: options.maxTokens },
         {
           onToken: (t: string) => { content += t; onToken?.(t); },
-          onComplete: (result) => { if (result?.content) content = result.content; },
+          // A server that reasons anyway streams it apart; keep it, so a caller can see the thought.
+          onReasoning: (t: string) => { reasoning += t; },
+          onComplete: (result) => {
+            if (result?.content) content = result.content;
+            if (result?.reasoningContent) reasoning = result.reasoningContent;
+          },
           onError: (err) => { throw err instanceof Error ? err : new Error(String(err)); },
         },
       );
-      return content;
+      return reasoning ? `<think>${reasoning}</think>\n${content}` : content;
     });
   }
   if (getActiveEngineService() === liteRTService) {
@@ -350,5 +461,6 @@ export async function generateStandalone(
   return trackStandalone(() => llmService.stopGeneration(), () => llmService.generateResponse(messages, {
     onStream: onToken ? (data) => { if (typeof (data as { content?: string })?.content === 'string') onToken((data as { content: string }).content); } : () => {},
     disableThinking: true,
+    maxTokens: options.maxTokens,
   }));
 }

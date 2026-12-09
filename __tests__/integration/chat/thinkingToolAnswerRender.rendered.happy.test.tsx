@@ -13,21 +13,12 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: () => {},
-    goBack: () => {},
-    setOptions: () => {},
-    addListener: () => () => {},
-  }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('T038 (rendered) — thinking + tool-result + answer all render in a reason→tool→answer turn', () => {
   it('shows the reasoning in the thinking block, the tool-result bubble, and the final answer', async () => {
-    const h = await setupChatScreen({ engine: 'litert', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' });
     h.enableToolViaUI('calculator'); // real Tools-screen switch
     h.render();
     // Precondition via a REAL gesture (not updateSettings): open the composer quick-settings and flip Thinking on.
@@ -47,14 +38,13 @@ describe('T038 (rendered) — thinking + tool-result + answer all render in a re
     expect(h.view!.getAllByTestId('assistant-work-toggle')).toHaveLength(1);
     h.rtl.fireEvent.press(h.view!.getByTestId('assistant-work-toggle'));
 
-    // The user sees all three: the thinking block renders — tap it (real gesture) to expand and read the
-    // reasoning it captured.
-    const toggle = await h.rtl.waitFor(
+    // The user sees all three: the thinking block renders open, as on Desktop, with the reasoning it
+    // captured readable without a tap.
+    await h.rtl.waitFor(
       () => h.view!.getByTestId('thinking-block-toggle'),
       { timeout: 4000 },
     );
-    h.rtl.fireEvent.press(toggle);
-    // The expanded thinking block shows the reasoning as rendered text.
+    // The open thinking block shows the reasoning as rendered text.
     await h.rtl.waitFor(
       () => {
         expect(
@@ -76,7 +66,7 @@ describe('T038 (rendered) — thinking + tool-result + answer all render in a re
   });
 
   it('shows only the current reasoning segment after a completed tool round', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.enableToolViaUI('calculator');
     h.render();
     h.rtl.fireEvent.press(
@@ -142,22 +132,12 @@ describe('T038 (rendered) — thinking + tool-result + answer all render in a re
     const completedThinkingBlocks = h.view!.getAllByTestId('thinking-block');
     expect(completedThinkingBlocks).toHaveLength(2);
 
-    h.rtl.fireEvent.press(
-      h.rtl
-        .within(completedThinkingBlocks[0])
-        .getByTestId('thinking-block-toggle'),
-    );
     expect(
       h.rtl
         .within(completedThinkingBlocks[0])
         .getByTestId('thinking-block-content'),
     ).toHaveTextContent('First segment: I should use the calculator.');
 
-    h.rtl.fireEvent.press(
-      h.rtl
-        .within(completedThinkingBlocks[1])
-        .getByTestId('thinking-block-toggle'),
-    );
     const finalThinking = h.rtl
       .within(completedThinkingBlocks[1])
       .getByTestId('thinking-block-content');
@@ -170,7 +150,7 @@ describe('T038 (rendered) — thinking + tool-result + answer all render in a re
   });
 
   it('updates the grouped work row while a later thinking segment is still streaming', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.enableToolViaUI('calculator');
     h.render();
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('quick-settings-button')));

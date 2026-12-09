@@ -2,7 +2,9 @@
 // has been read, and a switch to leave one out of the answers. Tapping a row opens its pages.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text } from 'react-native';
+import { ScrollView } from './ScrollView';
+import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import type { StoredDocument } from '@offgrid/rag/documents';
 import { AppSheet } from './AppSheet';
@@ -32,7 +34,7 @@ function pagesLabel(count: number): string {
 
 const PHASE_LABEL = { reading: 'Reading', ocr: 'Scanning', indexing: 'Indexing' } as const;
 
-export const ChatDocumentsSheet: React.FC<ChatDocumentsSheetProps> = ({
+const ChatDocumentsSheet: React.FC<ChatDocumentsSheetProps> = ({
   visible,
   onClose,
   conversationId,
@@ -79,7 +81,7 @@ export const ChatDocumentsSheet: React.FC<ChatDocumentsSheetProps> = ({
   };
 
   return (
-    <AppSheet visible={visible} onClose={onClose} snapPoints={['45%']} title="Documents in this chat">
+    <AppSheet sheet="chat-documents" visible={visible} onClose={onClose} snapPoints={['45%']} title="Documents in this chat">
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
         {documents.map((document) => {
           const out = excluded.has(document.documentId);
@@ -122,7 +124,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexGrow: 0,
   },
   listContent: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.xxl,
   },

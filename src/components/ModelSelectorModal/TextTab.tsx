@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
 import { DownloadedModel, RemoteModel } from '../../types';
@@ -8,11 +9,15 @@ import { textOverheadMultiplier } from '../../services/activeModelService/types'
 import { estimateTextModelMemoryMB } from '../../services/activeModelService/memory';
 import { useAppStore } from '../../stores';
 import { ModelCard } from '../ModelCard';
+import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
+import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
 import { createAllStyles } from './styles';
-import { fileExceedsBudget } from '../../services/memoryBudget';
+import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget';
 import { useResidentRows } from '../models/useResidentRows';
 import { predictGgufCapabilities } from '../../utils/ggufCapabilities';
 import { LoadingDots } from '../LoadingDots';
+import { textRowState } from './rowState';
+import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
 
 export interface TextTabProps {
   downloadedModels: DownloadedModel[];
@@ -71,6 +76,7 @@ export const TextTab: React.FC<TextTabProps> = ({
     });
     return () => { current = false; };
   }, [downloadedModels, inferenceBackend]);
+  const speedBadges = useDownloadedSpeedBadges(downloadedModels);
   const textResident = useResidentRows(true).text;
   // "Loaded" drives the Currently-Loaded + Unload section (only meaningful once a model
   // is actually in memory). "Active" also counts the selected-but-not-yet-loaded model
@@ -122,16 +128,21 @@ export const TextTab: React.FC<TextTabProps> = ({
               vision: activeRemoteModelInfo.model.capabilities.supportsVision,
               tools: activeRemoteModelInfo.model.capabilities.supportsToolCalling,
               thinking: activeRemoteModelInfo.model.capabilities.supportsThinking,
-            } : { ...activeLocalCapabilities, predicted: true }}
+            } : { ...activeLocalCapabilities, predicted: true, ...(activeLocalModel ? speedBadges[activeLocalModel.id] : {}) }}
             facts={activeLocalModel
               ? [`${textResident
                   ? `${(textResident.sizeMB / 1024).toFixed(1)} GB`
                   : hardwareService.formatModelRam(activeLocalModel, ramMultiplier)} RAM`]
               : []}
             isActive
-            trailing={<TouchableOpacity style={styles.unloadButton} onPress={onUnloadModel} disabled={isAnyLoading}>
-              <Icon name="power" size={16} color={colors.error} />
-              <Text style={styles.unloadButtonText}>Unload</Text>
+            trailing={<TouchableOpacity
+              style={styles.unloadButton}
+              onPress={onUnloadModel}
+              disabled={isAnyLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Unload"
+            >
+              <Icon name="power" size={18} color={colors.textSecondary} />
             </TouchableOpacity>}
           />
         </View>
@@ -195,87 +206,80 @@ export const TextTab: React.FC<TextTabProps> = ({
             <Icon name="hard-drive" size={14} color={colors.textMuted} />
             <Text style={styles.sectionSubTitle}>Local Models</Text>
           </View>
+          <ListGroup>
           {downloadedModels.map(model => {
             const fileSize = (model.fileSize || 0) + ('mmProjFileSize' in model ? (model.mmProjFileSize || 0) : 0);
-            const memoryFits = !fileExceedsBudget(fileSize, hardwareService.getTotalMemoryGB());
-            const isLoaded = currentModelPath === model.filePath;
-            // A selected-but-not-loaded model stays highlighted. A tap confirms the
-            // selection; the first chat message starts the load.
-            // Don't highlight a deferred-local selection while a remote model is
-            // current — otherwise both rows render active after a local→remote switch.
-            const isSelected =
-              currentRemoteModelId === null &&
-              !currentModelPath &&
-              selectedModelPath === model.filePath;
-            // While a load is in flight, the highlight + spinner + (suppressed) checkmark all follow the
-            // row being loaded — not the model that's still resident. So tapping B moves the selection to
-            // B immediately, instead of leaving A highlighted until the load finishes (device 2026-07-14).
+            const ramGB = hardwareService.getTotalMemoryGB();
+            const memoryFits = !fileExceedsBudget(fileSize, ramGB, textModelBudget(ramGB));
+            const row = textRowState({
+              modelPath: model.filePath,
+              modelId: model.id,
+              loadedPath: currentModelPath,
+              selectedPath: selectedModelPath,
+              remoteActive: currentRemoteModelId !== null,
+              loadingModelId,
+              isAnyLoading,
+            });
             const isLoadingThis = loadingModelId === model.id;
-            const loadInProgress = loadingModelId != null;
-            const isActive =
-              currentRemoteModelId === null &&
-              (loadInProgress ? isLoadingThis : isLoaded || isSelected);
             const predictedCapabilities = model.engine === 'llama' ? predictGgufCapabilities(model) : null;
+            let trailing: React.ReactNode = null;
+            if (isLoadingThis) {
+              trailing = <LoadingDots color={colors.primary} testID="model-row-loading" />;
+            } else if (row.showLoadedCheck) {
+              trailing = <View style={styles.checkmark}><Icon name="check" size={16} color={colors.background} /></View>;
+            } else if (row.isActive) {
+              // Selected, loads on the first message. Inside a group a row has no border to show it, so
+              // it carries the same check as the loaded and the image picker's current model: one mark
+              // for "your model" (hand tests 90, 91).
+              trailing = <View style={styles.checkmark} accessibilityLabel="Selected"><Icon name="check" size={16} color={colors.background} /></View>;
+            }
             return (
               <ModelCard
                 key={model.id}
                 compact
+                style={GROUPED_CARD_ROW}
                 testID={`text-model-row-${model.id}`}
                 model={{ id: model.id, name: model.name, author: model.author || 'On device',
                   modelType: predictedCapabilities?.vision ? 'vision' : 'text' }}
                 downloadedModel={model}
-                capabilities={{ ...predictedCapabilities, predicted: true }}
+                capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
                 facts={[`${estimatedRamMB[model.id] != null
                   ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
                   : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
-                isActive={isActive}
-                trailing={isLoadingThis ? <LoadingDots color={colors.primary} testID="model-row-loading" />
-                  : isLoaded && !loadInProgress && currentRemoteModelId === null
-                    ? <View style={styles.checkmark}><Icon name="check" size={16} color={colors.background} /></View>
-                    : null}
-                disabled={isAnyLoading || isLoaded}
+                isActive={row.isActive}
+                trailing={trailing}
+                disabled={row.disabled}
                 onPress={() => onSelectModel(model)}
               />
             );
           })}
+          </ListGroup>
         </>
       )}
 
       {/* Remote Models Sections */}
       {remoteModels.map(({ serverId, serverName, models }) => (
-        <View key={serverId}>
-          <View style={styles.sectionHeaderRow}>
-            <Icon name="wifi" size={14} color={colors.textMuted} />
-            <Text style={styles.sectionSubTitle}>{serverName}</Text>
-          </View>
-          {models.map(model => {
-            const isCurrent = currentRemoteModelId === model.id;
-            const isLoadingThis =
-              loadingRemoteModelKey === `${serverId}:${model.id}`;
-            return (
-              <ModelCard
-                key={model.id}
-                compact
-                testID={`remote-text-model-${serverId}-${model.id}`}
-                model={{ id: model.id, name: model.name, author: '',
-                  modelType: model.capabilities.supportsVision ? 'vision' : 'text',
-                  quantization: typeof model.details?.quantization === 'string' ? model.details.quantization : undefined }}
-                sourceBadge="Remote"
-                capabilities={{
-                  vision: model.capabilities.supportsVision,
-                  tools: model.capabilities.supportsToolCalling,
-                  thinking: model.capabilities.supportsThinking,
-                }}
-                isActive={isCurrent || isLoadingThis}
-                onPress={() => onSelectRemoteModel(model, serverId)}
-                disabled={isAnyLoading || isCurrent}
-                trailing={isLoadingThis ? <LoadingDots color={colors.primary} testID="remote-text-model-loading" />
-                  : isCurrent ? <View style={styles.checkmarkRemote}><Icon name="check" size={16} color={colors.background} /></View>
-                  : null}
-              />
-            );
-          })}
-        </View>
+        <RemoteModelServerGroup
+          key={serverId}
+          serverName={serverName}
+          disabled={isAnyLoading}
+          loadingTestID="remote-text-model-loading"
+          rows={models.map(model => ({
+            id: model.id,
+            testID: `remote-text-model-${serverId}-${model.id}`,
+            model: { id: model.id, name: model.name, author: '',
+              modelType: model.capabilities.supportsVision ? 'vision' : 'text',
+              quantization: typeof model.details?.quantization === 'string' ? model.details.quantization : undefined },
+            capabilities: {
+              vision: model.capabilities.supportsVision,
+              tools: model.capabilities.supportsToolCalling,
+              thinking: model.capabilities.supportsThinking,
+            },
+            isCurrent: currentRemoteModelId === model.id,
+            isLoading: loadingRemoteModelKey === `${serverId}:${model.id}`,
+            onPress: () => onSelectRemoteModel(model, serverId),
+          }))}
+        />
       ))}
     </>
   );

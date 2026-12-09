@@ -20,14 +20,18 @@ import {
   entryToActiveItem,
   modelStoreCompletedItems,
   queuedToActiveItem,
+  videoCompletedItems,
 } from './downloadItemMapping';
 import logger from '../../utils/logger';
 import { cancelSyntheticImageDownload } from '../../services/imageDownloadActions';
 import { retryImageDownload } from './retryHandlers';
 import { modelDownloadService } from '../../services/modelDownloadService';
+import { useSearchDownloadItems } from './useSearchDownloadItems';
+import { downloadItemId, outstandingDownloadItems } from './outstandingDownloads';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { setImageDownloadOps } from '../../services/modelDownloadService/providers/imageProvider';
 import { useEffect } from 'react';
+import { failureDetails } from '../../utils/downloadErrors';
 
 export interface UseDownloadManagerResult {
   activeItems: DownloadItem[];
@@ -48,8 +52,12 @@ export function useDownloadManager(): UseDownloadManagerResult {
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
   const repairingVisionIds = useDownloadStore(s => s.repairingVisionIds);
   const setRepairingVision = useDownloadStore(s => s.setRepairingVision);
-  const { downloadedModels, setDownloadedModels, downloadedImageModels } =
-    useAppStore();
+  const {
+    downloadedModels,
+    setDownloadedModels,
+    downloadedImageModels,
+    downloadedVideoModels,
+  } = useAppStore();
 
   const downloads = useDownloadStore(state => state.downloads);
   const removeDownloadEntry = useDownloadStore(state => state.remove);
@@ -85,8 +93,11 @@ export function useDownloadManager(): UseDownloadManagerResult {
     // churn while a download runs — and refresh reads from the service, not `downloads`.
   }, []);
 
+  // Search (embedding) models: the one being installed and the downloaded ones.
+  const searchItems = useSearchDownloadItems();
+
   // Voice (TTS) + transcription (STT) downloaded models, loaded from disk.
-  const { voiceItems, buildDeleteAlert: buildVoiceDeleteAlert } =
+  const { voiceItems, voiceLoaded, buildDeleteAlert: buildVoiceDeleteAlert } =
     useVoiceDownloadItems(() => setAlertState(hideAlert()));
 
   // Inject the UI-coupled image cancel/retry into the image provider so control ops
@@ -134,8 +145,7 @@ export function useDownloadManager(): UseDownloadManagerResult {
    * the store keys whisper rows `whisper-<id>` but the provider lists them as the bare
    * `stt:<id>`, so the raw id missed and the service REFUSED it as not-found.
    */
-  const idOf = (item: DownloadItem): string =>
-    uniformDownloadId(item.modelType, item.modelId);
+  const idOf = (item: DownloadItem): string => downloadItemId(item);
 
   // voiceItems (TTS/STT) carries BOTH finished and in-flight rows: a completed model
   // is type:'completed', while a downloading or failed one is type:'active'. Route by
@@ -144,41 +154,24 @@ export function useDownloadManager(): UseDownloadManagerResult {
   // download render as a finished 82MB model via CompletedDownloadCard, regardless of
   // its real progress — the "shows downloaded while downloading/queued" bug.)
   const voiceCompleted = voiceItems.filter(i => i.type === 'completed');
-  const voiceActive = voiceItems.filter(i => i.type === 'active');
 
   const completedItems: DownloadItem[] = [
     ...modelStoreCompletedItems(downloadedModels, downloadedImageModels),
     ...voiceCompleted,
+    ...searchItems.filter(item => item.type === 'completed'),
+    ...videoCompletedItems(downloadedVideoModels),
   ];
 
-  // One entry per model. A downloaded (registered, on-disk) model is authoritative, so
-  // a leftover in-flight/failed row for the SAME model is stale — drop it. Otherwise a
-  // model that completed and was then re-started (a stale restore, a re-download)
-  // shows as both a failed "Active" download and a "Downloaded" model — two guys doing
-  // the same thing (e.g. SDXL Core ML appearing in both sections). Keyed by the shared
-  // uniformDownloadId so text/image/stt all dedup the same way.
-  const completedIds = new Set(completedItems.map(idOf));
-  const startedItems = Object.values(downloads)
-    .filter(e => e.status !== 'completed' && e.status !== 'cancelled')
-    .map(entryToActiveItem)
-    .filter(item => !completedIds.has(idOf(item)));
-  // Append queued (not-yet-started) downloads, skipping any already started or already
-  // downloaded — one entry per model, no duplicates across started/queued/completed.
-  const startedKeys = new Set(startedItems.map(i => i.modelKey));
-  const queuedActive = queuedItems.filter(
-    q => !startedKeys.has(q.modelKey) && !completedIds.has(idOf(q)),
-  );
-  // Include the in-flight/failed voice rows here so they render in Active Downloads
-  // (ActiveDownloadCard shows their live progress bar / Retry). Dedup against
-  // completedIds so a voice model that also has a completed row can't double-list.
-  const voiceActiveDeduped = voiceActive.filter(
-    item => !completedIds.has(idOf(item)),
-  );
-  const activeItems: DownloadItem[] = [
-    ...startedItems,
-    ...queuedActive,
-    ...voiceActiveDeduped,
-  ];
+  // One rule, shared with the Models tab badge: one row per model that still needs the
+  // user, minus any model already downloaded (see outstandingDownloadItems).
+  const activeItems: DownloadItem[] = outstandingDownloadItems({
+    downloads,
+    completed: completedItems,
+    queued: queuedItems,
+    voice: voiceItems,
+    search: searchItems,
+    voiceKnown: voiceLoaded,
+  });
 
   const totalStorageUsed = completedItems.reduce(
     (sum, item) => sum + item.fileSize,
@@ -226,6 +219,7 @@ export function useDownloadManager(): UseDownloadManagerResult {
         error?.message || 'Retry failed. Please remove and re-download.';
       if (item.downloadId)
         useDownloadStore.getState().setStatus(item.downloadId, 'failed', {
+          ...failureDetails(error, 'retry_failed'),
           message: errorMessage,
         });
     }
@@ -268,6 +262,17 @@ export function useDownloadManager(): UseDownloadManagerResult {
     );
   };
 
+  /** The model's files could not be removed: it is still on the phone and still listed. Say so, and offer
+   *  the same removal again. */
+  const showRemoveFailed = (retry: () => void) => {
+    setAlertState(
+      showAlert('Model not removed', "Couldn't remove the model files. Try again.", [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: retry },
+      ]),
+    );
+  };
+
   const executeDeleteModel = async (model: DownloadedModel) => {
     setAlertState(hideAlert());
     try {
@@ -276,7 +281,7 @@ export function useDownloadManager(): UseDownloadManagerResult {
       await modelDownloadService.remove(uniformDownloadId('text', model.id));
     } catch (error) {
       logger.error('[DownloadManager] Failed to delete model:', error);
-      setAlertState(showAlert('Error', 'Failed to delete model'));
+      showRemoveFailed(() => executeDeleteModel(model));
     }
   };
 
@@ -288,11 +293,56 @@ export function useDownloadManager(): UseDownloadManagerResult {
       await modelDownloadService.remove(uniformDownloadId('image', model.id));
     } catch (error) {
       logger.error('[DownloadManager] Failed to delete image model:', error);
-      setAlertState(showAlert('Error', 'Failed to delete image model'));
+      showRemoveFailed(() => executeDeleteImageModel(model));
     }
   };
 
   const handleDeleteItem = (item: DownloadItem) => {
+    if (item.modelType === 'embedding') {
+      setAlertState(
+        showAlert('Delete Search Model', `Delete "${item.fileName}" and free ${formatBytes(item.fileSize)}?`, [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              modelDownloadService
+                .remove(idOf(item))
+                .catch(error => setAlertState(showAlert('Could not delete model', String(error.message))));
+            },
+          },
+        ]),
+      );
+      return;
+    }
+    if (item.modelType === 'video') {
+      setAlertState(
+        showAlert(
+          'Delete Video Model',
+          `Delete "${item.fileName}" and free ${formatBytes(item.fileSize)}?`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Delete',
+              style: 'destructive',
+              onPress: () => {
+                void modelDownloadService
+                  .remove(idOf(item))
+                  .catch(error =>
+                    setAlertState(
+                      showAlert(
+                        'Could not delete model',
+                        String(error.message),
+                      ),
+                    ),
+                  );
+              },
+            },
+          ],
+        ),
+      );
+      return;
+    }
     if (item.modelType === 'tts' || item.modelType === 'stt') {
       setAlertState(buildVoiceDeleteAlert(item));
       return;

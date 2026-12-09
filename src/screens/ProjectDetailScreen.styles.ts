@@ -1,3 +1,6 @@
+import { cardSurface } from '../theme/surface';
+import { headerSurface } from '../components/ScreenHeader';
+import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { TYPOGRAPHY, SPACING } from '../constants';
 
@@ -6,41 +9,28 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flex: 1,
     backgroundColor: colors.background,
   },
-  swipeableContainer: { overflow: 'visible' as const },
   header: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
-    ...shadows.small,
-    zIndex: 1,
+    // A bar the page scrolls under, like every header.
+    ...headerSurface(colors, shadows),
+    zIndex: 2,
   },
+  // 44pt targets for the header's controls.
   backButton: {
-    padding: SPACING.xs,
-    marginRight: SPACING.md,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center' as const,
+    marginRight: SPACING.sm,
   },
   headerCenter: {
     flex: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
   },
-  projectIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    backgroundColor: colors.surface,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginRight: SPACING.sm,
-  },
-  projectIconText: {
-    ...TYPOGRAPHY.body,
-    color: colors.textMuted,
-    fontWeight: '400' as const,
-  },
+  projectIcon: { marginRight: SPACING.sm },
   headerTitle: {
     ...TYPOGRAPHY.h2,
     color: colors.text,
@@ -48,7 +38,10 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flex: 1,
   },
   editButton: {
-    padding: SPACING.sm,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   projectInfo: {
     padding: SPACING.lg,
@@ -108,14 +101,46 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   sectionList: {
     flex: 1,
+    paddingTop: SPACING.md,
   },
   sectionsContainer: {
     flex: 1,
   },
-  sectionHalf: {
+  // The Models screen's tabs: body text, muted until chosen, an emerald line under the open one.
+  tabRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: SPACING.xl,
+    // The tabs sit on the field under a hairline, not on a raised bar with a shadow.
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+    zIndex: 1,
+  },
+  tabs: {
     flex: 1,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexDirection: 'row' as const,
+    gap: SPACING.lg,
+  },
+  tab: { paddingTop: SPACING.md, alignItems: 'center' as const },
+  tabText: { ...TYPOGRAPHY.body, color: colors.textMuted },
+  tabTextActive: { color: colors.text },
+  tabCount: { ...TYPOGRAPHY.meta, color: colors.textMuted },
+  tabIndicator: {
+    height: 2,
+    backgroundColor: colors.primary,
+    marginTop: SPACING.sm,
+    alignSelf: 'stretch' as const,
+  },
+  tabIndicatorOff: { backgroundColor: 'transparent' },
+  tabAdd: { width: 44, height: 44, alignItems: 'center' as const, justifyContent: 'center' as const },
+  hidden: { display: 'none' as const },
+  // A tab names the section, so its header carries only the actions, on the right.
+  sectionActionsHeader: {
+    flexDirection: 'row' as const,
+    justifyContent: 'flex-end' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
   },
   sectionContent: {
     flex: 1,
@@ -125,42 +150,77 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     paddingVertical: SPACING.xl,
+    paddingHorizontal: SPACING.xl,
   },
   emptyStateText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     marginTop: SPACING.sm,
+    textAlign: 'center' as const,
   },
   emptyStateButton: {
     marginTop: SPACING.md,
   },
   chatList: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
   },
   chatItem: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: SPACING.md,
-    borderRadius: 6,
-    marginBottom: SPACING.sm,
-    ...shadows.small,
+    // A chat is a row on the field with a hairline under it, not a shadowed card.
+    paddingVertical: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+  },
+  chatGroup: {
+    ...cardSurface(colors),
+    overflow: 'hidden' as const,
+    marginHorizontal: SPACING.xl,
+    marginBottom: SPACING.xl,
   },
   chatItemWrapper: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.sm,
   },
-  chatIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+  // A bare glyph, as on Chats: no grey disc behind it.
+  purposeRow: {
+    flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginRight: SPACING.md,
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
+  projectPurpose: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  newChatButton: { paddingVertical: 6, paddingHorizontal: SPACING.md },
+  knowsGroup: {
+    ...cardSurface(colors),
+    overflow: 'hidden' as const,
+    marginHorizontal: SPACING.xl,
+    marginBottom: SPACING.lg,
+  },
+  knowsRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    minHeight: 56,
+  },
+  knowsRowDivided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
+  knowsText: { flex: 1, gap: 2 },
+  knowsTitle: { ...TYPOGRAPHY.body, color: colors.text },
+  knowsDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
+  chatsLabel: { marginLeft: SPACING.xl + SPACING.xs },
+  // Wide window: two columns that share the height below the header.
+  wideRow: { flex: 1, flexDirection: 'row' as const },
+  wideKnows: { flex: 2, minWidth: 0 },
+  wideChats: { flex: 3, minWidth: 0 },
+  wideEmptyPictures: { flex: 1, paddingTop: SPACING.md, paddingRight: SPACING.xl, paddingBottom: SPACING.xxl, paddingLeft: SPACING.xl },
+  emptyChatsText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginHorizontal: SPACING.xl + SPACING.xs },
+  readinessLine: { marginHorizontal: SPACING.xl + SPACING.xs },
   chatContent: {
     flex: 1,
   },
@@ -205,15 +265,6 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.primary,
     fontWeight: '400' as const,
   },
-  deleteAction: {
-    backgroundColor: colors.errorBackground,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    width: 50,
-    borderRadius: 12,
-    marginBottom: SPACING.sm,
-    marginLeft: 10,
-  },
   kbIndexing: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -229,7 +280,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   kbDocRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -239,7 +290,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginRight: SPACING.sm,
   },
   kbDocDelete: {
-    padding: SPACING.sm,
+    padding: 13,
     marginLeft: SPACING.sm,
   },
   kbTransferIcon: {

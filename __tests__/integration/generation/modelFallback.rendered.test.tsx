@@ -2,11 +2,8 @@
 import { setupChatScreen } from '../../harness/chatHarness';
 import { installRemoteStream } from '../../harness/remoteHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 const FAILED_STREAM =
   'data: {"choices":[{"delta":{"content":"Failed route partial."}}]}\n\n' +
@@ -18,7 +15,7 @@ const BACKUP_STREAM =
 
 describe('remote model fallback in chat', () => {
   it('shows the change, removes failed text, and names the model that answered', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     const { remoteServerManager } = require('../../../src/services/remoteServerManager');
     const { useRemoteServerStore } = require('../../../src/stores');
     const originalFetch = global.fetch;
@@ -61,18 +58,19 @@ describe('remote model fallback in chat', () => {
       expect(h.view!.queryByTestId('tool-result-label-model_fallback')).not.toBeNull(),
     );
     await h.rtl.act(async () => {
-      let action: any = h.view!.getByText('Generation details');
+      let action: any = h.view!.getByTestId('generation-details-toggle');
       while (action && typeof action.props.onPress !== 'function') action = action.parent;
       expect(action).not.toBeNull();
       action.props.onPress();
     });
     await h.rtl.waitFor(() => expect(h.view!.queryByTestId('generation-meta')).not.toBeNull());
-    expect(h.view!.queryByText(/backup-model/)).not.toBeNull();
+    // The header names the model too; the answer's own details are what this checks.
+    expect(h.rtl.within(h.view!.getAllByTestId('generation-meta').at(-1)!).queryByText(/backup-model/)).not.toBeNull();
     expect(h.view!.queryByText(/Failed route partial/)).toBeNull();
   });
 
   it('uses a downloaded local model when no other remote model is available', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.boundary.llama!.scriptCompletion({ text: 'Local answer.' });
     const { remoteServerManager } = require('../../../src/services/remoteServerManager');
     const { useRemoteServerStore } = require('../../../src/stores');
@@ -112,12 +110,12 @@ describe('remote model fallback in chat', () => {
       expect(h.view!.queryByTestId('tool-result-label-model_fallback')).not.toBeNull(),
     );
     await h.rtl.act(async () => {
-      let action: any = h.view!.getByText('Generation details');
+      let action: any = h.view!.getByTestId('generation-details-toggle');
       while (action && typeof action.props.onPress !== 'function') action = action.parent;
       expect(action).not.toBeNull();
       action.props.onPress();
     });
-    expect(h.view!.queryByText('Test Model')).not.toBeNull();
+    expect(h.view!.getAllByTestId('generation-meta').at(-1)!).toHaveTextContent(/(^| · )Test Model( · |$)/);
     expect(h.view!.queryByText(/Failed route partial/)).toBeNull();
     expect(useRemoteServerStore.getState().activeRemoteTextModelId).toBeNull();
   });

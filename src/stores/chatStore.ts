@@ -6,6 +6,7 @@ import {
 } from '../utils/messageContent';
 import { generateId } from '../utils/generateId';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
+import { createChunkedStorage, readOversizedRow } from '../utils/chunkedStorage';
 import {
   finalizeStreamedReply,
   type ReplyEnd,
@@ -30,6 +31,10 @@ import {
   emitSyncMutation,
   messagePutMutation,
 } from '../services/sync/mutation';
+import { appendPlaceFor, neighbourMessage, versionParent } from '../utils/chatThread';
+import { itemDeleted, track } from '../services/analytics/analytics';
+import { NEW_CHAT_TITLE, isUntitledChat } from '../utils/chatTitle';
+
 /**
  * The portion of the in-progress stream that is safe to SPEAK in voice mode —
  * never the reasoning/thinking. Models that stream reasoning on a separate
@@ -61,7 +66,7 @@ function deriveTitle(
   role: string,
   content: string,
 ): string {
-  if (currentTitle !== 'New Conversation' || role !== 'user')
+  if (!isUntitledChat(currentTitle) || role !== 'user')
     return currentTitle;
   const truncated = content.slice(0, 50);
   return content.length > 50 ? `${truncated}...` : truncated;
@@ -101,6 +106,21 @@ export interface ChatState extends ChatMessageMutationActions {
     conversationId: string,
     message: Omit<Message, 'id' | 'timestamp'>,
   ) => Message;
+  /** Chats whose next answer is a new version beside an earlier one: the parent it takes. Not
+   *  saved; the chat shows its thread up to that parent while the new answer is made. */
+  pendingVersionParents: Record<string, string>;
+  /** The next answer added to this chat is a new version of `answer` (a retry or resend). */
+  prepareAnswerVersion: (conversationId: string, answer: Message) => boolean;
+  /** End a pending retry that saved no answer (it failed or was not started). */
+  clearPendingVersion: (conversationId: string) => void;
+  /** Add a new version of `of` beside it (an edit), chosen from now. */
+  addMessageVersion: (
+    conversationId: string,
+    of: Message,
+    message: Omit<Message, 'id' | 'timestamp'>,
+  ) => Message | null;
+  /** Show the version `direction` steps from shown `message`. */
+  selectMessageVersion: (conversationId: string, message: Message, direction: number) => boolean;
   startStreaming: (conversationId: string) => void;
   setStreamingMessage: (content: string) => void;
   appendToStreamingMessage: (token: string) => void;
@@ -175,18 +195,148 @@ const NO_REPLY_FORMING: StreamingFields = {
   isThinking: false,
 };
 
+// Chunked: a long chat history outgrows the single row Android can read back.
 const chatStorage = createHydrationGatedStorage<PersistedChatState>(
-  undefined,
+  createChunkedStorage(undefined, readOversizedRow),
   (previous, next) =>
     previous.conversations === next.conversations &&
     previous.activeConversationId === next.activeConversationId,
 );
+
+type ChatSet = (
+  partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
+) => void;
+
+type StreamingActions = Pick<
+  ChatState,
+  'startStreaming' | 'setStreamingMessage' | 'appendToStreamingMessage' | 'appendToStreamingReasoningContent' | 'resetStreamingSegment' | 'setIsStreaming' | 'setIsThinking' | 'finalizeStreamingMessage' | 'clearStreamingMessage'
+>;
+
+/** The reply forming live: its tokens, reasoning and thinking state, then its end. */
+function createStreamingActions(
+  set: ChatSet,
+  get: () => ChatState,
+): StreamingActions {
+  return {
+  startStreaming: conversationId => {
+    set({
+      ...NO_REPLY_FORMING,
+      streamingForConversationId: conversationId,
+      // Minted here, before the first token, and carried all the way to the stored row. This is
+      // the id a paired device sees on every live frame, so when the record arrives it recognises
+      // the answer it is already showing instead of drawing it a second time.
+      streamingMessageUuid: generateId(),
+      isThinking: true,
+    });
+  },
+
+  setStreamingMessage: content => {
+    set({ streamingMessage: content });
+  },
+
+  appendToStreamingMessage: token => {
+    set(state => ({
+      streamingMessage: stripStreamingControlTokens(
+        state.streamingMessage + token,
+      ),
+      isStreaming: true,
+      isThinking: false,
+    }));
+    // Feed only the ANSWER to pro audio for real-time sentence-by-sentence
+    // TTS (never the reasoning) — no-op unless voice mode + engine ready;
+    // free builds register nothing.
+    callHook(
+      HOOKS.audioOnStreamingToken,
+      speakableStreamingAnswer(
+        get().streamingMessage,
+        get().streamingReasoningContent,
+      ),
+    );
+  },
+
+  appendToStreamingReasoningContent: token => {
+    set(state => ({
+      streamingReasoningContent: state.streamingReasoningContent + token,
+      isStreaming: true,
+      isThinking: false,
+    }));
+  },
+
+  resetStreamingSegment: () => {
+    set({ streamingMessage: '', streamingReasoningContent: '' });
+  },
+
+  setIsStreaming: streaming => {
+    set({ isStreaming: streaming, isThinking: false });
+  },
+
+  setIsThinking: thinking => {
+    set({ isThinking: thinking });
+  },
+
+  finalizeStreamingMessage: (
+    conversationId,
+    generationTimeMs,
+    generationMeta,
+    turnStatus,
+  ) => {
+    const {
+      streamingMessage,
+      streamingReasoningContent,
+      streamingForConversationId,
+      streamingMessageUuid,
+      addMessage,
+    } = get();
+
+    const finalized = finalizeStreamedReply({
+      streamingMessage,
+      streamingReasoningContent,
+      streamingForConversationId,
+      conversationId,
+    });
+    const { content, reasoningContent } = finalized;
+    const persisted =
+      finalized.persisted ||
+      ((turnStatus === 'failed' || turnStatus === 'cancelled') &&
+        streamingForConversationId === conversationId);
+    // End the ephemeral reply before the durable mutation leaves this device. Both use the same
+    // peer link. This order guarantees a receiver sees the final stream frame first and then the
+    // record that replaces it, never the reverse order that could recreate a retired preview.
+    set({ ...NO_REPLY_FORMING, lastReplyEnd: { conversationId, persisted } });
+    if (persisted) {
+      addMessage(conversationId, {
+        role: 'assistant',
+        content,
+        reasoningContent,
+        generationTimeMs,
+        generationMeta,
+        turnStatus,
+        // The SAME id the live frames carried. `createPersistedMessage` keeps a supplied uuid, so
+        // the reply is stored under the identity its peers have already seen.
+        ...(streamingMessageUuid ? { uuid: streamingMessageUuid } : {}),
+      });
+    }
+  },
+
+  clearStreamingMessage: () => {
+    // Nothing was shown and nothing is stored, so any peer preview for this reply is orphaned.
+    const conversationId = get().streamingForConversationId;
+    set({
+      ...NO_REPLY_FORMING,
+      ...(conversationId
+        ? { lastReplyEnd: { conversationId, persisted: false } }
+        : {}),
+    });
+  },
+  };
+}
 
 export const useChatStore = create<ChatState>()(
   persist(
     (set, get) => ({
       conversations: [],
       activeConversationId: null,
+      pendingVersionParents: {},
       ...NO_REPLY_FORMING,
       ...MODEL_NOT_LOADING,
       ...NO_REPLY_ENDED,
@@ -195,7 +345,7 @@ export const useChatStore = create<ChatState>()(
         const id = generateId();
         const conversation: Conversation = {
           id,
-          title: title || 'New Conversation',
+          title: title || NEW_CHAT_TITLE,
           modelId,
           messages: [],
           createdAt: new Date().toISOString(),
@@ -208,6 +358,7 @@ export const useChatStore = create<ChatState>()(
           activeConversationId: id,
         }));
         emitSyncMutation(conversationPutMutation(conversation));
+        track('chat_created');
 
         return id;
       },
@@ -229,10 +380,12 @@ export const useChatStore = create<ChatState>()(
               deleteSyncMutation(CORE_SYNC_ENTITIES.message, message.uuid),
             );
         }
-        if (removed)
+        if (removed) {
+          itemDeleted('chat');
           emitSyncMutation(
             deleteSyncMutation(CORE_SYNC_ENTITIES.conversation, conversationId),
           );
+        }
         // The document services free index entries no remaining chat uses (they read this store).
         callHook(HOOKS.conversationsDeleted, [conversationId]);
       },
@@ -293,7 +446,24 @@ export const useChatStore = create<ChatState>()(
       },
 
       addMessage: (conversationId, messageData) => {
-        const message = createPersistedMessage(messageData);
+        // A message follows the end of the shown thread, unless it is a new version (it names its
+        // parent, or it is the answer a retry prepared). A new question ends any pending retry.
+        const pending =
+          messageData.role === 'assistant'
+            ? get().pendingVersionParents[conversationId]
+            : undefined;
+        if (get().pendingVersionParents[conversationId] !== undefined) {
+          const { [conversationId]: _done, ...rest } = get().pendingVersionParents;
+          set({ pendingVersionParents: rest });
+        }
+        // A version is chosen from now; an appended message names its parent only once the chat
+        // has versions, so a plain chat stays ordered by time across devices.
+        const parentOfVersion = messageData.parent ?? pending;
+        const message = createPersistedMessage(
+          parentOfVersion
+            ? { ...messageData, parent: parentOfVersion, selectedAt: messageData.selectedAt ?? Date.now() }
+            : { ...messageData, ...appendPlaceFor(get().getConversationMessages(conversationId)) },
+        );
 
         set(state => ({
           conversations: state.conversations.map(conv =>
@@ -321,6 +491,49 @@ export const useChatStore = create<ChatState>()(
         return message;
       },
 
+      prepareAnswerVersion: (conversationId, answer) => {
+        const parent = versionParent(get().getConversationMessages(conversationId), answer);
+        if (parent === undefined) return false;
+        set(state => ({
+          pendingVersionParents: { ...state.pendingVersionParents, [conversationId]: parent },
+        }));
+        return true;
+      },
+
+      clearPendingVersion: conversationId => {
+        if (get().pendingVersionParents[conversationId] === undefined) return;
+        const { [conversationId]: _done, ...rest } = get().pendingVersionParents;
+        set({ pendingVersionParents: rest });
+      },
+
+      addMessageVersion: (conversationId, of, messageData) => {
+        const parent = versionParent(get().getConversationMessages(conversationId), of);
+        if (parent === undefined) return null;
+        return get().addMessage(conversationId, { ...messageData, parent });
+      },
+
+      selectMessageVersion: (conversationId, message, direction) => {
+        const target = neighbourMessage(
+          get().getConversationMessages(conversationId),
+          message,
+          direction,
+        );
+        if (!target) return false;
+        const chosen = { ...target, selectedAt: Date.now() };
+        set(state => ({
+          conversations: state.conversations.map(conv =>
+            conv.id === conversationId
+              ? {
+                  ...conv,
+                  messages: conv.messages.map(entry => (entry.id === target.id ? chosen : entry)),
+                }
+              : conv,
+          ),
+        }));
+        emitSyncMutation(messagePutMutation(conversationId, chosen));
+        return true;
+      },
+
       ...createMessageMutationActions({
         updateConversations: update =>
           set(state => ({ conversations: update(state.conversations) })),
@@ -328,116 +541,7 @@ export const useChatStore = create<ChatState>()(
           get().getConversationMessages(conversationId),
       }),
 
-      startStreaming: conversationId => {
-        set({
-          ...NO_REPLY_FORMING,
-          streamingForConversationId: conversationId,
-          // Minted here, before the first token, and carried all the way to the stored row. This is
-          // the id a paired device sees on every live frame, so when the record arrives it recognises
-          // the answer it is already showing instead of drawing it a second time.
-          streamingMessageUuid: generateId(),
-          isThinking: true,
-        });
-      },
-
-      setStreamingMessage: content => {
-        set({ streamingMessage: content });
-      },
-
-      appendToStreamingMessage: token => {
-        set(state => ({
-          streamingMessage: stripStreamingControlTokens(
-            state.streamingMessage + token,
-          ),
-          isStreaming: true,
-          isThinking: false,
-        }));
-        // Feed only the ANSWER to pro audio for real-time sentence-by-sentence
-        // TTS (never the reasoning) — no-op unless voice mode + engine ready;
-        // free builds register nothing.
-        callHook(
-          HOOKS.audioOnStreamingToken,
-          speakableStreamingAnswer(
-            get().streamingMessage,
-            get().streamingReasoningContent,
-          ),
-        );
-      },
-
-      appendToStreamingReasoningContent: token => {
-        set(state => ({
-          streamingReasoningContent: state.streamingReasoningContent + token,
-          isStreaming: true,
-          isThinking: false,
-        }));
-      },
-
-      resetStreamingSegment: () => {
-        set({ streamingMessage: '', streamingReasoningContent: '' });
-      },
-
-      setIsStreaming: streaming => {
-        set({ isStreaming: streaming, isThinking: false });
-      },
-
-      setIsThinking: thinking => {
-        set({ isThinking: thinking });
-      },
-
-      finalizeStreamingMessage: (
-        conversationId,
-        generationTimeMs,
-        generationMeta,
-        turnStatus,
-      ) => {
-        const {
-          streamingMessage,
-          streamingReasoningContent,
-          streamingForConversationId,
-          streamingMessageUuid,
-          addMessage,
-        } = get();
-
-        const finalized = finalizeStreamedReply({
-          streamingMessage,
-          streamingReasoningContent,
-          streamingForConversationId,
-          conversationId,
-        });
-        const { content, reasoningContent } = finalized;
-        const persisted =
-          finalized.persisted ||
-          ((turnStatus === 'failed' || turnStatus === 'cancelled') &&
-            streamingForConversationId === conversationId);
-        // End the ephemeral reply before the durable mutation leaves this device. Both use the same
-        // peer link. This order guarantees a receiver sees the final stream frame first and then the
-        // record that replaces it, never the reverse order that could recreate a retired preview.
-        set({ ...NO_REPLY_FORMING, lastReplyEnd: { conversationId, persisted } });
-        if (persisted) {
-          addMessage(conversationId, {
-            role: 'assistant',
-            content,
-            reasoningContent,
-            generationTimeMs,
-            generationMeta,
-            turnStatus,
-            // The SAME id the live frames carried. `createPersistedMessage` keeps a supplied uuid, so
-            // the reply is stored under the identity its peers have already seen.
-            ...(streamingMessageUuid ? { uuid: streamingMessageUuid } : {}),
-          });
-        }
-      },
-
-      clearStreamingMessage: () => {
-        // Nothing was shown and nothing is stored, so any peer preview for this reply is orphaned.
-        const conversationId = get().streamingForConversationId;
-        set({
-          ...NO_REPLY_FORMING,
-          ...(conversationId
-            ? { lastReplyEnd: { conversationId, persisted: false } }
-            : {}),
-        });
-      },
+      ...createStreamingActions(set, get),
 
       noteReplyEndHandled: () => set(NO_REPLY_ENDED),
 
@@ -504,9 +608,12 @@ export const useChatStore = create<ChatState>()(
     {
       name: 'local-llm-chat-storage',
       storage: chatStorage.storage,
-      onRehydrateStorage: () => (_state, error) => { if (!error) chatStorage.markHydrated(); },
+      onRehydrateStorage: chatStorage.onRehydrateStorage(),
       version: CHAT_STORAGE_VERSION,
       migrate: migratePersistedChatState,
+      // A read that lands after the user moved (slow or retried) keeps the chat they have open; a new
+      // chat stays null instead of switching to the saved one. Chats made meanwhile join the saved ones.
+      merge: chatStorage.merge<ChatState>(undefined, ['activeConversationId']),
       partialize: (state): PersistedChatState => ({
         conversations: state.conversations,
         activeConversationId: state.activeConversationId,
@@ -514,6 +621,7 @@ export const useChatStore = create<ChatState>()(
     },
   ),
 );
+chatStorage.attach(useChatStore);
 
 /** Wait until the latest persisted chat projection is durable. */
 export const waitForChatPersistence = (): Promise<void> =>

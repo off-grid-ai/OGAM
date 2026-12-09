@@ -1,12 +1,11 @@
 import React, { useRef, useEffect, useState } from 'react';
 import {
   View,
-  Text,
-  TouchableOpacity,
   Animated,
   Vibration,
   Linking,
 } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import ReanimatedAnimated, {
   useSharedValue,
@@ -32,9 +31,11 @@ import {
   ButtonIcon,
 } from './states';
 import { deriveVoiceButtonState } from './derive';
+import { LivePreview } from './LivePreview';
 import { useWhisperStore } from '../../stores';
 import { useMicPermissionDenied } from '../../hooks/useMicPermissionDenied';
 import logger from '../../utils/logger';
+import { quickDictationModelId } from '../../services/quickDictationModel';
 import {
   buildVoiceRecordGesture,
   type VoiceRecordCallbacks,
@@ -43,7 +44,6 @@ import {
 
 export type { VoiceRecordInteractionMode } from './voiceRecordGesture';
 
-const DOWNLOAD_MODEL_ID = 'base.en';
 const DOWNLOAD_MODEL_SIZE_MB = 142;
 
 interface VoiceRecordButtonProps {
@@ -319,7 +319,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
             text: 'Download',
             onPress: () => {
               setAlertState(hideAlert());
-              downloadModel(DOWNLOAD_MODEL_ID).catch(err => {
+              downloadModel(quickDictationModelId()).catch(err => {
                 logger.error('[VoiceRecordButton] Download failed:', err);
               });
             },
@@ -455,13 +455,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   // ready/loading so the hold + slide + release gesture is continuous even through a cold load.
   return (
     <View style={styles.container}>
-      {isRecording && partialResult && (
-        <View style={styles.partialResultContainer}>
-          <Text style={styles.partialResultText} numberOfLines={1}>
-            {partialResult}
-          </Text>
-        </View>
-      )}
+      {isRecording && <LivePreview fallbackText={partialResult} />}
       {isRecording && (
         <ReanimatedAnimated.View style={[styles.rippleRing, rippleStyle]} />
       )}

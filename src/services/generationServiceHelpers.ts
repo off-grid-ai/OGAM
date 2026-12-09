@@ -38,7 +38,26 @@ export function keepShownPartialOnError(svc: any, conversationId: string): void 
       buildGenerationMetaImpl(svc),
       'failed',
     );
-  svc.resetState();
+  svc.resetState('error');
+}
+/**
+ * End an attempt its caller is about to retry (a full context is compacted and sent again). A partial the
+ * user saw is kept, as on any error; an attempt that showed nothing leaves no message, because a failed
+ * turn is otherwise stored even when empty and would sit as a blank reply above the retried one.
+ */
+export function endAttemptForRetry(svc: any, conversationId: string): void {
+  svc.forceFlushTokens();
+  const { streamingMessage, streamingReasoningContent } = useChatStore.getState();
+  if (streamingMessage.trim() || streamingReasoningContent.trim()) {
+    keepShownPartialOnError(svc, conversationId);
+    return;
+  }
+  if (svc.flushTimer) {
+    clearTimeout(svc.flushTimer);
+    svc.flushTimer = null;
+  }
+  useChatStore.getState().clearStreamingMessage();
+  svc.resetState('error');
 }
 type StreamChunk = string | { content?: string; reasoningContent?: string };
 
@@ -176,6 +195,7 @@ function buildBaseGenerationMeta(svc: any): GenerationMeta {
       settings.cacheType,
     ),
     truncated: perf.lastTruncated,
+    endedEarly: perf.lastEndedEarly,
   };
 }
 
@@ -294,7 +314,7 @@ export async function prepareGenerationImpl(
     }
   } catch (error) {
     if (svc.generationAttempt !== attempt) return false;
-    svc.resetState();
+    svc.resetState('error');
     useChatStore.getState().clearStreamingMessage();
     throw error;
   }
@@ -318,7 +338,7 @@ function assertLiteRTImageSupport(
     activeModel?.engine === 'litert' ? activeModel : null;
   if (!liteRTActiveModel?.liteRTVision) {
     chatStore.clearStreamingMessage();
-    svc.resetState();
+    svc.resetState('error');
     throw new Error(
       'This model does not support images. Import it with vision enabled, or remove the image.',
     );
@@ -366,68 +386,73 @@ async function runLiteRTResponseImpl(
       history,
     });
 
-    await liteRTService.sendMessage(
-      typeof lastUser.content === 'string' ? lastUser.content : '',
-      {
-        onToken: (token: string) => {
-          if (svc.abortRequested) return;
-          if (jsTtftSeconds === undefined && svc.state.startTime) {
-            jsTtftSeconds = (Date.now() - svc.state.startTime) / 1000;
-          }
-          if (!firstTokenReceived) {
-            firstTokenReceived = true;
-            svc.updateState({ isThinking: false });
-            onFirstToken?.();
-          }
-          svc.state.streamingContent += token;
-          svc.tokenBuffer += token;
-          if (!svc.flushTimer) {
-            svc.flushTimer = setTimeout(
-              () => svc.flushTokenBuffer(),
-              FLUSH_INTERVAL_MS,
+    // Await the whole turn, not only the native send: LiteRT accepts the prompt and then answers through
+    // events, so its end (and an error) arrives after sendMessage has resolved. Ending here lets the
+    // caller's fallback and error handling see a LiteRT failure exactly as they see a llama one.
+    await new Promise<void>((turnDone, turnFailed) => {
+      liteRTService.sendMessage(
+        typeof lastUser.content === 'string' ? lastUser.content : '',
+        {
+          onToken: (token: string) => {
+            if (svc.abortRequested) return;
+            if (jsTtftSeconds === undefined && svc.state.startTime) {
+              jsTtftSeconds = (Date.now() - svc.state.startTime) / 1000;
+            }
+            if (!firstTokenReceived) {
+              firstTokenReceived = true;
+              svc.updateState({ isThinking: false });
+              onFirstToken?.();
+            }
+            svc.state.streamingContent += token;
+            svc.tokenBuffer += token;
+            if (!svc.flushTimer) {
+              svc.flushTimer = setTimeout(
+                () => svc.flushTokenBuffer(),
+                FLUSH_INTERVAL_MS,
+              );
+            }
+          },
+          onReasoning: (token: string) => {
+            if (svc.abortRequested) return;
+            // Capture TTFT on first thinking token so it reflects time-to-first-visible-output
+            if (jsTtftSeconds === undefined && svc.state.startTime) {
+              jsTtftSeconds = (Date.now() - svc.state.startTime) / 1000;
+            }
+            svc.reasoningBuffer += token;
+            if (!svc.flushTimer) {
+              svc.flushTimer = setTimeout(
+                () => svc.flushTokenBuffer(),
+                FLUSH_INTERVAL_MS,
+              );
+            }
+          },
+          onComplete: (_content: string, _reasoning: string, stats) => {
+            if (svc.abortRequested) { turnDone(); return; }
+            svc.forceFlushTokens();
+            svc.liteRTBenchmarkStats = stats
+              ? { ...stats, ttft: jsTtftSeconds ?? stats.ttft }
+              : stats;
+            const generationTime = svc.state.startTime
+              ? Date.now() - svc.state.startTime
+              : undefined;
+            chatStore.finalizeStreamingMessage(
+              conversationId,
+              generationTime,
+              buildGenerationMetaImpl(svc),
             );
-          }
+            svc.checkSharePrompt();
+            svc.resetState();
+            turnDone();
+          },
+          onError: (err: Error) => {
+            if (svc.abortRequested) { turnDone(); return; }
+            logger.error('[LiteRT] sendMessage error:', err.message);
+            turnFailed(err); // the catch below keeps the partial the user already saw
+          },
         },
-        onReasoning: (token: string) => {
-          if (svc.abortRequested) return;
-          // Capture TTFT on first thinking token so it reflects time-to-first-visible-output
-          if (jsTtftSeconds === undefined && svc.state.startTime) {
-            jsTtftSeconds = (Date.now() - svc.state.startTime) / 1000;
-          }
-          svc.reasoningBuffer += token;
-          if (!svc.flushTimer) {
-            svc.flushTimer = setTimeout(
-              () => svc.flushTokenBuffer(),
-              FLUSH_INTERVAL_MS,
-            );
-          }
-        },
-        onComplete: (_content: string, _reasoning: string, stats) => {
-          if (svc.abortRequested) return;
-          svc.forceFlushTokens();
-          svc.liteRTBenchmarkStats = stats
-            ? { ...stats, ttft: jsTtftSeconds ?? stats.ttft }
-            : stats;
-          const generationTime = svc.state.startTime
-            ? Date.now() - svc.state.startTime
-            : undefined;
-          chatStore.finalizeStreamingMessage(
-            conversationId,
-            generationTime,
-            buildGenerationMetaImpl(svc),
-          );
-          svc.checkSharePrompt();
-          svc.resetState();
-        },
-        onError: (err: Error) => {
-          if (svc.abortRequested) return;
-          logger.error('[LiteRT] sendMessage error:', err.message);
-          if (req.preservePartialOnError === false) throw err;
-          keepShownPartialOnError(svc, conversationId); // keep the partial the user already saw
-        },
-      },
-      { imageUris, audioUris },
-    );
+        { imageUris, audioUris },
+      ).catch(turnFailed);
+    });
   } catch (error: any) {
     if (svc.abortRequested) return;
     if (req.preservePartialOnError !== false) keepShownPartialOnError(svc, conversationId);

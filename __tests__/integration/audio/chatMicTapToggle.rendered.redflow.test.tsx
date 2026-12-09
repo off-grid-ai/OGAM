@@ -6,21 +6,12 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: () => {},
-    goBack: () => {},
-    setOptions: () => {},
-    addListener: () => () => {},
-  }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 describe('chat mic tap-to-record', () => {
   it('keeps recording after one tap and stops on the next tap', async () => {
-    const h = await setupChatScreen({
+    const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama',
       platform: 'android',
       whisper: true,
@@ -34,6 +25,8 @@ describe('chat mic tap-to-record', () => {
       expect(h.view!.getByText('Tap mic to stop')).toBeTruthy();
     });
 
+    // The final text is the recording's transcript.
+    h.boundary.whisper!.setFileTranscript('tap recording works');
     await h.tapMicOnce();
     await h.rtl.waitFor(
       () => {
@@ -43,10 +36,6 @@ describe('chat mic tap-to-record', () => {
       { timeout: 4000 },
     );
 
-    h.boundary.whisper!.emitRealtime({
-      text: 'tap recording works',
-      isCapturing: false,
-    });
     await h.rtl.waitFor(() => {
       expect(h.view!.getByTestId('chat-input').props.value).toContain(
         'tap recording works',

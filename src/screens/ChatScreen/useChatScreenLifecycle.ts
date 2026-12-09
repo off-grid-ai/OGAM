@@ -15,11 +15,12 @@ import {
   ImageGenerationState,
   QueuedMessage,
 } from '../../services';
+import type { GenerationState } from '../../services/generationService';
 import { generationSession } from '../../services/generationSession';
 import type { RootStackParamList } from '../../navigation/types';
 import {
-  dispatchGenerationFn,
   GenerationDeps,
+  handleQueuedSendFn,
 } from './useChatGenerationActions';
 
 type StartGeneration = (
@@ -75,15 +76,19 @@ export function useChatRuntimeSubscriptions(
 ): {
   imageGenState: ImageGenerationState;
   isCompacting: boolean;
-  queueCount: number;
-  queuedTexts: string[];
+  queuedMessages: QueuedMessage[];
+  queueHold: GenerationState['queueHold'];
 } {
   const [imageGenState, setImageGenState] = useState<ImageGenerationState>(
     imageGenerationService.getState(),
   );
   const [isCompacting, setIsCompacting] = useState(false);
-  const [queueCount, setQueueCount] = useState(0);
-  const [queuedTexts, setQueuedTexts] = useState<string[]>([]);
+  const [queuedMessages, setQueuedMessages] = useState<QueuedMessage[]>(
+    generationService.getState().queuedMessages,
+  );
+  const [queueHold, setQueueHold] = useState<GenerationState['queueHold']>(
+    generationService.getState().queueHold,
+  );
 
   useEffect(() => {
     const unsubscribeImage =
@@ -99,10 +104,8 @@ export function useChatRuntimeSubscriptions(
   useEffect(
     () =>
       generationService.subscribe(state => {
-        setQueueCount(state.queuedMessages.length);
-        setQueuedTexts(
-          state.queuedMessages.map((message: QueuedMessage) => message.text),
-        );
+        setQueuedMessages(state.queuedMessages);
+        setQueueHold(state.queueHold);
       }),
     [],
   );
@@ -110,17 +113,7 @@ export function useChatRuntimeSubscriptions(
   const handleQueuedSend = useCallback(
     async (item: QueuedMessage) => {
       if (!generationDepsRef.current || !startGenerationRef.current) return;
-      await dispatchGenerationFn(
-        generationDepsRef.current,
-        {
-          text: item.text,
-          attachments: item.attachments,
-          conversationId: item.conversationId,
-          imageMode: item.imageMode,
-          assistantEnabled: item.assistantEnabled,
-        },
-        startGenerationRef.current,
-      );
+      await handleQueuedSendFn(generationDepsRef.current, item, startGenerationRef.current);
     },
     [generationDepsRef, startGenerationRef],
   );
@@ -130,7 +123,7 @@ export function useChatRuntimeSubscriptions(
     return () => generationService.setQueueProcessor(null);
   }, [handleQueuedSend]);
 
-  return { imageGenState, isCompacting, queueCount, queuedTexts };
+  return { imageGenState, isCompacting, queuedMessages, queueHold };
 }
 
 interface ConversationLifecycleArgs {

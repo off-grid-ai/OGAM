@@ -24,9 +24,12 @@
 import { installNativeBoundary, requireRTL } from '../../harness/nativeBoundary';
 import { createDownloadedModel } from '../../utils/factories';
 
-// Three recommended-model ids that render at the default 12GB RAM profile (params ≤ 13B). A downloaded
-// row whose id STARTS WITH a recommended id makes that recommended card render its downloaded mark
-// (the real match rule: downloadedModels.some(m => m.id.startsWith(item.id))).
+// Three recommended-model ids that render in the "More models" list at this test's RAM profile. A
+// downloaded row whose id STARTS WITH a recommended id makes that recommended card render its downloaded
+// mark (the real match rule: downloadedModels.some(m => m.id.startsWith(item.id))). On this 12 GB phone
+// the picks rank by quality alone (afdb05f): LFM2.5 8B A1B and MiniCPM5 2B are picks now. A pick is
+// shown once, in the "For this phone" row, and left out of the list these cards belong to — so none
+// of them is one of the three.
 const RECOMMENDED_IDS = [
   'unsloth/gemma-4-E2B-it-GGUF',
   'unsloth/Qwen3.5-0.8B-GGUF',
@@ -55,6 +58,8 @@ async function mountWithNDownloaded(n: number) {
   });
   await AsyncStorage.setItem('@local_llm/downloaded_models', JSON.stringify(rows));
 
+  // The app reads the phone's memory at launch (Home), before the Models screen opens.
+  await require('../../../src/services/hardware').hardwareService.getDeviceInfo();
   const view = render(React.createElement(ModelsScreen, {}));
   return { view, waitFor };
 }

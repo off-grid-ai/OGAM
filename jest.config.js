@@ -33,10 +33,12 @@ const proDependentTestPaths = [
 
 module.exports = {
   preset: 'react-native',
+  // Balances CI's --shard runs by recorded suite run time (scripts/jest-timings.json).
+  testSequencer: '<rootDir>/scripts/jest-sequencer.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
   testPathIgnorePatterns: [
-    '/node_modules/', '/android/', '/ios/', '/e2e/', 'App.test.tsx',
+    '/node_modules/', '/android/', '/ios/', '/e2e/',
     // pro/ ships its own suite run in the pro repo's CI — never run those from here.
     // Anchored to <rootDir>/pro/ so it ignores ONLY the submodule's own tests, NOT this
     // repo's __tests__/pro/** pro-dependent suites (a bare '/pro/' matched both).
@@ -51,6 +53,12 @@ module.exports = {
   // @offgrid/pro resolves — and so those copies aren't test-collected as duplicates.
   modulePathIgnorePatterns: ['<rootDir>/.claude/worktrees/'],
   moduleNameMapper: {
+    // Mirrors metro.config.js: @offgrid/i18n's JSX runtime lives in the shared repo, which has no React,
+    // so its `react/jsx-runtime` must be this app's React.
+    '^react/jsx-runtime$': '<rootDir>/node_modules/react/jsx-runtime.js',
+    '^react/jsx-dev-runtime$': '<rootDir>/node_modules/react/jsx-dev-runtime.js',
+    // Mirrors metro.config.js: the translated catalogs beside the i18n package.
+    '^@offgrid/i18n/catalogs/(.*)$': '<rootDir>/../shared/packages/i18n/catalogs/$1',
     '^@/(.*)$': '<rootDir>/src/$1',
     // Mirrors the metro alias so tests can import pro modules that reference core.
     '^@offgrid/core/(.*)$': '<rootDir>/src/$1',
@@ -64,10 +72,15 @@ module.exports = {
     // @offgrid/sync: test against SOURCE (jest transforms the TS) rather than the tsup dist,
     // which references @babel/runtime helpers not resolvable from the out-of-root package. Keep
     // these subpaths in step with metro.config.js's aliases and the package's exports map.
+    // @offgrid/design: the one token source, tested from source like sync.
+    '^@offgrid/design$': '<rootDir>/../shared/packages/design/src/index.ts',
     '^@offgrid/sync$': '<rootDir>/../shared/packages/sync/src/index.ts',
     '^@offgrid/sync/rn$': '<rootDir>/../shared/packages/sync/src/adapters/rn-tcp.ts',
     '^@offgrid/sync/rn-discovery$': '<rootDir>/../shared/packages/sync/src/adapters/rn-discovery.ts',
     '^@offgrid/sync/portable$': '<rootDir>/../shared/packages/sync/src/portable/index.ts',
+    // Scribe and Notes logic, also tested against SOURCE for the same reason as @offgrid/sync.
+    '^@offgrid/writing$': '<rootDir>/../shared/packages/writing/src/index.ts',
+    '^@offgrid/notes$': '<rootDir>/../shared/packages/notes/src/index.ts',
     // The sync source lives out-of-root; when jest transforms it, babel injects @babel/runtime
     // helper imports that would otherwise resolve from ../shared (where they aren't installed).
     // Pin them to mobile's own copy.
@@ -110,10 +123,23 @@ module.exports = {
     './pro': { statements: 75, branches: 75, functions: 75, lines: 75 },
     // New standalone modules in this change set are held to 100% on every axis. Changed
     // legacy files have their NEW branches covered by the suites but aren't whole-file-100%.
-    './src/utils/imageModelIntegrity.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/imageModelIntegrity.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
     './src/utils/imageGenAdvice.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
     './src/services/modelLoadErrors.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
     './src/components/ImageGenAdviceCard.tsx': { statements: 100, branches: 100, functions: 100, lines: 100 },
     './src/components/VoiceRecordButton/derive.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    // Opt-in analytics (docs/ANALYTICS.md): every new module is held to 100% on every axis.
+    './src/services/analytics/analytics.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/client.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/consentPrompt.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/featureSnapshot.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/modelFacts.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/scrub.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/uncleanExit.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/analytics/values.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/services/problemReport.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/components/AnalyticsConsentPrompt.tsx': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/screens/AnalyticsInfoScreen.tsx': { statements: 100, branches: 100, functions: 100, lines: 100 },
+    './src/screens/SettingsAnalyticsSection.tsx': { statements: 100, branches: 100, functions: 100, lines: 100 },
   },
 };

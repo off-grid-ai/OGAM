@@ -8,7 +8,6 @@ import React, {
 import {
   View,
   Text,
-  TouchableOpacity,
   TouchableWithoutFeedback,
   Modal,
   Animated,
@@ -16,14 +15,18 @@ import {
   PanResponder,
   Dimensions,
   Platform,
+  useWindowDimensions,
   Keyboard,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import { createStyles } from './AppSheet.styles';
+import { sheetHidden, sheetShown } from '../services/analytics/interactions';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+// Read at use, never once at load: iPad Split View, Stage Manager and DeX windows resize while the app runs.
+const windowHeight = (): number => Dimensions.get('window').height;
 
 export interface AppSheetProps {
   visible: boolean;
@@ -39,21 +42,27 @@ export interface AppSheetProps {
   snapPoints?: (string | number)[];
   enableDynamicSizing?: boolean;
   title?: string;
+  /** The header's dismiss button; empty hides it (the sheet still closes by swipe or backdrop). */
   closeLabel?: string;
   showHeader?: boolean;
   showHandle?: boolean;
   elevation?: 'level3' | 'level4';
   /** Prevent every user-driven dismissal path while a critical action runs. */
   dismissible?: boolean;
+  /**
+   * A fixed name for analytics (docs/ANALYTICS.md): while open, the sheet counts as the screen
+   * `<screen>:<sheet>`. Never the title or anything the person typed.
+   */
+  sheet?: string;
   children: React.ReactNode;
 }
 
-function resolveSnapPoint(snap: string | number): number {
+function resolveSnapPoint(snap: string | number, height: number): number {
   if (typeof snap === 'number') return snap;
   if (typeof snap === 'string' && snap.endsWith('%')) {
-    return (Number.parseFloat(snap) / 100) * SCREEN_HEIGHT;
+    return (Number.parseFloat(snap) / 100) * height;
   }
-  return SCREEN_HEIGHT * 0.5;
+  return height * 0.5;
 }
 
 function createSheetPanResponder({
@@ -91,7 +100,7 @@ function createSheetPanResponder({
       if (dy > 80 || vy > 0.5) {
         Animated.parallel([
           Animated.timing(translateY, {
-            toValue: SCREEN_HEIGHT,
+            toValue: windowHeight(),
             duration: 150,
             useNativeDriver: true,
           }),
@@ -116,6 +125,55 @@ function createSheetPanResponder({
   });
 }
 
+/** While the named sheet is open it counts as the screen `<screen>:<sheet>` (docs/ANALYTICS.md). */
+function useSheetAnalytics(visible: boolean, sheet: string | undefined): void {
+  useEffect(() => {
+    if (!visible || !sheet) return undefined;
+    sheetShown(sheet);
+    return () => sheetHidden(sheet);
+  }, [visible, sheet]);
+}
+
+/**
+ * The keyboard's height, so the sheet lifts above it. The slide-in runs on the native driver: a render
+ * during it commits the slide's start value (off-screen) over the native position, and nothing renders
+ * the sheet again when the slide ends. An input that focused as the sheet opened left the sheet below
+ * the screen, behind its keyboard (iOS, Extend's "What happens next?"). A change during the slide waits
+ * for it to land.
+ */
+function useKeyboardHeight() {
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const slidingIn = useRef(false);
+  const held = useRef<number | null>(null);
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const follow = (height: number) => {
+      if (slidingIn.current) held.current = height;
+      else setKeyboardHeight(height);
+    };
+    const showSub = Keyboard.addListener(showEvent, e =>
+      follow(e.endCoordinates.height),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () => follow(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+  const slideStarted = useCallback(() => {
+    slidingIn.current = true;
+  }, []);
+  const slideLanded = useCallback(() => {
+    slidingIn.current = false;
+    if (held.current !== null) setKeyboardHeight(held.current);
+    held.current = null;
+  }, []);
+  return { keyboardHeight, slideStarted, slideLanded };
+}
+
 export const AppSheet: React.FC<AppSheetProps> = ({
   visible,
   onClose,
@@ -130,15 +188,19 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   showHandle = true,
   elevation = 'level3',
   dismissible = true,
+  sheet,
   children,
 }) => {
+  useSheetAnalytics(visible, sheet);
   const { elevation: elevationTokens } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { bottom: bottomInset } = useSafeAreaInsets();
+  // Subscribed, so an open sheet reflows when Split View, Stage Manager or DeX resizes the window.
+  const { height: liveHeight } = useWindowDimensions();
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const translateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const { keyboardHeight, slideStarted, slideLanded } = useKeyboardHeight();
+  const translateY = useRef(new Animated.Value(windowHeight())).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   // Stable dismissal handlers read only committed props. Render-phase writes can
@@ -158,24 +220,29 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   // to route to the backdrop and close the sheet before any button was tapped.
   //
   // Starts TRUE: when the modal first renders the sheet is still off-screen
-  // (translateY=SCREEN_HEIGHT) so there is nothing to guard against.
+  // (translateY=windowHeight()) so there is nothing to guard against.
   // animateIn() sets it to false, then back to true on completion.
   const backdropEnabled = useRef(true);
+  // A sheet can be asked to animate after it has gone (a keyboard timer, a close racing an unmount).
+  // Starting a native-driver animation then fails to find its view, so an unmounted sheet never animates.
+  const mounted = useRef(true);
 
   // Calculate sheet max height from largest snap point
   const sheetMaxHeight = enableDynamicSizing
-    ? SCREEN_HEIGHT * 0.85
-    : resolveSnapPoint(snapPoints?.[snapPoints.length - 1] || '50%');
+    ? liveHeight * 0.85
+    : resolveSnapPoint(snapPoints?.[snapPoints.length - 1] || '50%', liveHeight);
 
   const levelTokens = elevationTokens[elevation];
 
   // Animate in — use timing (not spring) so the .start() callback fires at a
   // guaranteed time. A spring only calls its callback when displacement <
-  // restDisplacementThreshold (0.001px); from SCREEN_HEIGHT that can take
+  // restDisplacementThreshold (0.001px); from windowHeight() that can take
   // 1–2 s, leaving backdropEnabled=false the whole time and silently eating
   // every tap that lands even slightly outside a button's hit area.
   const animateIn = useCallback(() => {
+    if (!mounted.current) return;
     backdropEnabled.current = false;
+    slideStarted();
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: 0,
@@ -190,16 +257,21 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       }),
     ]).start(() => {
       backdropEnabled.current = true;
+      if (mounted.current) slideLanded();
     });
-  }, [translateY, backdropOpacity]);
+  }, [translateY, backdropOpacity, slideStarted, slideLanded]);
 
   // Animate out then callback
   const animateOut = useCallback(
     (cb?: () => void) => {
+      if (!mounted.current) {
+        cb?.();
+        return;
+      }
       backdropEnabled.current = false;
       Animated.parallel([
         Animated.timing(translateY, {
-          toValue: SCREEN_HEIGHT,
+          toValue: windowHeight(),
           duration: 200,
           useNativeDriver: true,
         }),
@@ -226,6 +298,8 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   }, [animateIn]);
 
   const showModal = useCallback(() => {
+    // Start below the window as it is now: it may have grown (Split View, DeX) since the sheet last closed.
+    translateY.setValue(windowHeight());
     setModalVisible(true);
     // Modal.onShow is not guaranteed when a transparent modal is reused.
     if (pendingAnimationFrame.current !== null) {
@@ -237,14 +311,15 @@ export const AppSheet: React.FC<AppSheetProps> = ({
     });
   }, [animateInIfPending]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       if (pendingAnimationFrame.current !== null) {
         cancelAnimationFrame(pendingAnimationFrame.current);
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   useEffect(() => {
     if (visible) {
@@ -277,28 +352,13 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       }
       showModal();
     } else if (modalVisible) {
-      animateOut(() => {
-        setModalVisible(false);
-        onClosedRef.current?.();
-      });
+      // The Modal shows only while `visible`, so its view is already gone here: animating it out
+      // targets a view that no longer exists. Close at once, as the screen already shows it.
+      backdropEnabled.current = false;
+      setModalVisible(false);
+      onClosedRef.current?.();
     }
-  }, [animateOut, modalVisible, showModal, visible]);
-
-  // Track keyboard height so the sheet lifts above the keyboard
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, e =>
-      setKeyboardHeight(e.endCoordinates.height),
-    );
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
+  }, [modalVisible, showModal, visible]);
 
   // Called by Modal when the Dialog is fully rendered and ready for touch
   const handleModalShow = useCallback(() => {
@@ -377,7 +437,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
             styles.sheet,
             {
               ...(enableDynamicSizing
-                ? { maxHeight: SCREEN_HEIGHT * 0.85 - keyboardHeight }
+                ? { maxHeight: liveHeight * 0.85 - keyboardHeight }
                 : { height: sheetMaxHeight - keyboardHeight }),
               backgroundColor: levelTokens.backgroundColor,
               borderTopLeftRadius: levelTokens.borderRadius,
@@ -421,19 +481,24 @@ export const AppSheet: React.FC<AppSheetProps> = ({
                   <Icon name="chevron-left" size={18} style={styles.headerBackIcon} />
                 </TouchableOpacity>
               ) : null}
-              <Text style={styles.headerTitle} numberOfLines={1}>
+              <Text style={styles.headerTitle} numberOfLines={1} testID="app-sheet-title">
                 {title}
               </Text>
-              <TouchableOpacity
-                testID="app-sheet-close"
-                onPress={() => {
-                  if (!dismissibleRef.current) return;
-                  (onHeaderClosePress || dismiss)();
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.headerClose}>{closeLabel}</Text>
-              </TouchableOpacity>
+              {closeLabel ? (
+                <TouchableOpacity
+                  testID="app-sheet-close"
+                  style={styles.headerCloseButton}
+                  onPress={() => {
+                    if (!dismissibleRef.current) return;
+                    (onHeaderClosePress || dismiss)();
+                  }}
+                  // A 44 pt frame, whatever the word's size (hand test 34 measured 34 x 16).
+                  accessibilityRole="button"
+                  accessibilityLabel={closeLabel}
+                >
+                  <Text style={styles.headerClose}>{closeLabel}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : null}
 

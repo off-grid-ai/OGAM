@@ -14,21 +14,10 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import { DebugSheet } from '../../../src/components/DebugSheet';
+import { APP_CONFIG } from '../../../src/constants';
 import { DebugInfo, Project, Conversation } from '../../../src/types';
 
 // Mock AppSheet to render children directly
-jest.mock('../../../src/components/AppSheet', () => ({
-  AppSheet: ({ visible, children, title }: any) => {
-    if (!visible) return null;
-    const { View, Text } = require('react-native');
-    return (
-      <View testID="app-sheet">
-        <Text>{title}</Text>
-        {children}
-      </View>
-    );
-  },
-}));
 
 const createDebugInfo = (overrides: Partial<DebugInfo> = {}): DebugInfo => ({
   estimatedTokens: 150,
@@ -284,8 +273,8 @@ describe('DebugSheet', () => {
           settings={{ systemPrompt: undefined }}
         />
       );
-      // Falls back to APP_CONFIG.defaultSystemPrompt
-      expect(getByText(/helpful AI assistant/)).toBeTruthy();
+      // Falls back to the built-in prompt, the one chat sends.
+      expect(getByText(APP_CONFIG.defaultSystemPrompt)).toBeTruthy();
     });
   });
 

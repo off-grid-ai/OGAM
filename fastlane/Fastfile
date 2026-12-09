@@ -1,12 +1,13 @@
+require 'digest'
 # Fastlane Fastfile - Off Grid mobile release automation
 # Docs: https://docs.fastlane.tools
 #
 # Lanes:
 #   fastlane bump                 bump version (package.json + android + ios), no commit
-#   fastlane android beta         build dev AAB, upload to Play internal track
+#   fastlane android beta         build dev AAB, upload to Play internal testing
 #   fastlane android release      build production AAB, upload to Play production
 #   fastlane android metadata     push store listing text/images (Supply)
-#   fastlane ios beta             build, upload to TestFlight
+#   fastlane ios beta             build, upload to TestFlight external testers
 #   fastlane ios release          build, upload to App Store
 #   fastlane ios metadata         push App Store listing (Deliver)
 #
@@ -16,8 +17,11 @@
 
 require "json"
 require "fileutils"
+require "tmpdir"
+require "plist"
+require "shellwords"
 
-# Off Grid ships no telemetry. Disable fastlane's anonymous usage analytics too.
+# Off Grid sends analytics only when the person opts in. Disable fastlane's anonymous usage analytics.
 opt_out_usage
 
 REPO_ROOT = File.expand_path("..", __dir__)
@@ -93,6 +97,51 @@ end
 
 # Build the kwargs for an upload action: `api_key:` when the ASC_* secrets are present,
 # else `api_key_path:` (the pre-built JSON). One of the two must be set.
+# The bundled chat model's Apple-hosted asset packs need a Background Assets downloader extension
+# (ai.offgridmobile.BundledModel) and the App Group group.ai.offgridmobile on the app and the extension.
+# With the App Store Connect API key this makes the extension's App ID if it is missing, turns on App
+# Groups for both IDs, and fetches an App Store profile for each, so the app's profile carries the group.
+#
+# One step stays in the developer portal, because Apple's API cannot do it: create the App Group
+# group.ai.offgridmobile and tick it on both App IDs. Until then the profiles lack the group and this
+# stops with that instruction.
+def bundled_model_profiles(strict: true)
+  key = asc_api_key
+  UI.user_error!("The bundled model's signing needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_API_KEY_P8") unless key
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
+  app_id = "ai.offgridmobile"
+  ext_id = "ai.offgridmobile.BundledModel"
+  group = "group.ai.offgridmobile"
+  Spaceship::ConnectAPI::BundleId.find(ext_id) ||
+    Spaceship::ConnectAPI::BundleId.create(name: "Off Grid AI model download", platform: "IOS", identifier: ext_id)
+  [app_id, ext_id].each do |id|
+    bundle = Spaceship::ConnectAPI::BundleId.find(id)
+    next if bundle.get_capabilities.any? { |c| c.capability_type == "APP_GROUPS" }
+    bundle.create_capability(Spaceship::ConnectAPI::BundleIdCapability::Type::APP_GROUPS)
+    UI.message("Turned on App Groups for #{id}")
+  end
+  { app_id => "OFFGRID_PROFILE_NAME", ext_id => "OFFGRID_BUNDLED_MODEL_PROFILE_NAME" }.each do |id, env|
+    # Registering alone signs nothing, so the runner holds no certificate to check the profile against.
+    # An absolute path: fastlane runs lanes from fastlane/, so the relative path it returns points nowhere.
+    get_provisioning_profile(api_key: key, app_identifier: id, platform: "ios", skip_install: false,
+                             skip_certificate_verification: !strict,
+                             output_path: Dir.tmpdir, filename: "#{id}.mobileprovision")
+    path = File.join(Dir.tmpdir, "#{id}.mobileprovision")
+    # The plist sits as plain text inside the signed profile; `security cms` needs a keychain the register job has not.
+    profile = Plist.parse_xml(File.binread(path)[/<\?xml.*<\/plist>/m].to_s)
+    UI.user_error!("Could not read the profile #{path}") unless profile
+    groups = Array(profile.dig("Entitlements", "com.apple.security.application-groups"))
+    unless groups.include?(group)
+      UI.important("The profile for #{id} has no App Group #{group} yet.") unless strict
+      next unless strict
+      UI.user_error!("The profile for #{id} has no App Group #{group}. In the developer portal, create the " \
+                     "group #{group} and tick it on #{app_id} and #{ext_id}, then run the release again.")
+    end
+    ENV[env] = profile["Name"]
+    UI.message("#{id} signs with profile '#{profile['Name']}' (#{group})")
+  end
+end
+
 def asc_auth_kwargs
   key = asc_api_key
   return { api_key: key } if key
@@ -139,18 +188,23 @@ end
 # ── Android ────────────────────────────────────────────────────────────────
 
 platform :android do
+  # The Play AAB carries Play's package name (Appfile package_name); see android/app/build.gradle.
+  PLAY_BUILD = { "offgridApplicationId" => CredentialsManager::AppfileConfig.try_fetch_value(:package_name) }.freeze
+
   desc "Build a signed release AAB locally - NO upload. Artifact for testing the pipeline."
   lane :build do
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
     aab = File.join(REPO_ROOT, "android/app/build/outputs/bundle/release/app-release.aab")
     UI.user_error!("AAB not found at #{aab}") unless File.exist?(aab)
     UI.success("Built signed release AAB (no upload): #{aab}")
   end
 
-  # Upload an ALREADY-BUILT AAB to the Play internal track. Single source of truth for the
-  # Play upload - both `beta` (build+upload) and `upload_beta` (publish a pre-built artifact,
-  # used by scripts/uat.sh's atomic build-all-then-publish flow) call this. No build here.
-  private_lane :upload_android_internal do
+  # Upload an ALREADY-BUILT AAB to Play internal testing. Internal testing skips Play review, so
+  # testers on the internal list get each beta within minutes; open testing waited on review.
+  # Single source of truth for the Play upload - both `beta` (build+upload) and `upload_beta`
+  # (publish a pre-built artifact, used by scripts/uat.sh's atomic build-all-then-publish flow)
+  # call this. No build here.
+  private_lane :upload_android_beta do
     require_env("PLAY_STORE_JSON_KEY_PATH")
     aab = File.join(REPO_ROOT, "android/app/build/outputs/bundle/release/app-release.aab")
     UI.user_error!("AAB not found at #{aab} - build it first (fastlane android build).") unless File.exist?(aab)
@@ -173,7 +227,7 @@ platform :android do
       File.write(File.join(dir, "#{code}.txt"), notes)
     end
     upload_to_play_store(
-      track: "internal",
+      track: "internal", # Play Console "Internal testing" - no Play review
       aab: aab,
       json_key: ENV["PLAY_STORE_JSON_KEY_PATH"],
       skip_upload_apk: true,   # AAB only - a stale APK in the output dir must not fight the AAB
@@ -181,32 +235,34 @@ platform :android do
       skip_upload_images: true,
       skip_upload_screenshots: true,
       skip_upload_changelogs: !has_notes,
-      # "completed" = roll out to internal testers immediately. A "draft" only uploads the
-      # bundle and waits for a human to publish it in the console (that's the right gate for
-      # PRODUCTION, but for an internal beta we want testers to get it now).
+      # "completed" = send to internal testers now. A "draft" only uploads
+      # the bundle and waits for a human to publish it in the console (that's the right gate for
+      # PRODUCTION, but for a beta we want testers to get it now).
       release_status: "completed"
     )
-    UI.success("Uploaded dev build to Play internal track (rolled out to testers)")
+    UI.success("Uploaded dev build to Play internal testing (testers get it within minutes, no review)")
   end
 
-  desc "Build a dev/beta AAB and upload to the Play Store internal track"
+  desc "Build a dev/beta AAB and upload to Play internal testing"
   lane :beta do
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
-    upload_android_internal
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
+    upload_android_beta
   end
 
-  desc "Upload an ALREADY-BUILT AAB to Play internal (no build - for the atomic uat.sh flow)"
+  desc "Upload an ALREADY-BUILT AAB to Play internal testing (no build - for the atomic uat.sh flow)"
   lane :upload_beta do
-    upload_android_internal
+    upload_android_beta
   end
 
   desc "Build a production AAB and upload to the Play Store production track"
   lane :release do
     require_env("PLAY_STORE_JSON_KEY_PATH")
-    gradle(task: "bundle", build_type: "Release", project_dir: "android/")
+    gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
     upload_to_play_store(
       track: "production",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",
+      # The release workflow builds an APK for the GitHub release first; Play takes only the AAB.
+      skip_upload_apk: true,
       json_key: ENV["PLAY_STORE_JSON_KEY_PATH"],
       skip_upload_changelogs: false,
       release_status: "draft" # human confirms rollout in Play Console
@@ -225,37 +281,50 @@ platform :android do
     UI.success("Pushed Android store metadata")
   end
 
-  desc "Promote the tested internal build to production (no rebuild, no re-upload)"
+  desc "Promote the tested internal-testing build to production (no rebuild, no re-upload)"
   desc "Usage: fastlane android promote version_code:<n>  (the tested versionCode)"
   lane :promote do |options|
     require_env("PLAY_STORE_JSON_KEY_PATH")
     # PIN the exact tested build. Without a version_code, upload_to_play_store's
-    # track_promote_to promotes whatever is CURRENTLY latest on the internal track - which may
+    # track_promote_to promotes whatever is CURRENTLY latest on the internal testing track - which may
     # not be the beta we tested. promote.sh recovers the tested versionCode from the beta tag
     # and passes it here; if it is missing we FAIL FAST rather than silently promote "latest".
     version_code = options[:version_code]
     UI.user_error!(
       "android promote requires version_code: (the tested versionCode). Refusing to promote " \
-      "'latest on internal', which could ship the wrong build. promote.sh recovers this from " \
+      "'latest on internal testing', which could ship the wrong build. promote.sh recovers this from " \
       "the beta tag's 'Build: <n>' annotation."
     ) if version_code.nil? || version_code.to_s.strip.empty?
-    # True promote-as-is: move the exact AAB (this versionCode) already on the internal track
+    # Production gets the user-facing notes (scripts/promote.sh passes release-notes/<v>.play.txt),
+    # never the beta's commit list that the internal-testing release carries. supply reads a release's
+    # notes from <metadata_path>/<language>/changelogs/<versionCode>.txt and writes them onto the
+    # promoted release in the same edit, so a folder holding just that file updates nothing else.
+    notes_file = options[:notes_file].to_s
+    UI.user_error!("android promote requires notes_file: (the user-facing Play notes)") unless File.exist?(notes_file)
+    notes_dir = Dir.mktmpdir("play-notes")
+    FileUtils.mkdir_p(File.join(notes_dir, "en-US", "changelogs"))
+    File.write(File.join(notes_dir, "en-US", "changelogs", "#{version_code}.txt"), File.read(notes_file).strip)
+    # True promote-as-is: move the exact AAB (this versionCode) already on the internal testing track
     # up to production. No gradle build, no new upload - the bytes users get are the bytes
     # tested. Lands as a draft so a human confirms the rollout percentage in the console.
     upload_to_play_store(
-      track: "internal",
+      track: "internal", # Play Console "Internal testing" - where uat.sh puts every beta
       track_promote_to: "production",
       version_code: version_code.to_i,
       json_key: ENV["PLAY_STORE_JSON_KEY_PATH"],
       skip_upload_aab: true,
       skip_upload_apk: true,
+      metadata_path: notes_dir,
       skip_upload_metadata: true,
-      skip_upload_changelogs: true,
+      skip_upload_changelogs: false,
       skip_upload_images: true,
       skip_upload_screenshots: true,
-      release_status: "draft" # human confirms rollout in Play Console
+      # A promoted release takes track_promote_release_status, which defaults to "completed" (a 100%
+      # rollout). release_status does NOT apply here: with version_code set, supply never reads it,
+      # and 0.0.117 went to production at 100% because this lane set only that.
+      track_promote_release_status: "draft" # human confirms rollout in Play Console
     )
-    UI.success("Promoted internal build (versionCode #{version_code}) to Play production (draft - confirm rollout in console)")
+    UI.success("Promoted internal-testing build (versionCode #{version_code}) to Play production (draft - confirm rollout in console)")
   end
 end
 
@@ -271,6 +340,70 @@ platform :ios do
     require "shellwords"
     require "tmpdir"
     require "base64"
+    profile_name = ENV["OFFGRID_PROFILE_NAME"]
+    if profile_name
+      # CI: the distribution certificate and App Store profile setup_signing installed. Nothing
+      # asks Apple for a certificate or a profile.
+      update_code_signing_settings(
+        path: "ios/OffgridMobile.xcodeproj",
+        targets: ["OffgridMobile"],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: APPLE_TEAM_ID,
+        bundle_identifier: "ai.offgridmobile",
+        # The team's distribution certificates are the Xcode 11+ "Apple Distribution" kind; Xcode reads
+        # "iPhone Distribution" as the legacy "iOS Distribution" kind and finds none to sign with.
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile_name
+      )
+      # The Share -> Improve extension is its own signed bundle with its own App Store profile.
+      share_profile = ENV["OFFGRID_SHARE_PROFILE_NAME"]
+      UI.user_error!("IOS_SHARE_PROVISION_PROFILE is missing: the ImproveShare extension cannot be signed") unless share_profile
+      update_code_signing_settings(
+        path: "ios/OffgridMobile.xcodeproj",
+        targets: ["ImproveShare"],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: APPLE_TEAM_ID,
+        bundle_identifier: "ai.offgridmobile.ImproveShare",
+        code_sign_identity: "Apple Distribution",
+        profile_name: share_profile
+      )
+      # The bundled model's Background Assets downloader (bundled_model_profiles).
+      bundled_profile = ENV["OFFGRID_BUNDLED_MODEL_PROFILE_NAME"]
+      UI.user_error!("No profile for the BundledModelDownloader extension (bundled_model_profiles)") unless bundled_profile
+      update_code_signing_settings(
+        path: "ios/OffgridMobile.xcodeproj",
+        targets: ["BundledModelDownloader"],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: APPLE_TEAM_ID,
+        bundle_identifier: "ai.offgridmobile.BundledModel",
+        code_sign_identity: "Apple Distribution",
+        profile_name: bundled_profile
+      )
+      build_app(
+        workspace: "ios/OffgridMobile.xcworkspace",
+        scheme: "OffgridMobile",
+        configuration: "Release",
+        export_method: "app-store",
+        export_team_id: APPLE_TEAM_ID,
+        export_options: {
+          method: "app-store-connect",
+          teamID: APPLE_TEAM_ID,
+          signingStyle: "manual",
+          signingCertificate: "Apple Distribution",
+          provisioningProfiles: {
+            "ai.offgridmobile" => profile_name,
+            "ai.offgridmobile.ImproveShare" => share_profile,
+            "ai.offgridmobile.BundledModel" => bundled_profile
+          }
+        },
+        output_directory: "build",
+        output_name: "OffgridMobile.ipa"
+      )
+      next
+    end
     xcargs = "-allowProvisioningUpdates"
     if ENV["ASC_KEY_ID"] && ENV["ASC_ISSUER_ID"] && ENV["ASC_API_KEY_P8"] &&
        !ENV["ASC_KEY_ID"].empty? && !ENV["ASC_ISSUER_ID"].empty? && !ENV["ASC_API_KEY_P8"].empty?
@@ -305,36 +438,86 @@ platform :ios do
     UI.success("Built signed release IPA (no upload): #{ipa}")
   end
 
-  # Upload an ALREADY-BUILT IPA to TestFlight. Single source of truth for the TestFlight
-  # upload - both `beta` (build+upload) and `upload_beta` (publish a pre-built artifact, used
-  # by scripts/uat.sh's atomic build-all-then-publish flow) call this. No build here.
-  private_lane :upload_ios_testflight do
-    ipa = File.join(REPO_ROOT, "build/OffgridMobile.ipa")
-    UI.user_error!("IPA not found at #{ipa} - build it first (fastlane ios build).") unless File.exist?(ipa)
-    tf = {
-      **asc_auth_kwargs,
-      ipa: "build/OffgridMobile.ipa",
-      skip_waiting_for_build_processing: true
-    }
-    # Release notes: scripts/uat.sh writes the changelog to UAT_CHANGELOG_PATH. Attach it as
-    # the TestFlight "What to Test". (Requires processing to finish, so only set the
-    # changelog when we have notes - otherwise keep skip_waiting for a fast upload.)
-    if ENV["UAT_CHANGELOG_PATH"] && !ENV["UAT_CHANGELOG_PATH"].empty? && File.exist?(ENV["UAT_CHANGELOG_PATH"])
-      tf[:changelog] = File.read(ENV["UAT_CHANGELOG_PATH"])
-      tf[:skip_waiting_for_build_processing] = false
-    end
-    upload_to_testflight(**tf)
-    UI.success("Uploaded to TestFlight")
+  # Upload an ALREADY-BUILT IPA to TestFlight and hand it to the EXTERNAL tester groups named
+  # in TESTFLIGHT_EXTERNAL_GROUPS. Betas go straight to external testers: there is no internal
+  # testing team. Single source of truth for the TestFlight upload - both `beta` (build+upload)
+  # and `upload_beta` (publish a pre-built artifact, used by scripts/uat.sh's atomic
+  # build-all-then-publish flow) call this. No build here.
+  # The TestFlight external groups named in TESTFLIGHT_EXTERNAL_GROUPS (comma-separated). Fails when
+  # the value is missing or names no group (",," included), so a lane can check before it builds.
+  private_lane :testflight_external_groups do
+    require_env("TESTFLIGHT_EXTERNAL_GROUPS")
+    groups = ENV["TESTFLIGHT_EXTERNAL_GROUPS"].split(",").map(&:strip).reject(&:empty?)
+    UI.user_error!("TESTFLIGHT_EXTERNAL_GROUPS names no group (comma-separated TestFlight external group names)") if groups.empty?
+    groups
   end
 
-  desc "Build and upload to TestFlight"
+  # External TestFlight groups by name, resolved with App Store Connect's own internal flag.
+  # Group names are not unique ("testers" exists as an internal and an external group) and
+  # pilot matches by name only, so handing it the names also picks the internal group, and
+  # Apple then refuses the whole distribution. Builds are added to these groups directly.
+  def testflight_external_beta_groups(app, names)
+    external = app.get_beta_groups.reject(&:is_internal_group).select { |group| names.include?(group.name) }
+    missing = names - external.map(&:name)
+    UI.user_error!("No external TestFlight group named: #{missing.join(', ')}") unless missing.empty?
+    external
+  end
+
+  private_lane :upload_ios_testflight do
+    names = testflight_external_groups
+    ipa = File.join(REPO_ROOT, "build/OffgridMobile.ipa")
+    UI.user_error!("IPA not found at #{ipa} - build it first (fastlane ios build).") unless File.exist?(ipa)
+    auth = asc_auth_kwargs
+    Spaceship::ConnectAPI.token = auth[:api_key] ? Spaceship::ConnectAPI::Token.from(hash: auth[:api_key]) : Spaceship::ConnectAPI::Token.from_json_file(auth[:api_key_path])
+    app = Spaceship::ConnectAPI::App.find(CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier))
+    groups = testflight_external_beta_groups(app, names)
+    version = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleShortVersionString")
+    build_number = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleVersion")
+    # Release notes: scripts/uat.sh writes the changelog to UAT_CHANGELOG_PATH. It becomes the
+    # TestFlight "What to Test", which external distribution requires - so fall back to a
+    # generic line when there are no notes.
+    has_notes = ENV["UAT_CHANGELOG_PATH"] && !ENV["UAT_CHANGELOG_PATH"].empty? && File.exist?(ENV["UAT_CHANGELOG_PATH"])
+    options = {
+      **auth,
+      changelog: has_notes ? File.read(ENV["UAT_CHANGELOG_PATH"]) : "Bug fixes and improvements.",
+      # Distributing to a group needs the processed build, so wait for processing.
+      skip_waiting_for_build_processing: false,
+      # Groups are added below (see testflight_external_beta_groups), not by pilot.
+      distribute_external: false,
+      notify_external_testers: true
+    }
+    find_build = -> { Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: build_number).first }
+    if find_build.call
+      # A rerun (uat.sh --resume-ios) finds this build already uploaded: distribute it, never upload twice.
+      upload_to_testflight(**options, distribute_only: true, app_platform: "ios", app_version: version, build_number: build_number)
+    else
+      upload_to_testflight(**options, ipa: "build/OffgridMobile.ipa")
+    end
+    build = find_build.call
+    UI.user_error!("TestFlight has no build #{version} (#{build_number}) after the upload") unless build
+    # External groups go through Beta App Review (usually only the first build of a version).
+    # While an earlier build of the same version is still in review, Apple refuses a second
+    # submission: this build is uploaded and joins the groups, and Apple reviews it after that one.
+    in_review = ->(error) { error.message.include?("Another build is in review") }
+    begin
+      build.post_beta_app_review_submission if build.ready_for_beta_submission?
+    rescue Spaceship::UnexpectedResponse => e
+      raise unless in_review.call(e)
+      UI.important("TestFlight #{version} (#{build_number}): an earlier #{version} build is still in Beta App Review; this one waits for it.")
+    end
+    build.add_beta_groups(beta_groups: groups)
+    UI.success("TestFlight #{version} (#{build_number}) sent to external groups: #{names.join(', ')}")
+  end
+
+  desc "Build and upload to TestFlight external testers"
   lane :beta do
+    testflight_external_groups # before signing and a long build, not after
     setup_signing
     build_ios_ipa
     upload_ios_testflight
   end
 
-  desc "Upload an ALREADY-BUILT IPA to TestFlight (no build - for the atomic uat.sh flow)"
+  desc "Upload an ALREADY-BUILT IPA to TestFlight external testers (no build - for the atomic uat.sh flow)"
   lane :upload_beta do
     upload_ios_testflight
   end
@@ -351,9 +534,37 @@ platform :ios do
       precheck_include_in_app_purchases: false,
       skip_screenshots: true,
       skip_metadata: false,
+      metadata_path: "fastlane/metadata/ios",
       force: true
     )
     UI.success("Uploaded to App Store (not submitted - submit in App Store Connect)")
+  end
+
+  desc "Register the bundled model's extension App ID and App Groups, and report both profiles (no build, no upload)"
+  lane :register_bundled_model do
+    bundled_model_profiles(strict: false)
+  end
+
+  desc "Upload the bundled chat model's asset packs (build/asset-packs/*.aar) to App Store Connect"
+  lane :upload_asset_packs do
+    require "base64"
+    key = asc_api_key
+    UI.user_error!("Uploading asset packs needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_API_KEY_P8") unless key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
+    app = Spaceship::ConnectAPI::App.find(CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier))
+    # altool reads the API key from ~/.appstoreconnect/private_keys/AuthKey_<id>.p8.
+    keys_dir = File.expand_path("~/.appstoreconnect/private_keys")
+    FileUtils.mkdir_p(keys_dir)
+    p8 = ENV["ASC_API_KEY_P8"]
+    p8 = Base64.decode64(p8) unless p8.include?("BEGIN PRIVATE KEY")
+    File.write(File.join(keys_dir, "AuthKey_#{ENV['ASC_KEY_ID']}.p8"), p8)
+    packs = Dir[File.expand_path("../build/asset-packs/*.aar", __dir__)]
+    UI.user_error!("No asset packs in build/asset-packs (run scripts/build-ios-asset-packs.sh)") if packs.empty?
+    packs.each do |pack|
+      sh("xcrun", "altool", "--upload-asset-pack", pack, "--apple-id", app.id,
+         "--apiKey", ENV["ASC_KEY_ID"], "--apiIssuer", ENV["ASC_ISSUER_ID"])
+    end
+    UI.success("Uploaded #{packs.size} asset packs; App Store Connect processes them before the app version can use them")
   end
 
   desc "Push App Store listing metadata (no build)"
@@ -364,6 +575,7 @@ platform :ios do
       skip_binary_upload: true,
       skip_screenshots: true,
       skip_metadata: false,
+      metadata_path: "fastlane/metadata/ios",
       force: true
     )
     UI.success("Pushed App Store metadata")
@@ -384,9 +596,55 @@ platform :ios do
       precheck_include_in_app_purchases: false,
       skip_screenshots: true,
       skip_metadata: false,
+      metadata_path: "fastlane/metadata/ios",
       force: true
     )
-    UI.success("Attached TestFlight build to App Store version (not submitted - submit in App Store Connect)")
+    # deliver selects build_number only inside its submit-for-review step, so with
+    # submit_for_review: false it never attaches the build - 0.0.117 reached App Store Connect
+    # with no build. Attach the tested build here and read it back.
+    Spaceship::ConnectAPI.token = auth[:api_key] ? Spaceship::ConnectAPI::Token.from(hash: auth[:api_key]) : Spaceship::ConnectAPI::Token.from_json_file(auth[:api_key_path])
+    app = Spaceship::ConnectAPI::App.find(CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier))
+    find_version = lambda do
+      app.get_app_store_versions(filter: { platform: "IOS", versionString: options[:app_version] }, includes: "build").first
+    end
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: options[:app_version], build_number: options[:build_number].to_s, platform: "IOS").first
+    UI.user_error!("TestFlight has no build #{options[:app_version]} (#{options[:build_number]})") unless build
+    find_version.call.select_build(build_id: build.id)
+    attached = find_version.call.build
+    UI.user_error!("App Store #{options[:app_version]} still has no build #{options[:build_number]}") unless attached && attached.id == build.id
+    # What's New: App Store Connect copies the previous version's text into a new version, so
+    # without this 0.0.124 opened with 0.0.122's notes. Write the user-facing notes
+    # (release-notes/<v>.md, from scripts/promote.sh) into every language the version has.
+    notes_file = options[:notes_file].to_s
+    UI.user_error!("ios promote requires notes_file: (the user-facing What's New)") unless File.exist?(notes_file)
+    whats_new = File.read(notes_file).strip
+    localizations = find_version.call.get_app_store_version_localizations
+    UI.user_error!("App Store #{options[:app_version]} has no languages to write What's New into") if localizations.empty?
+    localizations.each { |loc| loc.update(attributes: { whats_new: whats_new }) }
+    UI.success("What's New set for #{localizations.map(&:locale).join(', ')}")
+    # iPad screenshots: since 0.0.130 the app is an iPad app, and App Review refuses a version
+    # with no 13" iPad screenshots. A new version copies the previous one's screenshots, so this
+    # only fills a language whose 13" iPad set is empty, from fastlane/store-shots/ipad-13.
+    # It never replaces screenshots a person has set.
+    ipad_shots = Dir[File.expand_path("store-shots/ipad-13/*.png", __dir__)].sort
+    ipad_type = "APP_IPAD_PRO_3GEN_129"
+    localizations.each do |loc|
+      set = loc.get_app_screenshot_sets.find { |s| s.screenshot_display_type == ipad_type }
+      shots = set ? set.app_screenshots.to_a : []
+      # A set counts as covered only when it holds a finished screenshot. This lane's own failed or
+      # unfinished uploads (same file names, from a run that broke) are cleared and uploaded again;
+      # anyone else's upload still processing stops the lane for a person to look.
+      next if shots.any?(&:complete?)
+      ours = ipad_shots.map { |path| File.basename(path) }
+      others = shots.reject { |shot| ours.include?(shot.file_name) }
+      UI.user_error!("App Store #{loc.locale} has 13\" iPad screenshots still processing that this lane did not upload: check them in App Store Connect") unless others.empty?
+      shots.each(&:delete!)
+      UI.user_error!("App Store #{loc.locale} has no 13\" iPad screenshots and fastlane/store-shots/ipad-13 is empty") if ipad_shots.empty?
+      set ||= loc.create_app_screenshot_set(attributes: { screenshotDisplayType: ipad_type })
+      ipad_shots.each { |path| set.upload_screenshot(path: path, wait_for_processing: true) }
+      UI.success("Added #{ipad_shots.size} 13\" iPad screenshots for #{loc.locale}")
+    end
+    UI.success("Attached TestFlight build #{options[:build_number]} to App Store #{options[:app_version]} (not submitted - submit in App Store Connect)")
   end
 
   # Reuses the existing signing secrets the repo already uses for AltStore/GitHub
@@ -426,8 +684,54 @@ platform :ios do
       keychain_password: ENV["KEYCHAIN_PASSWORD"]
     )
 
-    # Install the provisioning profile so xcodebuild can find it.
+    # Install the App Store profile and remember its name: the archive signs manually with it and
+    # this certificate. Automatic signing asked Apple for a new development certificate on every
+    # fresh runner, until the account hit its certificate limit and the build stopped.
+    # (`respond_to?(:install_provisioning_profile)` is false inside a lane, so the old guarded
+    # call never installed the profile.)
     profile_path = write_tmp_b64(ENV["IOS_PROVISION_PROFILE"], "profile.mobileprovision")
-    install_provisioning_profile(path: profile_path) if respond_to?(:install_provisioning_profile)
+    install_provisioning_profile(path: profile_path)
+    profile = Plist.parse_xml(`security cms -D -i #{profile_path.shellescape}`)
+    UI.user_error!("IOS_PROVISION_PROFILE is not a readable provisioning profile") unless profile && profile["Name"]
+    ENV["OFFGRID_PROFILE_NAME"] = profile["Name"]
+    UI.message("Signing manually with profile '#{profile['Name']}' (expires #{profile['ExpirationDate']})")
+    if ENV["IOS_SHARE_PROVISION_PROFILE"].to_s.strip != ""
+      share_path = write_tmp_b64(ENV["IOS_SHARE_PROVISION_PROFILE"], "share.mobileprovision")
+      install_provisioning_profile(path: share_path)
+      share = Plist.parse_xml(`security cms -D -i #{share_path.shellescape}`)
+      UI.user_error!("IOS_SHARE_PROVISION_PROFILE is not a readable provisioning profile") unless share && share["Name"]
+      ENV["OFFGRID_SHARE_PROFILE_NAME"] = share["Name"]
+      UI.message("ImproveShare signs with profile '#{share['Name']}' (expires #{share['ExpirationDate']})")
+    end
+
+    # Apple Distribution certificates chain to Apple's WWDR G3 intermediate. A runner without it
+    # holds the identity but treats it as untrusted, so codesign sees no valid identity.
+    %w[AppleWWDRCAG3 AppleWWDRCAG6].each do |ca|
+      cer = File.join(Dir.tmpdir, "#{ca}.cer")
+      sh("curl", "-fsSL", "-o", cer, "https://www.apple.com/certificateauthority/#{ca}.cer")
+      sh("security", "import", cer, "-k", File.expand_path("~/Library/Keychains/#{keychain}"), "-T", "/usr/bin/codesign") do |status, _out, _cmd|
+        UI.message("#{ca}: #{status.success? ? 'installed' : 'already present'}")
+      end
+    end
+    UI.message("All codesigning identities (valid or not):\n#{`security find-identity -p codesigning #{keychain.shellescape}`}")
+
+    # The archive signs with an identity in this keychain that the profile also lists. Say which
+    # side is wrong here, in one line, instead of xcodebuild's "no signing certificate found".
+    identities = `security find-identity -v -p codesigning #{keychain.shellescape}`
+    UI.message("Signing identities in #{keychain}:\n#{identities}")
+    in_keychain = identities.scan(/\b([0-9A-F]{40})\b/).flatten
+    in_profile = Array(profile["DeveloperCertificates"]).map do |cert|
+      der = cert.respond_to?(:string) ? cert.string : cert.read
+      Digest::SHA1.hexdigest(der).upcase
+    end
+    UI.message("Certificates the profile lists: #{in_profile.join(', ')}")
+    if (in_keychain & in_profile).empty?
+      UI.user_error!(
+        in_keychain.empty? ?
+          "IOS_CERTIFICATE_P12 holds no usable signing identity (no private key, or the wrong password)." :
+          "IOS_CERTIFICATE_P12 (#{in_keychain.join(', ')}) is not a certificate the profile '#{profile['Name']}' lists (#{in_profile.join(', ')})."
+      )
+    end
+    bundled_model_profiles
   end
 end

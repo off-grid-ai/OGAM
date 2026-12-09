@@ -24,12 +24,8 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 /** The device's shape: the model reasons first, then writes the prompt in markdown. */
 const PAUSE = 'PAUSE_MID_STREAM';
@@ -50,7 +46,7 @@ async function enableEnhanceViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 
 describe('the Enhanced prompt card renders as a card from the first token', () => {
   it('shows the labelled markdown card mid-stream, never the raw <think>/__LABEL: wrapper', async () => {
-    const h = await setupChatScreen({ engine: 'llama' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     h.render();
     await h.placeImageModel({ backend: 'coreml' });
     await h.cycleImageMode(); // auto -> ON(force); also activates the downloaded image model
@@ -79,9 +75,24 @@ describe('the Enhanced prompt card renders as a card from the first token', () =
     expect(view.queryByText(/\*\*/)).toBeNull();
     expect(view.queryByText(/an energetic dog running/)).not.toBeNull();
 
+    // On screen only: the saved chats (the phone's storage) do not take the stream token by token. Saving
+    // the whole chat store per token outgrew an iPhone's memory limit (2026-10-28).
+    // The saved chat list, read in the parts the app stores it in.
+    const { createChunkedStorage } = require('../../../src/utils/chunkedStorage');
+    const savedChats = createChunkedStorage();
+    const { waitForChatPersistence } = require('../../../src/stores/chatStore');
+    const saved = async () => {
+      await waitForChatPersistence();
+      return String(await savedChats.getItem('local-llm-chat-storage'));
+    };
+    expect(await saved()).not.toMatch(/an energetic dog running/);
+
     // Release the stream: the turn finishes and the image the enhancement was for is drawn.
     h.boundary.llama!.releaseStream();
     await h.rtl.waitFor(() => { expect(view.queryByTestId('generated-image')).not.toBeNull(); }, { timeout: 8000 });
+
+    // The final prompt is saved once the enhancement is done.
+    await h.rtl.waitFor(async () => expect(await saved()).toMatch(/an energetic dog running/));
 
     // The card survives the finish clean — the same header, still no wrapper.
     expect(view.getAllByTestId('assistant-work-toggle')).toHaveLength(1);

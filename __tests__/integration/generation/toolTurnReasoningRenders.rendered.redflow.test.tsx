@@ -19,18 +19,15 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 const REASONING = 'The user said Hi, a simple greeting, so I should respond in a friendly manner.';
 const ANSWER = 'Hello! How can I help you today?';
 
 describe('tool turn reasoning renders (rendered) — device log 21:11', () => {
   it('shows gemma reasoning in the thinking block, with NO <|channel> leak into the answer', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.enableToolViaUI('calculator');                              // real toggle → the turn runs the TOOL loop
     h.useAppStore.getState().updateSettings({ thinkingEnabled: true });
     h.render();
@@ -48,15 +45,9 @@ describe('tool turn reasoning renders (rendered) — device log 21:11', () => {
     // The raw reasoning delimiter NEVER appears in the visible transcript.
     expect(view.queryByText(/<\|channel/)).toBeNull();
 
-    // The reasoning is shown as a thinking block (expand it and read the content).
+    // The reasoning is shown as a thinking block: opening the turn's work row shows it at once.
     rtl.fireEvent.press(view.getByTestId('assistant-work-toggle'));
     const block = await rtl.waitFor(() => view.getByTestId('thinking-block'), { timeout: 4000 });
-    const toggle = view.getByTestId('thinking-block-toggle');
-    await rtl.act(async () => {
-      type N = { props?: Record<string, unknown>; parent?: N | null } | null;
-      let n = toggle as unknown as N;
-      for (let d = 0; n && d < 12; d++) { const op = n.props?.onPress; if (typeof op === 'function') { (op as () => void)(); break; } n = n.parent ?? null; }
-    });
     await rtl.waitFor(() => {
       const content = view.queryAllByTestId('thinking-block-content');
       expect(content.some(c => rtl.within(c).queryByText(/friendly manner/) != null)).toBe(true);

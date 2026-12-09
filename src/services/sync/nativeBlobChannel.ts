@@ -74,6 +74,7 @@ export async function nativeSyncLanAddress(): Promise<string> {
 export interface NativePairingRouteCandidate {
   host: string;
   interfaceName?: string;
+  prefixLength?: number;
 }
 
 /** Stateless live read for the existing address watcher and the pairing QR flow. */
@@ -85,7 +86,11 @@ export async function nativePairingRouteCandidates(): Promise<
   const candidates: NativePairingRouteCandidate[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const candidate = entry as { host?: unknown; interfaceName?: unknown };
+    const candidate = entry as {
+      host?: unknown;
+      interfaceName?: unknown;
+      prefixLength?: unknown;
+    };
     if (typeof candidate.host !== 'string' || candidate.host.length === 0) {
       continue;
     }
@@ -99,6 +104,9 @@ export async function nativePairingRouteCandidates(): Promise<
       host: candidate.host,
       ...(candidate.interfaceName
         ? { interfaceName: candidate.interfaceName }
+        : {}),
+      ...(typeof candidate.prefixLength === 'number'
+        ? { prefixLength: candidate.prefixLength }
         : {}),
     });
   }

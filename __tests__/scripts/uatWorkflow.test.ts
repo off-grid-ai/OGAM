@@ -1,0 +1,86 @@
+/**
+ * The parallel mobile nightly (.github/workflows/uat-dev.yml).
+ *
+ * SPEC: a plan job pins the version; every job builds the run's own commit (github.sha); Android and iOS build in parallel;
+ * each upload starts only once every build that runs has succeeded; finalize (commit, tag, GitHub
+ * prerelease) starts only once every upload has. The plan reads the private shared repository's
+ * origin/main, so its shared checkout keeps credentials.
+ *
+ * These read the workflow as data, so a broken nightly shows on the pull request, not at night.
+ */
+import fs from 'fs';
+import path from 'path';
+import { parse } from 'yaml';
+
+type Step = { uses?: string; with?: Record<string, unknown>; run?: string };
+type Job = { needs?: string | string[]; if?: string; steps: Step[] };
+
+const workflow = parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows/uat-dev.yml'), 'utf8')) as {
+  jobs: Record<string, Job>;
+};
+const jobs = workflow.jobs;
+const needs = (name: string) => ([] as string[]).concat(jobs[name].needs ?? []);
+const checkouts = (job: Job) => job.steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+const PINNED = '${{ github.sha }}';
+const SETUP_MOBILE = './.github/actions/setup-mobile';
+const action = (name: string) =>
+  parse(fs.readFileSync(path.join(__dirname, `../../.github/actions/${name}/action.yml`), 'utf8')) as { runs: { steps: Step[] } };
+const setupMobile = action('setup-mobile').runs;
+
+it('the plan keeps credentials on the shared checkout it fetches with uat.sh --plan', () => {
+  const plan = jobs.plan;
+  expect(plan.steps.some(step => step.run?.includes('scripts/uat.sh --plan'))).toBe(true);
+  const shared = checkouts(plan).filter(step => step.with?.repository === 'off-grid-ai/shared');
+  expect(shared).toHaveLength(1);
+  expect(shared[0].with?.['persist-credentials']).not.toBe(false);
+});
+
+it('every build, upload and finalize job checks out the run\'s own commit, the one the plan read', () => {
+  const later = Object.keys(jobs).filter(name => name !== 'plan');
+  expect(later.sort()).toEqual(['build-android', 'build-ios', 'finalize', 'upload-android', 'upload-ios']);
+  for (const name of later) {
+    expect(needs(name)).toContain('plan');
+    const own = checkouts(jobs[name]).filter(step => !step.with?.repository);
+    expect(own).toHaveLength(1);
+    expect(own[0].with?.ref).toBe(PINNED);
+  }
+});
+
+it('Android and iOS build in parallel, uploads wait for both builds, finalize waits for both uploads', () => {
+  expect(needs('build-android')).toEqual(['plan']);
+  expect(needs('build-ios')).toEqual(['plan']);
+  for (const upload of ['upload-android', 'upload-ios']) {
+    expect(needs(upload)).toEqual(expect.arrayContaining(['build-android', 'build-ios']));
+    // A failed build anywhere stops every upload.
+    expect(jobs[upload].if).toContain("!contains(needs.*.result, 'failure')");
+  }
+  expect(needs('finalize')).toEqual(expect.arrayContaining(['upload-android', 'upload-ios']));
+  // A release carries the APK, the AAB and the IPA: it is cut only when both uploads succeeded.
+  expect(jobs.finalize.if).toContain("needs.upload-android.result == 'success'");
+  expect(jobs.finalize.if).toContain("needs.upload-ios.result == 'success'");
+  expect(jobs.finalize.steps.some(step => step.run?.includes('scripts/uat.sh --finalize'))).toBe(true);
+});
+
+it('each build saves node_modules before it builds, so native build output never enters the cache', () => {
+  // The save lives in the shared setup (.github/actions/setup-mobile), right after the install.
+  const install = setupMobile.steps.findIndex(step => step.run === 'npm ci');
+  const save = setupMobile.steps.findIndex(step => step.uses?.startsWith('actions/cache/save@') && step.with?.path === 'node_modules');
+  expect(install).toBeGreaterThan(-1);
+  expect(save).toBe(install + 1);
+  for (const name of ['build-android', 'build-ios']) {
+    const steps = jobs[name].steps;
+    const setup = steps.findIndex(step => step.uses === SETUP_MOBILE);
+    const build = steps.findIndex(step => step.run?.includes('scripts/uat.sh --build-only'));
+    expect(setup).toBeGreaterThan(-1);
+    expect(setup).toBeLessThan(build);
+  }
+});
+
+it('the build caches are pinned by full commit SHA', () => {
+  // The builds' own steps and the shared setups they call.
+  const caching = [...Object.values(jobs).flatMap(job => job.steps), ...['setup-mobile', 'setup-ios', 'setup-android'].flatMap(name => action(name).runs.steps)]
+    .map(step => step.uses)
+    .filter((uses): uses is string => /^(actions\/cache|hendrikmuhs\/ccache-action|gradle\/actions)/.test(uses ?? ''));
+  expect(caching.length).toBeGreaterThan(0);
+  for (const uses of caching) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+});

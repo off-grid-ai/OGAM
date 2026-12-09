@@ -1,12 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Linking,
-} from 'react-native';
+import { View, Text, Linking } from 'react-native';
+import { ScrollView } from '../components/ScrollView';
 import { LoadingDots } from '../components/LoadingDots';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
@@ -16,6 +11,7 @@ import { TYPOGRAPHY, SPACING, OFF_GRID_DESKTOP_URL } from '../constants';
 import { withUtm } from '../utils/utm';
 import { useAppStore } from '../stores';
 import { isActiveStatus } from '../stores/downloadStore';
+import { jobBytesDownloaded } from '../utils/downloadStatus';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { hardwareService, remoteServerManager } from '../services';
 import { discoverLANServers } from '../services/networkDiscovery';
@@ -24,6 +20,7 @@ import { RootStackParamList } from '../navigation/types';
 import { NetworkSection } from './ModelDownloadHelpers';
 import logger from '../utils/logger';
 import { ModelsScreen } from './ModelsScreen';
+import { AliveScreen } from '../components/AliveScreen';
 
 type Props = { navigation: NativeStackNavigationProp<RootStackParamList, 'AdvancedSetup'> };
 
@@ -36,7 +33,7 @@ export function downloadProgressFor(
 ): { progress: number; queued: boolean; bytes?: { downloaded: number; total: number; bytesPerSecond?: number } } | null {
   if (!entry || !isActiveStatus(entry.status as any)) return null;
   const total = entry.combinedTotalBytes ?? entry.totalBytes ?? 0;
-  const downloaded = (entry.bytesDownloaded ?? 0) + (entry.mmProjBytesDownloaded ?? 0);
+  const downloaded = jobBytesDownloaded(entry);
   return {
     progress: entry.progress,
     queued: entry.status === 'pending',
@@ -116,10 +113,16 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
       const store = useRemoteServerStore.getState();
       const existing = new Set(store.servers.map(s => s.endpoint.replace(/\/$/, '')));
       let added = 0;
+      let keyServerId: string | null = null;
       for (const d of discovered) {
         if (existing.has(d.endpoint.replace(/\/$/, ''))) continue;
-        await remoteServerManager.addServer({ name: d.name, endpoint: d.endpoint, providerType: 'openai-compatible' });
+        const saved = await remoteServerManager.addServer({ name: d.name, endpoint: d.endpoint, providerType: 'openai-compatible' });
+        if (d.needsKey) keyServerId ??= saved.id;
         added += 1;
+      }
+      if (keyServerId) {
+        navigation.navigate('RemoteServerEditor', { serverId: keyServerId, needsKey: true });
+        return;
       }
       const { ran, reachable } = await refreshServerHealth();
       // The alert must AGREE with the rendered list: never claim "no servers" while one is present or
@@ -144,7 +147,7 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setIsScanning(false);
     }
-  }, [refreshServerHealth]);
+  }, [refreshServerHealth, navigation]);
 
   const handleConnectServer = async (server: RemoteServer) => {
     setConnectingServerId(server.id);
@@ -171,20 +174,20 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
   const liveServers = servers.filter((s) => reachableServerIds.has(s.id));
 
   if (isLoading) return (
-    <SafeAreaView style={styles.container}>
+    <AliveScreen style={styles.container} edges={['top', 'bottom']}>
       <View testID="model-download-loading" style={styles.loadingContainer}>
         <LoadingDots color={colors.primary} size={8} />
         <Text style={styles.loadingText}>Analyzing your device...</Text>
       </View>
-    </SafeAreaView>
+    </AliveScreen>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <AliveScreen style={styles.container} edges={['top', 'bottom']}>
       <View testID="model-download-screen" style={styles.container}>
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
           <View style={styles.header}>
-            <Text style={styles.title}>Advanced Setup</Text>
+            <Text style={styles.title}>Advanced setup</Text>
             <Text style={styles.subtitle}>
               Run a model from your network or on this device.
             </Text>
@@ -203,11 +206,11 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
             colors={colors}
           />
 
-          <Text style={styles.sectionTitle}>On This Device</Text>
+          <Text style={styles.sectionTitle}>On this device</Text>
 
           <View style={styles.deviceCard}>
             <View style={styles.deviceInfo}>
-              <Text style={styles.deviceLabel}>Your Device</Text>
+              <Text style={styles.deviceLabel}>Your device</Text>
               <Text style={styles.deviceValue}>{deviceInfo?.deviceModel}</Text>
             </View>
             <View style={styles.deviceInfo}>
@@ -217,7 +220,7 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
                 * device reported a different number on every launch and the figure could not be
                 * compared with a model's size - which is the only reason it is on this screen. Total
                 * is a property of the device, so "12 GB" means the same thing tomorrow. */}
-              <Text style={styles.deviceLabel}>Total Memory</Text>
+              <Text style={styles.deviceLabel}>Total memory</Text>
               <Text style={styles.deviceValue}>{hardwareService.formatBytes(deviceInfo?.totalMemory || 0)}</Text>
             </View>
           </View>
@@ -230,7 +233,7 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
 
         <CustomAlert visible={alertState.visible} title={alertState.title} message={alertState.message} buttons={alertState.buttons} onClose={() => setAlertState(hideAlert())} />
       </View>
-    </SafeAreaView>
+    </AliveScreen>
   );
 };
 
@@ -240,7 +243,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadingContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 16 },
   loadingText: { ...TYPOGRAPHY.body, color: colors.textSecondary, textAlign: 'center' as const },
   scrollView: { flex: 1 },
-  content: { paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: 72 },
+  content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: 72 },
   header: { marginBottom: SPACING.md },
   title: { ...TYPOGRAPHY.h2, color: colors.text, marginBottom: SPACING.xs },
   subtitle: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, lineHeight: 20 },

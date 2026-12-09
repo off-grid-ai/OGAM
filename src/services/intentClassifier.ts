@@ -3,6 +3,9 @@ import { activeModelService } from './activeModelService';
 import { DownloadedModel } from '../types';
 import logger from '../utils/logger';
 
+/** The video-request rule is shared with Desktop (@offgrid/models). */
+export { isVideoRequest } from '@offgrid/models';
+
 type Intent = 'image' | 'text';
 
 interface ClassifyOptions {
@@ -51,6 +54,11 @@ const IMAGE_PATTERNS = [
   // Quality/resolution keywords with generation context
   /\b(4k|8k|hd|high resolution|ultra detailed)\b.*\b(image|picture|art|render)\b/i,
   /\b(photorealistic|hyperrealistic)\b.*\b(image|render|of)\b/i,
+
+  // Prompt-style descriptions: a scene followed by a trailing medium/style tag, the way
+  // people write an image prompt ("a red fox in fresh snow at dawn, photo"). A comma
+  // right before a medium word at the END of the message is a style tag, not prose.
+  /\S+\s+\S+.*,\s*(?:a\s+)?(?:photo|photograph|photography|photorealistic|illustration|painting|digital art|3d render|cinematic|watercolor|oil painting|concept art|anime|4k|8k)\s*$/i,
 
   // SD/AI tools - strong signals
   /\bstable diffusion\b/i,
@@ -194,20 +202,21 @@ class IntentClassifier {
       : options;
 
     const trimmedMessage = message.trim().toLowerCase();
-    const logMsg = trimmedMessage.slice(0, 60);
+    // Length only: the message is what the person typed and never goes in the log.
+    const logMsg = `${trimmedMessage.length}ch`;
 
     // Check cache first
     const cacheKey = trimmedMessage.slice(0, 200); // Limit key size
     const cachedIntent = intentCache.get(cacheKey);
     if (cachedIntent) {
-      logger.log(`[ROUTE-SM] classify CACHE intent=${cachedIntent} msg="${logMsg}"`);
+      logger.log(`[ROUTE-SM] classify CACHE intent=${cachedIntent} msg=${logMsg}`);
       return cachedIntent;
     }
 
     // Fast pattern matching
     const patternResult = this.classifyByPattern(trimmedMessage);
     if (patternResult !== null) {
-      logger.log(`[ROUTE-SM] classify PATTERN intent=${patternResult} msg="${logMsg}"`);
+      logger.log(`[ROUTE-SM] classify PATTERN intent=${patternResult} msg=${logMsg}`);
       this.cacheIntent(cacheKey, patternResult);
       return patternResult;
     }
@@ -216,7 +225,7 @@ class IntentClassifier {
     if (opts.useLLM) {
       try {
         const llmResult = await this.classifyWithLLM(message, opts);
-        logger.log(`[ROUTE-SM] classify LLM intent=${llmResult} msg="${logMsg}"`);
+        logger.log(`[ROUTE-SM] classify LLM intent=${llmResult} msg=${logMsg}`);
         this.cacheIntent(cacheKey, llmResult);
         return llmResult;
       } catch (error) {
@@ -225,7 +234,7 @@ class IntentClassifier {
     }
 
     // Default to text intent if uncertain
-    logger.log(`[ROUTE-SM] classify DEFAULT→text (uncertain, llm=${opts.useLLM}) msg="${logMsg}"`);
+    logger.log(`[ROUTE-SM] classify DEFAULT→text (uncertain, llm=${opts.useLLM}) msg=${logMsg}`);
     return 'text';
   }
 
@@ -277,35 +286,12 @@ Message: "${message.slice(0, 200)}"
 
 Answer:`;
 
-    let originalModelId: string | null = null;
-    let needsModelSwap = false;
-
-    // Check if we need to swap models
-    if (opts.classifierModel && opts.classifierModel.id) {
-      const currentPath = llmService.getLoadedModelPath();
-      if (currentPath !== opts.classifierModel.filePath) {
-        needsModelSwap = true;
-        // Store original model ID from the store (not path)
-        const activeInfo = activeModelService.getActiveModels();
-        originalModelId = activeInfo.text.model?.id || null;
-
-        logger.log('[IntentClassifier] Swapping to classifier model:', opts.classifierModel.name);
-        opts.onStatusChange?.(`Loading ${opts.classifierModel.name}...`);
-        // Use activeModelService singleton to load - prevents duplicate loads
-        await activeModelService.loadTextModel(opts.classifierModel.id);
-      }
-    }
-
-    opts.onStatusChange?.('Analyzing request...');
-
-    // Ensure a model is loaded
-    if (!llmService.isModelLoaded()) {
-      throw new Error('No model loaded for classification');
-    }
-
     let response = '';
-
-    try {
+    const classify = async (): Promise<void> => {
+      opts.onStatusChange?.('Analyzing request...');
+      if (!llmService.isModelLoaded()) {
+        throw new Error('No model loaded for classification');
+      }
       // Use a minimal completion with low token limit for speed
       await llmService.generateResponse(
         [
@@ -322,14 +308,20 @@ Answer:`;
           },
         },
       );
-    } finally {
-      // Swap back to original model if we changed it
-      // Restore the original text model after classifying. The residency
-      // manager handles fitting it back into memory (evicting as needed).
-      if (needsModelSwap && originalModelId) {
+    };
+
+    const classifier = opts.classifierModel;
+    if (classifier?.id && llmService.getLoadedModelPath() !== classifier.filePath) {
+      logger.log('[IntentClassifier] Swapping to classifier model:', classifier.name);
+      opts.onStatusChange?.(`Loading ${classifier.name}...`);
+      // The service loads the classifier, then loads the chat model back and leaves the person's
+      // selection as it was: the classifier never becomes the chat model.
+      await activeModelService.withUtilityTextModel(classifier.id, async () => {
+        await classify();
         opts.onStatusChange?.('Restoring text model...');
-        await activeModelService.loadTextModel(originalModelId);
-      }
+      });
+    } else {
+      await classify();
     }
 
     // Parse response

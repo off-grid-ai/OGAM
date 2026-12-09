@@ -8,9 +8,10 @@ import { useAppStore } from '../../stores';
 import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS } from '../../types';
 import { llmService } from '../llm';
 import { liteRTService } from '../litert';
-import { unloadAllTextEngines } from '../engines';
+import { unloadAllTextEngines, unloadOtherTextEngines } from '../engines';
 import { localDreamGeneratorService as onnxImageGeneratorService } from '../localDreamGenerator';
 import { modelManager } from '../modelManager';
+import { recordModelCardReasoning } from '../modelCardReasoning';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
 import logger from '../../utils/logger';
@@ -31,7 +32,7 @@ async function scanDirForMmProj(modelFilePath: string): Promise<RNFS.ReadDirResI
   return mmProjFiles.find(f => f.name === chosen);
 }
 
-export async function resolveMmProjPath(
+async function resolveMmProjPath(
   model: LlamaDownloadedModel,
   modelId: string,
 ): Promise<string | undefined> {
@@ -79,6 +80,11 @@ export async function resolveMmProjPath(
 // Text model loader
 // ---------------------------------------------------------------------------
 
+/** The selection writer for a load: the context's own, else the store's. */
+function recordSelection(ctx: TextLoadContext): (modelId: string | null) => void {
+  return ctx.recordSelection ?? ctx.store.setActiveModelId;
+}
+
 export interface TextLoadContext {
   model: DownloadedModel;
   modelId: string;
@@ -88,6 +94,9 @@ export interface TextLoadContext {
   /** User forced this load ("Load Anyway"/continue) — skip the conservative native
    *  memory gate so the loader's own fallbacks try instead of a hard block. */
   override?: boolean;
+  /** Records the chat selection. A utility load (the intent classifier) passes a no-op: borrowing the
+   *  text engine for a side task must never make that model the person's chat model. */
+  recordSelection?: (modelId: string | null) => void;
   onLoaded: (modelId: string) => void;
   onError: () => void;
   onFinally: () => void;
@@ -162,14 +171,15 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
       nBatch: ctx.store.settings.nBatch,
       flashAttn: ctx.store.settings.flashAttn,
       speculativeDecoding: ctx.store.settings.speculativeDecoding,
+      speculativeDraftMax: ctx.store.settings.speculativeDraftMax,
       cacheType: ctx.store.settings.cacheType,
     });
 
     ctx.onLoaded(ctx.modelId);
-    ctx.store.setActiveModelId(ctx.modelId);
+    recordSelection(ctx)(ctx.modelId);
   } catch (error) {
     ctx.onError();
-    ctx.store.setActiveModelId(null); // load FAILED → no active model, consistently (never a stale selection)
+    recordSelection(ctx)(null); // load FAILED → no active model, consistently (never a stale selection)
     throw error;
   } finally {
     ctx.onFinally();
@@ -184,11 +194,16 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
 
   try {
     if (ctx.loadedTextModelId && ctx.loadedTextModelId !== ctx.modelId) {
-      await unloadAllTextEngines(); // cross-engine switch → no co-residence (engine set owned by engines.ts)
-      ctx.onError(); // resets loadedTextModelId to null before reassignment
+      // Another engine's model (LiteRT) goes now; a llama model stays until llama has checked the
+      // new one fits, so a refused switch leaves the chat on the model it had.
+      await unloadOtherTextEngines(llmService);
     }
 
     const mmProjPath = await resolveMmProjPath(ctx.model, ctx.modelId);
+    // A model from before heads came with the download, or whose head download failed, gets it now;
+    // this load runs without MTP and the next one drafts with it. Imported here, not at the top:
+    // loading a model must not pull in the download code (see mtpHeads).
+    import('../mtpHeadDownload').then(({ ensureMtpHead }) => ensureMtpHead(ctx.model)).catch(() => {});
 
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     const timeoutPromise = new Promise<never>((_, reject) => {
@@ -213,6 +228,8 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
       if (timeoutId !== null) clearTimeout(timeoutId);
     }
     const multimodalSupport = llmService.getMultimodalSupport();
+    // The template can offer a thinking switch the model never uses; its model card says so.
+    if (llmService.supportsThinking()) recordModelCardReasoning(ctx.model).catch(() => undefined);
 
     // Init can fail from incompatibility or temporary memory pressure. Clear only
     // the link and size, keeping vision metadata so repair remains available.
@@ -233,6 +250,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
       contextLength: settings.contextLength,
       flashAttn: settings.flashAttn,
       speculativeDecoding: settings.speculativeDecoding,
+      speculativeDraftMax: settings.speculativeDraftMax,
       // Store the effective cache type (f16 may be forced for OpenCL) so the
       // banner doesn't show a false mismatch when the user setting differs.
       cacheType: settings.inferenceBackend === INFERENCE_BACKENDS.OPENCL ? 'f16' : settings.cacheType,
@@ -240,10 +258,16 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
     ctx.store.setLoadedSettings(reloadSettings);
 
     ctx.onLoaded(ctx.modelId);
-    ctx.store.setActiveModelId(ctx.modelId);
+    recordSelection(ctx)(ctx.modelId);
   } catch (error) {
+    // A refused switch can leave the previous llama model loaded: it stays the active model.
+    const previous = ctx.store.downloadedModels.find(m => m.id === ctx.loadedTextModelId);
+    if (previous && previous.engine !== 'litert' && llmService.isModelLoaded() && llmService.getLoadedModelPath() === previous.filePath) {
+      recordSelection(ctx)(previous.id);
+      throw error;
+    }
     ctx.onError();
-    ctx.store.setActiveModelId(null); // load FAILED → no active model, consistently (never a stale selection)
+    recordSelection(ctx)(null); // load FAILED → no active model, consistently (never a stale selection)
     throw error;
   } finally {
     ctx.onFinally();
@@ -276,32 +300,57 @@ export async function doLoadImageModel(ctx: ImageLoadContext): Promise<void> {
       ctx.loadedImageModelId &&
       (ctx.loadedImageModelId !== ctx.modelId || ctx.needsThreadReload)
     ) {
-      await onnxImageGeneratorService.unloadModel();
+      if (!(await onnxImageGeneratorService.unloadModel())) {
+        // The model in use is still in memory: keep it as the loaded one and do not load a second
+        // image model on top of it. The caller surfaces this, and a retry can switch again.
+        throw Object.assign(
+          new Error('The image model in use could not be unloaded, so the other one was not loaded. Try again.'),
+          { keepLoaded: true },
+        );
+      }
       ctx.onError(); // resets loadedImageModelId/threads to null
     }
 
     let imgTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    let loadTimedOut = false;
     const timeoutPromise = new Promise<never>((_, reject) => {
       imgTimeoutId = setTimeout(
-        () => reject(new Error('Image model loading timed out')),
+        () => {
+          loadTimedOut = true;
+          reject(new Error('Image model loading timed out'));
+        },
         ctx.timeoutMs,
       );
     });
-
+    const nativeLoad = onnxImageGeneratorService.loadModel(
+      ctx.model.modelPath,
+      ctx.imageThreads,
+      {
+        backend: ctx.model.backend === 'sd' ? 'sd' : 'auto',
+        modelId: ctx.model.id,
+        cpuOnly: ctx.cpuOnly,
+        attentionVariant: ctx.model.attentionVariant,
+        preferGpu: ctx.preferGpu,
+      },
+    );
     try {
-      await Promise.race([
-        onnxImageGeneratorService.loadModel(
-          ctx.model.modelPath,
-          ctx.imageThreads,
-          {
-            backend: 'auto',
-            cpuOnly: ctx.cpuOnly,
-            attentionVariant: ctx.model.attentionVariant,
-            preferGpu: ctx.preferGpu,
-          },
-        ),
-        timeoutPromise,
-      ]);
+      await Promise.race([nativeLoad, timeoutPromise]);
+    } catch (error) {
+      if (loadTimedOut && ctx.model.backend === 'sd') {
+        // A JS timeout cannot stop native model allocation. Retain the residency
+        // lock until it settles, then remove any late context before admitting
+        // another modality. Otherwise that context is resident but unregistered.
+        logger.warn('[Image] SD load timed out; waiting for native cleanup');
+        await nativeLoad.catch(() => {});
+        if (!(await onnxImageGeneratorService.unloadModel())) {
+          // Cleanup failure is not proof that native memory was released. Keep
+          // the existing residency registration/eviction path responsible for it.
+          ctx.onLoaded(ctx.modelId, ctx.imageThreads);
+          throw new Error('The timed-out image model could not be unloaded.');
+        }
+        modelResidencyManager.release('image');
+      }
+      throw error;
     } finally {
       if (imgTimeoutId !== null) clearTimeout(imgTimeoutId);
     }
@@ -309,7 +358,7 @@ export async function doLoadImageModel(ctx: ImageLoadContext): Promise<void> {
     ctx.onLoaded(ctx.modelId, ctx.imageThreads);
     ctx.store.setActiveImageModelId(ctx.modelId);
   } catch (error) {
-    ctx.onError();
+    if (!(error as { keepLoaded?: boolean })?.keepLoaded) ctx.onError();
     throw error;
   } finally {
     ctx.onFinally();

@@ -10,8 +10,13 @@
  * The whisper store tracks a single active model; downloading another switches
  * the active one.
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
+import { SearchField } from '../../components/SearchField';
+import { GROUPED_CARD_ROW } from '../../components/ListGroup';
+import { ModelGrid } from '../../components/ModelGrid';
+import { TouchableOpacity } from '../../components/Touchable';
 import { useFocusEffect } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
 import { ModelCard } from '../../components';
@@ -25,9 +30,13 @@ import {
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING } from '../../constants';
-import { useWhisperStore } from '../../stores';
+import { useWhisperStore, useAppStore } from '../../stores';
 import { useSttDownloadState } from '../../hooks/useSttDownloadState';
+import type { MobileWhisperCatalogModel } from '@offgrid/models';
 import { WHISPER_MODELS } from '../../services';
+import { addCatalogEntry, useWithRemoteCatalog } from '../../stores/modelCatalogStore';
+import { searchWhisperModels } from '../../services/huggingFaceModelBrowser';
+import { findTranscriptionModel, whisperDisplayName } from '../../services/whisperModels';
 import { createStyles as createModelsScreenStyles } from './styles';
 import logger from '../../utils/logger';
 import { RemoteModelOptionsSection } from '../../components/models/RemoteModelOptionsSection';
@@ -35,16 +44,18 @@ import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabe
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
-
-const ENGLISH_MODELS = WHISPER_MODELS.filter(m => m.lang === 'en');
-const MULTI_MODELS = WHISPER_MODELS.filter(m => m.lang === 'multi');
+import { picksAmong } from '../../services/devicePicks';
+import { hardwareService } from '../../services/hardware';
+import { PicksRow, type PickState } from '../../components/models/PicksRow';
+import { isQwenAsrOffered, qwenAsrCardFor, QWEN_ASR_MODEL_ID } from '../../services/qwenAsrModel';
 
 const formatSize = (mb: number): string =>
   mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
 
 interface WhisperCardProps {
-  model: (typeof WHISPER_MODELS)[number];
+  model: MobileWhisperCatalogModel;
   index: number;
+  testID?: string;
   downloadedModelId: string | null;
   presentModelIds: string[];
   downloading: boolean;
@@ -70,6 +81,7 @@ interface WhisperCardProps {
 const WhisperCard: React.FC<WhisperCardProps> = ({
   model,
   index,
+  testID,
   downloadedModelId,
   presentModelIds,
   downloading,
@@ -102,9 +114,10 @@ const WhisperCard: React.FC<WhisperCardProps> = ({
   return (
     <ModelCard
       compact
+      style={GROUPED_CARD_ROW}
       model={{
         id: model.id,
-        name: model.name,
+        name: whisperDisplayName(model),
         author: formatSize(model.size),
         description: model.description,
       }}
@@ -115,7 +128,7 @@ const WhisperCard: React.FC<WhisperCardProps> = ({
       isPaused={paused}
       downloadProgress={downloadProgress}
       downloadBytes={visibleDownloadBytes}
-      testID={`transcription-model-card-${index}`}
+      testID={testID ?? `transcription-model-card-${index}`}
       // Present but not active → tap to use; not present → tap to download.
       onPress={
         downloading || queued || paused
@@ -146,10 +159,32 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const whisperModels = useWithRemoteCatalog('transcription', WHISPER_MODELS);
+  const englishModels = useMemo(() => whisperModels.filter(m => m.lang === 'en'), [whisperModels]);
+  const multiModels = useMemo(() => whisperModels.filter(m => m.lang === 'multi'), [whisperModels]);
   // Reuse the Models screen's shared banner styling so it matches the other tabs.
   const shared = useThemedStyles(createModelsScreenStyles);
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
   const remoteLabels = useActiveRemoteModelLabels();
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<MobileWhisperCatalogModel[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  // Hugging Face search, 350 ms after the last keystroke; only models whisper.rn can run come back.
+  useEffect(() => {
+    let current = true;
+    setResults([]);
+    setSearchError('');
+    if (!query.trim()) { setSearching(false); return; }
+    setSearching(true);
+    const timer = setTimeout(() => {
+      searchWhisperModels(query.trim())
+        .then(rows => { if (current) setResults(rows.filter(row => !whisperModels.some(model => model.id === row.id))); })
+        .catch(e => { if (current) setSearchError(String(e.message)); })
+        .finally(() => { if (current) setSearching(false); });
+    }, 350);
+    return () => { current = false; clearTimeout(timer); };
+  }, [query, whisperModels]);
 
   const {
     downloadedModelId,
@@ -188,6 +223,9 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
 
   const handleDownload = useCallback(
     (id: string) => {
+      // A search result joins the catalog first, so download, pickers and Fastest settings see it.
+      const found = results.find(model => model.id === id);
+      if (found) addCatalogEntry('transcription', found);
     // The store owns downloadingId (set/cleared in downloadModel), so a download
     // started here — or from the chat voice button — shows progress on this tab.
       remoteServerManager.clearActiveRemoteMediaModel('transcription');
@@ -195,7 +233,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         logger.error('[Transcription] download failed:', err),
       );
     },
-    [downloadModel],
+    [downloadModel, results],
   );
 
   const handleSelect = useCallback(
@@ -213,7 +251,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
       setAlertState(
         showAlert(
           'Remove Transcription Model',
-          `Delete "${WHISPER_MODELS.find(model => model.id === id)?.name ?? id}"? This will free up about ${formatSize(WHISPER_MODELS.find(model => model.id === id)?.size ?? 0)}.`,
+          `Delete "${findTranscriptionModel(whisperModels, id)?.name ?? id}"? This will free up about ${formatSize(findTranscriptionModel(whisperModels, id)?.size ?? 0)}.`,
           [
       { text: 'Cancel', style: 'cancel' },
             {
@@ -228,12 +266,38 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         ),
       );
     },
-    [deleteModelById],
+    [deleteModelById, whisperModels],
   );
 
+  // Fast, Balanced and Best by the shared rule. Multilingual models only: they work for everyone.
+  // Re-read when the device reading lands, so picks are never worked out for the fallback RAM.
+  const deviceRam = useAppStore(state => state.deviceInfo?.totalMemory);
+  const speechPicks = useMemo(
+    () => picksAmong(multiModels, model => ({ id: model.id, sizeBytes: model.size * 1e6 }), hardwareService.getTotalMemoryGB()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deviceRam, multiModels],
+  );
+  // Qwen3-ASR, where this platform runs it and the phone memory guard admits it.
+  const asrModel = useMemo(
+    () => (isQwenAsrOffered(hardwareService.getTotalMemoryGB()) ? qwenAsrCardFor(QWEN_ASR_MODEL_ID) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deviceRam],
+  );
+  // A pick is shown once, in the row above; the list leaves out that exact model.
+  const pickedIds = new Set(speechPicks.map(({ item }) => item.id));
+  const speechPickState = (id: string): PickState => {
+    if (presentModelIds.includes(id)) {
+      return downloadedModelId === id ? { kind: 'active' } : { kind: 'use', onUse: () => handleSelect(id) };
+    }
+    const state = downloadStateFor(id);
+    if (state?.downloading || state?.queued) return { kind: 'downloading', progress: state.progress ?? 0 };
+    return { kind: 'download', onDownload: () => handleDownload(id) };
+  };
+
   const renderWhisperCard = (
-    model: (typeof WHISPER_MODELS)[number],
+    model: MobileWhisperCatalogModel,
     index: number,
+    testID?: string,
   ) => {
     const state = downloadStateFor(model.id);
     return (
@@ -241,6 +305,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         key={model.id}
         model={model}
         index={index}
+        testID={testID}
         downloadedModelId={downloadedModelId}
         presentModelIds={presentModelIds}
         downloading={state?.downloading ?? false}
@@ -279,7 +344,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         <Icon
           name={remoteLabels.transcription ? 'cloud' : 'shield'}
           size={11}
-          color={colors.trending}
+          color={colors.textMuted}
         />
         <Text style={shared.deviceBannerText}>
           {showRemoteModels && remoteLabels.transcription
@@ -298,11 +363,51 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         <RemoteModelOptionsSection category="transcription" />
       )}
 
+      <SearchField
+        style={styles.searchField}
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search Hugging Face"
+        clearLabel="Clear speech model search"
+        testID="speech-search-input"
+      />
+      {query.trim() ? (
+        <>
+          {searching ? <Text style={styles.status}>Searching…</Text> : null}
+          {!searching && !searchError && results.length === 0 ? (
+            <Text style={styles.status}>No models this phone can run. Try another name.</Text>
+          ) : null}
+          {searchError ? <Text style={styles.error}>{searchError}</Text> : null}
+          {results.length > 0 && (
+            <ModelGrid style={styles.group}>{results.map((m, i) => renderWhisperCard(m, whisperModels.length + i))}</ModelGrid>
+          )}
+        </>
+      ) : null}
+
+      <PicksRow testID="speech-picks" items={speechPicks.map(({ slot, item }) => ({
+        slot,
+        name: item.name,
+        sizeBytes: item.size * 1e6,
+        state: speechPickState(item.id),
+      }))} />
+
       <Text style={styles.sectionLabel}>English only</Text>
-      {ENGLISH_MODELS.map((m, i) => renderWhisperCard(m, i))}
+      <ModelGrid style={styles.group}>{englishModels.map((m, i) => renderWhisperCard(m, i))}</ModelGrid>
 
       <Text style={styles.sectionLabel}>Multilingual - 99 languages</Text>
-      {MULTI_MODELS.map((m, i) => renderWhisperCard(m, ENGLISH_MODELS.length + i))}
+      {/* The card keeps its catalogue position as its index, so a card means the same model whatever the picks are. */}
+      <ModelGrid style={styles.group}>
+        {multiModels.map((m, i) => (pickedIds.has(m.id) ? null : renderWhisperCard(m, englishModels.length + i)))}
+      </ModelGrid>
+
+      {asrModel ? (
+        <>
+          <Text style={styles.sectionLabel}>Multilingual - 30 languages</Text>
+          <ModelGrid style={styles.group}>
+            {renderWhisperCard(asrModel, whisperModels.length, 'transcription-model-card-qwen3-asr')}
+          </ModelGrid>
+        </>
+      ) : null}
 
       <CustomAlert visible={alertState.visible} title={alertState.title}
         message={alertState.message} buttons={alertState.buttons}
@@ -314,10 +419,18 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
   ({
     flex: { flex: 1 },
-    content: { paddingHorizontal: SPACING.md, paddingTop: SPACING.xs, paddingBottom: SPACING.xxl },
+    group: { marginBottom: SPACING.md },
+    searchField: { marginBottom: SPACING.md },
+    content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xs, paddingBottom: SPACING.xxl },
     sectionLabel: {
       ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted,
       letterSpacing: 0.3, marginBottom: SPACING.sm, marginTop: SPACING.xs,
     },
     error: { ...TYPOGRAPHY.bodySmall, color: colors.error, textAlign: 'center' as const, marginBottom: SPACING.md },
+    status: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, marginBottom: SPACING.sm },
+    search: {
+      ...TYPOGRAPHY.body, color: colors.text, backgroundColor: colors.surfaceLight,
+      borderColor: colors.border, borderWidth: 1, borderRadius: SPACING.sm,
+      paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, marginBottom: SPACING.sm,
+    },
   });

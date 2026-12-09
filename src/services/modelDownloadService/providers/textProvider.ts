@@ -17,11 +17,15 @@ import { huggingFaceService } from '../../huggingface';
 import { hardwareService } from '../../hardware';
 import { useAppStore } from '../../../stores';
 import { useDownloadStore, isActiveStatus, DownloadEntry } from '../../../stores/downloadStore';
+import { jobBytesDownloaded } from '../../../utils/downloadStatus';
 import logger from '../../../utils/logger';
+import { failureDetails } from '../../../utils/downloadErrors';
 import { mapStoreStatus } from '../storeStatus';
 import { uniformDownloadId } from '../uniformId';
-import { startModelDownload } from '../../startModelDownload';
+import { selectArrivedChatModel, startModelDownload } from '../../startModelDownload';
+import { restartNeverStarted } from '../../queuedStarts';
 import type { DownloadParams } from '../../backgroundDownloadTypes';
+import type { ModelFile } from '../../../types';
 import type { DownloadProvider, ModelDownload } from '../types';
 
 const TEXT_CAPABILITIES = {
@@ -43,15 +47,24 @@ const findEntry = (modelKey: string): DownloadEntry | undefined =>
 /** iOS re-start: foreground URLSession can't resume, so re-issue the download from
  *  scratch. It flows through startDownload's 3-slot cap (queued if full). Shared by
  *  retry (one model) and reconcile (every interrupted model on relaunch). */
+/** The weights' size and, for a split model, the parts saved with its download (whose sum is the
+ *  model's size); a single file keeps the size it was saved with. */
+function weightsFrom(meta: Record<string, any> | null, savedSize: number): Pick<ModelFile, 'parts' | 'size'> {
+  const parts = meta?.parts as ModelFile['parts'];
+  return parts?.length ? { parts, size: parts.reduce((total, part) => total + part.size, 0) } : { size: savedSize };
+}
+
 async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
+  const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
   const mmProjFile = entry.mmProjFileName && entry.mmProjFileSize && meta?.mmProjDownloadUrl
     ? { name: entry.mmProjFileName, size: entry.mmProjFileSize, downloadUrl: meta.mmProjDownloadUrl }
     : undefined;
   const file = {
-    name: entry.fileName, size: entry.totalBytes, quantization: entry.quantization,
+    name: entry.fileName, quantization: entry.quantization,
     downloadUrl: huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName),
     ...(mmProjFile ? { mmProjFile } : {}),
+    ...weightsFrom(meta, entry.totalBytes),
   };
   // Immediate feedback: mark the entry queued so its card shows "queued" instead of staying "failed"
   // while the re-issued download waits for a free concurrency slot (device 2026-07-15: a retried item
@@ -59,22 +72,30 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   // downloadId; the re-issue below still restores it.
   if (entry.downloadId) useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
   const info = await modelManager.downloadModelBackground(entry.modelId, file);
-  reattach(info.downloadId);
+  reattach(info.downloadId, chooseOnArrival);
 }
+
+/** Whether a download starting now may choose the model it brings: only when no chat model is chosen
+ *  as it starts, as startModelDownload decides. Unloading a model while it downloads is not undone. */
+const mayChooseOnArrival = (): boolean => useAppStore.getState().activeModelId === null;
 
 /** Re-attach the finalizer to a retried text download (move+register+persist on
  *  complete, mark failed on error) — the same recovery the manager used. */
-function reattach(downloadId: string): void {
+function reattach(downloadId: string, chooseOnArrival: boolean): void {
   modelManager.watchDownload(
     downloadId,
     async () => {
       const models = await modelManager.getDownloadedModels();
       useAppStore.getState().setDownloadedModels(models);
       const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? '';
+      // A retried model arrives as a first download does: chosen when no chat model is, so the
+      // messages that waited for it go. Before, the chat said "No Model Selected" and they never went.
+      const arrived = models.find(model => model.id === modelKey);
+      if (arrived && chooseOnArrival) selectArrivedChatModel(arrived);
       if (modelKey) useDownloadStore.getState().remove(modelKey);
     },
     (error: Error) => {
-      useDownloadStore.getState().setStatus(downloadId, 'failed', { message: error.message });
+      useDownloadStore.getState().setStatus(downloadId, 'failed', failureDetails(error));
     },
   );
 }
@@ -95,7 +116,7 @@ export const textProvider: DownloadProvider = {
       out.push({
         id: uniformDownloadId('text', e.modelKey), modelType: 'text', name: e.fileName || e.modelId,
         sizeBytes: e.combinedTotalBytes || e.totalBytes,
-        bytesDownloaded: e.bytesDownloaded + (e.mmProjBytesDownloaded ?? 0),
+        bytesDownloaded: jobBytesDownloaded(e),
         progress: e.progress, status: mapStoreStatus(e.status),
         capabilities: { ...TEXT_CAPABILITIES, pause: isActiveStatus(e.status) && e.status !== 'processing', resume: e.status === 'paused' }, error: e.errorMessage,
       });
@@ -149,10 +170,20 @@ export const textProvider: DownloadProvider = {
   async retry(id: string): Promise<void> {
     const entry = findEntry(keyOf(id));
     if (!entry) return;
+    // Never reached the downloader (refused for space): nothing to resume, so it starts again.
+    if (await restartNeverStarted(entry)) return;
+    if (entry.errorCode === 'finalize_failed' && entry.downloadId) {
+      // The download finished and saving it failed: save it again from the bytes on disk. The native
+      // row is completed, so a native retry refused it and the person had to download it all again.
+      useDownloadStore.getState().setStatus(entry.downloadId, 'processing');
+      reattach(entry.downloadId, mayChooseOnArrival());
+      return;
+    }
     if (Platform.OS === 'android') {
       // Android resumes the existing WorkManager job in place, so it genuinely needs the live
       // downloadId to reattach to.
       if (!entry.downloadId) return;
+      const chooseOnArrival = mayChooseOnArrival();
       useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
       await backgroundDownloadService.retryDownload(entry.downloadId);
       if (entry.mmProjDownloadId && entry.mmProjStatus === 'failed') {
@@ -160,7 +191,7 @@ export const textProvider: DownloadProvider = {
         await backgroundDownloadService.retryDownload(entry.mmProjDownloadId).catch(() => {});
         modelManager.resetMmProjForRetry(entry.downloadId);
       }
-      reattach(entry.downloadId);
+      reattach(entry.downloadId, chooseOnArrival);
     } else {
       // iOS re-issues from scratch (foreground URLSession can't resume) — it rebuilds the download
       // from the entry's metadata and does NOT need a downloadId. A failed/rehydrated entry can lose
@@ -203,15 +234,15 @@ export const textProvider: DownloadProvider = {
     // native row, so this is the only way it re-enters the store and auto-starts as a slot frees.
     const meta = params.metadataJson ? safeJson(params.metadataJson) : null;
     const mmProjFile = meta?.mmProjFileName && meta?.mmProjDownloadUrl
-      ? { name: meta.mmProjFileName, size: params.combinedTotalBytes && params.totalBytes ? params.combinedTotalBytes - params.totalBytes : 0, downloadUrl: meta.mmProjDownloadUrl }
+      ? { name: meta.mmProjFileName, size: meta.mmProjFileSize ?? (params.combinedTotalBytes && params.totalBytes ? params.combinedTotalBytes - params.totalBytes : 0), downloadUrl: meta.mmProjDownloadUrl }
       : undefined;
     const file = {
       name: params.fileName,
-      size: params.totalBytes ?? 0,
       quantization: params.quantization ?? 'Unknown',
       downloadUrl: params.url,
       sha256: params.sha256,
       ...(mmProjFile ? { mmProjFile } : {}),
+      ...weightsFrom(meta, params.totalBytes ?? 0),
     };
     await startModelDownload(params.modelId, file, {
       autoSelectIfEmpty: true,

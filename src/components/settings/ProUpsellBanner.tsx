@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, Image } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { AnimatedEntry } from '../AnimatedEntry';
 import { Button } from '../Button';
+import { AnimatedPressable } from '../AnimatedPressable';
 import { selectHasProAccess } from '../../stores/proAccessSlice';
 import { useAppStore } from '../../stores';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -10,21 +12,16 @@ import type { ThemeColors, ThemeShadows } from '../../theme';
 import {
   SPACING,
   TYPOGRAPHY,
-  OFF_GRID_DESKTOP_BENEFIT,
-  OFF_GRID_DESKTOP_URL,
 } from '../../constants';
-import { withUtm } from '../../utils/utm';
+import { useOtherProduct } from '../../hooks/useOtherProduct';
 import { getPricingCopy } from '../../utils/proPricing';
-
-const FEATURE_ROWS = [
-  [{ icon: 'layers', label: 'AMBIENT' }, { icon: 'sunrise', label: 'PROACTIVE' }],
-  [{ icon: 'shield', label: 'PRIVATE' }, { icon: 'refresh-cw', label: 'LIVE SYNC' }],
-];
 
 interface Props {
   /** Re-trigger the entrance animation when the screen regains focus. */
   trigger: number;
   onGetPro: () => void;
+  /** Bought already: opens the key field, without going through the checkout page. */
+  onEnterKey: () => void;
 }
 
 /**
@@ -32,8 +29,8 @@ interface Props {
  * (hidden once Pro is active or the banner is dismissed). Flat, token-only, and
  * weights <= 400 per docs/design.
  */
-export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro }) => {
-  const { colors } = useTheme();
+export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro, onEnterKey }) => {
+  const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
   // A saved credential may need device reactivation, but it is never an upsell.
   // Debug access and active Pro features remain separate projections.
@@ -44,6 +41,8 @@ export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro }) => {
   );
   const dismiss = useAppStore((s) => s.setProBannerDismissed);
   const pricing = getPricingCopy();
+  // Get the desktop app, or Open it when one is already paired (the shared rule).
+  const desktop = useOtherProduct('pro-upsell')('desktop');
 
   if (!show) return null;
 
@@ -52,46 +51,51 @@ export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro }) => {
       <View style={styles.card}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Off Grid AI Pro</Text>
+            <View style={styles.titleRow}>
+              <Image
+                source={isDark ? require('../../assets/home-logo-dark.png') : require('../../assets/home-logo-light.png')}
+                style={styles.logo}
+                accessibilityIgnoresInvertColors
+              />
+              <Text style={styles.title}>Off Grid AI Pro</Text>
+            </View>
             <Text style={styles.desc}>
-              Your private AI stays current across your devices with live sync.
+              Keep your work in context with memory, Sync, and actions you approve.
             </Text>
           </View>
           <TouchableOpacity
             onPress={() => dismiss(true)}
             style={styles.close}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss Pro offer"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Icon name="x" size={16} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.grid}>
-          {FEATURE_ROWS.map((row, i) => (
-            <View key={i} style={styles.row}>
-              {row.map((f) => (
-                <View key={f.label} style={styles.item}>
-                  <View style={styles.iconWrap}>
-                    <Icon name={f.icon} size={16} color={colors.primary} />
-                  </View>
-                  <Text style={styles.label}>{f.label}</Text>
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
+        <Button title={pricing.cta} variant="hero" size="small" onPress={onGetPro} style={styles.cta} />
 
-        <Button title={pricing.cta} variant="primary" onPress={onGetPro} style={styles.cta} />
-
-        <TouchableOpacity
-          style={styles.desktopLink}
-          onPress={() => Linking.openURL(withUtm(OFF_GRID_DESKTOP_URL, 'pro-upsell')).catch(() => {})}
-          accessibilityRole="link"
-          accessibilityLabel="Get Off Grid AI Desktop"
+        <AnimatedPressable
+          style={[styles.linkRow, styles.desktopLink]}
+          onPress={onEnterKey}
+          accessibilityRole="button"
+          accessibilityLabel="I have a license key"
+          testID="pro-upsell-enter-key"
         >
-          <Icon name="monitor" size={14} color={colors.textMuted} />
-          <Text style={styles.desktopLinkText}>{OFF_GRID_DESKTOP_BENEFIT}</Text>
-        </TouchableOpacity>
+          <Text style={styles.linkText}>I have a license key</Text>
+          <Icon name="key" size={16} color={colors.primary} />
+        </AnimatedPressable>
+
+        <AnimatedPressable
+          style={[styles.linkRow, styles.desktopLink]}
+          onPress={desktop.onPress}
+          accessibilityRole={desktop.external ? 'link' : 'button'}
+          accessibilityLabel={desktop.label}
+        >
+          <Text style={styles.linkText}>{desktop.label}</Text>
+          <Icon name={desktop.icon} size={16} color={colors.primary} />
+        </AnimatedPressable>
       </View>
     </AnimatedEntry>
   );
@@ -99,7 +103,7 @@ export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro }) => {
 
 const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   card: {
-    borderRadius: 12,
+    borderRadius: 8,
     marginBottom: SPACING.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -113,36 +117,31 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     padding: SPACING.lg,
     paddingBottom: SPACING.md,
   },
+  titleRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: SPACING.xs },
+  logo: { width: 28, height: 28, borderRadius: 6, marginRight: SPACING.sm },
   headerText: { flex: 1, marginRight: SPACING.md },
-  title: { ...TYPOGRAPHY.h1, color: colors.primary, marginBottom: SPACING.xs },
+  title: { ...TYPOGRAPHY.h2, color: colors.text },
   desc: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, lineHeight: 18 },
-  close: { padding: SPACING.xs },
-  grid: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md, gap: SPACING.sm },
-  row: { flexDirection: 'row' as const, gap: SPACING.sm },
-  item: { flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.sm },
-  iconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  label: { ...TYPOGRAPHY.label, color: colors.text, letterSpacing: 0.5 },
-  cta: { margin: SPACING.lg, marginTop: SPACING.sm },
-  desktopLink: {
+  close: { padding: SPACING.xs, minWidth: 44, minHeight: 44, alignItems: 'center' as const },
+  cta: { marginHorizontal: SPACING.lg, marginBottom: SPACING.md },
+  linkRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: SPACING.xs,
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.lg,
-    marginTop: -SPACING.xs,
+    justifyContent: 'space-between' as const,
+    gap: SPACING.sm,
+    minHeight: 44,
+    paddingVertical: SPACING.sm,
   },
-  desktopLinkText: {
+  linkText: {
     ...TYPOGRAPHY.bodySmall,
-    color: colors.textMuted,
-    flexShrink: 1,
-    textAlign: 'center' as const,
+    color: colors.primary,
+    textDecorationLine: 'underline' as const,
+    flex: 1,
+  },
+  desktopLink: {
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
 });

@@ -17,11 +17,8 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {}, useIsFocused: () => true,
-}));
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 // The exact device shape (part37): the model answers with its reasoning instead of a prompt. No <think>
 // tags, so cleanEnhancedPrompt cannot strip it — it flows straight into the image request as the prompt.
@@ -33,7 +30,7 @@ const CLEAN_PROMPT = 'a photorealistic tabby cat sitting in a sunlit garden, sha
 
 describe('T072 (rendered) — enhancement reasoning must not become the image prompt (DEV-B30)', () => {
   it('shows the clean rewrite as the enhanced prompt, not the model reasoning chain', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.render();
 
     await h.placeImageModel({ backend: 'coreml' });
@@ -57,10 +54,17 @@ describe('T072 (rendered) — enhancement reasoning must not become the image pr
     // a real rendered surface, so a no-op can't fake a pass).
     await h.rtl.waitFor(() => { expect(h.view!.queryByText('Enhanced prompt')).not.toBeNull(); }, { timeout: 6000 });
 
+    // The row has no collapsed preview any more: open the "Enhanced prompt" row to read the prompt.
+    const enhancedRow = h.view!
+      .getAllByTestId('thinking-block-toggle')
+      .find(t => h.rtl.within(t).queryByText('Enhanced prompt') != null)!;
+    h.rtl.fireEvent.press(enhancedRow);
+
     // SPEC (UI layer): the enhanced prompt the user sees is the clean rewrite. RED on HEAD: enhancement
     // leaves thinking on → the reasoning dump ("Thinking Process:…") is what renders as the prompt.
     expect(h.view!.queryByText(/Thinking Process/i)).toBeNull();
-    // And the clean rewrite is the one shown (its preview text renders).
-    expect(h.view!.queryByText(/photorealistic tabby cat/i)).not.toBeNull();
+    // And the clean rewrite is the one shown, inside the opened row.
+    const shown = h.view!.getAllByTestId('thinking-block-content');
+    expect(shown.some(c => h.rtl.within(c).queryByText(/photorealistic tabby cat/i) != null)).toBe(true);
   });
 });

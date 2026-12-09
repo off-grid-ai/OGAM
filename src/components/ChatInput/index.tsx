@@ -1,5 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Animated, Platform, ActionSheetIOS } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useStopTapGuard } from './useStopTapGuard';
+import { View, Text, TextInput, Animated, Platform, ActionSheetIOS } from 'react-native';
+import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { GodIcon } from '../GodIcon';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -11,34 +13,61 @@ import { triggerHaptic } from '../../utils/haptics';
 import logger from '../../utils/logger';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../CustomAlert';
 import { createStyles, PILL_ICON_SIZE, ANIM_DURATION_IN, ANIM_DURATION_OUT } from './styles';
-import { QueueRow } from './Toolbar';
+import { QueueRow, type QueueActions, type QueueView } from './Toolbar';
 import { AttachmentPreview, useAttachments } from './Attachments';
 import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
-import { QuickSettingsPopover, AttachPickerPopover } from './Popovers';
+import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
 import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
+import { hardwareEnterSends, hardwareKeyboardConnected, insertedLineBreak, lastEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
+import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
+import { ReadinessLine } from '../ReadinessLine';
+import { useReadinessAction } from '../../hooks/useReadinessAction';
+import { useMicPermissionDenied } from '../../hooks/useMicPermissionDenied';
+import { useRemoteServerStore } from '../../stores/remoteServerStore';
+import { remoteServerCapabilities } from '../../types/remoteServer';
 import { useUiModeStore } from '../../stores';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
+import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
+import { videoSeam } from '../../bootstrap/videoSeam';
+import { hardwareService } from '../../services/hardware';
+import { bestInstalledVideoModel, videoPacksForPhone } from '../../services/phoneVideoPacks';
 import { AppSheet } from '../AppSheet';
 import { Button } from '../Button';
+import { StyleRow } from '../MediaStyles/StyleRow';
+import { NEW_CHAT_STYLE_KEY, useMediaStyleStore } from '../../stores/mediaStyleStore';
+import { useNextMessageStore } from '../../stores/nextMessageStore';
+import { useChatStore } from '../../stores/chatStore';
+import { NextMessageChip } from './NextMessageChip';
 
 type AssistantAvailability = 'no-pro' | 'needs-sync' | 'unavailable' | 'ready';
 
 interface ChatInputProps {
-  onSend: (message: string, attachments?: MediaAttachment[], imageMode?: ImageModeState, assistantEnabled?: boolean) => void;
+  /** `sendNow`: while a reply runs, stop it and send this message at once instead of queueing it. */
+  onSend: (message: string, attachments?: MediaAttachment[], imageMode?: ImageModeState, assistantEnabled?: boolean, sendNow?: boolean) => void;
   onStop?: () => void;
   disabled?: boolean;
   isGenerating?: boolean;
   placeholder?: string;
   supportsVision?: boolean;
   conversationId?: string | null;
+  /** Space under the bar for the home indicator or nav bar; the composer's box runs down through it. */
+  bottomInset?: number;
   imageModelLoaded?: boolean;
   onImageModeChange?: (mode: ImageModeState) => void;
+  /** Opened to make pictures or clips: the composer turns that mode on once, through the same checks as
+   *  its own switch (no model, no Pro and too little memory each get their usual next step). */
+  startMode?: 'image' | 'video';
+  /** Video is Pro. Called instead of turning video on when Pro is not active. */
+  onVideoUpgrade?: () => void;
+  /** Opens the screen where a computer is paired. Offered when no video model is reachable. */
+  onFindComputer?: () => void;
+  /** Opens the video models to download one. Offered instead when this phone can run one. */
+  onGetVideoModel?: () => void;
   onOpenSettings?: () => void;
-  queueCount?: number;
-  queuedTexts?: string[];
-  onClearQueue?: () => void;
+  queue?: QueueView;
+  queueActions?: QueueActions;
   onToolsPress?: () => void;
   enabledToolCount?: number;
   supportsToolCalling?: boolean;
@@ -62,6 +91,12 @@ interface ChatInputProps {
   onAssistantEnableTools?: () => boolean;
   assistantSelected?: boolean;
   onAssistantSelectedChange?: (selected: boolean) => void;
+  /** Can the chat answer: no model, or its computer is asleep. Shown above the field with its step. */
+  readiness?: Readiness;
+  /** Try the asleep computer again. */
+  onReadinessRetry?: () => void;
+  /** Opens the model picker (the step for a model that cannot see pictures or use tools). */
+  onChooseModel?: () => void;
 }
 
 const IMAGE_MODE_CYCLE: ImageModeState[] = ['auto', 'force', 'disabled'];
@@ -116,11 +151,19 @@ const buildNoVisionAlert = (opts: {
   if (opts.needsRepair) {
     return showAlert(
       'Vision File Missing',
-      'This model supports vision, but its vision file has not been installed.\n\nOpen Download Manager and tap the wrench next to the model to download it.',
+      'This model supports vision, but its vision file has not been installed.\n\nOpen Downloads and tap the wrench next to the model to download it.',
       [
         { text: 'Cancel', onPress: opts.dismiss },
         ...(opts.onRepairVision
-          ? [{ text: 'Go to Download Manager', onPress: () => { opts.dismiss(); opts.onRepairVision!(); } }]
+          ? [
+              {
+                text: 'Open Downloads',
+                onPress: () => {
+                  opts.dismiss();
+                  opts.onRepairVision!();
+                },
+              },
+            ]
           : [{ text: 'OK' }]),
       ],
     );
@@ -143,12 +186,16 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   supportsVision = false,
   visionNeedsRepair = false,
   conversationId,
+  bottomInset = 0,
   imageModelLoaded = false,
   onImageModeChange,
+  startMode,
+  onVideoUpgrade,
+  onFindComputer,
+  onGetVideoModel,
   onOpenSettings: _onOpenSettings,
-  queueCount = 0,
-  queuedTexts = [],
-  onClearQueue,
+  queue,
+  queueActions,
   onToolsPress,
   enabledToolCount = 0,
   supportsToolCalling = false,
@@ -165,10 +212,34 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   onAssistantEnableTools,
   assistantSelected,
   onAssistantSelectedChange,
+  readiness,
+  onReadinessRetry,
+  onChooseModel,
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [message, setMessage] = useState('');
+  // The suggested next message for this chat, while it still follows the chat's last reply.
+  const suggestionsOn = useAppStore(state => state.settings.chatSuggestions !== false);
+  const nextMessage = useNextMessageStore(state =>
+    conversationId ? state.byConversation[conversationId] : undefined,
+  );
+  // Read the chat's last message only while there is a suggestion to check, so the composer never
+  // touches a long chat's messages otherwise.
+  const lastMessageId = useChatStore(state =>
+    conversationId && nextMessage
+      ? state.conversations.find(conversation => conversation.id === conversationId)?.messages.at(-1)?.id
+      : undefined,
+  );
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  // A Scribe fix or Improve pick rewrites the text in code, where the field reports no new
+  // selection: move ours to the caret it hands back, or a later Improve acts on a stale range.
+  const applyScribeChange = useCallback((next: string, caret: number) => {
+    setMessage(next);
+    setSelection({ start: caret, end: caret });
+  }, []);
+  // Focus draws light to the field (brand: its edge glows while you are inside it).
+  const [isFocused, setIsFocused] = useState(false);
   const [localAssistantEnabled, setLocalAssistantEnabled] = useState(false);
   const assistantEnabled = assistantSelected ?? localAssistantEnabled;
   const setAssistantEnabled = (selected: boolean) => {
@@ -178,8 +249,41 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [assistantTransitioning, setAssistantTransitioning] = useState(false);
   const [assistantGateOpen, setAssistantGateOpen] = useState(false);
   const [imageMode, setImageMode] = useState<ImageModeState>('auto');
+  // Image or video mode shows the styles for that kind; the chat remembers the one it chose.
+  const styleKind = imageMode === 'force' ? 'image' : imageMode === 'video' ? 'video' : null;
+  const styleChatKey = conversationId ?? NEW_CHAT_STYLE_KEY;
+  const chosenStyle = useMediaStyleStore(state =>
+    styleKind ? state.byChat[styleChatKey]?.[styleKind] : undefined,
+  );
+  const setChatStyle = useMediaStyleStore(state => state.setStyle);
+  // A pick folds the row to the line that names it; turning the mode off and on, or Clear, opens it again.
+  const [stylesShown, setStylesShown] = useState(true);
+  useEffect(() => {
+    if (styleKind) setStylesShown(true);
+  }, [styleKind]);
+  const pickStyle = (kind: 'image' | 'video', styleId: string | null) => {
+    setChatStyle(styleChatKey, kind, styleId);
+    setStylesShown(!styleId);
+  };
   const [voiceInteractionMode, setVoiceInteractionMode] = useState<VoiceRecordInteractionMode>('idle');
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
+  // What the person just tried and could not do (camera off, no image model, a model that cannot see
+  // pictures or use tools): one line above the field with the step, until they act or it is fixed.
+  const [blocked, setBlocked] = useState<Readiness | null>(null);
+  useEffect(() => setBlocked(null), [supportsVision, supportsToolCalling, imageModelLoaded]);
+  const micDenied = useMicPermissionDenied();
+  const runReadiness = useReadinessAction({
+    onChooseModel,
+    onRetry: onReadinessRetry,
+    onAllowed: granted => {
+      if (granted) setBlocked(null);
+    },
+  });
+  const shownReadiness =
+    (readiness && !readiness.ready ? readiness : null) ??
+    blocked ??
+    // A refused microphone is a choice the person made: the crossed-out mic says why, and how to undo it.
+    (micDenied ? permissionReadiness('microphone', 'blocked') : null);
   const quickSettings = useKeyboardAwarePopover();
   const attachPicker = useKeyboardAwarePopover();
   const voicePicker = useKeyboardAwarePopover();
@@ -203,7 +307,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   }, []);
 
-  const { attachments, removeAttachment, clearAttachments, handlePickImage, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState);
+  const { attachments, removeAttachment, clearAttachments, handlePickImage, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
   attachmentsRef.current = attachments;
   const interfaceMode = useUiModeStore((s) => s.interfaceMode);
   const isAudioMode = interfaceMode === 'audio';
@@ -223,19 +327,37 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     addAudioAttachment,
     clearAttachments,
     onHaptic: () => triggerHaptic('impactMedium'),
-    appendTranscript: (text) => setMessage(prev => {
-      const prefix = prev.trim() ? `${prev.trim()} ` : '';
-      return prefix + text;
-    }),
+    appendTranscript: heard => {
+      const text = callHook<string>(HOOKS.dictationFormat, heard, 'plain') ?? heard;
+      setMessage(prev => {
+        const prefix = prev.trim() ? `${prev.trim()} ` : '';
+        return prefix + text;
+      });
+    },
   });
 
-  const { isRecording, isModelLoading, isStartingRecording, isTranscribing, partialResult, error, voiceAvailable, isAwaitingSpeech, startRecording, stopRecording, cancelRecording } = useVoiceInput({
+  const {
+    isRecording,
+    isModelLoading,
+    isStartingRecording,
+    isTranscribing,
+    partialResult,
+    error,
+    transcriptionNotice,
+    voiceAvailable,
+    isAwaitingSpeech,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+  } = useVoiceInput({
     conversationId,
     interfaceMode,
     onTranscript: voiceHandlers.onTranscript,
     onAudioAttachment: voiceHandlers.onAudioAttachment,
     onAutoSend: voiceHandlers.onAutoSend,
-  });
+  });  // The mic takes Stop's place when a reply ends; a late Stop tap must not start recording.
+  const { start: startRecordingAfterStop, resting: micResting } = useStopTapGuard(isGenerating, startRecording);
+
   const voiceProcessingState = deriveVoiceProcessingState({
     isRecording,
     isModelLoading,
@@ -260,12 +382,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const canSend = (message.trim().length > 0 || attachments.length > 0) && !disabled;
 
-  const handleSend = () => {
-    logger.log(`[COMPOSER-SM] handleSend canSend=${canSend} disabled=${disabled} hasText=${message.trim().length > 0} attachments=${attachments.length} imageMode=${imageMode}`);
+  /** `sendNow` (long-press while a reply runs): the reply stops and this message goes at once. */
+  const handleSend = (sendNow = false) => {
+    logger.log(`[COMPOSER-SM] handleSend canSend=${canSend} disabled=${disabled} hasText=${message.trim().length > 0} attachments=${attachments.length} imageMode=${imageMode} sendNow=${sendNow}`);
     if (!canSend) return;
     triggerHaptic('impactMedium');
     const outgoingAttachments = attachments.length > 0 ? attachments : undefined;
-    if (assistantEnabled) {
+    if (sendNow) {
+      onSend(message.trim(), outgoingAttachments, imageMode, assistantEnabled || undefined, true);
+    } else if (assistantEnabled) {
       onSend(message.trim(), outgoingAttachments, imageMode, true);
     } else {
       onSend(message.trim(), outgoingAttachments, imageMode);
@@ -279,10 +404,33 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     setMessage('');
     clearAttachments();
     inputRef.current?.focus();
-    if (imageMode === 'force') {
+    if (imageMode === 'force' || imageMode === 'video') {
       setImageMode('auto');
       onImageModeChange?.('auto');
     }
+  };
+
+  // Enter on a hardware keyboard (DeX, an iPad keyboard) sends; Shift+Enter and the on-screen return key add a line.
+  // Asked each time the field gets focus: a keyboard is plugged in or taken away between messages, not mid-word.
+  const hardwareKeyboard = useRef(false);
+  const handleFocus = () => {
+    setIsFocused(true);
+    hardwareKeyboardConnected()
+      .then(connected => { hardwareKeyboard.current = connected; })
+      .catch(() => { hardwareKeyboard.current = false; });
+  };
+  const handleChangeText = (next: string) => {
+    if (hardwareKeyboard.current && insertedLineBreak(message, next)) {
+      // Take the line break at once, as the field always has: holding it back while the platform answers
+      // lets the keyboard re-type the word it was composing. Then a hardware Enter sends the text as it
+      // was before the break (this render's handleSend); Shift+Enter and the on-screen key keep the line.
+      setMessage(next);
+      void lastEnter().then(source => {
+        if (hardwareEnterSends(source)) handleSend();
+      });
+      return;
+    }
+    setMessage(next);
   };
 
   const handleImageModeToggle = () => {
@@ -292,7 +440,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (!imageModelLoaded) {
       const { downloadedImageModels, setActiveImageModelId } = useAppStore.getState();
       if (downloadedImageModels.length === 0) {
-        setAlertState(showAlert('No Image Model', 'Download an image generation model from the Models screen to enable this feature.', [{ text: 'OK' }]));
+        setBlocked(modelReadiness({ need: 'image', ready: false }));
         quickSettings.hide();
         return;
       }
@@ -303,9 +451,106 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     onImageModeChange?.(newMode);
   };
 
+  /** No video model and no computer: download one when this phone can run it, else find the computer. */
+  const offerVideoStart = async () => {
+    await hardwareService.getDeviceInfo();
+    const phoneCanMakeVideo = videoPacksForPhone(hardwareService.getTotalMemoryGB()).length > 0;
+    if (phoneCanMakeVideo && onGetVideoModel) {
+      setAlertState(
+        showAlert('Make videos on this phone', 'Download a video model, and videos are made right here.', [
+          { text: 'Not now' },
+          {
+            text: 'Get a video model',
+            onPress: () => {
+              setAlertState(hideAlert());
+              onGetVideoModel();
+            },
+          },
+        ]),
+      );
+      return;
+    }
+    setAlertState(
+      showAlert(
+        'Videos are made on your computer',
+        'Find your computer running Off Grid AI Desktop, and videos are made there.',
+        onFindComputer
+          ? [
+              { text: 'Not now' },
+              {
+                text: 'Find my computer',
+                onPress: () => {
+                  setAlertState(hideAlert());
+                  onFindComputer();
+                },
+              },
+            ]
+          : [{ text: 'OK' }],
+      ),
+    );
+  };
+
+  const handleVideoModeToggle = () => {
+    if (imageMode !== 'video' && !videoSeam.available()) {
+      quickSettings.hide();
+      onVideoUpgrade?.();
+      return;
+    }
+    if (imageMode !== 'video') {
+      const { activeVideoModelId, downloadedVideoModels, setActiveVideoModelId } =
+        useAppStore.getState();
+      const remoteVideoId =
+        useRemoteServerStore.getState().activeRemoteMediaServerIds.video;
+      const localVideoSelected = downloadedVideoModels.some(
+        model => model.id === activeVideoModelId,
+      );
+      if (!remoteVideoId && !localVideoSelected) {
+        if (downloadedVideoModels.length === 0) {
+          const remote = useRemoteServerStore.getState();
+          const computer = [
+            ...remote.servers.filter(server => server.id === remote.activeServerId),
+            ...remote.servers,
+          ].find(server => remoteServerCapabilities(server).videoGeneration);
+          if (computer) {
+            remote.setActiveRemoteMediaServerId('video', computer.id);
+          } else {
+            quickSettings.hide();
+            offerVideoStart().catch(() => {});
+            return;
+          }
+        } else {
+          setActiveVideoModelId(bestInstalledVideoModel(downloadedVideoModels)!.id);
+        }
+      }
+    }
+    const newMode: ImageModeState = imageMode === 'video' ? 'auto' : 'video';
+    setImageMode(newMode);
+    onImageModeChange?.(newMode);
+  };
+
+  // Turn the start mode on once per value; the switches are read through a ref so the latest checks run.
+  const modeSwitches = useRef({ image: handleImageModeToggle, video: handleVideoModeToggle });
+  modeSwitches.current = { image: handleImageModeToggle, video: handleVideoModeToggle };
+  const startedMode = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!startMode || startedMode.current === startMode) return;
+    startedMode.current = startMode;
+    if (startMode === 'video') modeSwitches.current.video();
+    // The image switch cycles auto → on → off: from auto, one press turns it on.
+    else modeSwitches.current.image();
+  }, [startMode]);
+
   const handleVisionPress = () => {
     if (!supportsVision) {
-      setAlertState(buildNoVisionAlert({ isRemote, needsRepair: visionNeedsRepair, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
+      // A vision model missing its file is repaired in Downloads; any other model is swapped for one that sees.
+      if (visionNeedsRepair && !isRemote)
+        setAlertState(buildNoVisionAlert({ isRemote, needsRepair: true, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
+      else
+        setBlocked(modelReadiness({
+          need: 'vision',
+          ready: false,
+          canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
+        }));
       return;
     }
     handlePickImage();
@@ -341,43 +586,52 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }, ANIM_DURATION_IN);
   };
 
-  const assistantGate = assistantAvailability === 'no-pro'
-    ? {
-        title: 'Assistant requires Pro',
-        body: 'Assistant uses Web Use and Computer Use on a connected Desktop.',
-        action: 'View Pro',
-        onPress: onAssistantUpgrade,
-      }
-    : assistantAvailability === 'unavailable'
+  const assistantGate =
+    assistantAvailability === 'no-pro'
       ? {
-          title: 'Desktop tasks unavailable',
-          body: 'This Desktop is connected, but Web Use and Computer Use are not available. Allow remote tasks on the Desktop and try again.',
-          action: 'OK',
-          onPress: undefined,
+          title: 'Assistant requires Pro',
+          body: 'Assistant uses Web Use and Computer Use on a connected Desktop.',
+          action: 'View Pro',
+          onPress: onAssistantUpgrade,
         }
-    : {
-        title: 'Connect a Desktop',
-        body: 'Set up Sync and connect Off Grid AI Desktop to use Web Use and Computer Use.',
-        action: 'Set up Sync',
-        onPress: onAssistantSetupSync,
-      };
+      : assistantAvailability === 'unavailable'
+        ? {
+            title: 'Desktop tasks unavailable',
+            body: 'This Desktop is connected, but Web Use and Computer Use are not available. Allow remote tasks on the Desktop and try again.',
+            action: 'OK',
+            onPress: undefined,
+          }
+        : {
+            title: 'Connect a Desktop',
+            body: 'Set up Sync and connect Off Grid AI Desktop to use Web Use and Computer Use.',
+            action: 'Set up Sync',
+            onPress: onAssistantSetupSync,
+          };
+
+  // Each picker reports its own failure to the user; a rejection here is only logged.
+  const settle = (picking: Promise<unknown>) => {
+    picking.catch(reason => logger.warn('[COMPOSER-SM] attach failed:', reason));
+  };
+  // One list, one step, on both phones: a photo is taken or chosen right here, not behind a second
+  // menu (Mac, 2026-11-07: Photo, then Camera or Photo Library, asked twice). A model that can't see
+  // keeps a Photo row, which says why and offers the repair when the vision file is broken.
+  const attachChoices: AttachChoice[] = supportsVision
+    ? [
+        { key: 'camera', label: 'Take photo', icon: 'camera', onPress: () => settle(pickFromCamera()) },
+        { key: 'library', label: 'Choose photo', icon: 'image', onPress: () => settle(pickFromLibrary()) },
+        { key: 'document', label: 'Document', icon: 'file', onPress: () => settle(handlePickDocument()) },
+      ]
+    : [
+        { key: 'photo', label: 'Photo', icon: 'image', onPress: handleVisionPress },
+        { key: 'document', label: 'Document', icon: 'file', onPress: () => settle(handlePickDocument()) },
+      ];
 
   const handleAttachPress = () => {
     logger.log(`[COMPOSER-SM] attach pressed platform=${Platform.OS} supportsVision=${supportsVision}`);
     if (Platform.OS === 'ios') {
-      const options = supportsVision
-        ? ['Photo', 'Document', 'Cancel']
-        : ['Document', 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options, cancelButtonIndex: options.length - 1 },
-        (index) => {
-          if (supportsVision) {
-            if (index === 0) handleVisionPress();
-            else if (index === 1) handlePickDocument();
-          } else {
-            if (index === 0) handlePickDocument();
-          }
-        },
+      const options = [...attachChoices.map(choice => choice.label), 'Cancel'];
+      ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, index =>
+        attachChoices[index]?.onPress(),
       );
     } else {
       attachPicker.show();
@@ -388,9 +642,14 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   // Free builds have no audio slot, so interfaceMode never becomes 'audio' and
   // this branch is skipped entirely.
   const AudioInput = getSlot(SLOTS.chatInputAudioMode);
+  // Scribe (Pro): underlines in the composer and the fix for the word at the caret.
+  const ScribeText = getSlot(SLOTS.scribeInputText);
+  const ScribeBar = getSlot(SLOTS.scribeInputBar);
   if (isAudioMode && AudioInput) {
     return (
       <>
+      {/* The composer owns the footer inset; this branch returns before it, so it clears the home indicator here. */}
+      <View style={{ paddingBottom: bottomInset }}>
       <AudioInput
         styles={styles}
         disabled={disabled}
@@ -405,37 +664,37 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         attachments={attachments}
         onRemoveAttachment={removeAttachment}
         onClearAttachments={clearAttachments}
-        queueCount={queueCount}
-        queuedTexts={queuedTexts}
-        onClearQueue={onClearQueue}
+        queue={queue}
+        queueActions={queueActions}
         isRecording={isRecording}
         voiceAvailable={voiceAvailable}
         isModelLoading={isModelLoading}
         isTranscribing={isTranscribing}
         partialResult={partialResult}
         error={error}
-        onStartRecording={startRecording}
+        onStartRecording={startRecordingAfterStop}
         onStopRecording={stopRecording}
         onCancelRecording={cancelRecording}
         onStop={onStop}
         onImageModeToggle={handleImageModeToggle}
+        onVideoModeToggle={handleVideoModeToggle}
         onThinkingToggle={handleThinkingToggle}
         onToolsPress={onToolsPress}
         onMcpPress={onMcpPress}
         mcpToolCount={mcpToolCount}
-        onVisionPress={handleVisionPress}
-        onPickDocument={handlePickDocument}
+        attachChoices={attachChoices}
         onAttachPress={handleAttachPress}
         attachPicker={attachPicker}
         voicePicker={voicePicker}
         quickSettings={quickSettings}
-        supportsVision={supportsVision}
         alertState={alertState}
         setAlertState={setAlertState}
         assistantSelected={assistantEnabled}
         onAssistantPress={handleAssistantPress}
       />
+      </View>
       <AppSheet
+        sheet="assistant-gate"
         visible={assistantGateOpen}
         onClose={() => setAssistantGateOpen(false)}
         title={assistantGate.title}
@@ -459,18 +718,24 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const actionButton = canSend ? (
     <TouchableOpacity
       testID="send-button"
+      accessibilityRole="button"
+      accessibilityLabel={isGenerating ? 'Queue message' : 'Send message'}
+      accessibilityHint={isGenerating ? 'Long press to stop the reply and send now' : undefined}
       style={styles.circleButton}
-      onPress={handleSend}
+      onPress={() => handleSend()}
+      onLongPress={isGenerating ? () => handleSend(true) : undefined}
     >
       <Icon name="send" size={18} color={colors.background} />
     </TouchableOpacity>
   ) : isGenerating && onStop ? (
     <TouchableOpacity
       testID="stop-button"
+      accessibilityRole="button"
+      accessibilityLabel="Stop reply"
       style={[styles.circleButton, styles.circleButtonStop]}
       onPress={handleStop}
     >
-      <Icon name="square" size={18} color={colors.background} />
+      <Icon name="square" size={16} color={colors.text} />
     </TouchableOpacity>
   ) : (
     <VoiceRecordButton
@@ -481,8 +746,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       asSendButton
       partialResult={partialResult}
       error={error}
-      disabled={disabled}
-      onStartRecording={startRecording}
+      disabled={disabled || micResting}
+      onStartRecording={startRecordingAfterStop}
       onStopRecording={stopRecording}
       onCancelRecording={cancelRecording}
       onInteractionModeChange={setVoiceInteractionMode}
@@ -491,14 +756,65 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   return (
     <View style={styles.container}>
+      <View style={styles.aboveComposer}>
+        {shownReadiness ? (
+          <ReadinessLine
+            readiness={shownReadiness}
+            onAction={action => {
+              if (action.kind !== 'retry' && action.kind !== 'allow') setBlocked(null);
+              runReadiness(action);
+            }}
+            testID="composer-readiness"
+          />
+        ) : null}
+        <QueueRow queue={queue} actions={queueActions} />
+        {transcriptionNotice ? (
+          <Text style={styles.transcriptionNotice} testID="transcription-notice">
+            {transcriptionNotice}
+          </Text>
+        ) : null}
+      </View>
+      {/* One box across the full width, down to the screen's bottom edge; in image or video mode the styles
+          are its top, the input and send below. */}
+      {/* Full width down to the screen's bottom edge: the home-indicator inset is padding inside it. */}
+      <View style={[styles.composer, isFocused && styles.composerFocused, { paddingBottom: 8 + bottomInset }]}>
+      {/* What you attach sits inside the box it goes with, on the same surface (brand Mobile profile;
+          Mac, 2026-11-06: a photo above the composer read as a separate white tile). */}
       <AttachmentPreview attachments={attachments} onRemove={removeAttachment} onImagePress={onImagePress} />
-      <QueueRow
-        queueCount={queueCount}
-        queuedTexts={queuedTexts}
-        onClearQueue={onClearQueue}
-      />
+      {styleKind && (stylesShown || chosenStyle) ? (
+        <StyleRow
+          attached
+          collapsed={!stylesShown}
+          kind={styleKind}
+          selectedId={chosenStyle}
+          onChange={styleId => pickStyle(styleKind, styleId)}
+        />
+      ) : null}
+      {/* Scribe's fix for the word at the caret, or Improve for a selection: inside the box it acts on. */}
+      {ScribeBar && !showVoiceStatus ? (
+        <ScribeBar text={message} selection={selection} onChangeText={applyScribeChange} />
+      ) : null}
+      {suggestionsOn &&
+      nextMessage &&
+      conversationId &&
+      nextMessage.messageId === lastMessageId &&
+      !message &&
+      !isGenerating &&
+      !showVoiceStatus &&
+      imageMode === 'auto' &&
+      attachments.length === 0 ? (
+        <NextMessageChip
+          text={nextMessage.text}
+          onUse={() => {
+            setMessage(nextMessage.text);
+            useNextMessageStore.getState().clear(conversationId);
+            inputRef.current?.focus();
+          }}
+          onDismiss={() => useNextMessageStore.getState().clear(conversationId)}
+        />
+      ) : null}
       <View style={styles.mainRow}>
-        <View style={styles.pill}>
+        <View style={[styles.pill, styles.pillInComposer]} testID="composer-pill" accessibilityState={{ selected: isFocused }}>
           {showVoiceStatus ? (
             <RecordingHint
               awaitingSpeech={isAwaitingSpeech}
@@ -513,33 +829,43 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 size="small"
                 testID="assistant-toggle"
                 accessibilityLabel="Assistant"
-                accessibilityState={{ selected: assistantEnabled, busy: assistantTransitioning }}
+                accessibilityState={{
+                  selected: assistantEnabled,
+                  busy: assistantTransitioning,
+                }}
                 onPress={handleAssistantPress}
                 active={assistantEnabled}
                 loading={assistantTransitioning}
                 style={styles.assistantButton}
                 icon={<GodIcon
-                  size={16}
+                  size={19}
                   fill={assistantEnabled ? colors.primary : 'none'}
-                  stroke={assistantEnabled ? 'none' : colors.textDisabled}
-                  strokeWidth={1}
-                  color={assistantEnabled ? colors.primary : colors.textDisabled}
+                  stroke={assistantEnabled ? 'none' : colors.textSecondary}
+                  strokeWidth={1.5}
+                  color={assistantEnabled ? colors.primary : colors.textSecondary}
                 />}
               />
               <TextInput
                 ref={inputRef}
                 testID="chat-input"
                 style={styles.pillInput}
-                value={message}
-                onChangeText={setMessage}
-                placeholder={placeholder}
+                value={ScribeText ? undefined : message}
+                onChangeText={handleChangeText}
+                onSelectionChange={e => setSelection(e.nativeEvent.selection)}
+                placeholder={
+                  imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
+                }
                 placeholderTextColor={colors.textMuted}
                 multiline
                 scrollEnabled
                 editable={!disabled}
                 blurOnSubmit={false}
                 returnKeyType="default"
-              />
+                onFocus={handleFocus}
+                onBlur={() => setIsFocused(false)}
+              >
+                {ScribeText ? <ScribeText text={message} /> : null}
+              </TextInput>
               <ComposerIconsRow
                 hasText={hasText}
                 iconsAnim={iconsAnim}
@@ -555,7 +881,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           )}
         </View>
 
-        {actionButton}
+        <View style={styles.actionSlot}>{actionButton}</View>
+      </View>
       </View>
 
       {Platform.OS !== 'ios' && (
@@ -564,9 +891,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           onClose={attachPicker.hide}
           anchorY={attachPicker.anchor.y}
           anchorX={attachPicker.anchor.x}
-          supportsVision={supportsVision}
-          onPhoto={handleVisionPress}
-          onDocument={handlePickDocument}
+          choices={attachChoices}
         />
       )}
 
@@ -577,11 +902,13 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         anchorX={quickSettings.anchor.x}
         imageMode={imageMode}
         onImageModeToggle={handleImageModeToggle}
+        onVideoModeToggle={handleVideoModeToggle}
         imageModelLoaded={imageModelLoaded}
         supportsThinking={supportsThinking}
         supportsToolCalling={supportsToolCalling}
         enabledToolCount={enabledToolCount}
         onToolsPress={onToolsPress}
+        onToolsUnsupported={() => setBlocked(modelReadiness({ need: 'tools', ready: false, canChoose: !!onChooseModel }))}
         mcpToolCount={mcpToolCount}
         onMcpPress={onMcpPress}
       />
@@ -593,6 +920,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         onClose={() => setAlertState(hideAlert())}
       />
       <AppSheet
+        sheet="assistant-gate"
         visible={assistantGateOpen}
         onClose={() => setAssistantGateOpen(false)}
         title={assistantGate.title}

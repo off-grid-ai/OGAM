@@ -3,11 +3,11 @@ import {
   InputAccessoryView,
   Keyboard,
   Platform,
-  Pressable,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { Pressable } from '../Touchable';
 import { AppSheet } from '../AppSheet';
 import { Button } from '../Button';
 import { SPACING, TYPOGRAPHY } from '../../constants';
@@ -42,7 +42,7 @@ export const PasteNoteSheet: React.FC<PasteNoteSheetProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  // The sheet grows by exactly what the keyboard covers, so "Save to knowledge base" is always
+  // The sheet grows by exactly what the keyboard covers, so "Save to Files" is always
   // reachable. Without this it sits UNDER the keyboard, and this sheet gives no way out: the text
   // field is multiline so the return key inserts a newline instead of dismissing, and the backdrop
   // is the sheet's own close gesture. The note could be typed and then never saved.
@@ -83,6 +83,7 @@ export const PasteNoteSheet: React.FC<PasteNoteSheetProps> = ({
 
   return (
     <AppSheet
+      sheet="paste-note"
       visible={visible}
       onClose={close}
       onHeaderClosePress={close}
@@ -154,8 +155,8 @@ export const PasteNoteSheet: React.FC<PasteNoteSheetProps> = ({
           </Text>
         ) : null}
         <Button
-          title="Save to knowledge base"
-          variant="primary"
+          title="Save to Files"
+          variant="hero"
           loading={saving}
           disabled={!text.trim()}
           onPress={() => save()}
@@ -168,7 +169,7 @@ export const PasteNoteSheet: React.FC<PasteNoteSheetProps> = ({
 
 const createStyles = (colors: ThemeColors) => ({
   content: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingBottom: SPACING.lg,
     gap: SPACING.md,
   },

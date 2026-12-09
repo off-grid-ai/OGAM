@@ -10,6 +10,8 @@ enum BlobChannelSupport {
     let isLinkLocal: Bool
     let isAnyLocal: Bool
     let isMulticast: Bool
+    /// The subnet's prefix length, so pairing by code can look for peers on it when mDNS is blocked.
+    var prefixLength: Int? = nil
   }
 
   /// One transfer's request head: the line and the three headers that decide anything.
@@ -114,7 +116,12 @@ enum BlobChannelSupport {
           isLoopback: flags & IFF_LOOPBACK != 0 || text.hasPrefix("127."),
           isLinkLocal: text.hasPrefix("169.254."),
           isAnyLocal: text == "0.0.0.0",
-          isMulticast: isIPv4Multicast(text)))
+          isMulticast: isIPv4Multicast(text),
+          prefixLength: entry.ifa_netmask.map { mask in
+            mask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+              $0.pointee.sin_addr.s_addr.nonzeroBitCount
+            }
+          }))
     }
     return usableInterfaceCandidates(records)
   }

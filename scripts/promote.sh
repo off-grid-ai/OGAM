@@ -3,7 +3,7 @@ set -euo pipefail
 
 # promote.sh - bless a tested BETA cut to production on all three channels, reusing
 # the EXACT bytes that were tested. The other half of scripts/uat.sh (which cuts a
-# beta to Play internal + TestFlight + a GitHub prerelease). Nothing here rebuilds
+# beta to Play internal testing + TestFlight + a GitHub prerelease). Nothing here rebuilds
 # the app.
 #
 #   Usage: scripts/promote.sh v0.0.103-beta.1 [--ios|--android|--github]   (no target arg = all three)
@@ -11,11 +11,11 @@ set -euo pipefail
 # What it does (promote-as-is, per channel):
 #   * Repo:    tag v<version> ON THE TESTED BETA COMMIT (not arbitrary HEAD), bump
 #              package.json there if needed, and push only the release tag.
-#   * Play:    fastlane android promote - moves the internal AAB to production (draft),
+#   * Play:    fastlane android promote - moves the internal-testing AAB to production (draft),
 #              PINNED to the tested versionCode recovered from the beta tag.
 #   * iOS:     fastlane ios promote - attaches the EXACT tested TestFlight build (pinned
 #              by build_number) to a new App Store version (no binary upload).
-#   * GitHub:  download the APK from the beta prerelease and re-attach it to a fresh
+#   * GitHub:  download the APK, AAB and IPA from the beta prerelease and attach them to a fresh
 #              v<version> full release (not prerelease, marked latest). No rebuild.
 #
 # The tested store build id (Android versionCode / iOS CURRENT_PROJECT_VERSION) is the
@@ -31,7 +31,9 @@ set -euo pipefail
 # The tested beta commit must be an ancestor of origin/main. Promotion pushes only
 # the release tag; main may have advanced since the beta was tested.
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# PROMOTE_ROOT: the checkout to release from, when this script runs from elsewhere (CI runs main's
+# script against the tested commit's checkout).
+ROOT_DIR="${PROMOTE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT_DIR"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BOLD='\033[1m'; NC='\033[0m'
@@ -54,6 +56,9 @@ esac
 # ── pre-flight ─────────────────────────────────────────────────────
 command -v node   >/dev/null || error "node not installed"
 command -v gh     >/dev/null || error "gh CLI not installed"
+# fastlane needs Ruby 3.2+; a shell without Homebrew's PATH finds macOS's 2.6 first.
+source "$ROOT_DIR/scripts/lib/ruby-path.sh"
+use_modern_ruby || error "No Ruby 3.2+ for fastlane (see above)."
 command -v bundle >/dev/null || error "bundler not installed (bundle install)"
 [ -f fastlane/Fastfile ]     || error "fastlane/Fastfile not found"
 [ -z "$(git status --porcelain)" ] || error "Working tree is dirty. Commit or stash first."
@@ -62,6 +67,24 @@ command -v bundle >/dev/null || error "bundler not installed (bundle install)"
 TARGET_VERSION=$(node scripts/lib/version.js target-from-beta "$BETA_TAG") || error "Could not derive a version from '$BETA_TAG'"
 CURRENT_VERSION=$(node -p "require('./package.json').version")
 info "Promoting ${BOLD}${BETA_TAG}${NC} → production ${BOLD}${TARGET_VERSION}${NC} (package.json currently ${CURRENT_VERSION})"
+
+# ── release notes: written for people, checked before anything ships ──
+# Store notes are what users read, so they are written by hand for each production release and
+# cover everything since the last production release, never the beta's commit list:
+#   release-notes/<version>.md        App Store What's New, the GitHub release and Slack (<= 4000)
+#   release-notes/<version>.play.txt  Play's "What's new" (Play caps it at 500 characters)
+STORE_NOTES="release-notes/${TARGET_VERSION}.md"
+PLAY_NOTES="release-notes/${TARGET_VERSION}.play.txt"
+for f in "$STORE_NOTES" "$PLAY_NOTES"; do
+  [ -s "$f" ] || error "Missing ${f}. Write the user-facing notes for ${TARGET_VERSION} (everything since the last production release) before promoting."
+done
+note_len() { node -e "process.stdout.write(String([...require('fs').readFileSync(process.argv[1],'utf8').trim()].length))" "$1"; }
+[ "$(note_len "$PLAY_NOTES")" -le 500 ] || error "${PLAY_NOTES} is $(note_len "$PLAY_NOTES") characters; Play allows 500."
+[ "$(note_len "$STORE_NOTES")" -le 4000 ] || error "${STORE_NOTES} is $(note_len "$STORE_NOTES") characters; the App Store allows 4000."
+if grep -Eq '\([0-9a-f]{7,40}\)' "$STORE_NOTES" "$PLAY_NOTES"; then
+  error "The release notes carry commit hashes. Store notes are for users: write the changes they will notice."
+fi
+info "Release notes: ${STORE_NOTES} and ${PLAY_NOTES}."
 
 # ── assert we are promoting what was tested: the beta tag's commit is on main ──
 git fetch --tags --quiet origin || error "Could not fetch tags/refs"
@@ -126,49 +149,74 @@ else
   git push origin "refs/tags/v${TARGET_VERSION}"
 fi
 
-# ── 2. Play: promote the tested internal build to production (draft), version-pinned ──
+# ── 2. Play: promote the tested internal-testing build to production (draft), version-pinned ──
 if [ "$DO_ANDROID" = 1 ]; then
-  info "Play: promoting the tested internal build (versionCode ${TESTED_BUILD}) to production (draft)…"
-  bundle exec fastlane android promote version_code:"${TESTED_BUILD}"
+  info "Play: promoting the tested internal-testing build (versionCode ${TESTED_BUILD}) to production (draft)…"
+  bundle exec fastlane android promote version_code:"${TESTED_BUILD}" notes_file:"${ROOT_DIR}/${PLAY_NOTES}"
   info "Play done - open Play Console then Production and confirm the rollout %."
 fi
 
 # ── 3. App Store: attach the EXACT tested TestFlight build to a new version ──
 if [ "$DO_IOS" = 1 ]; then
   info "App Store: attaching the tested TestFlight build (${TESTED_BUILD}) to version ${TARGET_VERSION}…"
-  bundle exec fastlane ios promote app_version:"${TARGET_VERSION}" build_number:"${TESTED_BUILD}"
+  bundle exec fastlane ios promote app_version:"${TARGET_VERSION}" build_number:"${TESTED_BUILD}" notes_file:"${ROOT_DIR}/${STORE_NOTES}"
   info "App Store done - open App Store Connect and hit Submit for Review."
 fi
 
-# ── 4. GitHub: cut a clean v<version> full release from the tested APK ──
+# ── 4. GitHub: cut a clean v<version> full release from the tested builds ──
 if [ "$DO_GITHUB" = 1 ]; then
-  info "GitHub: cutting v${TARGET_VERSION} from the tested ${BETA_TAG} APK (no rebuild)…"
+  info "GitHub: cutting v${TARGET_VERSION} from the tested ${BETA_TAG} builds (no rebuild)…"
   TMP_ASSETS="$(mktemp -d)"
   trap 'rm -rf "$TMP_ASSETS"' EXIT
-  # Reuse the tested bytes: download the APK attached to the beta prerelease.
-  if gh release download "$BETA_TAG" -D "$TMP_ASSETS" --pattern "*.apk" 2>/dev/null; then
-    APK=$(find "$TMP_ASSETS" -name "*.apk" | head -1)
-  else
-    APK=""
+  # Reuse the tested bytes: every build the beta prerelease carries (the APK, the AAB and the IPA).
+  ASSETS=()
+  if gh release download "$BETA_TAG" -D "$TMP_ASSETS" --pattern "*.apk" --pattern "*.aab" --pattern "*.ipa" 2>/dev/null; then
+    while IFS= read -r asset; do ASSETS+=("$asset"); done < <(find "$TMP_ASSETS" -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.ipa" \) | sort)
   fi
-  # mktemp returns a REAL path; appending ".md" would orphan that file and misdirect the
+  # A template ending in XXXXXX: GNU mktemp (Linux CI) rejects `-t name` without one. mktemp returns a REAL path; appending ".md" would orphan that file and misdirect the
   # `rm -f "$NOTES_FILE"` cleanup. Use the path mktemp actually created.
-  NOTES_FILE="$(mktemp -t promote-notes)"
-  # Carry the beta's own notes forward if present, else a minimal note.
-  gh release view "$BETA_TAG" --json body -q .body > "$NOTES_FILE" 2>/dev/null || echo "Off Grid ${TARGET_VERSION}" > "$NOTES_FILE"
+  NOTES_FILE="$(mktemp "${TMPDIR:-/tmp}/promote-notes.XXXXXX")"
+  # The user-facing notes, then the full change list since the last PRODUCTION release (never
+  # since the beta: the beta sits on the same commit, so that range is empty).
+  PREV_RELEASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "v${TARGET_VERSION}" --exclude '*-beta*' "v${TARGET_VERSION}" 2>/dev/null || echo "")
+  { printf '## Highlights\n\n'; cat "$STORE_NOTES"
+    [ -n "$PREV_RELEASE" ] && printf '\n**Full Changelog**: https://github.com/off-grid-ai/OGAM/compare/%s...v%s\n' "$PREV_RELEASE" "$TARGET_VERSION"
+  } > "$NOTES_FILE"
+  # Slack hears about a release once: from the run that creates it. A re-run (to re-attach builds
+  # or refresh notes) must not announce the same version again.
+  ANNOUNCE=1
   if gh release view "v${TARGET_VERSION}" >/dev/null 2>&1; then
-    warn "GitHub release v${TARGET_VERSION} already exists - skipping (idempotent re-run)."
-  elif [ -n "$APK" ]; then
-    gh release create "v${TARGET_VERSION}" "$APK" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
-    info "Cut GitHub release v${TARGET_VERSION} with the tested APK."
+    ANNOUNCE=0
+    warn "GitHub release v${TARGET_VERSION} already exists - refreshing its notes (idempotent re-run)."
+    gh release edit "v${TARGET_VERSION}" --notes-file "$NOTES_FILE"
+    # A re-run also attaches the tested builds, replacing any copy already there.
+    if [ "${#ASSETS[@]}" -gt 0 ]; then
+      gh release upload "v${TARGET_VERSION}" "${ASSETS[@]}" --clobber
+      info "Attached the tested builds to v${TARGET_VERSION}: $(for a in "${ASSETS[@]}"; do basename "$a"; done | tr '\n' ' ')"
+    fi
+  elif [ "${#ASSETS[@]}" -gt 0 ]; then
+    gh release create "v${TARGET_VERSION}" "${ASSETS[@]}" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
+    info "Cut GitHub release v${TARGET_VERSION} with the tested builds: $(for a in "${ASSETS[@]}"; do basename "$a"; done | tr '\n' ' ')"
   else
-    warn "No APK found on ${BETA_TAG} - creating the release without a binary (attach manually or run the iOS AltStore workflow)."
+    warn "No builds found on ${BETA_TAG} - creating the release without a binary (attach manually or run the iOS AltStore workflow)."
     gh release create "v${TARGET_VERSION}" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
+  fi
+  # Announce production in Slack, as uat.sh does for a beta. Fail-soft: a chat message must
+  # never fail a release. The webhook comes from .env.keygen locally (the SLACK_WEBHOOK_URL secret
+  # in CI); notify-slack-release.mjs no-ops without one.
+  if [ "$ANNOUNCE" = 1 ]; then
+    SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL:-$(sed -n 's/^SLACK_WEBHOOK_URL=//p' "$ROOT_DIR/.env.keygen" 2>/dev/null)}" \
+      PRODUCT="Off Grid AI Mobile" VERSION="$TARGET_VERSION" CHANNEL_LABEL="production" \
+      RELEASE_URL="$(gh release view "v${TARGET_VERSION}" --json url -q .url 2>/dev/null)" NOTES_FILE="$NOTES_FILE" \
+      node "$ROOT_DIR/scripts/notify-slack-release.mjs" || true
+  else
+    info "Slack already announced v${TARGET_VERSION} when it was created; not posting again."
   fi
   rm -f "$NOTES_FILE"
 fi
 
 echo ""
 info "${BOLD}Promotion staged for ${TARGET_VERSION}.${NC} Remaining MANUAL gates:"
-[ "$DO_ANDROID" = 1 ] && echo "  • Play Console  → Production → confirm rollout %"
-[ "$DO_IOS" = 1 ]     && echo "  • App Store Connect → Submit for Review"
+# if, not `[ ] && echo`: a store left out of this run would make the script's last status 1.
+if [ "$DO_ANDROID" = 1 ]; then echo "  • Play Console  → Production → confirm rollout %"; fi
+if [ "$DO_IOS" = 1 ]; then echo "  • App Store Connect → Submit for Review"; fi

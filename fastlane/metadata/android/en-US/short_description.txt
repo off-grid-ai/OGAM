@@ -1,1 +1,1 @@
-Run open-source LLMs on your device. Voice, vision, image gen — all offline.
+Your private AI studio that works offline. Chat, images, video and voice.

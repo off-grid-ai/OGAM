@@ -1,5 +1,8 @@
-import React, { useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { EmbeddingModelsTab } from './EmbeddingModelsTab';
+import type { HFSearchResult } from '@offgrid/models';
+import React, { useCallback, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { TouchableOpacity } from '../../components/Touchable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute, RouteProp } from '@react-navigation/native';
 import { MainTabParamList } from '../../navigation/types';
@@ -12,14 +15,28 @@ import { createStyles } from './styles';
 import { TextModelsTab } from './TextModelsTab';
 import { ImageModelsTab } from './ImageModelsTab';
 import { VoiceModelsUpsell } from '../../components/models/VoiceModelsUpsell';
+import { VideoUpsell } from '../../components/models/VideoUpsell';
 import { TranscriptionModelsTab } from './TranscriptionModelsTab';
 import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import type { ModelTab } from './types';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { checkForNewModels, useModelCatalogStore, withRemoteCatalog, type CatalogCheckResult } from '../../stores/modelCatalogStore';
+import { CatalogCheckSheet } from '../../components/models/CatalogCheckSheet';
+import { proGateShown } from '../../services/analytics/analytics';
+import { UnderlineTabs } from '../../components/UnderlineTabs';
+import { useIsFocused } from '@react-navigation/native';
+import { LivingField } from '../../components/LivingField';
+import { useGetPro } from '../../hooks/useGetPro';
 
-const MODEL_TABS: ReadonlyArray<{ key: ModelTab; label: string; testID?: string }> = [
+const MODEL_TABS: ReadonlyArray<{
+  key: ModelTab;
+  label: string;
+  testID?: string;
+}> = [
   { key: 'text', label: 'Text' },
+  { key: 'embedding', label: 'Documents', testID: 'embedding-tab' },
   { key: 'image', label: 'Image' },
+  { key: 'video', label: 'Video', testID: 'video-models-tab' },
   { key: 'voice', label: 'Voice', testID: 'voice-models-tab' },
   { key: 'transcription', label: 'Speech', testID: 'transcription-models-tab' },
 ];
@@ -32,26 +49,45 @@ const ScreenFrame: React.FC<{
   embedded: boolean;
   styles: ReturnType<typeof createStyles>;
   children: React.ReactNode;
-}> = ({ embedded, styles, children }) =>
-  embedded ? (
+}> = ({ embedded, styles, children }) => {
+  const isFocused = useIsFocused();
+  return embedded ? (
     <View style={[styles.container, embeddedStyles.container]} testID="embedded-models-screen">{children}</View>
   ) : (
-    <SafeAreaView style={styles.container} edges={['top']} testID="models-screen">{children}</SafeAreaView>
+    <SafeAreaView style={styles.container} edges={['top']} testID="models-screen">
+      {/* The living field behind the tab, resting while the tab is hidden. */}
+      <LivingField active={isFocused} />
+      {children}
+    </SafeAreaView>
   );
+};
 
-const HideWhenEmbedded: React.FC<{ embedded: boolean; children: React.ReactNode }> = ({ embedded, children }) => (
+const HideWhenEmbedded: React.FC<{
+  embedded: boolean;
+  children: React.ReactNode;
+}> = ({ embedded, children }) => (
   <View style={embedded ? collapsedStyle.hidden : undefined}>{children}</View>
 );
 
-export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) => {
+export const ModelsScreen: React.FC<ModelsScreenProps> = ({
+  embedded = false,
+}) => {
   const { colors } = useTheme();
+  const getPro = useGetPro();
   const styles = useThemedStyles(createStyles);
   const vm = useModelsScreen();
+  const [selectedVideoModel, setSelectedVideoModel] = useState<HFSearchResult | null>(null);
   // Pro fills this slot with the real voice-models panel (engine + downloads).
   // The Voice tab always renders; when the slot is empty (free / non-pro) we
   // show an upsell so users can see what Pro adds.
   const VoiceModelsPanel = useSlot(SLOTS.modelsScreenVoiceTab);
+  // Video is Pro: same pattern as Voice.
+  const VideoModelsPanel = useSlot(SLOTS.modelsScreenVideoTab);
   const route = useRoute<RouteProp<MainTabParamList, 'ModelsTab'>>();
+  const isCheckingCatalog = useModelCatalogStore(s => s.isChecking);
+  // What the last "check for new models" found, shown in a sheet until dismissed.
+  const [catalogResult, setCatalogResult] = useState<CatalogCheckResult | null>(null);
+  const handleCheckForNewModels = () => { checkForNewModels().then(setCatalogResult).catch(() => setCatalogResult({ status: 'failed' })); };
 
   // Reset to model list view when tab loses focus (e.g. user switches away)
   // vm.setSelectedModel / vm.setModelFiles are useState setters — stable across renders.
@@ -71,19 +107,21 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
       }
       if (repairModelId && !didAutoSelect.current) {
         didAutoSelect.current = true;
-        const match = RECOMMENDED_MODELS.find(m => m.id === repairModelId);
+        const match = withRemoteCatalog('text', RECOMMENDED_MODELS).find(m => m.id === repairModelId);
         if (match) vm.handleSelectModel({ id: match.id, name: match.name, author: match.id.split('/')[0], description: match.description, modelType: match.type, paramCount: match.params, minRamGB: match.minRam, downloads: 0, likes: 0, tags: [], lastModified: '', files: [] });
       }
       return () => {
         didAutoSelect.current = false;
         vm.setSelectedModel(null);
+        setSelectedVideoModel(null);
         vm.setModelFiles([]);
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [route.params?.initialTab, route.params?.repairModelId]),
   );
 
-  const isShowingDetail = vm.activeTab === 'text' && vm.selectedModel !== null;
+  const isShowingDetail = (vm.activeTab === 'text' && vm.selectedModel !== null) ||
+    (vm.activeTab === 'video' && selectedVideoModel !== null);
 
   const content = (
     <>
@@ -96,62 +134,73 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
           <ScreenHeader
             title="Models"
             variant="tab"
+            barBelow
             right={
-              <TouchableOpacity
-                style={styles.downloadManagerButton}
-                hitSlop={SPACING.md}
-                onPress={() => vm.navigation.navigate('DownloadManager')}
-                testID="downloads-icon"
-              >
-                <Icon name="download" size={20} color={colors.text} />
-                {vm.downloadBadgeCount > 0 && (
-                  <View style={styles.downloadBadge}>
-                    <Text testID="downloads-badge-count" style={styles.downloadBadgeText}>{vm.downloadBadgeCount}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+              <View style={headerStyles.actions}>
+                <TouchableOpacity
+                  style={styles.downloadManagerButton}
+                  hitSlop={SPACING.md}
+                  onPress={handleCheckForNewModels}
+                  disabled={isCheckingCatalog}
+                  accessibilityRole="button"
+                  accessibilityLabel="Check for new models"
+                  accessibilityState={{ busy: isCheckingCatalog }}
+                  testID="check-new-models-button"
+                >
+                  {isCheckingCatalog
+                    ? <ActivityIndicator size="small" color={colors.text} />
+                    : <Icon name="refresh-cw" size={20} color={colors.text} />}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.downloadManagerButton}
+                  hitSlop={SPACING.md}
+                  onPress={() => vm.navigation.navigate('DownloadManager')}
+                  testID="downloads-icon"
+                  accessibilityRole="button"
+                  accessibilityLabel={vm.downloadBadgeCount > 0 ? `Downloads, ${vm.downloadBadgeCount} not finished` : 'Downloads'}
+                >
+                  <Icon name="download" size={20} color={colors.text} />
+                  {vm.downloadBadgeCount > 0 && (
+                    <View style={styles.downloadBadge}>
+                      <Text testID="downloads-badge-count" style={styles.downloadBadgeText}>{vm.downloadBadgeCount}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
             }
           />
         </HideWhenEmbedded>
 
-        <HideWhenEmbedded embedded={embedded}><View>
-          {vm.activeTab === 'text' && vm.isImporting && vm.importProgress && (
-            <View style={styles.importProgressCard}>
-              <View style={styles.importProgressHeader}>
-                <Icon name="file" size={18} color={colors.primary} />
-                <Text style={styles.importProgressText} numberOfLines={1}>
-                  Importing {vm.importProgress.fileName}
+        <HideWhenEmbedded embedded={embedded}>
+          <View>
+            {vm.activeTab === 'text' && vm.isImporting && vm.importProgress && (
+              <View style={styles.importProgressCard}>
+                <View style={styles.importProgressHeader}>
+                  <Icon name="file" size={18} color={colors.primary} />
+                  <Text style={styles.importProgressText} numberOfLines={1}>
+                    Importing {vm.importProgress.fileName}
+                  </Text>
+                </View>
+                <View style={styles.imageProgressBar}>
+                  <View
+                    style={[
+                      styles.imageProgressFill,
+                      {
+                        width: `${Math.round(vm.importProgress.fraction * 100)}%`,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.importProgressPercent}>
+                  {Math.round(vm.importProgress.fraction * 100)}%
                 </Text>
               </View>
-              <View style={styles.imageProgressBar}>
-                <View style={[styles.imageProgressFill, { width: `${Math.round(vm.importProgress.fraction * 100)}%` }]} />
-              </View>
-              <Text style={styles.importProgressPercent}>
-                {Math.round(vm.importProgress.fraction * 100)}%
-              </Text>
-            </View>
-          )}
-        </View></HideWhenEmbedded>
+            )}
+          </View>
+        </HideWhenEmbedded>
 
         {/* Tab Bar (horizontally scrollable — four tabs don't fit on a phone) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabScroller}
-          contentContainerStyle={styles.tabBar}
-        >
-          {MODEL_TABS.map(tab => (
-            <TouchableOpacity
-              key={tab.key}
-              style={styles.tabItem}
-              testID={tab.testID}
-              onPress={() => vm.setActiveTab(tab.key)}
-            >
-              <Text style={[styles.tabText, vm.activeTab === tab.key && styles.tabTextActive]}>{tab.label}</Text>
-              {vm.activeTab === tab.key && <View style={styles.tabIndicator} />}
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <UnderlineTabs tabs={MODEL_TABS} active={vm.activeTab} onChange={vm.setActiveTab} />
       </View>
 
       {/* Text Models Tab */}
@@ -204,7 +253,19 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
         />
       )}
 
+      {vm.activeTab === 'embedding' && <EmbeddingModelsTab />}
+
       {/* Image Models Tab */}
+      {vm.activeTab === 'video' && (
+        VideoModelsPanel
+          ? <VideoModelsPanel selected={selectedVideoModel} setSelected={setSelectedVideoModel} />
+          : <VideoUpsell
+              onGetPro={() => {
+                proGateShown('video');
+                getPro('models-video');
+              }}
+            />
+      )}
       {vm.activeTab === 'image' && (
         <ImageModelsTab
           imageSearchQuery={vm.imageSearchQuery}
@@ -244,7 +305,12 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
       {vm.activeTab === 'voice' && (
         VoiceModelsPanel
           ? <VoiceModelsPanel showRemoteModels={false} />
-          : <VoiceModelsUpsell onGetPro={() => vm.navigation.navigate('ProDetail')} />
+          : <VoiceModelsUpsell
+              onGetPro={() => {
+                proGateShown('voice');
+                getPro('models-voice');
+              }}
+            />
       )}
 
       {/* Transcription Models Tab (speech-to-text, core). */}
@@ -255,6 +321,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
       )}
 
       <CustomAlert {...vm.alertState} onClose={() => vm.setAlertState(hideAlert())} />
+      <CatalogCheckSheet result={catalogResult} onClose={() => setCatalogResult(null)} />
     </>
   );
 
@@ -263,6 +330,11 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({ embedded = false }) 
 
 const collapsedStyle = StyleSheet.create({
   hidden: { height: 0, overflow: 'hidden' },
+});
+
+const headerStyles = StyleSheet.create({
+  // Covers the two 44 pt frames' -8 margins, so they never overlap.
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
 });
 
 const embeddedStyles = StyleSheet.create({

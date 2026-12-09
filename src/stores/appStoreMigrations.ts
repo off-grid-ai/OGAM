@@ -18,6 +18,8 @@ interface PersistedStateMigrationContext {
   documentsPath?: string;
 }
 import { Platform } from 'react-native';
+import { parseFeatureSwitches } from '@offgrid/features';
+import { withoutReasoning } from '../utils/messageContent';
 import { INFERENCE_BACKENDS } from '../types';
 
 function migrateEnabledTools(merged: any): void {
@@ -59,6 +61,11 @@ function migrateBoostedContext(
     s.liteRTMaxTokens = DEFAULT_SETTINGS.liteRTMaxTokens;
   }
 }
+/** 512 was the one batch default before batch became automatic (0). An install still on it
+ *  never chose it, so it moves to auto and picks up 128 on HTP. Any other value was chosen. */
+function migrateAutoBatch(merged: any): void {
+  if (merged.settings?.nBatch === 512) merged.settings = { ...merged.settings, nBatch: 0 };
+}
 export function migratePersistedState<TState>(
   persistedState: any,
   currentState: TState,
@@ -73,6 +80,13 @@ export function migratePersistedState<TState>(
   // Drop legacy download tracking fields. The unified downloadStore (backed
   // by the native Room DB) is now the source of truth. Persisted entries
   // from old versions are silently ignored on rehydrate.
+  // Picks saved by a newer or broken build fall back to none, so the app looks as it always did.
+  const picks = merged.onboardingPicks;
+  if (picks != null && !(Array.isArray(picks.groups) && Array.isArray(picks.parts))) {
+    merged.onboardingPicks = null;
+  }
+  // Only a stored `false` turns a feature off; anything else (missing, broken) reads as on.
+  merged.featureSwitches = parseFeatureSwitches(merged.featureSwitches);
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;
   delete merged.imageModelDownloading;
@@ -107,8 +121,10 @@ export function migratePersistedState<TState>(
     merged.checklistDismissed = false;
   migrateEnabledTools(merged);
   migrateBoostedContext(merged, defaultSettings);
+  migrateAutoBatch(merged);
   migrateGeneratedImageTimestamps(merged);
   migrateGeneratedImagePaths(merged, documentsPath);
+  migrateGeneratedVideoPrompts(merged);
   return merged as TState;
 }
 
@@ -144,5 +160,19 @@ function migrateGeneratedImageTimestamps(merged: any): void {
       Number.isFinite(epochMs)
       ? { ...image, createdAt: new Date(epochMs).toISOString() }
       : image;
+  });
+}
+
+/**
+ * Video prompts that carry a model's reasoning, put right. The prompt rewrite kept a thinking model's
+ * whole reply, `<think>` and all; the prompt is the clip's title on its card, viewer and library, and
+ * Extend sends it on to the video model. New clips keep the answer only; this repairs saved ones.
+ */
+function migrateGeneratedVideoPrompts(merged: any): void {
+  if (!Array.isArray(merged.generatedVideos)) return;
+  merged.generatedVideos = merged.generatedVideos.map((video: any) => {
+    if (typeof video?.prompt !== 'string') return video;
+    const prompt = withoutReasoning(video.prompt);
+    return prompt === video.prompt ? video : { ...video, prompt };
   });
 }

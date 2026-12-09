@@ -6,6 +6,7 @@ import type {
 } from '@offgrid/sync';
 // Model source and credibility types
 export type ModelSource =
+  | 'offgrid'
   | 'lmstudio'
   | 'official'
   | 'verified-quantizer'
@@ -32,6 +33,16 @@ export interface ModelInfo {
   modelType?: 'text' | 'vision' | 'code';
   paramCount?: number;
   minRamGB?: number;
+  /** Active parameters per token, in billions, for a mixture-of-experts model. */
+  activeParams?: number;
+  /** An upload of this model carries an MTP head: replies can come faster. */
+  hasMtp?: boolean;
+  /** A newer model that does this one's job better. */
+  newer?: string;
+  /** Other uploads of the same model (repo ids), shown as one result. */
+  variants?: string[];
+  /** A research (non-commercial) licence. */
+  nonCommercial?: boolean;
 }
 
 export interface ModelFile {
@@ -47,6 +58,9 @@ export interface ModelFile {
     downloadUrl: string;
     sha256?: string;
   };
+  // A model Hugging Face split into several files: every part in order, the first being this file.
+  // `size` is then the whole model's; llama.cpp loads all parts from the first part's path.
+  parts?: Array<{ name: string; size: number; downloadUrl: string; sha256?: string }>;
   // LiteRT-specific: whether this .litertlm file supports vision input. Used by
   // buildDownloadedModel to set liteRTVision on the resulting DownloadedModel.
   // Unset for non-LiteRT files and for LiteRT files imported locally where the
@@ -95,6 +109,8 @@ interface DownloadedModelBase {
   credibility?: ModelCredibility;
   /** Absent for local imports (no upstream) and for records written before this field existed. */
   origin?: ModelOrigin;
+  /** False when the model card says the model does not reason; unknown until the card is read. */
+  reasoning?: boolean;
 }
 
 export interface LlamaDownloadedModel extends DownloadedModelBase {
@@ -171,7 +187,9 @@ export interface ImageModelRecommendation {
   recommendedModels?: string[];
   bannerText: string;
   warning?: string;
-  compatibleBackends: Array<'mnn' | 'qnn' | 'coreml'>;
+  compatibleBackends: Array<'mnn' | 'qnn' | 'coreml' | 'sd'>;
+  /** sd.cpp runs only on the CPU here (services/sdCppPlacement): its models are listed, not picks. */
+  sdCppOnCpu?: boolean;
 }
 
 // Hardware-related types
@@ -186,7 +204,6 @@ export interface DeviceInfo {
 }
 
 export interface ModelRecommendation {
-  maxParameters: number;
   recommendedQuantization: string;
   recommendedModels: string[];
   warning?: string;
@@ -206,7 +223,7 @@ export interface DocumentCitation {
 
 export interface MediaAttachment {
   id: string;
-  type: 'image' | 'document' | 'audio';
+  type: 'image' | 'document' | 'audio' | 'video';
   uri: string;
   mimeType?: string;
   width?: number;
@@ -264,17 +281,22 @@ export interface GenerationMeta {
   contextEstimate?: boolean;
   /** Model load/init time in seconds */
   modelLoadTimeSeconds?: number;
-  /** Image generation steps */
+  /** Image or video generation steps */
   steps?: number;
-  /** Image guidance scale */
+  /** Image or video guidance scale */
   guidanceScale?: number;
-  /** Image resolution */
+  /** Image or video resolution */
   resolution?: string;
+  frames?: number;
+  fps?: number;
+  seed?: number;
   cacheType?: string; // KV cache quantization type
   /** Tool names sent to the model for this turn (built-in + routed MCP/ext tools). */
   routedToolNames?: string[];
   /** True when the reply was cut off at the n_predict cap without an EOS token (B15). */
   truncated?: boolean;
+  /** True when the reply ended before the model finished, with no cap, Stop or full context (a backend fault). */
+  endedEarly?: boolean;
 }
 
 // Chat-related types
@@ -285,6 +307,13 @@ export interface Message {
    * prompt-only messages may omit it because they never enter the sync log.
    */
   uuid?: string;
+  /** The message this one follows (its uuid); messages with the same parent are versions of each
+   *  other (utils/chatThread). Absent on messages saved before versions. */
+  parent?: string;
+  /** When this version was last chosen (epoch ms); the latest-chosen version is shown. */
+  selectedAt?: number;
+  /** Display only: where this shown message sits among its versions, when it has others. */
+  threadVersions?: { index: number; count: number };
   /** Immutable device attribution for portable Sync records. */
   provenance?: RecordProvenance;
   role: 'user' | 'assistant' | 'system' | 'tool';
@@ -301,7 +330,12 @@ export interface Message {
    *  a cancelled image turn leaves only the "Enhanced prompt" reply and no image, and inferring from
    *  that made the retry a TEXT turn (device-confirmed on Android and iOS). Absent on turns recorded
    *  before this field existed; those still fall back to the reply scan. */
-  turnKind?: 'text' | 'image';
+  turnKind?: 'text' | 'image' | 'video';
+  /** USER image and video turns: the style (shared @offgrid/models id) the turn was made with. A retry
+   *  or Restyle reads it from here, so the turn keeps its own look whatever the chat picks next. */
+  mediaStyleId?: string;
+  /** ASSISTANT video messages: the film (Pro Video Studio story) this card shows. */
+  videoStoryId?: string;
   /** Indicates this is a system info message (model loaded/unloaded, etc.) */
   isSystemInfo?: boolean;
   attachments?: MediaAttachment[];
@@ -390,7 +424,7 @@ export interface ONNXImageModel {
   downloadedAt: string;
   size: number;
   style?: string;
-  backend?: 'mnn' | 'qnn' | 'coreml';
+  backend?: 'mnn' | 'qnn' | 'coreml' | 'sd';
   attentionVariant?: 'split_einsum' | 'original';
 }
 
@@ -420,7 +454,27 @@ export const INFERENCE_BACKENDS = {
   METAL: 'metal' as InferenceBackend,
 } as const;
 /** 'auto' = smart detect, 'force' = always generate image, 'disabled' = never */
-export type ImageModeState = 'auto' | 'force' | 'disabled';
+export type ImageModeState = 'auto' | 'force' | 'disabled' | 'video';
+
+export interface GeneratedVideo {
+  id: string;
+  provenance?: RecordProvenance;
+  prompt: string;
+  negativePrompt?: string;
+  videoPath: string;
+  fileName?: string;
+  width: number;
+  height: number;
+  fps: number;
+  frames: number;
+  durationSeconds: number;
+  steps: number;
+  guidance: number;
+  seed: number;
+  modelId: string;
+  createdAt: string;
+  conversationId?: string;
+}
 
 export interface GeneratedImage {
   id: string;
@@ -499,6 +553,8 @@ export type BackgroundDownloadReasonCode =
   | 'http_416'
   | 'http_429'
   | 'client_error'
+  | 'save_failed'
+  | 'finalize_failed'
   | 'unknown_error';
 export interface BackgroundDownloadInfo {
   downloadId: string;
@@ -513,6 +569,8 @@ export interface BackgroundDownloadInfo {
   reasonCode?: BackgroundDownloadReasonCode;
   /** Raw JSON persisted with the download row by the JS layer at start time. */
   metadataJson?: string;
+  /** The key the JS layer gave the download (a video pack's file: `video-file:<pack>/<file>`). */
+  modelKey?: string;
 }
 export interface DebugInfo {
   systemPrompt: string;
@@ -527,3 +585,8 @@ export interface DebugInfo {
 // Remote server types
 export type { RemoteServer, RemoteModel, ServerTestResult, RemoteMediaModelIds, RemoteModelCategory, RemoteModelOption, RemoteModelCatalog } from './remoteServer';
 export { remoteServerCapabilities } from './remoteServer';
+
+/** A modality as the shared backend policy names it (@offgrid/models BackendModality, phone subset). */
+export type ModalityName = 'llm' | 'image' | 'video' | 'stt' | 'tts' | 'embeddings';
+/** Where a modality runs, in the words people see. */
+export type ProcessorPlace = 'npu' | 'gpu' | 'cpu';

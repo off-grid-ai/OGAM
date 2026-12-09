@@ -5,23 +5,11 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 
-jest.mock('../../../src/components/AppSheet', () => {
-  const { View } = require('react-native');
-  return { AppSheet: ({ visible, children }: any) => (visible ? <View>{children}</View> : null) };
-});
 
-jest.mock('../../../src/components/AnimatedPressable', () => {
-  const { TouchableOpacity } = require('react-native');
-  return {
-    AnimatedPressable: ({ children, onPress, testID, disabled }: any) => (
-      <TouchableOpacity testID={testID} onPress={onPress} disabled={disabled}>{children}</TouchableOpacity>
-    ),
-  };
-});
 
 import { ModelsManagerSheet } from '../../../src/components/models/ModelsManagerSheet';
 
-const labels = { text: 'Qwen3.5', image: '—', voice: 'Kokoro', speech: 'Base' };
+const labels = { text: 'Qwen3.5', image: '—', video: '—', voice: 'Kokoro', speech: 'Base' };
 const baseProps = {
   visible: true,
   onClose: jest.fn(),
@@ -48,8 +36,8 @@ describe('ModelsManagerSheet', () => {
 
   it('shows Eject All only when a model is active', () => {
     const { queryByText, rerender } = render(<ModelsManagerSheet {...baseProps} hasActiveModel />);
-    expect(queryByText('Eject All Models')).toBeTruthy();
+    expect(queryByText('Eject all models')).toBeTruthy();
     rerender(<ModelsManagerSheet {...baseProps} hasActiveModel={false} />);
-    expect(queryByText('Eject All Models')).toBeNull();
+    expect(queryByText('Eject all models')).toBeNull();
   });
 });

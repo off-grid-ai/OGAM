@@ -1,3 +1,24 @@
+const TOUCHABLE_IMPORTS = {
+  name: 'react-native',
+  importNames: ['TouchableOpacity', 'Pressable', 'Switch'],
+  message: 'Import TouchableOpacity, Pressable and Switch from src/components/Touchable (@offgrid/core/components/Touchable in pro): they count the tap.',
+};
+const BARE_SEARCH_FIELD = {
+  group: ['**/SearchField'],
+  message: 'A search above a list is ListSearchBar (src/components/ListSearchBar): it carries the header surface and edge, so rows never scroll under a bare field.',
+};
+
+const NATIVE_SCROLL = {
+  name: 'react-native',
+  importNames: ['ScrollView'],
+  message: 'Import ScrollView from src/components/ScrollView: it keeps the focused text field above the keyboard.',
+};
+
+const SWIPE_ROW = {
+  name: 'react-native-gesture-handler/Swipeable',
+  message: 'A row you swipe to delete is SwipeToDelete (src/components/SwipeToDelete): one trash button, aligned to the row and inset from the edge.',
+};
+
 module.exports = {
   root: true,
   extends: [
@@ -69,8 +90,50 @@ module.exports = {
     'sonarjs/no-collapsible-if': 'warn',
     'sonarjs/prefer-immediate-return': 'warn',
     'sonarjs/no-duplicated-branches': 'warn',
+
+    // Android Fabric crash guard: FlatList turns removeClippedSubviews ON by default on
+    // Android, which crashes the draw pass (NPE on View.mViewFlags in dispatchDraw). Every
+    // list must spread the one shared default, src/constants/listClipping.ts.
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector:
+          "JSXOpeningElement:matches([name.name=/^(FlatList|SectionList|VirtualizedList)$/], [name.property.name=/^(FlatList|SectionList|VirtualizedList)$/]):not(:has(JSXSpreadAttribute[argument.name='LIST_CLIPPING_PROPS']))",
+        message:
+          'Spread {...LIST_CLIPPING_PROPS} (src/constants/listClipping.ts) on every list: Android clipping crashes Fabric.',
+      },
+    ],
+    // Every tap is counted by testID (docs/ANALYTICS.md, session_summary.actions) through the app's own
+    // touchables. Importing react-native's directly would leave that button uncounted.
+    // A search that stays put above a list is the shared ListSearchBar: a bare SearchField has no
+    // surface or edge, so rows scroll up to it and are cut with no separation (DESIGN_PHILOSOPHY,
+    // Mobile components). Only a field that scrolls with its content may use SearchField itself.
+    'no-restricted-imports': ['error', { paths: [TOUCHABLE_IMPORTS, NATIVE_SCROLL, SWIPE_ROW], patterns: [BARE_SEARCH_FIELD] }],
   },
   overrides: [
+    {
+      files: ['src/components/Touchable.tsx'],
+      rules: { 'no-restricted-imports': 'off' },
+    },
+    {
+      files: ['src/components/SwipeToDelete.tsx'],
+      rules: { 'no-restricted-imports': ['error', { paths: [TOUCHABLE_IMPORTS, NATIVE_SCROLL], patterns: [BARE_SEARCH_FIELD] }] },
+    },
+    {
+      // The one place React Native's ScrollView is wrapped.
+      files: ['src/components/ScrollView.tsx'],
+      rules: { 'no-restricted-imports': ['error', { paths: [TOUCHABLE_IMPORTS, SWIPE_ROW], patterns: [BARE_SEARCH_FIELD] }] },
+    },
+    {
+      // The bar itself, and fields that sit inside their own scroll view (they scroll away with it).
+      files: [
+        'src/components/ListSearchBar.tsx',
+        'src/screens/ModelsScreen/EmbeddingModelsTab.tsx',
+        'src/screens/ModelsScreen/TranscriptionModelsTab.tsx',
+        '**/audio/ui/VoiceModelSearch.tsx', // pro/: globs here resolve from pro's own config
+      ],
+      rules: { 'no-restricted-imports': ['error', { paths: [TOUCHABLE_IMPORTS, NATIVE_SCROLL, SWIPE_ROW] }] },
+    },
     {
       files: ['scripts/physical-sync/**/*.mjs'],
       parserOptions: {
@@ -100,6 +163,7 @@ module.exports = {
         // stay ON for tests — they caught a tautology assertion + a dead collection here.
         'sonarjs/no-identical-functions': 'off',
         'sonarjs/cognitive-complexity': 'off',
+        'no-restricted-imports': 'off',
       },
     },
   ],

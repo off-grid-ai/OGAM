@@ -2,10 +2,6 @@
  * Unit tests for remoteModelCapabilities.ts
  */
 
-jest.mock('../../../src/utils/logger', () => ({
-  __esModule: true,
-  default: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
-}));
 
 import {
   fetchRemoteModelInfo,
@@ -104,6 +100,18 @@ describe('fetchRemoteModelInfo', () => {
     expect(result.contextLength).toBe(16384);
   });
 
+  it('keeps a reported 4096 context when parameters also set num_ctx', async () => {
+    mockFetch({
+      ok: true,
+      json: async () => ({
+        model_info: { 'llama.context_length': 4096 },
+        parameters: 'num_ctx 16384\ntemperature 0.8',
+      }),
+    } as any);
+    const result = await fetchRemoteModelInfo('http://localhost:11434', 'llama3');
+    expect(result.contextLength).toBe(4096);
+  });
+
   it('detects thinking support from template .Think marker', async () => {
     mockFetch({
       ok: true,
@@ -178,6 +186,39 @@ describe('fetchLmStudioModelInfo', () => {
     expect(result.supportsVision).toBe(true);
     expect(result.supportsToolCalling).toBe(true);
     expect(result.contextLength).toBe(8192);
+  });
+
+  it('a loaded model reports the context it was loaded with, not its maximum', async () => {
+    globalThis.fetch = jest.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          models: [{
+            key: 'qwen3-8b',
+            max_context_length: 131072,
+            loaded_instances: [{ id: 'qwen3-8b', config: { context_length: 16384 } }],
+            capabilities: {},
+          }],
+        }),
+      } as any)
+      .mockResolvedValueOnce({ ok: false } as any);
+
+    const result = await fetchLmStudioModelInfo('http://localhost:1234', 'qwen3-8b');
+    expect(result.contextLength).toBe(16384);
+  });
+
+  it('a loaded instance without a context length falls back to the maximum', async () => {
+    globalThis.fetch = jest.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          models: [{ key: 'qwen3-8b', max_context_length: 32768, loaded_instances: [{ id: 'qwen3-8b' }], capabilities: {} }],
+        }),
+      } as any)
+      .mockResolvedValueOnce({ ok: false } as any);
+
+    const result = await fetchLmStudioModelInfo('http://localhost:1234', 'qwen3-8b');
+    expect(result.contextLength).toBe(32768);
   });
 });
 
@@ -265,8 +306,8 @@ describe('fetchLlamaCppProps', () => {
   });
 
   it('logs a warning (not silent) when /props is unavailable', async () => {
-    const logger = require('../../../src/utils/logger').default;
-    logger.warn.mockClear();
+    // The real logger writes to the console: read what it wrote there.
+    const logger = { warn: jest.spyOn(console, 'warn').mockImplementation(() => undefined) };
     mockFetchError(new Error('DNS failure'));
     const info = await fetchLlamaCppProps('http://192.168.1.58:7878');
     expect(info).toBeNull();

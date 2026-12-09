@@ -1,12 +1,19 @@
-/* eslint-disable max-lines -- cohesive download admission-control service: the concurrency cap, FIFO queue, slot accounting, native-bridge calls, and event fan-out are one tightly-coupled unit; splitting it would scatter the shared activeIds/startQueue state. */
+ 
 import { NativeModules, NativeEventEmitter, Platform, Alert } from 'react-native';
 import { BackgroundDownloadInfo, BackgroundDownloadStatus } from '../types';
 import logger from '../utils/logger';
+import { downloadEventError } from '../utils/downloadErrors';
+import { assertFreeSpace } from './freeSpace';
+import { startReachedDownloader } from './queuedStarts';
 import { serializeQueue, saveQueuedDownloads } from './queuedDownloadPersistence';
 import type {
   DownloadParams,
-  DownloadProgressEvent, DownloadCompleteEvent, DownloadErrorEvent,
-  DownloadProgressCallback, DownloadCompleteCallback, DownloadErrorCallback,
+  DownloadProgressEvent,
+  DownloadCompleteEvent,
+  DownloadErrorEvent,
+  DownloadProgressCallback,
+  DownloadCompleteCallback,
+  DownloadErrorCallback,
 } from './backgroundDownloadTypes';
 const { DownloadManagerModule } = NativeModules;
 
@@ -19,6 +26,10 @@ const { DownloadManagerModule } = NativeModules;
  * cannot resume a storm.
  */
 const MAX_CONCURRENT_DOWNLOADS = 3;
+
+function cancelledError(): Error & { cancelled: boolean } {
+  return Object.assign(new Error('Download cancelled'), { cancelled: true });
+}
 
 interface QueuedStart {
   params: DownloadParams;
@@ -40,6 +51,9 @@ class BackgroundDownloadService {
   private activeIds = new Set<string>();
   /** Starts waiting for a free slot, in FIFO order. */
   private startQueue: QueuedStart[] = [];
+  /** Starts announced with expectStart() that have not reached startDownload yet (they check the disk
+   *  first), mapped to whether their "Queued" row was cancelled meanwhile. A cancelled one is refused. */
+  private pendingStarts = new Map<string, boolean>();
   /** Monotonic counter for unique in-flight reservation tokens. */
   private startSeq = 0;
   /** Set once cleanup() runs, so a beginDownload() still awaiting the native start can't
@@ -70,6 +84,7 @@ class BackgroundDownloadService {
     if (params.isSidecar) {
       return this.beginDownload(params, false);
     }
+    if (this.takeEarlyCancel(this.keyFor(params))) throw cancelledError();
     // Under the cap → start immediately. At the cap → queue and resolve when a slot
     // frees. Callers `await` this and only then attach onComplete/onError to the
     // returned downloadId, so a queued start simply resolves later — listeners still
@@ -105,7 +120,10 @@ class BackgroundDownloadService {
   /** Actually start a native download. When `counted` (the default) it occupies one
    *  concurrency slot; an uncounted start (a sidecar) begins immediately and never
    *  touches activeIds, so it neither consumes a slot nor blocks the queue. */
-  private async beginDownload(params: DownloadParams, counted = true): Promise<BackgroundDownloadInfo> {
+  private async beginDownload(
+    params: DownloadParams,
+    counted = true,
+  ): Promise<BackgroundDownloadInfo> {
     if (!counted) return this.startNativeDownload(params); // sidecar: no slot bookkeeping
     // Reserve the slot synchronously (before the first await) so a burst of
     // startDownload() calls in the same tick can't all pass the size check and
@@ -131,10 +149,23 @@ class BackgroundDownloadService {
   /** The raw native start + BackgroundDownloadInfo mapping — no concurrency accounting.
    *  Sidecars call this directly; the counted path wraps it in slot bookkeeping. */
   private async startNativeDownload(params: DownloadParams): Promise<BackgroundDownloadInfo> {
+    // Every model download (chat, vision projector, image, speech, MTP head) reaches the native
+    // start here, so this is the one place that checks the phone has room before any bytes move.
+    // It runs after the slot/queue decision (which stays synchronous, so a burst can't over-admit
+    // or race the queue), and a queued start is checked when it is admitted, against the space
+    // free then. A refusal frees the reserved slot and lets the queue try the next (beginDownload).
+    await assertFreeSpace(Math.max(params.totalBytes ?? 0, params.combinedTotalBytes ?? 0));
     // Android 13+: prompt for notification permission so the foreground-service download
     // notification is visible (the download still runs as an FGS if denied). Best-effort.
-    if (Platform.OS === 'android' && typeof DownloadManagerModule.requestNotificationPermission === 'function') {
-      try { DownloadManagerModule.requestNotificationPermission(); } catch { /* non-fatal */ }
+    if (
+      Platform.OS === 'android' &&
+      typeof DownloadManagerModule.requestNotificationPermission === 'function'
+    ) {
+      try {
+        DownloadManagerModule.requestNotificationPermission();
+      } catch {
+        /* non-fatal */
+      }
     }
     const result = await DownloadManagerModule.startDownload({
       url: params.url,
@@ -150,6 +181,8 @@ class BackgroundDownloadService {
       sha256: params.sha256,
       hideNotification: params.hideNotification ?? false,
     });
+    // A transfer now exists: from here on Retry resumes it rather than starting it again.
+    startReachedDownloader(params.modelKey);
     return {
       downloadId: result.downloadId,
       fileName: result.fileName,
@@ -170,7 +203,10 @@ class BackgroundDownloadService {
 
   private pump(): void {
     let admitted = false;
-    while (this.activeIds.size < MAX_CONCURRENT_DOWNLOADS && this.startQueue.length > 0) {
+    while (
+      this.activeIds.size < MAX_CONCURRENT_DOWNLOADS &&
+      this.startQueue.length > 0
+    ) {
       const next = this.startQueue.shift()!;
       admitted = true;
       // beginDownload reserves the slot synchronously, so the loop condition sees the
@@ -239,8 +275,14 @@ class BackgroundDownloadService {
    * them as "Queued". These have no native downloadId yet (they haven't started), so
    * they live only here — the queue's owner is the single source of truth for them.
    */
-  getQueuedItems(): Array<{ modelKey: string; modelId: string; fileName: string; modelType: string; totalBytes: number }> {
-    return this.startQueue.map((q) => ({
+  getQueuedItems(): Array<{
+    modelKey: string;
+    modelId: string;
+    fileName: string;
+    modelType: string;
+    totalBytes: number;
+  }> {
+    return this.startQueue.map(q => ({
       modelKey: q.key,
       modelId: q.params.modelId,
       fileName: q.params.fileName,
@@ -259,13 +301,30 @@ class BackgroundDownloadService {
    */
   cancelQueued(key: string): boolean {
     const idx = this.startQueue.findIndex((q) => q.key === key);
-    if (idx === -1) return false;
+    if (idx === -1) {
+      // An announced start may not have reached the queue yet: mark it, and it is refused when it arrives.
+      if (this.pendingStarts.has(key)) this.pendingStarts.set(key, true);
+      return false;
+    }
     const [removed] = this.startQueue.splice(idx, 1);
     this.persistQueue(); // a cancelled queued start must not resurrect on relaunch
-    const error = new Error('Download cancelled') as Error & { cancelled?: boolean };
-    error.cancelled = true;
-    removed.reject(error);
+    removed.reject(cancelledError());
     return true;
+  }
+
+  /**
+   * Announce a start for `key` that will reach startDownload after some checks, so a cancel of its
+   * "Queued" row in the meantime wins (startModelDownload calls this as it publishes that row).
+   */
+  expectStart(key: string): void {
+    this.pendingStarts.set(key, false);
+  }
+
+  /** Whether the announced start for `key` was cancelled before it arrived (and forget it either way). */
+  private takeEarlyCancel(key: string): boolean {
+    const cancelled = this.pendingStarts.get(key) === true;
+    this.pendingStarts.delete(key);
+    return cancelled;
   }
 
   async pauseDownload(downloadId: string): Promise<void> {
@@ -275,9 +334,15 @@ class BackgroundDownloadService {
   }
 
   async resumeDownload(downloadId: string): Promise<void> {
-    if (!this.isAvailable()) throw new Error('Background downloads not available');
-    if (!this.activeIds.has(downloadId) && this.activeIds.size >= MAX_CONCURRENT_DOWNLOADS) {
-      throw new Error('Three downloads are already running. Try again when one finishes.');
+    if (!this.isAvailable())
+      throw new Error('Background downloads not available');
+    if (
+      !this.activeIds.has(downloadId) &&
+      this.activeIds.size >= MAX_CONCURRENT_DOWNLOADS
+    ) {
+      throw new Error(
+        'Three downloads are already running. Try again when one finishes.',
+      );
     }
     this.activeIds.add(downloadId);
     try {
@@ -386,23 +451,44 @@ class BackgroundDownloadService {
     }));
   }
 
-  async moveCompletedDownload(downloadId: string, targetPath: string): Promise<string> {
+  async moveCompletedDownload(
+    downloadId: string,
+    targetPath: string,
+  ): Promise<string> {
     if (!this.isAvailable()) {
       throw new Error('Background downloads not available on this platform');
     }
     return DownloadManagerModule.moveCompletedDownload(downloadId, targetPath);
   }
 
-  private registerListener<T>(listeners: Map<string, T>, key: string, callback: T): () => void {
+  private registerListener<T>(
+    listeners: Map<string, T>,
+    key: string,
+    callback: T,
+  ): () => void {
     listeners.set(key, callback);
     return () => listeners.delete(key);
   }
 
-  onProgress(downloadId: string, callback: DownloadProgressCallback): () => void {
-    return this.registerListener(this.progressListeners, `progress_${downloadId}`, callback);
+  onProgress(
+    downloadId: string,
+    callback: DownloadProgressCallback,
+  ): () => void {
+    return this.registerListener(
+      this.progressListeners,
+      `progress_${downloadId}`,
+      callback,
+    );
   }
-  onComplete(downloadId: string, callback: DownloadCompleteCallback): () => void {
-    return this.registerListener(this.completeListeners, `complete_${downloadId}`, callback);
+  onComplete(
+    downloadId: string,
+    callback: DownloadCompleteCallback,
+  ): () => void {
+    return this.registerListener(
+      this.completeListeners,
+      `complete_${downloadId}`,
+      callback,
+    );
   }
   onError(downloadId: string, callback: DownloadErrorCallback): () => void {
     return this.registerListener(this.errorListeners, `error_${downloadId}`, callback);
@@ -471,7 +557,17 @@ class BackgroundDownloadService {
   }
 
   downloadFileTo(opts: {
-    params: Pick<DownloadParams, 'url' | 'fileName' | 'modelId' | 'totalBytes' | 'modelType' | 'metadataJson' | 'modelKey'>;
+    params: Pick<
+      DownloadParams,
+      | 'url'
+      | 'fileName'
+      | 'modelId'
+      | 'totalBytes'
+      | 'modelType'
+      | 'metadataJson'
+      | 'modelKey'
+      | 'sha256'
+    >;
     destPath: string;
     onProgress?: (bytesDownloaded: number, totalBytes: number) => void;
     silent?: boolean;
@@ -487,30 +583,39 @@ class BackgroundDownloadService {
         hideNotification: opts.silent,
       });
       resolveId(info.downloadId);
-      await new Promise<void>((resolve, reject) => {
-        const removeProgress = this.onProgress(info.downloadId, (event) => {
-          opts.onProgress?.(event.bytesDownloaded, event.totalBytes);
-        });
-        const done = () => { removeProgress(); removeComplete(); removeError(); };
-        const removeComplete = this.onComplete(info.downloadId, async () => {
-          done();
-          try { await this.moveCompletedDownload(info.downloadId, opts.destPath); } catch { /* may already be moved */ }
-          resolve();
-        });
-        const removeError = this.onError(info.downloadId, (err) => {
-          done();
-          const error = new Error(err.reason || 'Download failed') as Error & { cancelled?: boolean };
-          // Let callers distinguish a user cancel from a real failure so they can
-          // clean up quietly instead of surfacing a "download failed" error.
-          if (err.reasonCode === 'user_cancelled') error.cancelled = true;
-          reject(error);
-        });
-        this.startProgressPolling();
-      });
+      await this.followDownload(info.downloadId, opts.destPath, opts.onProgress);
     })();
 
     promise.catch(err => rejectId(err));
     return { downloadIdPromise, promise };
+  }
+
+  /**
+   * Follow a native download already under way (one started before the JS restarted: Android keeps it
+   * running) to its end, and move the finished file to `destPath`. Settles like downloadFileTo.
+   */
+  followDownload(
+    downloadId: string,
+    destPath: string,
+    onProgress?: (bytesDownloaded: number, totalBytes: number) => void,
+  ): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const removeProgress = this.onProgress(downloadId, event => {
+        onProgress?.(event.bytesDownloaded, event.totalBytes);
+      });
+      const done = () => { removeProgress(); removeComplete(); removeError(); };
+      const removeComplete = this.onComplete(downloadId, async () => {
+        done();
+        try { await this.moveCompletedDownload(downloadId, destPath); } catch { /* may already be moved */ }
+        resolve();
+      });
+      const removeError = this.onError(downloadId, err => {
+        done();
+        // Carries the code; `cancelled` lets callers clean up a user cancel quietly.
+        reject(downloadEventError(err));
+      });
+      this.startProgressPolling();
+    });
   }
 
   async excludeFromBackup(path: string): Promise<boolean> {

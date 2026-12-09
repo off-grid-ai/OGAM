@@ -14,12 +14,10 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} }),
-  useRoute: () => require('../../harness/chatHarness').routeHolder,
-  useFocusEffect: () => {},
-  useIsFocused: () => true,
-}));
+
+
+// Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
+jest.unmock('@react-navigation/native');
 
 /** Invoke the onPress bound to a testID host node's nearest pressable ancestor — for an AnimatedPressable
  *  (createAnimatedComponent(TouchableOpacity)) whose onPress lives on the composite above the host, which
@@ -41,14 +39,15 @@ function pressByWalkingUp(node: unknown): void {
 function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
    
   const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
-  const s = h.rtl.render(h.React.createElement(BackendSelector, {}));
+  const s = h.renderAside(h.React.createElement(BackendSelector, {}));
   h.rtl.fireEvent.press(s.getByTestId(`backend-${backendId}-button`));
   s.unmount();
 }
 
 describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloaded (heavy entry point)', () => {
   it('selecting OpenCL + reloading renders a GPU-offloaded backend, not CPU', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    h.enableGenerationDetailsViaUI();
     // Device boundary: an Adreno (Qualcomm) GPU — getOpenCLCapability keys off DeviceInfo.getHardware.
     // The seeded 'unknown' device would (correctly) refuse OpenCL, so seed the real device's SoC family.
      
@@ -77,13 +76,14 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     // — the layers reached the GPU, not a silent CPU fallback.
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(h.rtl.within(meta).queryByText(/OpenCL \(\d+L\)/)).not.toBeNull();
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/);
     // And it is NOT running on CPU.
-    expect(h.rtl.within(meta).queryByText('CPU')).toBeNull();
+    expect(meta).not.toHaveTextContent(/\bCPU\b/);
   }, 120000); // reload can queue behind the broad push-hook journeys — allow for it under load
 
   it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    h.enableGenerationDetailsViaUI();
      
     const DeviceInfo = require('react-native-device-info');
     (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
@@ -97,21 +97,24 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
 
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(h.rtl.within(meta).queryByText('CPU')).not.toBeNull();
+    expect(meta).toHaveTextContent(/(^R| · r)an on the CPU( · |$)/);
     expect(h.rtl.within(meta).queryByText(/OpenCL/)).toBeNull();
-    expect(h.rtl.within(meta).queryByText(/\(\d+L\)/)).toBeNull();
+    expect(meta).not.toHaveTextContent(/[Rr]an on the GPU/);
   });
 
   it('shows native prompt usage, not the reply token count, in generation details', async () => {
-    const h = await setupChatScreen({ engine: 'llama', platform: 'ios' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'ios' });
+    h.enableGenerationDetailsViaUI();
     h.enableToolViaUI('calculator');
     h.enableGenerationDetailsViaUI();
     h.render();
 
     await h.send('Hi', { text: 'Hello.', completionMeta: { tokens_evaluated: 410 } });
     await h.rtl.waitFor(() => expect(h.view!.queryByText('Hello.')).not.toBeNull());
-    expect(h.view!.queryByText(/Tools sent in request/)).not.toBeNull();
+    // The reply's Details hold how it was made and the tools it was offered; closed, neither shows.
+    expect(h.view!.queryByText(/Tools it had for this reply/)).toBeNull();
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
-    expect(h.view!.queryByText('Context: 10% used')).not.toBeNull();
+    expect(h.view!.getByTestId('tools-sent-list')).toHaveTextContent(/^Tools it had for this reply: .*Calculator/);
+    expect(h.view!.getByTestId('generation-meta')).toHaveTextContent(/(^| · )10% of its memory used( · |$)/);
   });
 });

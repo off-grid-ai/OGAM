@@ -68,29 +68,72 @@ async function fetchForDiscovery(
 
 const gatewayCategory = (kind: unknown): RemoteModelCategory | null => {
   if (kind === 'chat' || kind === 'vision') return 'text';
+  if (kind === 'video') return 'video';
   if (kind === 'image') return 'image';
   if (kind === 'transcription') return 'transcription';
   if (kind === 'speech') return 'voice';
   return null;
 };
 
-function modelCategories(model: {
-  kind?: unknown;
-  architecture?: { input_modalities?: unknown; output_modalities?: unknown };
-}, isOpenRouter = false): RemoteModelCategory[] {
+function modelCategories(
+  model: {
+    kind?: unknown;
+    architecture?: { input_modalities?: unknown; output_modalities?: unknown };
+  },
+  isOpenRouter = false,
+): RemoteModelCategory[] {
+  // Computer Use specialists (a grounder, a decider) are never chat or media models.
+  if (
+    model.kind === 'grounding_specialist' ||
+    model.kind === 'decision_specialist'
+  )
+    return [];
   const declared = gatewayCategory(model.kind);
   if (declared) return [declared];
   const outputs = Array.isArray(model.architecture?.output_modalities)
-    ? model.architecture.output_modalities : [];
+    ? model.architecture.output_modalities
+    : [];
+  if (outputs.includes('decisions')) return [];
   const inputs = Array.isArray(model.architecture?.input_modalities)
-    ? model.architecture.input_modalities : [];
+    ? model.architecture.input_modalities
+    : [];
+  if (outputs.includes('video')) return ['video'];
   if (outputs.includes('image')) return ['image'];
   if (outputs.includes('transcription')) return ['transcription'];
   if (outputs.includes('speech')) return ['voice'];
   if (isOpenRouter) return outputs.includes('text') ? ['text'] : [];
   if (outputs.includes('audio')) return ['voice'];
-  if (inputs.includes('audio') && outputs.includes('text')) return ['transcription'];
+  if (inputs.includes('audio') && outputs.includes('text'))
+    return ['transcription'];
   return outputs.includes('text') ? ['text'] : [];
+}
+
+/** True when a /v1/models entry says what it takes (input modalities or supported parameters). */
+function declaresAllCapabilities(model: {
+  architecture?: { input_modalities?: string[] };
+  supported_parameters?: string[];
+}): boolean {
+  return (
+    Array.isArray(model.architecture?.input_modalities) &&
+    Array.isArray(model.supported_parameters)
+  );
+}
+
+/** Only the capabilities a model's own fields declare; an explicit empty list still means "no". */
+function declaredCapabilities(model: {
+  architecture?: { input_modalities?: string[] };
+  supported_parameters?: string[];
+}): { supportsVision?: boolean; supportsToolCalling?: boolean } {
+  return {
+    ...(Array.isArray(model.architecture?.input_modalities)
+      ? {
+          supportsVision: model.architecture.input_modalities.includes('image'),
+        }
+      : {}),
+    ...(Array.isArray(model.supported_parameters)
+      ? { supportsToolCalling: model.supported_parameters.includes('tools') }
+      : {}),
+  };
 }
 
 function declaredCapability(
@@ -118,7 +161,11 @@ async function fetchGatewayModelCatalog(
     DISCOVERY_FETCH_TIMEOUT_MS,
   );
   try {
-    const modelListUrl = `${url}${url.endsWith('/v1') ? '' : '/v1'}/models${isOpenRouter ? '?output_modalities=text,image,transcription,speech' : ''}`;
+    const modelListUrl = `${url}${url.endsWith('/v1') ? '' : '/v1'}/models${
+      isOpenRouter
+        ? '?output_modalities=text,image,video,transcription,speech'
+        : ''
+    }`;
     const response = await fetch(modelListUrl, {
       headers,
       signal: controller.signal,
@@ -133,7 +180,10 @@ async function fetchGatewayModelCatalog(
       id?: unknown;
       name?: unknown;
       kind?: unknown;
-      architecture?: { input_modalities?: unknown; output_modalities?: unknown };
+      architecture?: {
+        input_modalities?: unknown;
+        output_modalities?: unknown;
+      };
     }>) {
       if (typeof model.id !== 'string') continue;
       for (const category of modelCategories(model, isOpenRouter)) {
@@ -181,7 +231,12 @@ function isTextModel(model: {
   const kind = typeof model.kind === 'string' ? model.kind : null;
   if (kind) return kind === 'chat' || kind === 'vision';
   const outputs = model.architecture?.output_modalities;
-  if (Array.isArray(outputs)) return outputs.includes('text') && !outputs.includes('image') && !outputs.includes('audio');
+  if (Array.isArray(outputs))
+    return (
+      outputs.includes('text') &&
+      !outputs.includes('image') &&
+      !outputs.includes('audio')
+    );
   return isGenerativeModel(model.id ?? model.name ?? '');
 }
 
@@ -379,10 +434,13 @@ export async function fetchModelsFromServer(
 
   // Try OpenAI-compatible endpoint first
   try {
-    const response = await fetchForDiscovery(`${url}${url.endsWith('/v1') ? '' : '/v1'}/models`, {
-      method: 'GET',
-      headers,
-    });
+    const response = await fetchForDiscovery(
+      `${url}${url.endsWith('/v1') ? '' : '/v1'}/models`,
+      {
+        method: 'GET',
+        headers,
+      },
+    );
 
     // A refused key is an authentication failure, not "this server has no models".
     if (response.status === 401 || response.status === 403) {
@@ -397,28 +455,26 @@ export async function fetchModelsFromServer(
       };
 
       // OpenAI format: { object: "list", data: [{ id, object, owned_by, ... }] }
-      if ((data?.object === 'list' || isOpenRouter) && Array.isArray(data.data)) {
+      if (
+        (data?.object === 'list' || isOpenRouter) &&
+        Array.isArray(data.data)
+      ) {
         const generativeModels = currentMiniMaxTextModels(url, data.data.filter(
           (model: { id: string; kind?: unknown }) => isTextModel(model),
         ));
         const modelInfos = await Promise.all(
-          generativeModels.map((model: {
-            id: string;
-            context_length?: number;
-            architecture?: { input_modalities?: string[] };
-            supported_parameters?: string[];
-            reasoning?: { mandatory?: boolean };
-          }) =>
-            isOpenRouter
-              ? {
-                  contextLength: model.context_length ?? 4096,
-                  supportsVision: model.architecture?.input_modalities?.includes('image') === true,
-                  supportsToolCalling: model.supported_parameters?.includes('tools') === true,
-                  supportsThinking: !!model.reasoning || MINIMAX_OPENROUTER_MODELS.some(id => id === model.id),
-                  thinkingLevelsOnly: model.id === MINIMAX_OPENROUTER_MODELS[0] || model.reasoning?.mandatory === true,
-                  acceptsThinkingKwarg: MINIMAX_OPENROUTER_MODELS.some(id => id === model.id) ? false : undefined,
-                }
-              : isMiniMaxEndpoint(url) && MINIMAX_MODELS.some(preset => preset.id === model.id)
+          generativeModels.map(
+            (model: {
+              id: string;
+              context_length?: number;
+              architecture?: { input_modalities?: string[] };
+              supported_parameters?: string[];
+              reasoning?: { mandatory?: boolean };
+            }) =>
+              // A server that declares what each model takes (OpenRouter's fields, which other
+              // gateways copy) is believed for what it declares; anything it leaves out is probed,
+              // so a gateway that lists only input modalities still gets its tools found.
+              isMiniMaxEndpoint(url) && MINIMAX_MODELS.some(preset => preset.id === model.id)
                 ? {
                     contextLength: 1_000_000,
                     supportsVision: true,
@@ -427,7 +483,28 @@ export async function fetchModelsFromServer(
                     thinkingLevelsOnly: model.id === 'MiniMax-M3.1-Flash',
                     acceptsThinkingKwarg: false,
                   }
-                : fetchModelCapabilities(probeBase, model.id, nameDetect, server.apiKey),
+                : isOpenRouter || declaresAllCapabilities(model)
+                ? {
+                    contextLength: model.context_length ?? 4096,
+                    supportsVision:
+                      model.architecture?.input_modalities?.includes(
+                        'image',
+                      ) === true,
+                    supportsToolCalling:
+                      model.supported_parameters?.includes('tools') === true,
+                    supportsThinking: !!model.reasoning || (isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)),
+                    thinkingLevelsOnly: (isOpenRouter && model.id === MINIMAX_OPENROUTER_MODELS[0]) || model.reasoning?.mandatory === true,
+                      acceptsThinkingKwarg: isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id) ? false : undefined,
+                  }
+                : fetchModelCapabilities(
+                    probeBase,
+                    model.id,
+                    nameDetect,
+                    server.apiKey,
+                  ).then(probed => ({
+                    ...probed,
+                    ...declaredCapabilities(model),
+                  })),
           ),
         );
         return generativeModels.map(
@@ -442,14 +519,14 @@ export async function fetchModelsFromServer(
             },
             i: number,
           ) => ({
-          id: model.id,
+            id: model.id,
             name: displayModelName(model.name?.trim() || model.id),
-          serverId: server.id,
-          capabilities: {
-            // The gateway declares each model's kind authoritatively; trust kind:'vision'
-            // for vision support. The name/probe-based fallback (modelInfos) can't detect a
-            // gateway vision model whose id doesn't match the name heuristics, which dropped
-            // the attached image client-side (the model then behaved text-only).
+            serverId: server.id,
+            capabilities: {
+              // The gateway declares each model's kind authoritatively; trust kind:'vision'
+              // for vision support. The name/probe-based fallback (modelInfos) can't detect a
+              // gateway vision model whose id doesn't match the name heuristics, which dropped
+              // the attached image client-side (the model then behaved text-only).
               supportsVision:
                 model.kind === 'vision' ||
                 (declaredCapability(model.capabilities, 'vision') ??
@@ -458,12 +535,12 @@ export async function fetchModelsFromServer(
                 declaredCapability(model.capabilities, 'tools') ??
                 modelInfos[i].supportsToolCalling ??
                 detectToolCallingCapability(model.id),
-            supportsThinking: modelInfos[i].supportsThinking ?? false,
-            thinkingLevelsOnly: modelInfos[i].thinkingLevelsOnly,
-            acceptsThinkingKwarg: modelInfos[i].acceptsThinkingKwarg ?? false,
-            maxContextLength: modelInfos[i].contextLength,
-          },
-          lastUpdated: new Date().toISOString(),
+              supportsThinking: modelInfos[i].supportsThinking ?? false,
+              thinkingLevelsOnly: modelInfos[i].thinkingLevelsOnly,
+              acceptsThinkingKwarg: modelInfos[i].acceptsThinkingKwarg ?? false,
+              maxContextLength: modelInfos[i].contextLength,
+            },
+            lastUpdated: new Date().toISOString(),
           }),
         );
       }
