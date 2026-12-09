@@ -7,6 +7,7 @@
 import {
   ENGINES,
   decide,
+  droppedImports,
   githubDecision,
   BOT_EMAIL,
   bumpMergeDecision,
@@ -95,7 +96,30 @@ describe('pinnedVersion and specFor', () => {
   });
 });
 
+describe('droppedImports', () => {
+  // ExecuTorch 1.0's exports, less the ones this check does not need.
+  const v1 = { '.': {}, './cv': {}, './llm': {}, './speech': {} };
+  const legacy = { spec: 'react-native-executorch/legacy', file: 'src/services/contentSafety/imageSafety.ts' };
+
+  it('names an entry point the app imports that the release no longer exports', () => {
+    expect(droppedImports('react-native-executorch', v1, [legacy])).toEqual([legacy]);
+  });
+
+  it('keeps an entry point the release still exports, and any path when there is no exports map', () => {
+    const speech = { spec: 'react-native-executorch/speech', file: 'src/x.ts' };
+    expect(droppedImports('react-native-executorch', v1, [speech])).toEqual([]);
+    expect(droppedImports('react-native-executorch', undefined, [legacy])).toEqual([]);
+  });
+});
+
 describe('decide', () => {
+  it('holds a release that drops an entry point the app imports, naming the file to move', () => {
+    const held = decide({ current: '0.11.1', latest: '1.0.0', dropped: [{ spec: 'react-native-executorch/legacy', file: 'src/services/contentSafety/imageSafety.ts' }] });
+    expect(held.status).toBe('held');
+    expect(held.reason).toContain('react-native-executorch/legacy');
+    expect(held.next).toContain('src/services/contentSafety/imageSafety.ts');
+  });
+
   it('leaves an engine that is already on the newest release', () => {
     expect(decide({ current: '0.13.0-rc.7', latest: '0.13.0-rc.7' })).toEqual({ status: 'current' });
     // A dist-tag that points backwards (an older "latest") never downgrades the pin.
