@@ -107,12 +107,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/jest-cache
-          key: jest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'babel.config.js', 'jest.config.js') }}-shard${{ matrix.shard }}-${{ github.sha }}
-          # Any earlier cache last: transforms are keyed by file content and config, so a stale
-          # entry is never used, and a new lock file then retransforms only what changed.
+          key: jest-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}-${{ hashFiles('package-lock.json', 'babel.config.js', 'jest.config.js') }}-${{ github.sha }}
+          # The shard comes before the lock hash, so a new lock file still restores THIS shard's
+          # last transforms (keyed by file content and config, so a stale entry is never used) and
+          # retransforms only what changed. Falling back to any shard's cache left the suites cold:
+          # a rendered suite's first test then paid for transforming the whole app and timed out.
           restore-keys: |
+            jest-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}-${{ hashFiles('package-lock.json', 'babel.config.js', 'jest.config.js') }}-
+            jest-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}-
             jest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'babel.config.js', 'jest.config.js') }}-shard${{ matrix.shard }}-
-            jest-${{ runner.os }}-${{ runner.arch }}-
 
       # A shard holds an eighth of the suites, so it cannot check coverageThreshold: the files the
       # other shards cover would look uncovered. It saves its raw coverage instead, and the coverage
