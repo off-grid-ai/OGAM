@@ -55,6 +55,9 @@ class MainApplication : Application(), ReactApplication {
           add(EnginePackPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
+          add(ai.offgridmobile.playupdate.PlayUpdatePackage())
+          // Builds outside Google Play carry the app's own updater (android/appupdate); Play's do not.
+          appUpdatePackage()?.let { add(it) }
         },
       // Release builds run the newest over-the-air JS bundle that passed its first launch, or the
       // bundle inside the APK. Debug builds load from Metro.
@@ -66,6 +69,15 @@ class MainApplication : Application(), ReactApplication {
       },
     )
   }
+
+  /** The self-update package, present only when android/appupdate was built in (not on Google Play). */
+  private fun appUpdatePackage(): com.facebook.react.ReactPackage? =
+    try {
+      Class.forName("ai.offgridmobile.appupdate.AppUpdatePackage").getDeclaredConstructor().newInstance()
+        as com.facebook.react.ReactPackage
+    } catch (_: ClassNotFoundException) {
+      null
+    }
 
   override fun onCreate() {
     super.onCreate()

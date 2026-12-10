@@ -74,6 +74,10 @@ it('iOS takes JS updates, and has no app updater of its own', async () => {
   setOS('ios');
   expect(await ota.otaAllowed()).toBe(true);
   expect(await require('../../../src/services/appUpdates/native').readAppUpdateInfo()).toBeNull();
+  // Play's In-App Updates are Android only: on iOS a native change ships through App Review.
+  NativeModules.PlayUpdate = { getInfo: jest.fn() };
+  expect(await require('../../../src/services/appUpdates/playUpdate').checkPlayUpdate()).toBe('off');
+  delete NativeModules.PlayUpdate;
 });
 
 it('an updater module that cannot answer does not block updates', async () => {

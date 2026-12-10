@@ -213,6 +213,12 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 
+    // The app's own updater (download a newer APK, install it) ships only outside Google Play: Play
+    // forbids self-update and REQUEST_INSTALL_PACKAGES for it, so the Play AAB has neither.
+    if ((project.findProperty("offgridApplicationId") ?: "ai.offgridmobile") != "co.getoffgridai") {
+        implementation project(":appupdate")
+    }
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {
@@ -221,6 +227,8 @@ dependencies {
 
     // Play AI packs: the state and location of the bundled chat model's packs (bundledmodel/).
     implementation("com.google.android.play:ai-delivery:0.2.0-beta01")
+    // Play In-App Updates: a new Play release downloads and installs from inside the app (playupdate/).
+    implementation("com.google.android.play:app-update:2.1.0")
 
     // Block Store: the device id and Pro licence outlive a reinstall on this phone (reinstall/).
     implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")

@@ -1,0 +1,1 @@
+-keep class ai.offgridmobile.appupdate.AppUpdatePackage { <init>(); }
