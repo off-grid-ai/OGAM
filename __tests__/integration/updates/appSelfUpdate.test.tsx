@@ -105,6 +105,13 @@ function world(opts: {
 const check = (w: World, now = DAY, extra: Record<string, unknown> = {}) =>
   w.selfUpdate.checkAppUpdate({ now, source: { manifestUrl: MANIFEST, publicKey: encodeBase64(keys.publicKey) }, ...extra });
 
+/** The service as App starts it: it checks, and listens for the person coming back to the app. */
+async function startReady(w: World): Promise<() => void> {
+  const stop = w.selfUpdate.startAppUpdates({ now: DAY, source: { manifestUrl: MANIFEST, publicKey: encodeBase64(keys.publicKey) } });
+  await requireRTL().waitFor(() => expect(w.selfUpdate.useAppUpdateStore.getState().ready).not.toBeNull());
+  return stop;
+}
+
 afterEach(() => {
   delete NativeModules.AppUpdate;
 });
@@ -126,15 +133,31 @@ it('a website install downloads the newer version, asks once, and hands it to An
   expect(screen.getByText('Installing…')).toBeTruthy();
 });
 
-it('without "Install unknown apps" allowed, Install opens that switch; back in the app, Install installs', async () => {
+it('without "Install unknown apps" allowed, Install opens that switch; back with it on, the install carries on', async () => {
   const w = world({ canRequestInstalls: false });
-  await check(w);
+  const stop = await startReady(w);
   expect(await w.selfUpdate.installAppUpdate()).toBe('permission');
   expect(w.permissionOpened()).toBe(1);
   expect(w.installs).toEqual([]);
   w.allowInstalls();
-  expect(await w.selfUpdate.installAppUpdate()).toBe('installing');
-  expect(w.installs).toHaveLength(1);
+  w.boundary.emitAppStateChange('active');
+  await requireRTL().waitFor(() => expect(w.installs).toHaveLength(1));
+  stop();
+});
+
+it('back from the switch without allowing it, nothing reopens and Install still asks', async () => {
+  const w = world({ canRequestInstalls: false });
+  const stop = await startReady(w);
+  await w.selfUpdate.installAppUpdate();
+  w.boundary.emitAppStateChange('background');
+  w.boundary.emitAppStateChange('active');
+  w.boundary.emitAppStateChange('active');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(w.permissionOpened()).toBe(1);
+  expect(w.installs).toEqual([]);
+  expect(await w.selfUpdate.installAppUpdate()).toBe('permission');
+  expect(w.permissionOpened()).toBe(2);
+  stop();
 });
 
 it('when Android does not install it, the sheet says so and Install works again', async () => {

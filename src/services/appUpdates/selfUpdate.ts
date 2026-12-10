@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import RNFS from 'react-native-fs';
 import logger from '../../utils/logger';
 import { chooseRelease, verifyAppManifest } from './manifest';
@@ -125,9 +126,13 @@ export async function checkAppUpdate(
   }
 }
 
+/** Install sent the person to "Install unknown apps"; coming back with it allowed carries on. */
+let awaitingPermission = false;
+
 /**
- * Installs the ready update: a Play release through Play, our APK through PackageInstaller. Without "Install unknown apps" allowed, opens that switch instead and
- * answers 'permission': the person comes back and taps Install again.
+ * Installs the ready update: a Play release through Play, our APK through PackageInstaller. Without
+ * "Install unknown apps" allowed, opens that switch instead and answers 'permission'; when the person
+ * comes back with it allowed, the install carries on by itself (startAppUpdates).
  */
 export async function installAppUpdate(): Promise<InstallOutcome> {
   const ready = useAppUpdateStore.getState().ready;
@@ -137,6 +142,7 @@ export async function installAppUpdate(): Promise<InstallOutcome> {
   try {
     const info = await native.getInfo();
     if (!info.canRequestInstalls) {
+      awaitingPermission = true;
       native.openInstallPermission();
       return 'permission';
     }
@@ -155,14 +161,31 @@ export function dismissAppUpdate(): void {
   useAppUpdateStore.setState({ dismissed: true });
 }
 
+/**
+ * Back from "Install unknown apps": install if the switch is now on. Never reopens the switch, so
+ * coming back without allowing it leaves the sheet where it was.
+ */
+async function resumeAfterPermission(): Promise<void> {
+  if (!awaitingPermission) return;
+  awaitingPermission = false;
+  const info = await readAppUpdateInfo();
+  if (info?.canRequestInstalls) await installAppUpdate();
+}
+
 /** After boot: follow install outcomes, then look for a newer release. Returns what stops listening. */
 export function startAppUpdates(options?: Parameters<typeof checkAppUpdate>[0]): () => void {
-  const stop = onInstallStatus((status, message) => {
+  const stopStatus = onInstallStatus((status, message) => {
     if (status === 'failed') {
       logger.warn('[AppUpdate] Android did not install the update:', message);
       useAppUpdateStore.setState({ installing: false, error: INSTALL_FAILED });
     }
   });
+  const back = AppState.addEventListener('change', state => {
+    if (state === 'active') resumeAfterPermission();
+  });
   checkAppUpdate(options);
-  return stop;
+  return () => {
+    stopStatus();
+    back.remove();
+  };
 }
