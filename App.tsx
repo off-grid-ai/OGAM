@@ -439,7 +439,7 @@ function App() {
 
       // A newer JS bundle downloads in the background and runs from the next launch (all builds);
       // a whole new version comes as our own APK (website, GitHub) or through Google Play.
-      checkOtaUpdate(__DEV__ ? null : otaClient);
+      checkOtaUpdate(__DEV__ ? null : otaClient).catch(logger.warn); // never throws
       startAppUpdates();
       startPlayUpdates();
 

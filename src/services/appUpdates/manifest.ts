@@ -19,7 +19,7 @@ export interface AppRelease {
 }
 
 /** Hosts an APK may come from: a signed typo still cannot send the app elsewhere. */
-const APK_HOSTS = ['mobile-runtime.getoffgridai.co'];
+const APK_HOSTS: ReadonlySet<string> = new Set(['mobile-runtime.getoffgridai.co']);
 const SHA256 = /^[0-9a-f]{64}$/;
 
 function host(url: string): string | null {
@@ -34,7 +34,7 @@ function toRelease(raw: unknown): AppRelease | null {
     typeof r.packageName === 'string' &&
     Number.isSafeInteger(r.versionCode) && (r.versionCode as number) > 0 &&
     typeof r.versionName === 'string' &&
-    typeof r.url === 'string' && APK_HOSTS.includes(host(r.url) ?? '') &&
+    typeof r.url === 'string' && APK_HOSTS.has(host(r.url) ?? '') &&
     typeof r.sha256 === 'string' && SHA256.test(r.sha256) &&
     Number.isSafeInteger(r.bytes) && (r.bytes as number) > 0 &&
     typeof r.rollout === 'number' && r.rollout >= 0 && r.rollout <= 100;

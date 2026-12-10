@@ -111,8 +111,12 @@ class PlayUpdateModule(reactContext: ReactApplicationContext) : ReactContextBase
             .addOnFailureListener { promise.reject("PLAY_UPDATE_COMPLETE", it) }
     }
 
-    @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") eventName: String) {}
-    @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Double) {}
+    @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") eventName: String) {
+        // NativeEventEmitter requires it; status events go out through the device emitter.
+    }
+    @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Double) {
+        // NativeEventEmitter requires it; there is nothing to release.
+    }
 
     companion object {
         const val NAME = "PlayUpdate"

@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { SPACING, TYPOGRAPHY } from '../constants';
+import logger from '../utils/logger';
 import { dismissAppUpdate, installAppUpdate, useAppUpdateStore } from '../services/appUpdates/selfUpdate';
 
 /**
@@ -17,6 +18,8 @@ export const AppUpdateSheet: React.FC = () => {
   const dismissed = useAppUpdateStore(s => s.dismissed);
   const installing = useAppUpdateStore(s => s.installing);
   const error = useAppUpdateStore(s => s.error);
+  const action = ready?.source === 'play' ? 'Restart' : 'Install';
+  const installTitle = installing ? 'Installing…' : action;
 
   return (
     <AppSheet
@@ -34,10 +37,10 @@ export const AppUpdateSheet: React.FC = () => {
         </Text>
         {error ? <Text style={styles.error} testID="app-update-error">{error}</Text> : null}
         <Button
-          title={installing ? 'Installing…' : ready?.source === 'play' ? 'Restart' : 'Install'}
+          title={installTitle}
           variant="hero"
           disabled={installing}
-          onPress={() => { installAppUpdate(); }}
+          onPress={() => { installAppUpdate().catch(logger.warn); }}
           style={styles.install}
           testID="app-update-install"
         />

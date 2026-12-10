@@ -733,7 +733,7 @@
   },
   "android": {
     "engine": "hot-updater/interface@1",
-    "hash": "e47b1d70d830d832af6dfc8f6698b79038b9fe10380cdd60e7d36beeb3f12671",
+    "hash": "273c3a6a1689b3ee56238de7d260e50ca1cdbd6b4a477a6392f6df25c639f2bd",
     "sources": [
       {
         "type": "contents",
@@ -1446,7 +1446,7 @@
         "reasons": [
           "extra-source"
         ],
-        "hash": "68e5bceae39aa9d5f763e91abe25fae8798f12c3f667b820b66548064677a535"
+        "hash": "4c067b8a3d9e083c07bc077208a03e3a993eaa5a9686f13af2d09ef48cd56c04"
       },
       {
         "type": "file",
@@ -1742,7 +1742,7 @@
         "reasons": [
           "extra-source"
         ],
-        "hash": "1fb42a7aca688b465da1adac2e5d7de57bb2b28c20a3dcfc4e04b360d3abd9f9"
+        "hash": "f9c1a4660ac02576abd8267540c17d030d2fecbcf4392092d9db8f06f5b7e07d"
       },
       {
         "type": "file",

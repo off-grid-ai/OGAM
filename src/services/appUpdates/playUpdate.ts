@@ -63,9 +63,9 @@ export async function checkPlayUpdate(): Promise<PlayUpdateOutcome> {
       return 'started';
     }
     if (info.availability !== 'available') return 'current';
-    const type = info.priority >= IMMEDIATE_PRIORITY && info.immediateAllowed ? 'immediate' : info.flexibleAllowed ? 'flexible' : null;
-    if (!type) return 'current';
-    await native.start(type);
+    const urgent = info.priority >= IMMEDIATE_PRIORITY && info.immediateAllowed;
+    if (!urgent && !info.flexibleAllowed) return 'current';
+    await native.start(urgent ? 'immediate' : 'flexible');
     return 'started';
   } catch (error) {
     logger.warn('[PlayUpdate] check failed:', error);
@@ -102,6 +102,6 @@ export function startPlayUpdates(): () => void {
       }
     },
   );
-  checkPlayUpdate();
+  checkPlayUpdate().catch(logger.warn); // never throws
   return () => subscription.remove();
 }

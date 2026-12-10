@@ -30,7 +30,7 @@ export const APP_UPDATE_SOURCE = {
 const SELF_UPDATE_PACKAGE = 'ai.offgridmobile';
 
 /** Who may have installed an app that updates itself: no store is on this list. */
-const SELF_UPDATE_INSTALLERS: ReadonlyArray<string | null> = [
+const SELF_UPDATE_INSTALLERS: ReadonlySet<string | null> = new Set([
   null, // adb, or an installer that did not record itself
   'com.android.packageinstaller', // a browser download, opened with the system installer
   'com.google.android.packageinstaller',
@@ -38,7 +38,7 @@ const SELF_UPDATE_INSTALLERS: ReadonlyArray<string | null> = [
   'com.android.shell', // adb install
   'dev.imranr.obtainium', // Obtainium, which follows our GitHub releases
   SELF_UPDATE_PACKAGE, // the app itself, once it has updated itself
-];
+]);
 
 export type AppUpdateOutcome = 'ready' | 'current' | 'later' | 'failed' | 'off';
 export type InstallOutcome = 'installing' | 'permission' | 'none' | 'failed';
@@ -60,15 +60,14 @@ async function rolloutBucket(): Promise<number> {
 /** This install's details when it may update itself; null otherwise. */
 async function selfUpdatingInstall(): Promise<AppUpdateInfo | null> {
   const info = await readAppUpdateInfo();
-  return info && info.packageName === SELF_UPDATE_PACKAGE && SELF_UPDATE_INSTALLERS.includes(info.installer) ? info : null;
+  return info?.packageName === SELF_UPDATE_PACKAGE && SELF_UPDATE_INSTALLERS.has(info.installer) ? info : null;
 }
 
 /** Deletes downloaded APKs this install no longer needs (installed, or older than the one kept). */
 async function removeOldApks(keep: string | null): Promise<void> {
   const items = await RNFS.readDir(RNFS.CachesDirectoryPath);
-  for (const item of items) {
-    if (item.name.startsWith(APK_PREFIX) && item.path !== keep) await RNFS.unlink(item.path);
-  }
+  const stale = items.filter(item => item.name.startsWith(APK_PREFIX) && item.path !== keep);
+  await Promise.all(stale.map(item => RNFS.unlink(item.path)));
 }
 
 async function fetchText(url: string): Promise<string | null> {
@@ -181,9 +180,9 @@ export function startAppUpdates(options?: Parameters<typeof checkAppUpdate>[0]):
     }
   });
   const back = AppState.addEventListener('change', state => {
-    if (state === 'active') resumeAfterPermission();
+    if (state === 'active') resumeAfterPermission().catch(logger.warn);
   });
-  checkAppUpdate(options);
+  checkAppUpdate(options).catch(logger.warn); // never throws
   return () => {
     stopStatus();
     back.remove();

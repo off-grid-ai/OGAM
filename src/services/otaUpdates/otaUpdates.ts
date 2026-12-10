@@ -21,7 +21,7 @@ export const OTA_SOURCE = {
 };
 
 /** Stores whose rules forbid an app updating itself, even its JS: Galaxy Store §1.1.8. */
-const OTA_FORBIDDEN_INSTALLERS = ['com.sec.android.app.samsungapps'];
+const OTA_FORBIDDEN_INSTALLERS: ReadonlySet<string> = new Set(['com.sec.android.app.samsungapps']);
 
 export type OtaOutcome = 'staged' | 'current' | 'failed' | 'off';
 
@@ -37,7 +37,7 @@ export interface OtaClient {
 export async function otaAllowed(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   const info = await readAppUpdateInfo();
-  return !(info?.installer && OTA_FORBIDDEN_INSTALLERS.includes(info.installer));
+  return !(info?.installer && OTA_FORBIDDEN_INSTALLERS.has(info.installer));
 }
 
 /**

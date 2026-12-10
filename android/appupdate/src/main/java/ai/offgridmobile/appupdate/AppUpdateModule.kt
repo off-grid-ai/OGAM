@@ -127,8 +127,12 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
         }.start()
     }
 
-    @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") eventName: String) {}
-    @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Double) {}
+    @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") eventName: String) {
+        // NativeEventEmitter requires it; install events go out through the device emitter.
+    }
+    @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Double) {
+        // NativeEventEmitter requires it; there is nothing to release.
+    }
 
     private fun ownPackageInfo(flags: Int): PackageInfo {
         val pm = reactApplicationContext.packageManager
