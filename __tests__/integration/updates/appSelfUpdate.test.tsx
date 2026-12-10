@@ -127,7 +127,7 @@ it('a website install downloads the newer version, asks once, and hands it to An
   const { AppUpdateSheet } = require('../../../src/components/AppUpdateSheet');
   const screen = render(<AppUpdateSheet />);
   expect(screen.getByText('A new version of Off Grid AI is ready')).toBeTruthy();
-  expect(screen.getByText(/Version 0\.0\.132 is downloaded/)).toBeTruthy();
+  expect(screen.getByText(/Off Grid AI restarts on the new version/)).toBeTruthy();
   fireEvent.press(screen.getByTestId('app-update-install'));
   await waitFor(() => expect(w.installs).toEqual([ready.path]));
   expect(screen.getByText('Installing…')).toBeTruthy();

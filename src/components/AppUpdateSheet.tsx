@@ -33,7 +33,7 @@ export const AppUpdateSheet: React.FC = () => {
         <Text style={styles.message}>
           {ready?.source === 'play'
             ? 'Google Play has downloaded it. Restart now to finish. Your chats, models and settings stay.'
-            : `Version ${ready?.versionName ?? ''} is downloaded. Install it now and Off Grid AI restarts. Your chats, models and settings stay.`}
+            : "It's downloaded. Install it and Off Grid AI restarts on the new version. Your chats, models and settings stay."}
         </Text>
         {error ? <Text style={styles.error} testID="app-update-error">{error}</Text> : null}
         <Button
