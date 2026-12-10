@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Over-the-air updates: decision</title>
+<meta name="claude:search" content="A decision and build page on over-the-air updates for the Off Grid AI mobile app. A grid shows, for each distribution channel, whether JavaScript updates and native binary updates may ship without a store, with a policy source for every cell. Then the recommended design, the phases, and the open calls.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineering decision memo, calm and exact; conclusion first.
+   IDEA: a datasheet: one capability grid per channel, every cell cites its source.
+   PICTURE: the channel × update-kind grid, coloured cells, at the top.
+   COLOUR and TYPE: cobalt title strip, white, black, pale blue zones; Space Grotesk + Inter.
+   LAYOUT: strip, verdict lines, grid, then design, phases, calls, sources. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0e1a,#e8ecfa);--mut:light-dark(#4a5170,#9aa3c4);--zone:light-dark(#eef2ff,#121833);--line:light-dark(#d5dcf5,#24305a);--co:#1240e0;--ok:light-dark(#d9f2e3,#123a26);--okI:light-dark(#0f5c31,#8ee0b0);--no:light-dark(#fde2e0,#4a1714);--noI:light-dark(#8f1d14,#ffaaa2);--mid:light-dark(#fff1cc,#43360f);--midI:light-dark(#7a5300,#ffd479)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(28px,4.4vw,44px);line-height:1.08}h2{font-size:26px;line-height:1.15;margin-top:.2em}h3{font-size:18px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.strip{background:var(--co);color:#fff}.strip p{color:#dfe6ff;max-width:70ch;margin:.4em 0 0}
+.zone{background:var(--zone)}
+a{color:inherit;text-decoration-color:var(--co);text-underline-offset:2px}
+.strip a{text-decoration-color:#9fb4ff}
+.nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:18px}.nav a{color:#fff}
+ol.bluf{margin:0;padding-left:1.3em;max-width:80ch}ol.bluf li{margin:.45em 0}
+.urgent{border-left:4px solid #e0442a;background:var(--no);padding:14px 18px;margin:0 0 22px;max-width:86ch}
+.urgent b{color:var(--noI)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:14px;color:var(--mut)}
+.c{border-radius:6px;padding:8px 10px;display:block}
+.ok{background:var(--ok)}.ok b{color:var(--okI)}.no{background:var(--no)}.no b{color:var(--noI)}.mid{background:var(--mid)}.mid b{color:var(--midI)}
+.c small{display:block;color:var(--mut);margin-top:4px;font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px}
+.card{border:1px solid var(--line);border-radius:10px;padding:18px 20px;background:var(--bg)}
+.card p,.card li{font-size:15px}.card ul{padding-left:1.1em;margin:.3em 0}
+.ph{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 18px;padding:16px 0;border-bottom:1px solid var(--line)}
+.ph .k{font-family:"Space Grotesk",sans-serif;font-weight:600;color:var(--co)}
+:root[data-theme=dark] .ph .k{color:#8fa8ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ph .k{color:#8fa8ff}}
+.calls li{margin:.6em 0}.calls b{font-family:"Space Grotesk",sans-serif}
+.src{font-size:14px;color:var(--mut)}.src li{margin:.3em 0;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--mut)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:14px}html{scroll-padding-top:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}.ph{grid-template-columns:1fr}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<header class="band strip"><div class="wrap">
+<h1>Full app OTA: website and GitHub APKs update everything; Play gets JS plus in-app Play updates; iOS gets JS only.</h1>
+<p>Over-the-air updates for Off Grid AI mobile. Policy pages checked live on 10 Dec 2026. Built on 10 Dec 2026, in the next build; not committed or merged yet.</p>
+<nav class="nav"><a href="#verdict">Verdict</a><a href="#grid">Channel grid</a><a href="#design">Design</a><a href="#phases">Phases</a><a href="#calls">Calls for Mac</a><a href="#sources">Sources</a></nav>
+</div></header>
+
+<section class="band" id="verdict"><div class="wrap">
+<div class="urgent"><b>Mac's call, 10 Dec:</b> engine updates stay on every build, Google Play included ("I want the engine updates to happen"). Play's Device and Network Abuse policy names <code>.so</code> downloads, so this is a known risk Mac accepts. No build gates engine packs.</div>
+<h2>Verdict</h2>
+<ol class="bluf">
+<li><b>Own-signed APK (<code>ai.offgridmobile</code>, website and GitHub): no store at all.</b> Android lets an app install its own update when the person taps Install once. JS, <code>.so</code>, dex and new native modules all ship this way.</li>
+<li><b>Google Play: JS updates, plus Play In-App Updates.</b> Play bans self-update and native downloads from outside Play; JS run by an interpreter is the stated exception. A native release still goes through Play review, but then downloads and installs from inside the app: the person never opens the Play Store.</li>
+<li><b>iOS App Store: JS updates only.</b> Apple lets you download interpreted code if it does not change the app's primary purpose. Every native change goes through App Review, in the EU too.</li>
+<li><b>Galaxy Store bans self-update.</b> A store install updates only through its store. The app checks who installed it and never self-updates a store install.</li>
+<li><b>Result:</b> on Play and iOS, a store submission is needed only when native code changes, which CI detects with a fingerprint. Every other fix ships in minutes, with a staged rollout and automatic rollback.</li>
+<li><b>Deadline:</b> from 2027 Android installs only registered apps on certified devices, sideloads included. Register <code>ai.offgridmobile</code> and our key in Play Console before then, or self-update stops working.</li>
+</ol>
+</div></section>
+
+<section class="band zone" id="grid"><div class="wrap">
+<h2>What each channel allows</h2>
+<p class="note">Green: allowed. Amber: allowed with limits. Red: not allowed. Every cell links to its source.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Channel</th><th>(a) JS bundle and assets over the air</th><th>(b) Native code (.so, dex, new modules)</th><th>Who decides</th></tr></thead><tbody>
+<tr><td><b>Google Play</b><br><code>co.getoffgridai</code></td>
+<td><span class="c mid"><b>Allowed, with limits.</b> Code in "a virtual machine or an interpreter" is exempt, but it "must not allow potential violations of Google Play policies". React Native is not named.<small><a href="https://support.google.com/googleplay/android-developer/answer/16559646">Device and Network Abuse</a></small></span></td>
+<td><span class="c no"><b>Banned.</b> "may not download executable code (such as dex, JAR, .so files) from a source other than Google Play". Self-update by any other route is banned too, and so is self-update with <code>REQUEST_INSTALL_PACKAGES</code>.<small><a href="https://support.google.com/googleplay/android-developer/answer/16559646">Device and Network Abuse</a> · <a href="https://support.google.com/googleplay/android-developer/answer/9888170">Permissions</a></small></span></td>
+<td>Play policy. A suspension is a strike. Repeat violations end related accounts too (<a href="https://support.google.com/googleplay/android-developer/answer/9899234">Enforcement</a>).</td></tr>
+<tr><td><b>Own-signed APK</b><br><code>ai.offgridmobile</code>, website, GitHub, Obtainium</td>
+<td><span class="c ok"><b>Allowed.</b> No store policy applies. Play's policy reaches only "content … publicly displayed in Google Play".<small><a href="https://support.google.com/googleplay/android-developer/answer/18265346">Policy coverage</a></small></span></td>
+<td><span class="c ok"><b>Allowed.</b> Full APK self-update through <code>PackageInstaller</code>. The person confirms each install unless the app meets the silent-update rules. From 2027 the app must be registered.<small><a href="https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)">PackageInstaller</a> · <a href="https://developer.android.com/developer-verification">Developer verification</a></small></span></td>
+<td>Android itself. Updates must carry the same signing key.</td></tr>
+<tr><td><b>Samsung Galaxy Store</b><br>(when it comes)</td>
+<td><span class="c mid"><b>Risky.</b> "Apps must not initiate or support automatic updates" can be read to cover JS. Keep JS updates off here.<small><a href="https://developer.samsung.com/galaxy-store/distribution-guide.html">Distribution guide §1.1.8</a></small></span></td>
+<td><span class="c no"><b>Banned.</b> §1.1.8, and §3.2.2 bans downloading an APK from inside the app.<small><a href="https://developer.samsung.com/galaxy-store/distribution-guide.html">Distribution guide</a></small></span></td>
+<td>Samsung review.</td></tr>
+<tr><td><b>Aptoide, Uptodown</b></td>
+<td><span class="c ok"><b>Not mentioned.</b> Only general malware rules.<small><a href="https://connect.aptoide.com/developers-distribution-policy">Aptoide</a> · <a href="https://en.uptodown.com/developers-zone/services">Uptodown</a></small></span></td>
+<td><span class="c mid"><b>Not banned.</b> Both expect each change to be sent to them again. Leave store installs to the store.<small><a href="https://connect.aptoide.com/developers-distribution-policy">Aptoide §3.8</a> · <a href="https://en.uptodown.com/developers-zone/services">Uptodown cl. 3</a></small></span></td>
+<td>Store review.</td></tr>
+<tr><td><b>APKPure, Indus, Huawei, Honor, vivo, Palm</b></td>
+<td colspan="2"><span class="c mid"><b>Not verified.</b> APKPure's developer agreement is not public (the page returned 403). The others were not checked in this pass. The installer check keeps them safe: a store install never self-updates.</span></td>
+<td>Store review.</td></tr>
+<tr><td><b>iOS App Store</b></td>
+<td><span class="c mid"><b>Allowed, with limits.</b> DPLA 3.3.1(B): interpreted code may be downloaded if it does not change the primary purpose, bypass security, or create a store. Hermes bytecode is not named. Guideline 2.3.1(a): describe changes in review notes.<small><a href="https://developer.apple.com/support/terms/apple-developer-program-license-agreement/#b331">DPLA 3.3.1(B)</a> · <a href="https://developer.apple.com/app-store/review/guidelines/#2.3.1">2.3.1</a></small></span></td>
+<td><span class="c no"><b>Banned.</b> 2.5.2: no code "which introduces or changes features". EU marketplaces and Web Distribution still need notarization.<small><a href="https://developer.apple.com/app-store/review/guidelines/#2.5.2">2.5.2</a> · <a href="https://developer.apple.com/support/dma-and-apps-in-the-eu/#notarization">EU notarization</a></small></span></td>
+<td>App Review. Phased release and expedited review make it faster.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="design"><div class="wrap">
+<h2>Recommended design: two mechanisms, one switch per channel</h2>
+<div class="grid2">
+<div class="card"><h3>1. JS updates on every allowed channel: hot-updater, self-hosted</h3>
+<ul>
+<li><b>Why this one:</b> it is MIT, self-hosted, active (v1.2.0, 8 Dec 2026) and supports the New Architecture. It has signing, automatic rollback and percentage rollout built in. Microsoft CodePush is archived and has no New Architecture support. expo-updates needs Expo modules and rolls back only before first render.</li>
+<li><b>Native match:</b> the fingerprint strategy hashes the RN version, Hermes, New Architecture, every native package and codegen specs. A bundle reaches only a binary with the same hash. Deploy stops when the hash differs.</li>
+<li><b>Integrity:</b> RSA-SHA256 bundle signature with the public key in the app. The server always serves the newest bundle, so nobody can replay an old signed one.</li>
+<li><b>Rollout and rollback:</b> deploy to the qa cohort, then 10%, then 100%. A new bundle stays on trial until first render. A crash returns to the last good bundle. A manual rollback is one command.</li>
+<li><b>Hosting:</b> the same host as the engine-pack manifest (<code>mobile-runtime.getoffgridai.co</code>).</li>
+<li><b>Channel switch:</b> on for direct, Play and iOS; off for Galaxy.</li>
+</ul></div>
+<div class="card"><h3>2. Whole-APK self-update for direct installs only</h3>
+<ul>
+<li><b>Who gets it:</b> only <code>ai.offgridmobile</code>, and only when no store installed it (<code>getInstallSourceInfo</code> shows a browser, the package installer or Obtainium). The Play build has no updater code and no <code>REQUEST_INSTALL_PACKAGES</code>.</li>
+<li><b>Flow:</b> fetch a signed manifest, then download the APK, then check it, then open a <code>PackageInstaller</code> session. The person taps Install once.</li>
+<li><b>Integrity:</b> an ed25519 manifest, the same key scheme engine packs already use. The APK must match the manifest's SHA-256, and its signing certificate must match ours (<code>2a882a68…99c8</code>). Android also refuses any update with a different key.</li>
+<li><b>Rollout:</b> the manifest carries a percentage and a minimum versionCode. Android cannot downgrade, so a rollback is a new versionCode built from the last good code.</li>
+<li><b>Release flow:</b> <code>promote.yml github</code> already cuts the GitHub release from the tested APK. It also writes the manifest entry and signs it.</li>
+<li><b>Engine packs</b> stay on this channel only. They become optional, since a full APK can carry a new engine.</li>
+</ul></div>
+</div>
+<h3 style="margin-top:26px">What still goes to the stores</h3>
+<p>Play and the App Store need a new binary when the fingerprint changes: a new native module, an RN upgrade, a llama.cpp engine bump from <code>engine-updates.yml</code>, a new permission, or the yearly target SDK. Batch these into one planned binary a month. Galaxy and the other stores get the same APK uploads they get today.</p>
+<p class="note">Change map: <code>scan.py --plan</code> has no "updates" concept yet. Engine packs (<code>src/services/enginePacks</code>, <code>android/…/enginepack/</code>, <code>EngineUpdatesScreen</code>) are the closest owner, and both mechanisms follow their pattern: signed manifest, trial, rollback.</p>
+</div></section>
+
+<section class="band zone" id="phases"><div class="wrap">
+<h2>Phases</h2>
+<div class="ph"><span class="k">Built<br>10 Dec</span><div><b>In the next build.</b> hot-updater client and native loaders (Android and iOS), fingerprint gate, RSA bundle key in the app. <code>android/appupdate</code> (website and GitHub builds only): signed manifest, sha256 and signing-key checks, silent install on Android 12+. Play In-App Updates (flexible; immediate for priority 4+). One sheet asks to install or restart. <code>scripts/publish-app-update.js</code> hooked into promote; <code>.github/workflows/ota.yml</code> for JS fixes. 100% test coverage on the new code. <i>Still open:</i> the Cloudflare update server needs an API token and an R2 key from Mac.</div></div>
+<div class="ph"><span class="k">Phase 1</span><div><b>JS updates on internal builds.</b> Add hot-updater with the fingerprint strategy. Ship its public key in the next native release on every channel. Deploy only to the qa cohort. <i>Check:</i> push a visible JS change, then a crashing bundle. The phone takes the first and falls back from the second, on both Android and iOS.</div></div>
+<div class="ph"><span class="k">Phase 2</span><div><b>APK self-update for direct installs.</b> Add the manifest, the download and checks, the PackageInstaller session, and a calm "Update ready" prompt. <code>promote.yml</code> writes the manifest. <i>Check:</i> a website install updates by one tap. A tampered APK, a wrong key or a Galaxy-style installer is refused.</div></div>
+<div class="ph"><span class="k">Phase 3</span><div><b>Release flow.</b> On a release branch, CI computes the fingerprint. If it is unchanged, the release is JS-only: deploy to qa, then 10%, then 100%, with no store upload. If it changed, the existing uat → promote binary flow runs, and the JS deploy waits for that binary to be live.</div></div>
+<div class="ph"><span class="k">Phase 4<br>before 2027</span><div><b>Developer verification.</b> Register <code>ai.offgridmobile</code> and our signing key in Play Console. Play-signed apps register automatically; our own key does not.</div></div>
+</div></section>
+
+<section class="band" id="calls"><div class="wrap">
+<h2>Calls for Mac</h2>
+<ol class="calls">
+<li><b>Turn JS updates on for Play?</b> Recommended: yes, for fixes, once 0.0.130 is approved and one clean binary is live. Ship new features in binaries. This keeps every OTA well inside "does not change the primary purpose".</li>
+<li><b>hot-updater, or extend our own engine-pack system?</b> Recommended: hot-updater. Fingerprint matching, rollback and cohorts already exist there. This adds a dependency and a second signing key (RSA), which the engineering contract says needs your OK.</li>
+<li><b>Self-update default for website and GitHub installs?</b> Recommended: on, with one tap to install. Obtainium users keep their own updater if they prefer it.</li>
+<li><b>Which Play Console account registers <code>ai.offgridmobile</code>?</b> The Wednesday Solutions account holds <code>co.getoffgridai</code>. Related accounts share strikes, so the registered app must stay clean.</li>
+</ol>
+</div></section>
+
+<section class="band zone" id="sources"><div class="wrap">
+<h2>Sources, read 10 Dec 2026</h2>
+<ul class="src">
+<li>Play Device and Network Abuse: <a href="https://support.google.com/googleplay/android-developer/answer/16559646">answer/16559646</a> (the same text is at answer/16273414)</li>
+<li>Play Developer Program Policy, coverage, effective 9 Dec 2026: <a href="https://support.google.com/googleplay/android-developer/answer/18265346">answer/18265346</a></li>
+<li>Play REQUEST_INSTALL_PACKAGES allowed uses: <a href="https://support.google.com/googleplay/android-developer/answer/12085295">answer/12085295</a>. Self-update ban: <a href="https://support.google.com/googleplay/android-developer/answer/9888170">answer/9888170</a></li>
+<li>Play enforcement and strikes: <a href="https://support.google.com/googleplay/android-developer/answer/9899234">answer/9899234</a></li>
+<li>Android developer verification: <a href="https://developer.android.com/developer-verification">overview</a>, <a href="https://developer.android.com/developer-verification/guides">guides</a>, <a href="https://developer.android.com/developer-verification/guides/faq">FAQ</a> (4 regions from 30 Sep 2026, global in 2027; sideloads not enforced yet)</li>
+<li>PackageInstaller user action: <a href="https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)">SessionParams</a>. Update ownership: <a href="https://developer.android.com/about/versions/14/features">Android 14 features</a>. Play in-app updates: <a href="https://developer.android.com/guide/playcore/in-app-updates">guide</a></li>
+<li>Apple App Review Guidelines (updated 16 Oct 2026): <a href="https://developer.apple.com/app-store/review/guidelines/#2.5.2">2.5.2</a>, <a href="https://developer.apple.com/app-store/review/guidelines/#4.7">4.7</a>, <a href="https://developer.apple.com/app-store/review/guidelines/#2.3.1">2.3.1</a>, 2.5.19 (hidden features)</li>
+<li>Apple DPLA 3.3.1(B) Executable Code (renumbered from 3.3.2): <a href="https://developer.apple.com/support/terms/apple-developer-program-license-agreement/#b331">DPLA</a></li>
+<li>Apple EU: <a href="https://developer.apple.com/support/dma-and-apps-in-the-eu/#notarization">notarization</a>, <a href="https://developer.apple.com/support/web-distribution-eu/">Web Distribution</a>. Phased release: <a href="https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases/">help page</a>. Expedited review: <a href="https://developer.apple.com/distribute/app-review/#expedited">App Review</a></li>
+<li>Galaxy Store distribution guide: <a href="https://developer.samsung.com/galaxy-store/distribution-guide.html">§1.1.8, §1.2.8, §3.2.2</a>. F-Droid: <a href="https://f-droid.org/docs/Inclusion_Policy/">inclusion policy</a>. IzzyOnDroid: <a href="https://apt.izzysoft.de/fdroid/index/info">info</a></li>
+<li>hot-updater: <a href="https://github.com/gronxb/hot-updater">GitHub</a>. CodePush retirement: <a href="https://learn.microsoft.com/en-us/appcenter/retirement">Microsoft</a>, <a href="https://github.com/microsoft/react-native-code-push">archived repo</a>. expo-updates self-hosting: <a href="https://docs.expo.dev/distribution/custom-updates-server/">Expo docs</a></li>
+</ul>
+</div></section>
+</body></html>
