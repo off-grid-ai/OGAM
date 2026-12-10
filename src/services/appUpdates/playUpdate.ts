@@ -9,13 +9,13 @@ import { INSTALL_FAILED, useAppUpdateStore } from './store';
  * on Play. A release Play marks priority 4 or 5 takes the screen until it is installed.
  */
 
-export const PLAY_PACKAGE = 'co.getoffgridai';
-export const PLAY_STORE_INSTALLER = 'com.android.vending';
-export const PLAY_STATUS_EVENT = 'PlayUpdateStatus';
+const PLAY_PACKAGE = 'co.getoffgridai';
+const PLAY_STORE_INSTALLER = 'com.android.vending';
+const PLAY_STATUS_EVENT = 'PlayUpdateStatus';
 /** Play's update priority (0-5, set per release) from which the update takes the screen. */
-export const IMMEDIATE_PRIORITY = 4;
+const IMMEDIATE_PRIORITY = 4;
 
-export interface PlayUpdateInfo {
+interface PlayUpdateInfo {
   packageName: string;
   installer: string | null;
   availability: 'available' | 'inProgress' | 'none' | 'unknown';
@@ -33,7 +33,7 @@ interface PlayUpdateNative {
   complete(): Promise<null>;
 }
 
-export type PlayUpdateOutcome = 'started' | 'ready' | 'current' | 'failed' | 'off';
+type PlayUpdateOutcome = 'started' | 'ready' | 'current' | 'failed' | 'off';
 
 function playNative(): PlayUpdateNative | null {
   return Platform.OS === 'android' ? ((NativeModules.PlayUpdate as PlayUpdateNative | undefined) ?? null) : null;
@@ -43,7 +43,10 @@ function markReady(versionCode: number): void {
   useAppUpdateStore.setState({ ready: { source: 'play', versionName: null, versionCode, path: null }, error: null });
 }
 
-/** Asks Play for a newer release of this Play install and starts its update flow. Never throws. */
+/**
+ * Asks Play for a newer release of this Play install and starts its update flow. Never throws.
+ * @public Driven directly by the Play journey tests.
+ */
 export async function checkPlayUpdate(): Promise<PlayUpdateOutcome> {
   const native = playNative();
   if (!native) return 'off';

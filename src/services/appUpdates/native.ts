@@ -20,7 +20,7 @@ interface AppUpdateNative {
   install(path: string): Promise<null>;
 }
 
-export const INSTALL_STATUS_EVENT = 'AppUpdateInstallStatus';
+const INSTALL_STATUS_EVENT = 'AppUpdateInstallStatus';
 
 /** The native updater, or null where there is none (iOS, and Android builds for Google Play). */
 export function appUpdateNative(): AppUpdateNative | null {

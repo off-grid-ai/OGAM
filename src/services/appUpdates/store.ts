@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** A new version of the whole app, downloaded and waiting for the person's go. */
-export interface ReadyUpdate {
+interface ReadyUpdate {
   /** 'apk': our own APK (website, GitHub); 'play': a Google Play release Play has downloaded. */
   source: 'apk' | 'play';
   /** Shown to the person; Play does not say it before the install. */

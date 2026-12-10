@@ -6,7 +6,7 @@ import { appUpdateNative, onInstallStatus, readAppUpdateInfo, type AppUpdateInfo
 import { completePlayUpdate } from './playUpdate';
 import { INSTALL_FAILED, useAppUpdateStore } from './store';
 
-export { useAppUpdateStore, type ReadyUpdate } from './store';
+export { useAppUpdateStore } from './store';
 
 /**
  * The app updates itself, binary and all, when it was installed from our website or GitHub
@@ -26,10 +26,10 @@ export const APP_UPDATE_SOURCE = {
 };
 
 /** The package that updates itself: our own-signed APK. Google Play's co.getoffgridai never does. */
-export const SELF_UPDATE_PACKAGE = 'ai.offgridmobile';
+const SELF_UPDATE_PACKAGE = 'ai.offgridmobile';
 
 /** Who may have installed an app that updates itself: no store is on this list. */
-export const SELF_UPDATE_INSTALLERS: ReadonlyArray<string | null> = [
+const SELF_UPDATE_INSTALLERS: ReadonlyArray<string | null> = [
   null, // adb, or an installer that did not record itself
   'com.android.packageinstaller', // a browser download, opened with the system installer
   'com.google.android.packageinstaller',
@@ -57,7 +57,7 @@ async function rolloutBucket(): Promise<number> {
 }
 
 /** This install's details when it may update itself; null otherwise. */
-export async function selfUpdatingInstall(): Promise<AppUpdateInfo | null> {
+async function selfUpdatingInstall(): Promise<AppUpdateInfo | null> {
   const info = await readAppUpdateInfo();
   return info && info.packageName === SELF_UPDATE_PACKAGE && SELF_UPDATE_INSTALLERS.includes(info.installer) ? info : null;
 }
