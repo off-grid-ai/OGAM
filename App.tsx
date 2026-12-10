@@ -60,6 +60,7 @@ import {
 import { featureSnapshot } from './src/services/analytics/featureSnapshot';
 import { usageSnapshot } from './src/services/analytics/usageSnapshot';
 import { startEnginePacks } from './src/services/enginePacks';
+import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 
 LogBox.ignoreAllLogs(); // Suppress all logs
 
@@ -433,6 +434,9 @@ function App() {
       // Android: settle an engine pack on trial (test prompt) and look for a newer llama.cpp.
       // Off the boot gate; it never throws, and iOS does nothing here.
       startEnginePacks();
+
+      // A newer JS bundle downloads in the background and runs from the next launch (all builds).
+      checkOtaUpdate(__DEV__ ? null : otaClient);
 
       // Reconcile downloaded Whisper models against disk at startup. presentModelIds
       // isn't persisted (the filesystem is the source of truth), so it rehydrates

@@ -1,0 +1,1924 @@
+{
+  "ios": {
+    "engine": "hot-updater/interface@1",
+    "hash": "3616829d2d0247ce63991599d69ed6df18ff5068443506dba97c4b42eb45aaf3",
+    "sources": [
+      {
+        "type": "contents",
+        "id": "dependency:@dr.pogodin/react-native-fs",
+        "contents": "@dr.pogodin/react-native-fs@2.38.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "900dc4a412458ad318fd4a0bf085469939de1327f533bcde538e108a73fbdb85"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@hot-updater/react-native",
+        "contents": "@hot-updater/react-native@1.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "bd2301e1cc923811dc44729d7f28f718e064caed0f0fc73dff5c5cfbc17b3318"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@kesha-antonov/react-native-background-downloader",
+        "contents": "@kesha-antonov/react-native-background-downloader@4.5.6",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "e7635de5095bb09c00a2c81b5516c18360d086c665927ef19f5d5c8f7417014e"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@op-engineering/op-sqlite",
+        "contents": "@op-engineering/op-sqlite@15.2.5",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "65f1c483c07ed451c7a76eeb2e99ff632b118a3555f90e4070b5107f4a739dd4"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-async-storage/async-storage",
+        "contents": "@react-native-async-storage/async-storage@2.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "949ec8847180bac0bce1514ddfc8d9de314a0165f99f7a30e6304376b6a9319d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-community/slider",
+        "contents": "@react-native-community/slider@5.1.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "4b375333084a9c655aae76c84a9df2d0481760c181a929d1ee977636fc55774a"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-documents/picker",
+        "contents": "@react-native-documents/picker@12.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ffa447d5b2b5cef8412d61979e182c33f35031919911ec483410a4f73292f33a"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-documents/viewer",
+        "contents": "@react-native-documents/viewer@3.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "56a65ffe30e3994ba23d6bfe5ee2bc1948ab6c53b61cb534ab66970b857fc0cb"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-voice/voice",
+        "contents": "@react-native-voice/voice@3.2.4",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ac5577f4b9aea4cb9a40b83a92bf352f430dea2ea876039e35d3def2d0a62a64"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:llama.rn",
+        "contents": "llama.rn@0.13.0-b12973",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b273ba43eda30dbba59d75bb11a0028c709c0ac2965929b621c55a8cd369d5cc"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-audio-api",
+        "contents": "react-native-audio-api@0.11.7",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "baf8b38aeb04a30bb82a05d25cf6c3fc1c6192c45b8377f6a6835d9004288561"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-blob-util",
+        "contents": "react-native-blob-util@0.25.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "c1bd3d3dd867da4ffb52cde4fd462b91fef1a398a5008788fbe11d253fc1fbfd"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-calendar-events",
+        "contents": "react-native-calendar-events@2.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "6d86ddda685d652feb554d4606c06c7e6208ff81ac03710039ad6a34a67112ab"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-device-info",
+        "contents": "react-native-device-info@15.0.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "aa8918d442791ee9ae2c6aaaf82b749307d9b9a5d151caa62469516265934952"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-executorch",
+        "contents": "react-native-executorch@0.11.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "d3ddbb8308be1ff608c85ce7ffae065f019ec5c6f3336f00c6fe2f780615a88b"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-gesture-handler",
+        "contents": "react-native-gesture-handler@2.30.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "1bd211f3611bab237fef25893d4a8fba69debb8857b9af5b03fed584ff00e630"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-get-random-values",
+        "contents": "react-native-get-random-values@1.11.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "e5e325c3ae4206d82e4cf80727094d7edc1232b8020a33e742239eea3893d80c"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-haptic-feedback",
+        "contents": "react-native-haptic-feedback@2.3.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "7d4becacdb023edb5541d60700d2319eeeb26581f767c86107b674ba963babbe"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-image-picker",
+        "contents": "react-native-image-picker@8.2.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "3bbe66f84b36bd093d5e34db2c90fed3b9874fbece7c80241467321c715f0933"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-in-app-review",
+        "contents": "react-native-in-app-review@4.4.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ea8e2fbf768178fd8b63767edfba7e04567f02f54b728aa039d57bfd4f1fe7b0"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-inappbrowser-reborn",
+        "contents": "react-native-inappbrowser-reborn@3.7.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "6981f05a1a5d5702aa9f10bda28c412b72a00d2f0337cbe02f923e4ea045a849"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-keyboard-controller",
+        "contents": "react-native-keyboard-controller@1.21.12",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "f8ec0cb6efe0ea97309eafd93b80c7210bd758e589464851ba6fcac318704041"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-keychain",
+        "contents": "react-native-keychain@10.0.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "2dc973e15313d3aa565b45071238ab3c478ab69da1b1c257487a7a4bf9203362"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-reanimated",
+        "contents": "react-native-reanimated@4.6.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "cbc4b0e2c9ba13f99a296002fd48556ce02142bc5ebfdaa0688c89b0611fde76"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-safe-area-context",
+        "contents": "react-native-safe-area-context@5.6.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "f8615a5b331d3451f0688e39a800e8ea08bb8307ea8ed3dd2da0695670511db5"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-screens",
+        "contents": "react-native-screens@4.20.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "88df7faeebdb8f0dacd76c78b51292c2b6b86d175c44593676f4c3153674b94b"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-svg",
+        "contents": "react-native-svg@15.15.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "bedfa948dd911dbee0444c9ee06b3131fdc9006170774763b6e0ec2733092f94"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-tcp-socket",
+        "contents": "react-native-tcp-socket@6.4.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "fa74607878ff026cdb02956b7f44f59c5d85dfefa96154965be1d8497da43397"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-vector-icons",
+        "contents": "react-native-vector-icons@10.3.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b6a4460b3e272644fc9f3b2356dc17d9b7526236fb12edf4a8ff714e74012296"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-video",
+        "contents": "react-native-video@6.19.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "9e8256a38bf56d8812a15862548e2812c39a412f48f863a0727ff8c4efb946ae"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-view-shot",
+        "contents": "react-native-view-shot@6.2.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "99ff02aadd36692677fb764ceeab61d0105b64b11e98d49e90b389ec2b3f6022"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-vision-camera",
+        "contents": "react-native-vision-camera@4.7.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "098e62491714c3fbbde5062eac8afcbd0f9c9a152670a697e7a8f72da4159269"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-webview",
+        "contents": "react-native-webview@14.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b6e313fdebf1d901e6145efa1f59e14fb8eeabfd40593615382222bbb09ebf9d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-worklets",
+        "contents": "react-native-worklets@0.12.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "2ea42ea7912f8cf327758c0b0f480f47adc8d5ae8149abbd1a9a0717381d3f0d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-zeroconf",
+        "contents": "react-native-zeroconf@0.14.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "1848010a305fadeee79da7e6bf33d897dee471dd1697f7ec38c4032ffdf7fa34"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-zip-archive",
+        "contents": "react-native-zip-archive@7.1.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "8b7509dc8ab0f64cef0c7745835fc6ddf4bb612230d7c0cbbfd27dbf26c892d5"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:whisper.rn",
+        "contents": "whisper.rn@0.7.4",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "74e6ca77a610a4f10247dbded795372bcae04ec6e7f2c0170e11ac6c0071481e"
+      },
+      {
+        "type": "contents",
+        "id": "runtime",
+        "contents": "react-native@0.83.1",
+        "reasons": [
+          "runtime"
+        ],
+        "hash": "b11b092ecc663258018c9b361ea85891ded717d6292b21f9787160717327eeac"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/AppDelegate.swift",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1ed54d93ea95c21ca8fe65febe97a1d41b61d065fed7bc2d414957b8abd17c4a"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/CoreMLDiffusion/CoreMLDiffusionModule.m",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "12b0136079dd388c108301ff51bd619600401634b6fbd157b4c37c3b8d7ce394"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Download/DownloadManagerModule.m",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5771c85d893c41fea8d0477ca2b88127076d9832b250b32ed6d65d9cd5370e3d"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/Contents.json",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "07b7895c3e0a09a6a2548c32d0fb230cd4d21c84e340275f4b0341de79c185db"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-1024.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c41e243f11a4a0e2ad0e3481e415afa238972085db7a61ee60fbc538266fe675"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-120.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2d55f6292747354bae38d74c79afb98987cfc6239e62f974324a26a73de297b2"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-152.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c0181845f5df915c63a51b22047deba17d97225de23b816fcb90c4f2b2f1b130"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-167.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "9f5725f51587e74fadb72297526bfdcc1e15c3a3468b4b4d70be4bed7f6626fe"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-180.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "adab5ce79b48615b2e6e077acec3915ee10bd8f41d768ad97e88aa089c770fbb"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-20.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "70a3b030a22794512bc75198b59f4c3e369a3ff0a2ac5aeab66cea077b711fec"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-29.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "965a0d53eda91b7822b81ab4fd25d720177343fb0dc247b4a04a19080663e8ad"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-40.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c4e0a9b539d15ac706b9654f69c883ea23546845134fe41fe959bd7c36081117"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-58.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "342eb881a5eb00e83374eebd70e24cc1284279923a6f1537855865c9b66f78b5"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-60.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "512f0954ee00c932f8cadf12f4af477d8ca412923da3d5fb9c794f9fdc4ad409"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-76.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "638451d4f17b2660bde40708676bf72c17638d2e72f2bf7e4b1bb3eebe2b2e1c"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-80.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3ec7126ea292b9d51b8c9181e680b4049fe2b7721e87c3f11804cf66b8fd8ef1"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/AppIcon.appiconset/icon-87.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "bc6d70e1fd4d3e08850a69c4349af2c8a6aa91c5dfe99ac2dde4bde8208f82a6"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Contents.json",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "991ae939fbd598450a066b66404e06c5ae9b7d37e9aa0026de9e318443ba46fb"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/Contents.json",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5111584f5fbdd93c76adeec16c1f6f57715f333a32860bc7105a88671e6f7e4e"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo-dark.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "a44ccfb7f3b9dd72f9adc78dff76f6379be19469386eb863e16b8c6c31e4be51"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo-dark@2x.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "859809418a26edadc51063bb5707d21f5ef3fd6440dac4ff8bd33acfa3c443db"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo-dark@3x.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "9fbc9e1955f6bdb19893342d5a96f7cc39e141712fdda9d72211fa092dda7d15"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "67c9f785cb70b4219dd39b8bc9cbbbf5cd6f3ec35973c326bcdcd16f7e55e297"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo@2x.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "6b426739fe0d690138d937546d8311651957366793d842472de32422e2b2fb36"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Images.xcassets/Logo.imageset/logo@3x.png",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "81009dfbcce9db2d09d650c2a652128cebbac85548f5ad6caee1c38d6aa4bc1b"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/Info.plist",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "cb94078d224e0ef247c4e6986cb125d9a6ced26cf760fdab5d6feb1f58f20b52"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/LaunchScreen.storyboard",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "30ff900c4641f966832b09e07af8edecbbebe6c7dbc5f57bea2060207ffa6676"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/OffgridMobile-Bridging-Header.h",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "90f0d6d9d59ce4771f8efb3023ff9386751c429a6a236b47abe400da6d5a1e0c"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/OffgridMobile.entitlements",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "e9c1c784f0920af45186edc705aaa66fb8f5666a05c18109d836da4bcbdcd042"
+      },
+      {
+        "type": "file",
+        "filePath": "ios/OffgridMobile/PrivacyInfo.xcprivacy",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "ab55e21079c8419adb7755cafe3c24ac8c17b97dd813a482f8c153c8705069c6"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@kesha-antonov+react-native-background-downloader+4.5.6.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "c3630dc55236e4fea369659050b9c8cbdd96cbd73e9c012c168551561a27b9b1"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@react-native-async-storage+async-storage+2.2.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "12b54d4d8bba406af307e9bd40f160746b20087607b9cb73e5ad7367a1cdd20e"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@react-native-voice+voice+3.2.4.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "e746ea0b9c4527ae48e31359825f31633751ffe530129749d8647de1c1358b29"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-device-info+15.0.2.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "94513bb01211554cacdfb03d79c423e133618e7d2e891a5f6c461680e14c8232"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-gesture-handler+2.30.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "c37692203691044c3d22b94e50c2bbfc68d7ec609c0586289afd0f615313d6fb"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-tcp-socket+6.4.1.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "177fb8148b8c7ac62a008f5b8931b96c7421e4f543c5cdbd5a1f417b7503b83a"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-zip-archive+7.1.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "6c23f6861b6f4b778a677c72a7e0a354431c3ddc7eec9b853561b43a12a917ac"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/OffgridFilm.podspec",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7f3067c6253a4d7a80c3684aee045f53a0f1407e0b4ca390005210a559630460"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/build.gradle",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "8a54d26cf35cf2625fc46ea0eb1b497d7cb0dfeb5134aa4432c4035e9bb330db"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/AndroidManifest.xml",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "cb9b114d98e3b7dc7a69e51c2dc8149999c5f7cd46cdb4174da716a1b88d5895"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmComposer.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7648a2cccdc5bf787ac484216261e211115befeffa960fa05fe60f5c24991104"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "815464747fc1214aa16e30b2e913bdfb8cd3128c0f7c519b90f11193f512f988"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2f0814692eb45dc6b45b6a376409b6d29ef4758ba181880ead0e519cfbf0ecfc"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmRenderService.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1caaf7e8bd4bcbdd82381209f58f8c1a95e5b283985a1dfbbb88758e1a258800"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FrameEncoder.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "07bcd6eafd561931f1cafec50aa26368edcbe05413c46ff3d7ee62f2a836d4a4"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/ios/FilmModule.m",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5ada4888b45b4b8ef81df960c81b1440aa6dda9136185e5816df0a2f04df9237"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/ios/FilmModule.swift",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "826566e12f091d3ea61c2eb02c83cb95c65c480c43e1e0378e0fcc3a4fface06"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/package.json",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "11307cb32fde4cb8e8b5bb2a02d40ec30f896ff5a38c60646bd993a06da4c4be"
+      }
+    ]
+  },
+  "android": {
+    "engine": "hot-updater/interface@1",
+    "hash": "e47b1d70d830d832af6dfc8f6698b79038b9fe10380cdd60e7d36beeb3f12671",
+    "sources": [
+      {
+        "type": "contents",
+        "id": "dependency:@dr.pogodin/react-native-fs",
+        "contents": "@dr.pogodin/react-native-fs@2.38.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "900dc4a412458ad318fd4a0bf085469939de1327f533bcde538e108a73fbdb85"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@hot-updater/react-native",
+        "contents": "@hot-updater/react-native@1.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "bd2301e1cc923811dc44729d7f28f718e064caed0f0fc73dff5c5cfbc17b3318"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@kesha-antonov/react-native-background-downloader",
+        "contents": "@kesha-antonov/react-native-background-downloader@4.5.6",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "e7635de5095bb09c00a2c81b5516c18360d086c665927ef19f5d5c8f7417014e"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@op-engineering/op-sqlite",
+        "contents": "@op-engineering/op-sqlite@15.2.5",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "65f1c483c07ed451c7a76eeb2e99ff632b118a3555f90e4070b5107f4a739dd4"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-async-storage/async-storage",
+        "contents": "@react-native-async-storage/async-storage@2.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "949ec8847180bac0bce1514ddfc8d9de314a0165f99f7a30e6304376b6a9319d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-community/slider",
+        "contents": "@react-native-community/slider@5.1.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "4b375333084a9c655aae76c84a9df2d0481760c181a929d1ee977636fc55774a"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-documents/picker",
+        "contents": "@react-native-documents/picker@12.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ffa447d5b2b5cef8412d61979e182c33f35031919911ec483410a4f73292f33a"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-documents/viewer",
+        "contents": "@react-native-documents/viewer@3.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "56a65ffe30e3994ba23d6bfe5ee2bc1948ab6c53b61cb534ab66970b857fc0cb"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:@react-native-voice/voice",
+        "contents": "@react-native-voice/voice@3.2.4",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ac5577f4b9aea4cb9a40b83a92bf352f430dea2ea876039e35d3def2d0a62a64"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:llama.rn",
+        "contents": "llama.rn@0.13.0-b12973",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b273ba43eda30dbba59d75bb11a0028c709c0ac2965929b621c55a8cd369d5cc"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-audio-api",
+        "contents": "react-native-audio-api@0.11.7",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "baf8b38aeb04a30bb82a05d25cf6c3fc1c6192c45b8377f6a6835d9004288561"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-blob-util",
+        "contents": "react-native-blob-util@0.25.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "c1bd3d3dd867da4ffb52cde4fd462b91fef1a398a5008788fbe11d253fc1fbfd"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-calendar-events",
+        "contents": "react-native-calendar-events@2.2.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "6d86ddda685d652feb554d4606c06c7e6208ff81ac03710039ad6a34a67112ab"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-device-info",
+        "contents": "react-native-device-info@15.0.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "aa8918d442791ee9ae2c6aaaf82b749307d9b9a5d151caa62469516265934952"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-edge-to-edge",
+        "contents": "react-native-edge-to-edge@1.8.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "cbcdfb66c8d099db71dfef9c0e6e3bd8d8d88796f4cc6e53cdc7ced01e8cf374"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-executorch",
+        "contents": "react-native-executorch@0.11.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "d3ddbb8308be1ff608c85ce7ffae065f019ec5c6f3336f00c6fe2f780615a88b"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-gesture-handler",
+        "contents": "react-native-gesture-handler@2.30.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "1bd211f3611bab237fef25893d4a8fba69debb8857b9af5b03fed584ff00e630"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-get-random-values",
+        "contents": "react-native-get-random-values@1.11.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "e5e325c3ae4206d82e4cf80727094d7edc1232b8020a33e742239eea3893d80c"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-haptic-feedback",
+        "contents": "react-native-haptic-feedback@2.3.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "7d4becacdb023edb5541d60700d2319eeeb26581f767c86107b674ba963babbe"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-image-picker",
+        "contents": "react-native-image-picker@8.2.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "3bbe66f84b36bd093d5e34db2c90fed3b9874fbece7c80241467321c715f0933"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-in-app-review",
+        "contents": "react-native-in-app-review@4.4.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "ea8e2fbf768178fd8b63767edfba7e04567f02f54b728aa039d57bfd4f1fe7b0"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-inappbrowser-reborn",
+        "contents": "react-native-inappbrowser-reborn@3.7.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "6981f05a1a5d5702aa9f10bda28c412b72a00d2f0337cbe02f923e4ea045a849"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-keyboard-controller",
+        "contents": "react-native-keyboard-controller@1.21.12",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "f8ec0cb6efe0ea97309eafd93b80c7210bd758e589464851ba6fcac318704041"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-keychain",
+        "contents": "react-native-keychain@10.0.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "2dc973e15313d3aa565b45071238ab3c478ab69da1b1c257487a7a4bf9203362"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-reanimated",
+        "contents": "react-native-reanimated@4.6.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "cbc4b0e2c9ba13f99a296002fd48556ce02142bc5ebfdaa0688c89b0611fde76"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-safe-area-context",
+        "contents": "react-native-safe-area-context@5.6.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "f8615a5b331d3451f0688e39a800e8ea08bb8307ea8ed3dd2da0695670511db5"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-screens",
+        "contents": "react-native-screens@4.20.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "88df7faeebdb8f0dacd76c78b51292c2b6b86d175c44593676f4c3153674b94b"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-svg",
+        "contents": "react-native-svg@15.15.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "bedfa948dd911dbee0444c9ee06b3131fdc9006170774763b6e0ec2733092f94"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-tcp-socket",
+        "contents": "react-native-tcp-socket@6.4.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "fa74607878ff026cdb02956b7f44f59c5d85dfefa96154965be1d8497da43397"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-vector-icons",
+        "contents": "react-native-vector-icons@10.3.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b6a4460b3e272644fc9f3b2356dc17d9b7526236fb12edf4a8ff714e74012296"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-video",
+        "contents": "react-native-video@6.19.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "9e8256a38bf56d8812a15862548e2812c39a412f48f863a0727ff8c4efb946ae"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-view-shot",
+        "contents": "react-native-view-shot@6.2.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "99ff02aadd36692677fb764ceeab61d0105b64b11e98d49e90b389ec2b3f6022"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-vision-camera",
+        "contents": "react-native-vision-camera@4.7.3",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "098e62491714c3fbbde5062eac8afcbd0f9c9a152670a697e7a8f72da4159269"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-webview",
+        "contents": "react-native-webview@14.0.1",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "b6e313fdebf1d901e6145efa1f59e14fb8eeabfd40593615382222bbb09ebf9d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-worklets",
+        "contents": "react-native-worklets@0.12.2",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "2ea42ea7912f8cf327758c0b0f480f47adc8d5ae8149abbd1a9a0717381d3f0d"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-zeroconf",
+        "contents": "react-native-zeroconf@0.14.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "1848010a305fadeee79da7e6bf33d897dee471dd1697f7ec38c4032ffdf7fa34"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:react-native-zip-archive",
+        "contents": "react-native-zip-archive@7.1.0",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "8b7509dc8ab0f64cef0c7745835fc6ddf4bb612230d7c0cbbfd27dbf26c892d5"
+      },
+      {
+        "type": "contents",
+        "id": "dependency:whisper.rn",
+        "contents": "whisper.rn@0.7.4",
+        "reasons": [
+          "native-dependency"
+        ],
+        "hash": "74e6ca77a610a4f10247dbded795372bcae04ec6e7f2c0170e11ac6c0071481e"
+      },
+      {
+        "type": "contents",
+        "id": "runtime",
+        "contents": "react-native@0.83.1",
+        "reasons": [
+          "runtime"
+        ],
+        "hash": "b11b092ecc663258018c9b361ea85891ded717d6292b21f9787160717327eeac"
+      },
+      {
+        "type": "contents",
+        "id": "setting:android:hermesEnabled",
+        "contents": "true",
+        "reasons": [
+          "native-setting"
+        ],
+        "hash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      {
+        "type": "contents",
+        "id": "setting:android:newArchEnabled",
+        "contents": "true",
+        "reasons": [
+          "native-setting"
+        ],
+        "hash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/MainActivity.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "36979c515904f51d0124015cba680fa24ac3cd6c915e732044435e80d0448f7f"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/MainApplication.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c4c6f13765e68f6a5f106e8a27e7e4122e4490774111ab7e0599770c1b3d5752"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/SafePromise.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c3f1e822b0225f1f4ccc2f6767d6e629e724a11a780f01478d11d4013ca6510e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "cf072313b57ad1caaba01d4b3a577b00f5ffa7639eadfeb336469da1650aeed5"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "35d4f61fe1ebfb52d8184ebafce1ec06ac1fbe84907bd4a58d6708b8e3899e71"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/clipboard/ProcessTextActivity.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "343a69a1e6b9a1142f36d20dba4e5375f8457ec9fbc3a7c01e61901f17e5c462"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/clipboard/ProcessTextHandoffStore.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "e827ae374ee5497e9ec5574d6b974f438fac8463d5354237575bedef18daaf8c"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "85ca8a94ec0edba3d79a0b51831347f5168475ccbb0463d1ac828148f2693640"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7af2ac8c572a3ce3da10308f2adf0f7d2339bf0665312a9a172c5893a6d269ee"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/crash/JsCrashFrames.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "ea7cdfacceaf80cef1490351b021f7de0660453adc94da9d1b51c26ed767eeee"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/devicememory/DeviceMemoryModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "65fe7af15a596ca4a9a239feef2ba10cb7c8eeb00333c47a3a1d9de9d368d24e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/devicememory/DeviceMemoryPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "896e7db8c0ba2161cd6e5e5aa8ee348c82ef96db898246f771c590baf8101135"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/directory/SyncDirectorySourceModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "b091ac5304b1351c442923d45ec2d746e935612e814f0bea642e7809263d50a7"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/directory/SyncDirectorySourcePackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "4b2b6689871009cf5c6f2b74cc8286f3d853cddc7600c3cc9f6b261ff5b0f2c0"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadCompleteBroadcastReceiver.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "16b069a41c961d5e58f913e00a5731a520945dab4636faea3e1aff7d82bd1990"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadDao.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5c75abc7d8984b5468578093f05b49a620bf5b0cfe2a4632d5b358afaf27306e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadDatabase.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "f858beed516078b21f590f44a4a8263165e6834ccee60840c7ae52cdaab18942"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadEntity.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "29dddcd90d2c059592d29874234a6d446985a0dc72bf323cb423bea044fc164e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadEventBridge.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "36e69ea499df3e8f86cf427d6da12981b776f5d63ae2dc6c8475b541ea76c420"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadManagerModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "4a6068898d173fe39bd7f45e05a5198bd83d23eb22ce7357c566dd44853dd990"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadManagerPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "e81b99ab60ed891b30ceb23d66128d9a0071e6fcf889352e24c7aac46a1e7111"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/DownloadUiState.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "03a51fbdb210572b5909ca4e0995b94745140980f2b875439ebf3a8fa2ba83dd"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/WorkerDownload.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "9f58d4fea2649c17cacb4b782da424f241bc3ad668ae12af687caa7944d70b4f"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/download/WorkerDownloadStore.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "6c4696b4aaed0d4888dd0020560778c3bf6acd08218eec398311ecee380bb410"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "fbaccedf5f12c19bbe1cf54b946c9c1729e7f71c860b455197cc4b59c913015d"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "81af01e1ec56dc6b3d55ade7e537ec05aec9e7ed927451e3d9ba66c4e2472fcc"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackBoot.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3c266c5fd3926120bed4fc18ab2d53189870fc3d2d3a2eb86c2932c03b1250d3"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "ce75f68b4358c012c40738596f8c63c36df47fe5782cbdb3af302fbf86e3d5ce"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "87b18a96971c36521d36415a3d1f34b377f693cd0483384a71b11906818bd871"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackStore.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "ae9a1ff75476e86b2fd8da419974f50139efc51587b3ef4c29c1cfeee6958694"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/hardwarekeyboard/HardwareEnter.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "59295a2eda490e7b477ddafe2ffe46a84163a809e6f8753c5e6abb6acccf20d1"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/hardwarekeyboard/HardwareKeyboardModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "b0b915610c669ea1db0bc90728f97ac624777e8a523b408399ca020dd797c29d"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/hardwarekeyboard/HardwareKeyboardPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "fb4b9bc5f640efa62d2649769f31f79310a6a297bc3f7edcf86c97d6277de9aa"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/litert/LiteRTModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "12b0a936ab5580ede0e87f681a4d98c31e374af93f2dc44d381d6dee65600a3e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/litert/LiteRTPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1f13e0d5db83c4d342ba6eb1609dfc9a4d0803f7ff4ba37e7b74b021b17259f3"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "f0b0b3b0a0751b79ac0d59919482c18ffa2c13ae8e0d4f9c1aaa2b8e922a151f"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/localdream/LocalDreamPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "a7da407ee05f09c5869ff73c96149bd33cefe8748ac7dcc6fbdd3d2cf6a4bd08"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/mediashare/MediaShareFileProvider.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "bb82ee687aee5ac704bbf629fa9cb2125454aa725d6ae80225662b50b5935381"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/mediashare/MediaShareModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "0a9c04fd841068cc3fcd29fd1cdb2bc68f38a04aaa61c740c2dfc36c051be248"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/mediashare/MediaSharePackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "0a3e31ac5c103379b0aa30361eda2d059f98dfb125b8c7268e8315da61d88c1a"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/pdf/PDFExtractorModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7ec5783ae9eae750baf35b1bc3d9d2ea1dbd9e0e06636539aea737c98950e0eb"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/pdf/PDFExtractorPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1e23d029534004a01aa349a4fffc1adcc1dc3d19c5b6dde475cded7ee2464c9e"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/playupdate/PlayUpdateModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "68e5bceae39aa9d5f763e91abe25fae8798f12c3f667b820b66548064677a535"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/playupdate/PlayUpdatePackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3ca1b81c872e5e73457a019ad1a9ca293aee71ff978df7fb17f8ac95a3079e26"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/problemreport/ProblemReportModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "9313b2ee0b03b46a9ed29977c8f5140672da45fb74d66aae57d675e47f60e436"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/problemreport/ProblemReportPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "4bedea027d25af036b35a2983583f0a64574655a53994ff8879fb5713d98675f"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/reinstall/ReinstallStoreModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "ce0a347c71faa4275c23419fca31eca5ae78bfd73eb55de98c83dafd119a6939"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/reinstall/ReinstallStorePackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "42df1093d5aa8eb3ee3276161c836dc1eb256cb093b6c21d202bf293fa2ec13b"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/screenshot/ScreenshotWatcher.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "42865e2bb81b6aeab98f728bb2447035be52db152097b1feb8c6328767bc6038"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/screenshot/SyncScreenshotModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "bfd39a571025ca71789586ae5f71331e22ccd6cfbb82e6e5e17a57db11a78d07"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/screenshot/SyncScreenshotPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "e606d5352b023b706571c9e72f701ffde7b64ee2d2edbc3648b5cd64477d6ee3"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/scribe/ImproveTextActivity.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "0b616c5b6dd3dde139e78ac8608b9e94100375e24f01e0a8fcff0cd6aba293f1"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/scribe/ScribeEntryModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2c4ba6b7dd5b0969509491ec803e21b31460d13f86772882ce73b7b304dd69fb"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/scribe/ScribeEntryPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2e65e58c058fce4c7cbbfe71cb9d76f29789423559b05a647332977234f2a5db"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/scribe/ScribeImproveRequests.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "104bd4029d4597a6ade0d632a7ac5daf42646ddabc5ad7d791af9266ea00bb68"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobChannelModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2894e4451dfcbdcd4ce4b1f676c891cc2b6e2ce9f597fa8e9f6f4a77a42a16d2"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobChannelPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "a39d6e9c378e156dfbe287c938d44e12747b85b618604b6699ffdf4ab405ea92"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobCrypto.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2063753a021cdddb40a81fbfbbfe2e578f665dae9e2d488c072f4579d8473cdc"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobFrameCipher.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3c7a62a42f1361cf4989e51c28099b931e0562b70fb2c5dfbff47e5fd01997b1"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobServer.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "07f60c551bdd153c96ad1656342e9553abd38a6e4d04f7e2865c5341b7db0119"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/BlobUploader.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "b46e062ff43473eb7e08ee91d151206be40ea638111de493cb3b3b64b01d8442"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "94e2fe6e0408b2a73b9d0fbc22a47b2dd39b61dd70f11cedb1e0782a0a5fe300"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c0f2cc53e03b5b7131a8dc8e8613af5d4c710dacb9b99882407baeda4002aeb5"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyService.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "739a85bf96d8e76967a982019e97e5999590d9c8feffe4fb6b34d097dc893661"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/AutofillFields.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3daaade23b2d82e8c17b48b2c997fb8be8a07dd203a2cef97927d4b2aea96043"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/AutofillIndex.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "24302ca288ffcf03c488c2b19768d49517fa9a205fae15ad607b4150fd201777"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/AutofillScreen.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "a492ce99eaa3f2375df65964fc8f1e6ac0294eee5ae2f49a41866f176c65c8a4"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/SiteMatch.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7303d0864c10372d147695f151734f7f7e343462505d78993690868cc51c75f2"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/VaultAutofillActivity.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "eed431956daa45241092053ea9544756f7cede566c6aa05fd73dca62f21c08e0"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/VaultAutofillModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2f7f360a713b7b5217c9dec9c4ed3e56992cf545ac241122a70511d3892e6e4c"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/VaultAutofillPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "c2e82dfab8363cbbd197fb68d0525adef9bf1d985af72d3b483753761a1311dc"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/VaultAutofillRequests.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "6374494017a220be0eb8fa235bfb968e7ef1ca04fd14786dcc8206a79256b675"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/vault/VaultAutofillService.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "6b76c8ccc55105f9c5f4300362eb0c871c0a41dd58bce69812d698ad51698a2a"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/video/VideoEncoder.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "13586c88237582bd93c70ee2342f6dbd93be1b526f157050c0156ae885ab40d2"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/video/VideoGenerationModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7d0155700c6b8fee412e19eb54af1efde018651c9e46c012a15e9ac4f6b515d3"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/video/VideoGenerationPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "a6b69057525404beb42d9cb9e8ae8af7b224153de1a4368d7df13326ea698b34"
+      },
+      {
+        "type": "file",
+        "filePath": "android/app/src/main/java/ai/offgridmobile/video/VideoGenerationService.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7ec7f7b4c328c206c84045cecfa9ecca5151912d8e26409f0b54ad7e066b0e4f"
+      },
+      {
+        "type": "file",
+        "filePath": "android/appupdate/src/main/AndroidManifest.xml",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "cf9b3b1189c2be0c70867a75d08f5860a8dd0b2683e6f5b8658320b1a81a0ad7"
+      },
+      {
+        "type": "file",
+        "filePath": "android/appupdate/src/main/java/ai/offgridmobile/appupdate/ApkCheck.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7855c0f12aea748567b2afc29e2f0db4b3d52ec4fb85e99486f73db046e10b91"
+      },
+      {
+        "type": "file",
+        "filePath": "android/appupdate/src/main/java/ai/offgridmobile/appupdate/AppUpdateModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1fb42a7aca688b465da1adac2e5d7de57bb2b28c20a3dcfc4e04b360d3abd9f9"
+      },
+      {
+        "type": "file",
+        "filePath": "android/appupdate/src/main/java/ai/offgridmobile/appupdate/AppUpdatePackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "0cd7f0c70c00b1cc12f76722f485acf337dc813a8dae26384fd147a734179d5b"
+      },
+      {
+        "type": "file",
+        "filePath": "android/appupdate/src/main/java/ai/offgridmobile/appupdate/InstallResultReceiver.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "4737b704459c43528f5594ce04598077557cdd10dadc3c45b9cb30de418deb5a"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@kesha-antonov+react-native-background-downloader+4.5.6.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "c3630dc55236e4fea369659050b9c8cbdd96cbd73e9c012c168551561a27b9b1"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@react-native-async-storage+async-storage+2.2.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "12b54d4d8bba406af307e9bd40f160746b20087607b9cb73e5ad7367a1cdd20e"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/@react-native-voice+voice+3.2.4.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "e746ea0b9c4527ae48e31359825f31633751ffe530129749d8647de1c1358b29"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-device-info+15.0.2.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "94513bb01211554cacdfb03d79c423e133618e7d2e891a5f6c461680e14c8232"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-gesture-handler+2.30.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "c37692203691044c3d22b94e50c2bbfc68d7ec609c0586289afd0f615313d6fb"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-tcp-socket+6.4.1.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "177fb8148b8c7ac62a008f5b8931b96c7421e4f543c5cdbd5a1f417b7503b83a"
+      },
+      {
+        "type": "file",
+        "filePath": "patches/react-native-zip-archive+7.1.0.patch",
+        "reasons": [
+          "native-dependency-patch"
+        ],
+        "hash": "6c23f6861b6f4b778a677c72a7e0a354431c3ddc7eec9b853561b43a12a917ac"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/OffgridFilm.podspec",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7f3067c6253a4d7a80c3684aee045f53a0f1407e0b4ca390005210a559630460"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/build.gradle",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "8a54d26cf35cf2625fc46ea0eb1b497d7cb0dfeb5134aa4432c4035e9bb330db"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/AndroidManifest.xml",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "cb9b114d98e3b7dc7a69e51c2dc8149999c5f7cd46cdb4174da716a1b88d5895"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmComposer.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "7648a2cccdc5bf787ac484216261e211115befeffa960fa05fe60f5c24991104"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmModule.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "815464747fc1214aa16e30b2e913bdfb8cd3128c0f7c519b90f11193f512f988"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmPackage.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "2f0814692eb45dc6b45b6a376409b6d29ef4758ba181880ead0e519cfbf0ecfc"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FilmRenderService.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "1caaf7e8bd4bcbdd82381209f58f8c1a95e5b283985a1dfbbb88758e1a258800"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/android/src/main/java/ai/offgridmobile/film/FrameEncoder.kt",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "07bcd6eafd561931f1cafec50aa26368edcbe05413c46ff3d7ee62f2a836d4a4"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/ios/FilmModule.m",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5ada4888b45b4b8ef81df960c81b1440aa6dda9136185e5816df0a2f04df9237"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/ios/FilmModule.swift",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "826566e12f091d3ea61c2eb02c83cb95c65c480c43e1e0378e0fcc3a4fface06"
+      },
+      {
+        "type": "file",
+        "filePath": "pro/native/film/package.json",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "11307cb32fde4cb8e8b5bb2a02d40ec30f896ff5a38c60646bd993a06da4c4be"
+      }
+    ]
+  },
+  "inputs": {
+    "adapter": "react-native-cli",
+    "fingerprintPackage": "@hot-updater/react-native",
+    "extraSources": {
+      "android": [
+        "android/app/src/main/java",
+        "android/appupdate/src/main",
+        "pro/native"
+      ],
+      "ios": [
+        "ios/OffgridMobile",
+        "pro/native"
+      ]
+    }
+  }
+}

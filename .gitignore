@@ -105,3 +105,6 @@ native/video/*.xcframework/
 
 # Translation preview build (npm run build:preview)
 preview/dist/
+
+# Over-the-air updates: the hot-updater CLI's Cloudflare credentials (never in the app)
+.env.hotupdater
