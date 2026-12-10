@@ -39,7 +39,7 @@ export default defineConfig({
   },
   signing: secret('bundle-signing-key'),
   storage: r2Storage({
-    bucketName: process.env.HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME ?? 'offgrid-ota-bundles',
+    bucketName: process.env.HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME ?? 'offgrid-mobile-engine-packs',
     accountId: ACCOUNT_ID,
     credentials: {
       accessKeyId: secret('HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID'),

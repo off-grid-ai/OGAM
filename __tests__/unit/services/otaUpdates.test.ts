@@ -92,7 +92,7 @@ it('the client talks to our server with its client key', () => {
     require('../../../src/services/otaUpdates/client');
     const options = (init.mock.calls[0] as unknown as [{ baseURL: string; requestHeaders: Record<string, string>; onError: (e: unknown) => void }])[0];
     expect(options.baseURL).toBe('https://ota.getoffgridai.co');
-    expect(options.requestHeaders['x-api-key']).toMatch(/^hu_[0-9a-f]{48}$/);
+    expect(options.requestHeaders['x-api-key']).toMatch(/^[\w-]{40,}$/);
     expect(() => options.onError(new Error('x'))).not.toThrow();
   });
 });

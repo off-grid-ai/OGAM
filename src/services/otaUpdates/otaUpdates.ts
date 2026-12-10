@@ -17,7 +17,7 @@ import { readAppUpdateInfo } from '../appUpdates/native';
 /** Where the update server lives, and the client key it asks for (a public client key, not a secret). */
 export const OTA_SOURCE = {
   baseURL: 'https://ota.getoffgridai.co',
-  apiKey: 'hu_a020a005e058aa38ae7dec3f1b7453001c454312e9790db9',
+  apiKey: 'k4PWjBPGoKJXGk3Pt7AchazmHzKd08TMh3WYCV-aKEQ',
 };
 
 /** Stores whose rules forbid an app updating itself, even its JS: Galaxy Store §1.1.8. */
