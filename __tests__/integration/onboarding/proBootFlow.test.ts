@@ -148,6 +148,28 @@ describe('opening the app as a Pro user, and as a free one', () => {
     expect(storeState().isProActive).toBe(false);
   });
 
+  it('takes AutoFill back on a phone with no licence, and boots free even when the phone refuses', async () => {
+    installBoundaries();
+    // The phone's AutoFill module, refusing: the boot must not wait on it or fail with it.
+    const asked: boolean[] = [];
+    require('react-native').NativeModules.OffgridVaultAutofill = {
+      setEnabled: async (enabled: boolean) => {
+        asked.push(enabled);
+        throw new Error('AutoFill service unavailable');
+      },
+    };
+    const warn = jest.spyOn(require('../../../src/utils/logger').default, 'warn');
+    const { loadProFeatures } = require('../../../src/bootstrap/loadProFeatures');
+
+    expect(await loadProFeatures()).toBe(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(asked).toEqual([false]);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('AutoFill service unavailable'))).toBe(true);
+    expect(storeState().isProActive).toBe(false);
+    delete require('react-native').NativeModules.OffgridVaultAutofill;
+    warn.mockRestore();
+  });
+
   it('does not boot Pro from an expired saved credential', async () => {
     vault.set(
       'off-grid-pro-license',

@@ -84,7 +84,7 @@ export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
     // goes through the mesh runtime, so tearing it down would strand a deactivated device with no way back.
     // Vault autofill is a paid feature that lives outside the app (the system's AutoFill): Pro lapsing
     // while the app was closed must still take it back, and empty the logins the system was shown.
-    setVaultAutofillEnabled(false);
+    setVaultAutofillEnabled(false).catch(logger.warn);
     return false; // every other paid feature stays dormant
   }
 
