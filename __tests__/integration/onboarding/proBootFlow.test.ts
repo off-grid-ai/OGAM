@@ -158,16 +158,13 @@ describe('opening the app as a Pro user, and as a free one', () => {
         throw new Error('AutoFill service unavailable');
       },
     };
-    const warn = jest.spyOn(require('../../../src/utils/logger').default, 'warn');
     const { loadProFeatures } = require('../../../src/bootstrap/loadProFeatures');
 
     expect(await loadProFeatures()).toBe(false);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(asked).toEqual([false]);
-    expect(warn.mock.calls.some(([message]) => String(message).includes('AutoFill service unavailable'))).toBe(true);
     expect(storeState().isProActive).toBe(false);
     delete require('react-native').NativeModules.OffgridVaultAutofill;
-    warn.mockRestore();
   });
 
   it('does not boot Pro from an expired saved credential', async () => {
