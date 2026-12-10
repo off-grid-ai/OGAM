@@ -68,6 +68,14 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          # The self-update for website and GitHub installs (scripts/publish-app-update.js): the ed25519
+          # manifest key, and the Cloudflare token wrangler uploads to R2 with.
+          APP_UPDATE_SIGNING_KEY: ${{ secrets.APP_UPDATE_SIGNING_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0693da34a224264a4ec10f07fc8336ae
+          # A universal APK is over wrangler's single-upload limit: S3 multipart with the R2 keys.
+          R2_ACCESS_KEY_ID: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
         run: |
           git config user.name  "offgrid-ci"
           git config user.email "ci@offgridmobile.ai"
