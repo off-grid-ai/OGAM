@@ -31,6 +31,7 @@ import type { ImageModeState } from '../../types';
 import { getPlaceholderText, useChatScreen } from './useChatScreen';
 import { createStyles } from './styles';
 import { useTheme } from '../../theme';
+import { SetupAskCards } from '../../components/SetupAskCards';
 import { useAppStore } from '../../stores';
 import { getToolExtensions } from '../../services/tools/extensions';
 import { enableAssistantTools, useAssistantToolAvailability, useExtensionToolCount } from '../../services/tools/useExtensionToolCount';
@@ -391,7 +392,10 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           keyExtractor={item => item.id}
           extraData={interfaceMode}
           ListFooterComponent={
-            VideoStatus ? <VideoStatus conversationId={chat.activeConversationId} /> : null
+            <>
+              {VideoStatus ? <VideoStatus conversationId={chat.activeConversationId} /> : null}
+              <SetupAskCards />
+            </>
           }
           contentContainerStyle={styles.messageList}
           onScroll={handleScroll}

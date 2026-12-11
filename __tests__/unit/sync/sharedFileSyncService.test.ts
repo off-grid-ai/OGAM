@@ -75,6 +75,7 @@ describe('the files this phone offers the rest of the mesh', () => {
     settings: true,
     notes: true,
     writing: true,
+    memory: true,
     vault: false,
     screenshots: false,
     downloads: false,

@@ -18,6 +18,8 @@
  * jest's CommonJS VM cannot run, so the same SDK's CommonJS build is served in its place.
  */
 
+import { RUN_ON_COMPUTER_WAIT_MS } from '@offgrid/sync';
+
 jest.mock(
   '@modelcontextprotocol/sdk/dist/esm/client/auth.js',
   () => require('../../../node_modules/@modelcontextprotocol/sdk/dist/cjs/client/auth.js'),
@@ -80,6 +82,8 @@ interface McpRequest {
   method: string;
   headers: Record<string, string>;
   params: Record<string, unknown>;
+  /** How long the client said it would wait for this answer. */
+  timeout: number;
 }
 
 interface Network {
@@ -131,7 +135,7 @@ function serveMcp(servers: Record<string, ServerSpec>): Network {
     send(payload: string) {
       const req = JSON.parse(payload) as { id: number; method: string; params: Record<string, unknown> };
       const server = servers[this.url];
-      requests.push({ url: this.url, method: req.method, headers: { ...this.sent }, params: req.params });
+      requests.push({ url: this.url, method: req.method, headers: { ...this.sent }, params: req.params, timeout: this.timeout });
       const hold = req.method === 'tools/list' ? holds.get(this.url) : undefined;
       if (hold) holds.delete(this.url);
       const reply = () => setTimeout(() => {
@@ -732,6 +736,29 @@ describe('executeMcpTool', () => {
         },
       },
     });
+  });
+
+  it('waits minutes, not seconds, for a task your paired computer runs', async () => {
+    network = serveMcp({
+      'http://office-mac/mcp': { tools: [tool('run_on_computer'), tool('web_use')] },
+      'https://other/mcp': { tools: [tool('run_on_computer_elsewhere')] },
+    });
+    addServer({ id: 'desktop-tools', name: 'Office Mac', url: 'http://office-mac/mcp', grantedByDeviceId: 'desktop-1' });
+    addServer({ id: 'other', name: 'Other', url: 'https://other/mcp' });
+    await connectServer('desktop-tools');
+    await connectServer('other');
+
+    await executeMcpTool('run_on_computer', { goal: 'list my Downloads' });
+    await executeMcpTool('web_use', { task: 'x' });
+    await executeMcpTool('run_on_computer_elsewhere', {});
+    const waits = network.requests
+      .filter(r => r.method === 'tools/call')
+      .map(r => [r.params.name, r.timeout]);
+    expect(waits).toEqual([
+      ['run_on_computer', RUN_ON_COMPUTER_WAIT_MS],
+      ['web_use', 60_000],
+      ['run_on_computer_elsewhere', 60_000],
+    ]);
   });
 
   it('propagates an error the tool reports', async () => {

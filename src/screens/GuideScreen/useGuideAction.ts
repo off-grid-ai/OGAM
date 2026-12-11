@@ -36,6 +36,10 @@ const OPEN_LABEL: Record<GuideOpen, string> = {
   sync: 'Open Sync',
   clipboard: 'Open Clipboard',
   tools: 'Open Connectors',
+  assistant: 'Talk to it',
+  actions: 'Open to-dos',
+  entities: 'Open Entities',
+  day: 'Open Day',
   improve: 'Try Scribe',
 };
 
@@ -44,6 +48,10 @@ const PRO_SCREEN: Partial<Record<GuideOpen, keyof RootStackParamList | string>> 
   notes: 'Notes',
   vault: 'Vault',
   clipboard: 'Clipboard',
+  assistant: 'Assistant',
+  actions: 'Actions',
+  entities: 'Entities',
+  day: 'Day',
 };
 
 export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | null {
@@ -67,6 +75,10 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
     Notes: useHasRegisteredScreen('Notes'),
     Vault: useHasRegisteredScreen('Vault'),
     Clipboard: useHasRegisteredScreen('Clipboard'),
+    Assistant: useHasRegisteredScreen('Assistant'),
+    Actions: useHasRegisteredScreen('Actions'),
+    Entities: useHasRegisteredScreen('Entities'),
+    Day: useHasRegisteredScreen('Day'),
   };
 
   const go = (open: GuideOpen): void => {

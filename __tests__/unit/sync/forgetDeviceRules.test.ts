@@ -26,6 +26,7 @@ const PREFERENCES: SyncPreferences = {
   settings: true,
   notes: true,
   writing: true,
+  memory: true,
   vault: false,
   screenshots: true,
   downloads: false,

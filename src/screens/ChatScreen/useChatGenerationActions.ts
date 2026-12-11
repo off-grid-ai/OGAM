@@ -1,4 +1,5 @@
 import { activeLocale, t } from '@offgrid/i18n';
+import { skillForMessage } from '../../services/selfSetup/skillStore';
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
@@ -911,6 +912,11 @@ export async function startGenerationFn(
     messageText,
   );
   let basePrompt = rawPrompt;
+  // A message that starts with /name runs that skill: its instructions join this turn's prompt.
+  const skill = skillForMessage(messageText);
+  if (skill) {
+    basePrompt = `${basePrompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}`;
+  }
 
   // In voice/audio mode the pro audio feature augments the prompt for spoken
   // output. No-op (returns undefined) in free builds.
