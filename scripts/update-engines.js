@@ -49,12 +49,29 @@ function installedVersion(name, pkg) {
   }
 }
 
+/** Every `<name>/<subpath>` the app's source imports, with the file that imports it. */
+function subpathImports(name) {
+  let out = '';
+  try {
+    out = execFileSync('git', ['grep', '-n', '-E', `['"]${name}/[^'"]+['"]`, '--', 'src'], { cwd: ROOT, encoding: 'utf8' });
+  } catch {
+    return []; // git grep exits 1 when nothing matches
+  }
+  const found = new Map();
+  for (const line of out.split('\n').filter(Boolean)) {
+    const file = line.slice(0, line.indexOf(':'));
+    for (const m of line.matchAll(new RegExp(`['"](${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/[^'"]+)['"]`, 'g')))
+      found.set(`${m[1]}|${file}`, { spec: m[1], file });
+  }
+  return [...found.values()];
+}
+
 function npmEngine(engine, pkg) {
   const spec = pkg.dependencies[engine.dep ?? engine.pkg];
   const name = engines.npmPackage(spec, engine.pkg);
   const current = engines.pinnedVersion(spec);
   const latest = npmView(name, ['dist-tags.latest']);
-  const release = latest ? npmView(`${name}@${latest}`, ['peerDependencies', 'peerDependenciesMeta']) : {};
+  const release = latest ? npmView(`${name}@${latest}`, ['peerDependencies', 'peerDependenciesMeta', 'exports']) : {};
   const peers = release?.peerDependencies ?? {};
   const installed = Object.fromEntries(Object.keys(peers).map(peer => [peer, installedVersion(peer, pkg)]));
   const patch = current ? path.join('patches', engines.patchFileName(engine.dep ?? engine.pkg, current)) : null;
@@ -65,6 +82,7 @@ function npmEngine(engine, pkg) {
     peerDependencies: peers,
     peerDependenciesMeta: release?.peerDependenciesMeta,
     installed,
+    dropped: latest ? engines.droppedImports(name, release?.exports, subpathImports(name)) : [],
   });
   if (decision.status === 'held') decision.since = engines.heldSince(npmView(name, ['time']), current);
   return { decision, from: current ?? spec };

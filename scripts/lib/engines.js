@@ -97,7 +97,21 @@ const THEN = 'The next daily run then moves it.';
  *             carries a local fix (a patch-package patch) that a new version would drop;
  *             `reason` says which, `next` what unblocks it
  */
-function decide({ current, latest, peerDependencies, peerDependenciesMeta, installed, patch }) {
+/**
+ * The entry points the app imports (`react-native-executorch/legacy`) that a release no longer
+ * exports. `exportsMap` is the release's package.json `exports`; `imports` are { spec, file } for
+ * each subpath import in the app. A release with no `exports` map exports every path.
+ */
+function droppedImports(name, exportsMap, imports) {
+  if (!exportsMap || typeof exportsMap !== 'object') return [];
+  const keys = new Set(Object.keys(exportsMap));
+  return (imports || []).filter(({ spec }) => {
+    const sub = `.${spec.slice(name.length)}`;
+    return !keys.has(sub) && !keys.has(`${sub}.js`);
+  });
+}
+
+function decide({ current, latest, peerDependencies, peerDependenciesMeta, installed, patch, dropped }) {
   if (!latest || !semver.valid(latest) || (current && !semver.gt(latest, current))) {
     return { status: 'current' };
   }
@@ -107,6 +121,18 @@ function decide({ current, latest, peerDependencies, peerDependenciesMeta, insta
       to: latest,
       reason: `carries a local fix (${patch}); port the fix or drop the patch first`,
       next: `Port ${patch} to ${latest}, or drop it if ${latest} has the fix. ${THEN}`,
+    };
+  }
+  // A release that removes an entry point the app imports does not build: ExecuTorch 1.0 dropped
+  // react-native-executorch/legacy, which the image safety check imports.
+  if (dropped && dropped.length > 0) {
+    const what = dropped.map(d => `${d.spec} (${d.file})`).join(', ');
+    const files = [...new Set(dropped.map(d => d.file))].join(', ');
+    return {
+      status: 'held',
+      to: latest,
+      reason: `no longer exports ${what}`,
+      next: `Move ${files} to the ${latest} API in its own PR. ${THEN}`,
     };
   }
   const unmet = unmetPeers(peerDependencies, peerDependenciesMeta, installed || {});
@@ -322,6 +348,7 @@ module.exports = {
   specFor,
   unmetPeers,
   decide,
+  droppedImports,
   patchFileName,
   mavenRelease,
   gradlePin,
