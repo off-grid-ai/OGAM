@@ -1,0 +1,75 @@
+name: OTA JS update
+
+# Ships a JS-only change to installed apps without a store release (hot-updater, self-hosted on
+# our Cloudflare account; see hot-updater.config.ts and docs/review/ota-updates/).
+#
+# The bundle reaches only binaries whose native fingerprint matches fingerprint.json, so a change
+# to native code can never go out this way: deploy refuses when the fingerprint moved, and that
+# change goes through uat.yml → promote.yml as a store build instead.
+#
+# Roll out in steps: run with rollout 10, watch, then raise it with
+#   npx hot-updater bundle update <id> --rollout 100
+# A bundle that crashes before its first render rolls back on its own; disable a bad one with
+#   npx hot-updater bundle disable <id>
+#
+# Store rules this follows: Google Play allows interpreted JS updates, never native code; the App
+# Store allows them when they do not change the app's primary purpose (DPLA 3.3.1(B)). New features
+# ship in store builds; this workflow is for fixes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which apps get the bundle
+        type: choice
+        options: [all, android, ios]
+        default: all
+      rollout:
+        description: Percent of matching installs (0-100)
+        type: number
+        default: 10
+      message:
+        description: What this update fixes (shown in the update list)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-update
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
+      HOT_UPDATER_CLOUDFLARE_API_TOKEN: ${{ secrets.HOT_UPDATER_CLOUDFLARE_API_TOKEN }}
+      HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID }}
+      HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+      HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PRO_SUBMODULE_PAT }}
+
+      # Pro and shared at the commits this one pins, Node and node_modules: the CI setup.
+      - name: Set up the workspace
+        uses: ./.github/actions/setup-mobile
+        with:
+          private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
+
+      - name: Deploy
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          ROLLOUT: ${{ inputs.rollout }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          set -eo pipefail
+          platforms=$([ "$PLATFORM" = all ] && echo "android ios" || echo "$PLATFORM")
+          for p in $platforms; do
+            npx hot-updater deploy -p "$p" -r "$ROLLOUT" -m "$MESSAGE"
+          done

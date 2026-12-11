@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Merged only into builds outside Google Play: the app installs its own newer APK. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: the app may update itself with no confirmation dialog (PackageInstaller
+         USER_ACTION_NOT_REQUIRED); Android still asks when its own conditions are not met. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <application>
+        <receiver
+            android:name="ai.offgridmobile.appupdate.InstallResultReceiver"
+            android:exported="false" />
+        <meta-data android:name="com.hotupdater.PUBLIC_KEY" android:value="-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqH4pqdpoCokZ4xud7xJg
+UCuGCqeCYml5Xdm+oyj13HNd7RRNu2jMNvMm3AZ2CfmozVPVq0h0g5oeysHEzgaH
+enPyLQjFFY76ae3awq2l9fYciSrnZq46nqL5ODGlKaEcMhJ8RDSQAPO2UxF9oY4g
+XIJbQNRDx+i3qv0M6a4jdQEgsLiF2abdxgqY/ZS8oTT4UiLdpYVNdIupueAOuAva
+3rL7JXAw3spmaBsAQ6+lnALm1T/u4ON57kC/yvTQMcQnOseGp5ZCMZ5INF/cqQoh
+pDGIKo098ofuIsqZ9S/xgbYPzzeI5yk3tWSJkXJue/dTdEex9dLlOxsGinadrQrx
+xFc85w2TRgP3xciL9gHxaFpixjAJA/To7xqCtJQ/bX7YrAS9F5JP8x5JJzyKQ4Bn
+tXY6g8K0RAYL5WEu0brAn/Ff3XQtNu3akFcSRURxCnNRUjg0KDNx8Z+muQT6k8Iy
+lmWw6JRr2o6tw2H2pIzr5NLuHChWut9ZqNpPyrZ3p/Ngm37AHq9Rlrw8rKBsI3OE
+sNUypTo4hs5vv30Cjt2OGC1wZ1uw/rzbXdjens41ncZ3zePkQvRLT/BP+oHiW/kU
+EHdH+Jn/qP4uB9eihg8ArYbjAyAFbSSPXNWY1ZOcIeKpz+/Ty2hdqr1xgk4cmLCs
+GPPjO+VSiaOVtEeaxx2lcQcCAwEAAQ==
+-----END PUBLIC KEY-----" />
+        <meta-data android:name="com.hotupdater.CHANNEL" android:value="production" />
+    </application>
+</manifest>

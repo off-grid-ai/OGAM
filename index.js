@@ -11,6 +11,8 @@ import 'text-encoding-polyfill';
 // Hermes does not expose Web Crypto on every supported OS version. Install the
 // secure getRandomValues polyfill before stores create persisted sync identities.
 import 'react-native-get-random-values';
+// Over-the-air JS updates: confirms a freshly applied bundle launched, before anything can crash.
+import './src/services/otaUpdates/client';
 import { AppRegistry } from 'react-native';
 import App from './App';
 import { name as appName } from './app.json';

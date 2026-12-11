@@ -941,5 +941,80 @@
         "file": "screens/v/pro-tools-2.jpg"
       }
     ]
+  },
+  {
+    "id": "update-sheet-apk",
+    "name": "A new version is ready",
+    "group": "Updates",
+    "what": "Website and GitHub installs: the new version has downloaded; one tap installs it",
+    "file": "screens/v/update-sheet-apk-1.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Over-the-air updates",
+        "at": "2026-12-10T13:43:00Z",
+        "file": "screens/v/update-sheet-apk-1.jpg"
+      }
+    ]
+  },
+  {
+    "id": "update-installing",
+    "name": "Installing the update",
+    "group": "Updates",
+    "what": "After Install: the button waits while Android installs",
+    "file": "screens/v/update-installing-1.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Over-the-air updates",
+        "at": "2026-12-10T13:43:00Z",
+        "file": "screens/v/update-installing-1.jpg"
+      }
+    ]
+  },
+  {
+    "id": "update-install-permission",
+    "name": "Allow installs (first update only)",
+    "group": "Updates",
+    "what": "Android asks once to let Off Grid AI install its updates; coming back with it on carries on",
+    "file": "screens/v/update-install-permission-1.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Over-the-air updates",
+        "at": "2026-12-10T13:43:00Z",
+        "file": "screens/v/update-install-permission-1.jpg"
+      }
+    ]
+  },
+  {
+    "id": "update-system-confirm",
+    "name": "Android confirms the update",
+    "group": "Updates",
+    "what": "First update only: the phone shows its own install screen; later updates install silently",
+    "file": "screens/v/update-system-confirm-1.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Over-the-air updates",
+        "at": "2026-12-10T13:43:00Z",
+        "file": "screens/v/update-system-confirm-1.jpg"
+      }
+    ]
+  },
+  {
+    "id": "update-installed",
+    "name": "Updated",
+    "group": "Updates",
+    "what": "The new version is installed, signed with the same key",
+    "file": "screens/v/update-installed-1.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Over-the-air updates",
+        "at": "2026-12-10T13:43:00Z",
+        "file": "screens/v/update-installed-1.jpg"
+      }
+    ]
   }
 ]

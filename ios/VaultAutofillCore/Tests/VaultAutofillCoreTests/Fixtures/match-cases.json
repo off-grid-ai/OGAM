@@ -1,0 +1,22 @@
+{
+  "about": "Which saved site fits which requested site. Run by the iOS (SiteMatchTests.swift) and Android (SiteMatchTest.kt) tests so both phones decide alike. match: exact | related | null.",
+  "cases": [
+    { "saved": "https://www.instagram.com/accounts/login/", "requested": "instagram.com", "match": "exact" },
+    { "saved": "instagram.com", "requested": "https://www.instagram.com/", "match": "exact" },
+    { "saved": "https://INSTAGRAM.com", "requested": "instagram.com.", "match": "exact" },
+    { "saved": "https://google.com", "requested": "https://accounts.google.com/signin", "match": "related" },
+    { "saved": "https://accounts.google.com", "requested": "google.com", "match": "related" },
+    { "saved": "https://login.example.co.uk", "requested": "example.co.uk", "match": "related" },
+    { "saved": "https://example.com", "requested": "https://notexample.com", "match": null },
+    { "saved": "https://alice.github.io", "requested": "https://bob.github.io", "match": null },
+    { "saved": "https://a.example.com", "requested": "https://b.example.com", "match": null },
+    { "saved": "https://example.com", "requested": "https://example.com.evil.net", "match": null },
+    { "saved": "192.168.1.1", "requested": "http://192.168.1.1/login", "match": "exact" },
+    { "saved": "192.168.1.1", "requested": "1.192.168.1.1", "match": null },
+    { "saved": "http://localhost:3000", "requested": "localhost", "match": "exact" },
+    { "saved": "ftp://example.com", "requested": "example.com", "match": null },
+    { "saved": "", "requested": "example.com", "match": null },
+    { "saved": "not a url", "requested": "example.com", "match": null },
+    { "saved": "intranet", "requested": "intranet", "match": null }
+  ]
+}

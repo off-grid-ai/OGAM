@@ -70,7 +70,11 @@ import {
   imagesNotDeletedAlert,
 } from '../../services/chatImageCleanup';
 import { ModelReadyOutcome, ensureReadyOrAlert } from './modelReadiness';
-import { describeTurnStatus } from '@offgrid/rag/documents';
+import {
+  describeTurnStatus,
+  FULL_SENTENCES_INSTRUCTION,
+  isCitationsOnly,
+} from '@offgrid/rag/documents';
 import {
   prepareTurnDocuments,
   turnSources,
@@ -738,8 +742,10 @@ async function generateWithCompactionRetry(
  * rebuilt for this question (whole when it fits the time this phone takes to read it, otherwise
  * ranked passages per file). The status line says what the turn is doing until the model starts.
  * Token estimates can run short of the real tokenizer, so a prompt that does not fit is retried once
- * with less document text. Send and resend both run through here, so both answer from the same
- * documents and both keep their [S#] links.
+ * with less document text. A reply that is only [S#] tags (a small model can answer "[S1], [S3]")
+ * says nothing, and left in the chat the next answer copies it: it is dropped and asked once more,
+ * in sentences. Send and resend both run through here, so both answer from the same documents and
+ * both keep their [S#] links.
  */
 async function generateWithTurnDocuments(opts: {
   conversationId: string;
@@ -752,7 +758,10 @@ async function generateWithTurnDocuments(opts: {
   generate: (documents: TurnDocuments | null) => Promise<boolean>;
 }): Promise<boolean> {
   const status = useDocumentTurnStatusStore.getState();
-  const run = async (documentScale?: number): Promise<boolean> => {
+  const run = async (
+    documentScale?: number,
+    instruction?: string,
+  ): Promise<boolean> => {
     let documents: TurnDocuments | null;
     try {
       documents = await prepareTurnDocuments({
@@ -773,6 +782,12 @@ async function generateWithTurnDocuments(opts: {
     } finally {
       status.set(opts.conversationId, null);
     }
+    if (instruction)
+      documents = {
+        stable: documents?.stable ?? '',
+        turn: documents?.turn ? `${documents.turn}\n\n${instruction}` : instruction,
+        sources: documents?.sources ?? [],
+      };
     return opts.generate(documents);
   };
   let stopped: boolean;
@@ -785,6 +800,20 @@ async function generateWithTurnDocuments(opts: {
     )
       throw error;
     stopped = await run(0.75);
+  }
+  const reply = useChatStore
+    .getState()
+    .conversations.find(c => c.id === opts.conversationId)
+    ?.messages.at(-1);
+  if (
+    !stopped &&
+    !generationService.wasAborted() &&
+    reply?.role === 'assistant' &&
+    isCitationsOnly(reply.content)
+  ) {
+    logger.warn('[ChatGen] Reply was only source tags; asking once more');
+    useChatStore.getState().deleteMessage(opts.conversationId, reply.id);
+    stopped = await run(undefined, FULL_SENTENCES_INSTRUCTION);
   }
   attachDocumentSources(opts.conversationId, turnSources(opts.conversationId));
   return stopped;

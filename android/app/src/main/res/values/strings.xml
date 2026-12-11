@@ -2,4 +2,6 @@
     <string name="app_name">Off Grid AI</string>
     <string name="process_text_action_label">Copy to Off Grid AI</string>
     <string name="improve_text_action_label">Improve with Off Grid AI</string>
+    <string name="vault_autofill_open">Off Grid Vault</string>
+    <string name="vault_autofill_save_unsupported">Off Grid AI saves logins from Android 9 on. Add this one in Vault.</string>
 </resources>

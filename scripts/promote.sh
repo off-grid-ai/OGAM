@@ -201,6 +201,16 @@ if [ "$DO_GITHUB" = 1 ]; then
     warn "No builds found on ${BETA_TAG} - creating the release without a binary (attach manually or run the iOS AltStore workflow)."
     gh release create "v${TARGET_VERSION}" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
   fi
+  # Website and GitHub installs update themselves (src/services/appUpdates): publish the tested
+  # ai.offgridmobile APK as their update. Google Play's co.getoffgridai build never self-updates.
+  # Fail-soft: the release above stands either way; rerun scripts/publish-app-update.js by hand.
+  SELF_UPDATE_APK="$(find "$TMP_ASSETS" -type f -name 'OffgridMobile-*.apk' ! -name '*with-model*' | head -1)"
+  if [ -n "$SELF_UPDATE_APK" ] && { [ -n "${APP_UPDATE_SIGNING_KEY:-}" ] || [ -f "$HOME/.config/offgrid/ota/app-update-ed25519.json" ]; }; then
+    node "$ROOT_DIR/scripts/publish-app-update.js" "$SELF_UPDATE_APK" --rollout "${APP_UPDATE_ROLLOUT:-100}" \
+      || warn "The self-update for website and GitHub installs did not publish; run scripts/publish-app-update.js."
+  else
+    warn "No ai.offgridmobile APK or no APP_UPDATE_SIGNING_KEY: website and GitHub installs are not offered this release."
+  fi
   # Announce production in Slack, as uat.sh does for a beta. Fail-soft: a chat message must
   # never fail a release. The webhook comes from .env.keygen locally (the SLACK_WEBHOOK_URL secret
   # in CI); notify-slack-release.mjs no-ops without one.

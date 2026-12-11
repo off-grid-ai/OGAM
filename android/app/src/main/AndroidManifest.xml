@@ -141,6 +141,27 @@
         </intent-filter>
       </activity>
 
+<!-- Vault AutoFill: Off Grid AI as Android's autofill service. It offers the Vault's logins on
+           login screens and offers to save new ones; the invisible screen opens the app to unlock
+           the vault and gives the chosen login back. -->
+      <service
+          android:name="ai.offgridmobile.vault.VaultAutofillService"
+          android:label="@string/app_name"
+          android:exported="true"
+          android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+        <intent-filter>
+          <action android:name="android.service.autofill.AutofillService" />
+        </intent-filter>
+        <meta-data
+            android:name="android.autofill"
+            android:resource="@xml/vault_autofill_service" />
+      </service>
+      <activity
+          android:name="ai.offgridmobile.vault.VaultAutofillActivity"
+          android:exported="false"
+          android:excludeFromRecents="true"
+          android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
 <!-- Receiver for background download completion events -->
       <receiver
           android:name=".download.DownloadCompleteBroadcastReceiver"
@@ -178,5 +199,20 @@
         android:grantUriPermissions="true">
         <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/media_share_paths" />
       </provider>
+      <meta-data android:name="com.hotupdater.PUBLIC_KEY" android:value="-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqH4pqdpoCokZ4xud7xJg
+UCuGCqeCYml5Xdm+oyj13HNd7RRNu2jMNvMm3AZ2CfmozVPVq0h0g5oeysHEzgaH
+enPyLQjFFY76ae3awq2l9fYciSrnZq46nqL5ODGlKaEcMhJ8RDSQAPO2UxF9oY4g
+XIJbQNRDx+i3qv0M6a4jdQEgsLiF2abdxgqY/ZS8oTT4UiLdpYVNdIupueAOuAva
+3rL7JXAw3spmaBsAQ6+lnALm1T/u4ON57kC/yvTQMcQnOseGp5ZCMZ5INF/cqQoh
+pDGIKo098ofuIsqZ9S/xgbYPzzeI5yk3tWSJkXJue/dTdEex9dLlOxsGinadrQrx
+xFc85w2TRgP3xciL9gHxaFpixjAJA/To7xqCtJQ/bX7YrAS9F5JP8x5JJzyKQ4Bn
+tXY6g8K0RAYL5WEu0brAn/Ff3XQtNu3akFcSRURxCnNRUjg0KDNx8Z+muQT6k8Iy
+lmWw6JRr2o6tw2H2pIzr5NLuHChWut9ZqNpPyrZ3p/Ngm37AHq9Rlrw8rKBsI3OE
+sNUypTo4hs5vv30Cjt2OGC1wZ1uw/rzbXdjens41ncZ3zePkQvRLT/BP+oHiW/kU
+EHdH+Jn/qP4uB9eihg8ArYbjAyAFbSSPXNWY1ZOcIeKpz+/Ty2hdqr1xgk4cmLCs
+GPPjO+VSiaOVtEeaxx2lcQcCAwEAAQ==
+-----END PUBLIC KEY-----" />
+      <meta-data android:name="com.hotupdater.CHANNEL" android:value="production" />
     </application>
 </manifest>
