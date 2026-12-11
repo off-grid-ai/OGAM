@@ -29,6 +29,12 @@ export type GuideOpen =
   | 'sync'
   | 'clipboard'
   | 'tools'
+  /** A new chat, ready to talk (Pro). */
+  | 'assistant'
+  /** What your computer knows, on the phone (Pro screens). */
+  | 'actions'
+  | 'entities'
+  | 'day'
   /** Scribe, with a sentence to fix. */
   | 'improve';
 
@@ -56,6 +62,10 @@ const ICONS: Record<string, string> = {
   'phone-sync': 'refresh-cw',
   'phone-tools': 'terminal',
   'phone-models': 'box',
+  'phone-assistant': 'mic',
+  'phone-actions': 'check-square',
+  'phone-entities': 'users',
+  'phone-day': 'sun',
   computer: 'monitor',
   extension: 'globe',
 };
@@ -135,6 +145,10 @@ const OPEN: Record<string, GuideOpen> = {
   'phone-clipboard': 'clipboard',
   'phone-sync': 'sync',
   'phone-tools': 'tools',
+  'phone-assistant': 'assistant',
+  'phone-actions': 'actions',
+  'phone-entities': 'entities',
+  'phone-day': 'day',
 };
 
 /** Every topic this phone's guide shows, in page order within each group. */
