@@ -104,6 +104,10 @@ async function main(argv) {
     rollout,
   };
   const current = await fetch(`${BASE_URL}/${PREFIX}/manifest.json`, { cache: 'no-store' });
+  // Only a missing manifest starts a new one; any other failure would drop the earlier releases.
+  if (!current.ok && current.status !== 404) {
+    throw new Error(`Could not read the current manifest (HTTP ${current.status}); nothing published.`);
+  }
   const body = JSON.stringify(withRelease(current.ok ? await current.json() : null, release), null, 2);
 
   const nacl = require('tweetnacl');
