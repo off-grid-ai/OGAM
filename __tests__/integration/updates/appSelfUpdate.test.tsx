@@ -229,11 +229,29 @@ it.each([
 });
 
 it('checks at most once a day, unless asked to check now', async () => {
+  const w = world({ body: manifest([release({ versionCode: 131 })]) });
+  expect(await check(w, DAY)).toBe('current');
+  expect(await check(w, DAY + 1000)).toBe('later');
+  expect(await check(w, DAY + 2000, { force: true })).toBe('current');
+  expect(w.fetched.filter(u => u === MANIFEST)).toHaveLength(2);
+});
+
+it('Later, then a restart the same day, still offers the update already downloaded, without asking the server', async () => {
   const w = world();
   expect(await check(w, DAY)).toBe('ready');
-  expect(await check(w, DAY + 1000)).toBe('later');
-  expect(await check(w, DAY + 2000, { force: true })).toBe('ready');
+  // A new launch: nothing is in memory yet.
+  w.selfUpdate.useAppUpdateStore.setState({ ready: null });
+  expect(await check(w, DAY + 1000)).toBe('ready');
+  expect(w.selfUpdate.useAppUpdateStore.getState().ready).toMatchObject({ source: 'apk', versionCode: 132 });
   // The APK already downloaded is checked again, not fetched again.
+  expect(await check(w, DAY + 2000, { force: true })).toBe('ready');
+  expect(w.fetched.filter(u => u === MANIFEST)).toHaveLength(2);
+});
+
+it('a launch that cannot reach the server does not use up the day: the next launch checks again', async () => {
+  const w = world({ manifestStatus: 503 });
+  expect(await check(w, DAY)).toBe('failed');
+  expect(await check(w, DAY + 1000)).toBe('failed');
   expect(w.fetched.filter(u => u === MANIFEST)).toHaveLength(2);
 });
 
@@ -242,6 +260,7 @@ it('with no newer release it is current and drops any leftover download', async 
   w.boundary.fs!.seedTextFile('/caches/app-update-130.apk', 'old');
   expect(await check(w)).toBe('current');
   expect(w.boundary.fs!.listFiles('/caches')).toEqual([]);
+  expect(w.selfUpdate.useAppUpdateStore.getState().ready).toBeNull();
 });
 
 it('a release rolls out by bucket: a phone above the rollout waits, and gets it once the rollout reaches it', async () => {

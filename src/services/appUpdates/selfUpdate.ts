@@ -46,6 +46,8 @@ export type InstallOutcome = 'installing' | 'permission' | 'none' | 'failed';
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 const LAST_CHECK_KEY = '@appUpdates/lastCheck';
 const BUCKET_KEY = '@appUpdates/bucket';
+/** The checked APK waiting for the person, so Later and a restart still find it. */
+const READY_KEY = '@appUpdates/ready';
 const APK_PREFIX = 'app-update-';
 
 /** This install's place in a rollout, 0-99, kept for good so a rollout only ever grows. */
@@ -70,6 +72,29 @@ async function removeOldApks(keep: string | null): Promise<void> {
   await Promise.all(stale.map(item => RNFS.unlink(item.path)));
 }
 
+interface SavedReady {
+  versionName: string;
+  versionCode: number;
+  path: string;
+  sha256: string;
+}
+
+/** The APK a check downloaded earlier, still on disk, newer than this install and still checking out. */
+async function restoreReady(native: NonNullable<ReturnType<typeof appUpdateNative>>, info: AppUpdateInfo): Promise<boolean> {
+  const saved = JSON.parse((await AsyncStorage.getItem(READY_KEY)) ?? 'null') as SavedReady | null;
+  if (!saved || saved.versionCode <= info.versionCode || !(await RNFS.exists(saved.path))) return false;
+  if (await native.checkApk(saved.path, saved.sha256)) return false;
+  useAppUpdateStore.setState({ ready: { source: 'apk', versionName: saved.versionName, versionCode: saved.versionCode, path: saved.path }, error: null });
+  return true;
+}
+
+/** No release for this install any more: its APK is gone, and so is the offer. */
+async function forgetReady(): Promise<void> {
+  await removeOldApks(null);
+  await AsyncStorage.removeItem(READY_KEY);
+  if (useAppUpdateStore.getState().ready?.source === 'apk') useAppUpdateStore.setState({ ready: null });
+}
+
 async function fetchText(url: string): Promise<string | null> {
   const response = await fetch(url, { cache: 'no-store' } as RequestInit);
   return response.ok ? response.text() : null;
@@ -87,20 +112,21 @@ export async function checkAppUpdate(
   if (!native || !info) return 'off';
   try {
     const last = Number(await AsyncStorage.getItem(LAST_CHECK_KEY)) || 0;
-    if (!force && now - last < CHECK_EVERY_MS) return 'later';
-    await AsyncStorage.setItem(LAST_CHECK_KEY, String(now));
+    // The daily limit is on asking the server; an APK already downloaded and checked is still offered.
+    if (!force && now - last < CHECK_EVERY_MS) return (await restoreReady(native, info)) ? 'ready' : 'later';
 
     const [body, signature] = await Promise.all([fetchText(source.manifestUrl), fetchText(`${source.manifestUrl}.sig`)]);
     if (body === null || signature === null) return 'failed';
     const releases = verifyAppManifest(body, signature, source.publicKey);
+    // Only a check that read the signed manifest counts: an offline launch tries again next time.
+    await AsyncStorage.setItem(LAST_CHECK_KEY, String(now));
     const release = chooseRelease(releases, info.packageName, info.versionCode, await rolloutBucket());
     if (!release) {
-      await removeOldApks(null);
+      await forgetReady();
       return 'current';
     }
 
     const path = `${RNFS.CachesDirectoryPath}/${APK_PREFIX}${release.versionCode}.apk`;
-    await removeOldApks(path);
     if (!(await RNFS.exists(path))) {
       // Download beside the final name, so an interrupted download is never taken for a whole one.
       const part = `${path}.part`;
@@ -117,6 +143,10 @@ export async function checkAppUpdate(
       await RNFS.unlink(path);
       return 'failed';
     }
+    // The APK offered so far stays until this one has checked out.
+    await removeOldApks(path);
+    const saved: SavedReady = { versionName: release.versionName, versionCode: release.versionCode, path, sha256: release.sha256 };
+    await AsyncStorage.setItem(READY_KEY, JSON.stringify(saved));
     useAppUpdateStore.setState({ ready: { source: 'apk', versionName: release.versionName, versionCode: release.versionCode, path }, error: null });
     return 'ready';
   } catch (error) {
