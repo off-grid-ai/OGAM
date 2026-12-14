@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// What the AutoFill extension's screen shows, and what each tap does. The view controller owns the
