@@ -104,11 +104,28 @@ const THEN = 'The next daily run then moves it.';
  */
 function droppedImports(name, exportsMap, imports) {
   if (!exportsMap || typeof exportsMap !== 'object') return [];
-  const keys = new Set(Object.keys(exportsMap));
   return (imports || []).filter(({ spec }) => {
     const sub = `.${spec.slice(name.length)}`;
-    return !keys.has(sub) && !keys.has(`${sub}.js`);
+    return !exportsPath(exportsMap, sub) && !exportsPath(exportsMap, `${sub}.js`);
   });
+}
+
+/**
+ * Whether an `exports` map exports `sub` (`./x/y`), as Node resolves it: an exact key first, else the
+ * `*` pattern with the longest prefix. A key whose target is null excludes the path.
+ */
+function exportsPath(exportsMap, sub) {
+  if (sub in exportsMap) return exportsMap[sub] !== null;
+  let best = null;
+  for (const [key, target] of Object.entries(exportsMap)) {
+    const star = key.indexOf('*');
+    if (star < 0) continue;
+    const prefix = key.slice(0, star);
+    const suffix = key.slice(star + 1);
+    const fits = sub.length >= key.length - 1 && sub.startsWith(prefix) && sub.endsWith(suffix);
+    if (fits && (!best || prefix.length > best.prefix.length)) best = { prefix, target };
+  }
+  return !!best && best.target !== null;
 }
 
 function decide({ current, latest, peerDependencies, peerDependenciesMeta, installed, patch, dropped }) {

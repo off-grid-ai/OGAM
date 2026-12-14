@@ -110,6 +110,15 @@ describe('droppedImports', () => {
     expect(droppedImports('react-native-executorch', v1, [speech])).toEqual([]);
     expect(droppedImports('react-native-executorch', undefined, [legacy])).toEqual([]);
   });
+
+  it('reads export patterns and exclusions as Node does', () => {
+    // whisper.rn 0.7.4 exports "./*"; a release that also excludes a folder drops what is in it.
+    const realtime = { spec: 'whisper.rn/realtime-transcription/RealtimeTranscriber', file: 'src/services/whisperService.ts' };
+    expect(droppedImports('whisper.rn', { '.': {}, './*': './lib/*' }, [realtime])).toEqual([]);
+    expect(droppedImports('whisper.rn', { '.': {}, './*': './lib/*', './realtime-transcription/*': null }, [realtime])).toEqual([realtime]);
+    expect(droppedImports('whisper.rn', { '.': {}, './utils/*': './lib/utils/*' }, [realtime])).toEqual([realtime]);
+    expect(droppedImports('react-native-executorch', { ...v1, './legacy': null }, [legacy])).toEqual([legacy]);
+  });
 });
 
 describe('decide', () => {
