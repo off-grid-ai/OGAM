@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import type { SetupAsk } from '@offgrid/self-setup';
 
-export interface PendingSetupAsk extends SetupAsk {
+interface PendingSetupAsk extends SetupAsk {
   id: string;
 }
 
