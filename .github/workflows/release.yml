@@ -165,29 +165,30 @@ jobs:
       # Play production track as a DRAFT (a human confirms rollout in the Play Console). Needs
       # BOTH the keystore (decoded above → STORE_FILE prop) and the Play key, so it's gated on
       # both; skipped when either is absent, and the GitHub Release path above still works.
-      - name: Decode Play service-account key
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.PLAY_STORE_JSON_KEY != '' }}
-        run: |
-          # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both (matches uat-dev.yml).
-          echo "$PLAY_STORE_JSON_KEY" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
-            || printf '%s' "$PLAY_STORE_JSON_KEY" > "$RUNNER_TEMP/play-key.json"
-          echo "PLAY_UPLOAD=1" >> "$GITHUB_ENV"
+      # Play Store upload is switched off for now (Ali, 2026-12-14). Uncomment to upload to Play again.
+      # - name: Decode Play service-account key
+      #   if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.PLAY_STORE_JSON_KEY != '' }}
+      #   run: |
+      #     # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both (matches uat-dev.yml).
+      #     echo "$PLAY_STORE_JSON_KEY" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
+      #       || printf '%s' "$PLAY_STORE_JSON_KEY" > "$RUNNER_TEMP/play-key.json"
+      #     echo "PLAY_UPLOAD=1" >> "$GITHUB_ENV"
 
-      - name: Build signed AAB + upload to Play (draft)
-        if: ${{ env.PLAY_UPLOAD == '1' }}
-        env:
-          PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
-          # Same static signing props as the APK build (STORE_FILE comes from $GITHUB_ENV).
-          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        # Play refuses every upload while the app is suspended there. The release still ships (GitHub
-        # release with APKs + AAB, then iOS); set PLAY_UPLOAD_REQUIRED=1 once the listing is back.
-        run: |
-          if ! bundle exec fastlane android release; then
-            [ "${{ vars.PLAY_UPLOAD_REQUIRED }}" = 1 ] && exit 1
-            echo "::warning title=Play upload skipped::Play refused the upload (app suspended). The APKs and AAB are on the GitHub release."
-          fi
+      # - name: Build signed AAB + upload to Play (draft)
+      #   if: ${{ env.PLAY_UPLOAD == '1' }}
+      #   env:
+      #     PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
+      #     # Same static signing props as the APK build (STORE_FILE comes from $GITHUB_ENV).
+      #     ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      #     ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      #     ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      #   # Play refuses every upload while the app is suspended there. The release still ships (GitHub
+      #   # release with APKs + AAB, then iOS); set PLAY_UPLOAD_REQUIRED=1 once the listing is back.
+      #   run: |
+      #     if ! bundle exec fastlane android release; then
+      #       [ "${{ vars.PLAY_UPLOAD_REQUIRED }}" = 1 ] && exit 1
+      #       echo "::warning title=Play upload skipped::Play refused the upload (app suspended). The APKs and AAB are on the GitHub release."
+      #     fi
 
       # Announce the release in Slack: the GitHub release link + the notes generated above.
       # Fail-soft (notify script always exits 0), so a Slack outage never fails a release.

@@ -15,7 +15,8 @@ on:
         description: Which store (github cuts the GitHub release from the tested APK)
         required: true
         type: choice
-        options: [android, ios, github, all]
+        # android is switched off for now (Play Store upload off, 2026-12-14); all = ios + github.
+        options: [ios, github, all]
 
 permissions:
   contents: write
@@ -54,12 +55,14 @@ jobs:
             fi
           done
           git status --porcelain
-      - name: Decode the Play key
-        if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
-        run: |
-          # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both.
-          echo "${{ secrets.PLAY_STORE_JSON_KEY }}" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
-            || printf '%s' '${{ secrets.PLAY_STORE_JSON_KEY }}' > "$RUNNER_TEMP/play-key.json"
+      # Play Store upload is switched off for now (Ali, 2026-12-14). Uncomment to upload to Play again.
+      # - name: Decode the Play key
+      #   if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
+      #   run: |
+      #     # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both.
+      #     echo "${{ secrets.PLAY_STORE_JSON_KEY }}" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
+      #       || printf '%s' '${{ secrets.PLAY_STORE_JSON_KEY }}' > "$RUNNER_TEMP/play-key.json"
+
       - name: Promote (scripts/promote.sh)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,5 +82,15 @@ jobs:
         run: |
           git config user.name  "offgrid-ci"
           git config user.email "ci@offgridmobile.ai"
-          ARG=""; [ "${{ inputs.platform }}" != "all" ] && ARG="--${{ inputs.platform }}"
-          PROMOTE_ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/promote.sh" "${{ inputs.beta_tag }}" $ARG
+          # Play Store upload is switched off for now (Ali, 2026-12-14): never run the --android leg.
+          # To turn it back on: restore the android option above and
+          #   ARG=""; [ "${{ inputs.platform }}" != "all" ] && ARG="--${{ inputs.platform }}"
+          #   PROMOTE_ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/promote.sh" "${{ inputs.beta_tag }}" $ARG
+          case "${{ inputs.platform }}" in
+            all) TARGETS="ios github" ;;
+            ios|github) TARGETS="${{ inputs.platform }}" ;;
+            *) echo "::error::Play Store upload is switched off"; exit 1 ;;
+          esac
+          for T in $TARGETS; do
+            PROMOTE_ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/promote.sh" "${{ inputs.beta_tag }}" "--$T"
+          done
