@@ -24,6 +24,9 @@ object AutofillFields {
     private val PASSWORD_HINTS = setOf("password", "newpassword", "current-password", "new-password")
     private val USERNAME_HINTS = setOf("username", "newusername", "emailaddress", "email", "phone", "phonenumber")
     private val USERNAME_WORDS = listOf("user", "login", "email", "e-mail", "account", "phone", "mobile")
+    /** Words in a field's id or hint that name a password. "pass" counts only on its own (not passport). */
+    private val PASSWORD_WORDS = listOf("password", "passwd", "passcode", "passphrase", "pwd")
+    private val WORD_BREAK = Regex("[^a-z0-9]+")
 
     /** A field's kind from what it declares first (hints, HTML, input type), then its id and hint text. */
     fun classify(field: FieldInfo): Kind? {
@@ -53,7 +56,7 @@ object AutofillFields {
         }
         val words = listOfNotNull(field.idEntry, field.hint, field.html["name"], field.html["id"])
             .joinToString(" ").lowercase()
-        if (words.contains("pass")) return Kind.PASSWORD
+        if (PASSWORD_WORDS.any { words.contains(it) } || "pass" in words.split(WORD_BREAK)) return Kind.PASSWORD
         if (USERNAME_WORDS.any { words.contains(it) }) return Kind.USERNAME
         return null
     }

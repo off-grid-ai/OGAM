@@ -37,6 +37,8 @@ class AutofillFieldsTest {
         assertEquals(AutofillFields.Kind.USERNAME, AutofillFields.classify(FieldInfo(inputType = text, idEntry = "login_field")))
         assertEquals(AutofillFields.Kind.PASSWORD, AutofillFields.classify(FieldInfo(inputType = text, hint = "Passcode")))
         assertNull(AutofillFields.classify(FieldInfo(inputType = text, hint = "Search")))
+        assertEquals(AutofillFields.Kind.PASSWORD, AutofillFields.classify(FieldInfo(inputType = text, idEntry = "login_pass")))
+        assertNull(AutofillFields.classify(FieldInfo(inputType = text, idEntry = "passport_number")))
         assertNull(AutofillFields.classify(FieldInfo(isText = false, autofillHints = listOf("password"))))
     }
 
@@ -50,6 +52,14 @@ class AutofillFieldsTest {
             listOf(1 to FieldInfo(inputType = text, hint = "Search"), 2 to FieldInfo(inputType = text), 3 to FieldInfo(inputType = password)),
         )
         assertEquals(LoginFields(2, 3), unnamed)
+    }
+
+    @Test
+    fun aPassportNumberBeforeThePasswordIsNotThePassword() {
+        val fields = AutofillFields.pick(
+            listOf(1 to FieldInfo(inputType = email), 2 to FieldInfo(inputType = text, idEntry = "passport_number"), 3 to FieldInfo(inputType = password)),
+        )
+        assertEquals(LoginFields(1, 3), fields)
     }
 
     @Test
