@@ -92,10 +92,12 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     @ReactMethod
     fun install(path: String, promise: Promise) {
         Thread {
+            val context = reactApplicationContext
+            val installer = context.packageManager.packageInstaller
+            var sessionId: Int? = null
+            var committed = false
             try {
-                val context = reactApplicationContext
                 val file = File(path.removePrefix("file://"))
-                val installer = context.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(context.packageName)
                     setSize(file.length())
@@ -105,8 +107,9 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
                         setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                     }
                 }
-                val sessionId = installer.createSession(params)
-                installer.openSession(sessionId).use { session ->
+                val id = installer.createSession(params)
+                sessionId = id
+                installer.openSession(id).use { session ->
                     file.inputStream().use { input ->
                         session.openWrite("base.apk", 0, file.length()).use { output ->
                             input.copyTo(output)
@@ -116,12 +119,17 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                     val callback = PendingIntent.getBroadcast(
-                        context, sessionId, Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName), flags,
+                        context, id, Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName), flags,
                     )
                     session.commit(callback.intentSender)
+                    committed = true
                 }
                 promise.resolve(null)
             } catch (error: Exception) {
+                // A session that never committed holds the half-staged APK until Android sweeps it; a
+                // retry makes a new one, so drop this one now.
+                val id = sessionId
+                if (id != null && !committed) runCatching { installer.abandonSession(id) }
                 promise.reject("APP_UPDATE_INSTALL", error)
             }
         }.start()
