@@ -1,6 +1,9 @@
 /**
  * Phone memory: records from sync fill the store, the phone's own to-do changes go back through
  * Sync, and search answers by meaning when the sentence model is here and by words when it is not.
+ *
+ * Ours runs for real, Sync's state service included. Faked: SQLite (a real one kept in memory), the
+ * sentence model handed to search (its port, MemoryEmbedder), and the phone's TCP module.
  */
 import { MEMORY_PERSON_ENTITY, MEMORY_SUMMARY_ENTITY, MEMORY_TODO_ENTITY } from '@offgrid/sync';
 import {
@@ -15,7 +18,13 @@ import { addTodo, removeTodo, setTodoDone } from '../../../pro/memory/memoryServ
 import { resetMemoryVectors, searchMemory, type MemoryEmbedder } from '../../../pro/memory/memorySearch';
 import { createMemoryToolExtension, SEARCH_MEMORY_TOOL } from '../../../pro/memory/memoryToolExtension';
 
-jest.mock('../../../src/services/rag/embedding', () => ({ embeddingService: null }));
+jest.mock('@op-engineering/op-sqlite', () =>
+  require('../../harness/sqliteFake').realSqliteModule({ only: ['offgrid-sync.sqlite'] }),
+);
+jest.mock('react-native-tcp-socket', () => {
+  const { createNativeTcpBoundary } = require('../../utils/nativeSyncBoundaries');
+  return { __esModule: true, default: createNativeTcpBoundary() };
+});
 
 const sink = () => ({ recordMutation: jest.fn() });
 
@@ -93,14 +102,17 @@ describe('phone memory', () => {
     expect(() => setTodoDone('gone', true, s)).toThrow(/no longer here/);
   });
 
-  it('a to-do with no sink given uses Sync itself', () => {
-    const recordMutation = jest.fn();
-    jest.doMock('../../../pro/sync/stateSyncService', () => ({ stateSyncService: { recordMutation } }));
+  it('a to-do with no sink given uses Sync itself', async () => {
+    const { stateSyncService } = require('../../../pro/sync/stateSyncService') as
+      typeof import('../../../pro/sync/stateSyncService');
+    await stateSyncService.start();
+    await stateSyncService.whenReady();
+    const before = stateSyncService.opCount();
     const id = addTodo('Through Sync');
     setTodoDone(id, true);
     removeTodo(id);
-    expect(recordMutation).toHaveBeenCalledTimes(3);
-    jest.dontMock('../../../pro/sync/stateSyncService');
+    expect(stateSyncService.opCount()).toBe(before + 3);
+    await stateSyncService.stop();
   });
 
   it('search finds by meaning, keeps vectors, and loads the model when it is not loaded', async () => {

@@ -1,13 +1,16 @@
 /**
  * The phone's Actions, Entities and Day screens: what your computer knows, shown here; a to-do
  * added or ticked here goes into Sync for your computer.
+ *
+ * Ours runs for real: the screens, the memory store, Sync's state service and React Navigation.
+ * Faked: SQLite (a real one kept in memory) and the phone's TCP module.
  */
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
-import { NavigationContainer } from '@react-navigation/native';
 import { MEMORY_DAY_ENTITY, MEMORY_PERSON_ENTITY, MEMORY_TODO_ENTITY } from '@offgrid/sync';
 import { useMemoryStore, listTodos } from '../../../pro/memory/memoryStore';
 import { stateSyncService } from '../../../pro/sync/stateSyncService';
+import { withNavigatorRoutes } from '../../harness/realNavigation';
 import { TodosScreen } from '../../../pro/ui/MemoryScreens/TodosScreen';
 import { PeopleScreen } from '../../../pro/ui/MemoryScreens/PeopleScreen';
 import { DayScreen, dayKey, dayLabel } from '../../../pro/ui/MemoryScreens/DayScreen';
@@ -19,21 +22,22 @@ jest.mock('react-native-tcp-socket', () => {
   return { __esModule: true, default: createNativeTcpBoundary() };
 });
 
-const inNav = (screen: React.ReactElement) => render(<NavigationContainer>{screen}</NavigationContainer>);
+jest.mock('@op-engineering/op-sqlite', () =>
+  require('../../harness/sqliteFake').realSqliteModule({ only: ['offgrid-sync.sqlite'] }),
+);
+jest.unmock('@react-navigation/native');
 
-// Each screen's back arrow goes back.
-const mockGoBack = jest.fn();
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
-  useNavigation: () => ({ ...jest.requireActual('@react-navigation/native').useNavigation(), goBack: mockGoBack }),
-}));
+/** The screen as the Pro tab opens it: its back arrow returns to the Pro tab. */
+const inNav = (screen: React.ReactElement) => render(withNavigatorRoutes(screen, { openedFrom: 'Pro' }));
 
-let recordMutation: jest.SpyInstance;
+beforeAll(async () => {
+  await stateSyncService.start();
+  await stateSyncService.whenReady();
+});
+afterAll(() => stateSyncService.stop());
 beforeEach(() => {
   useMemoryStore.setState({ records: {} });
-  recordMutation = jest.spyOn(stateSyncService, 'recordMutation').mockImplementation(() => undefined as never);
 });
-afterEach(() => recordMutation.mockRestore());
 
 describe('Actions on the phone', () => {
   it('says where to-dos come from when there are none', () => {
@@ -45,6 +49,7 @@ describe('Actions on the phone', () => {
   });
 
   it('adds, ticks and removes a to-do, and each change goes to Sync', () => {
+    const ops = stateSyncService.opCount();
     useMemoryStore.getState().put(MEMORY_TODO_ENTITY, 'pc', {
       text: 'Send the deck', status: 'open', entity_name: 'Priya', due: 'Friday',
     });
@@ -64,7 +69,7 @@ describe('Actions on the phone', () => {
 
     fireEvent.press(screen.getByTestId('todo-remove-pc'));
     expect(screen.queryByText('Send the deck')).toBeNull();
-    expect(recordMutation).toHaveBeenCalledTimes(4);
+    expect(stateSyncService.opCount()).toBe(ops + 4);
   });
 });
 
@@ -115,13 +120,13 @@ describe('Day on the phone', () => {
     expect(screen.queryByTestId('day-due')).toBeNull();
   });
 
-  it('every screen goes back from its header', () => {
+  it('every screen goes back from its header', async () => {
     for (const Screen of [TodosScreen, PeopleScreen, DayScreen]) {
       const screen = inNav(<Screen />);
-      fireEvent.press(screen.getByLabelText(/back/i));
+      fireEvent.press(await screen.findByLabelText(/back/i));
+      await screen.findByTestId('route-Pro');
       screen.unmount();
     }
-    expect(mockGoBack).toHaveBeenCalledTimes(3);
   });
 
   it('files a day under its date', () => {
