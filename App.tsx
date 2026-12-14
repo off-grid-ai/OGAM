@@ -70,6 +70,8 @@ LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
 let stopAnalytics: (() => void) | null = null;
+/** The app-update listeners one startup registered; a rerun of startup removes them first. */
+let stopUpdates: (() => void) | null = null;
 // Every build mirrors logger output into the in-app Debug Logs viewer and the size-capped log
 // file, so Report a problem carries a trace from a store build too. Log lines hold metadata only,
 // never chat content (docs/ANALYTICS.md, Report a problem). The console stays dev-only (logger.ts).
@@ -444,8 +446,11 @@ function App() {
       // A newer JS bundle downloads in the background and runs from the next launch (all builds);
       // a whole new version comes as our own APK (website, GitHub) or through Google Play.
       checkOtaUpdate(__DEV__ ? null : otaClient).catch(logger.warn); // never throws
-      startAppUpdates();
-      startPlayUpdates();
+      if (generation === startupGeneration.current) {
+        stopUpdates?.();
+        const stops = [startAppUpdates(), startPlayUpdates()];
+        stopUpdates = () => stops.forEach(stop => stop());
+      }
 
       // Reconcile downloaded Whisper models against disk at startup. presentModelIds
       // isn't persisted (the filesystem is the source of truth), so it rehydrates
@@ -482,6 +487,8 @@ function App() {
       stopNetworkReconnectWatcher();
       stopAnalytics?.();
       stopAnalytics = null;
+      stopUpdates?.();
+      stopUpdates = null;
     };
   }, [initializeApp]);
 
