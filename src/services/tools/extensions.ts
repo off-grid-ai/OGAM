@@ -12,6 +12,12 @@ export interface ToolExtension {
   canHandle(toolName: string): boolean;
   execute(call: ToolCall): Promise<ToolResult>;
   enabledToolCount(): number;
+  /**
+   * Its few tools are offered on every turn and never routed, like the built-in ones. Without this,
+   * a small always-on set (self setup) pushes every on-device turn past the routing threshold, so
+   * each reply waits on an extra tool-choice completion.
+   */
+  alwaysOffered?: boolean;
   /** Assistant setup is distinct from whether its two task tools are currently enabled. */
   getAssistantAvailability?(): 'needs-sync' | 'unavailable' | 'ready';
   enableAssistantTools?(): boolean;

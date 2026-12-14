@@ -67,6 +67,7 @@ async function apply(change: SetupChange): Promise<string> {
 
 export const selfSetupExtension: ToolExtension = {
   id: 'self-setup',
+  alwaysOffered: true,
   getSystemPromptHint: () =>
     'You can set Off Grid AI up: list_setup shows its connectors and skills; add_connector, remove_connector, save_skill and remove_skill change them after the person taps Set it up. Never ask for keys or passwords in chat.',
   getOpenAISchemas: () => selfSetupToolSchemas(OPTIONS),
