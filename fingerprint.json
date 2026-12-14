@@ -1,7 +1,7 @@
 {
   "ios": {
     "engine": "hot-updater/interface@1",
-    "hash": "3616829d2d0247ce63991599d69ed6df18ff5068443506dba97c4b42eb45aaf3",
+    "hash": "6662f41b8fb9e2d550081cf407095b80a5aff91482d9880f578e8effe3d05115",
     "sources": [
       {
         "type": "contents",
@@ -587,6 +587,86 @@
       },
       {
         "type": "file",
+        "filePath": "native/video/OffgridVideo.podspec",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "798632b94542eeddb8b4812a526b5336ec2310f450abde4b6413329e61f0cf25"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/RUNTIME-LICENSE",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "b53fa08f515cb5a6fff7b9fd8fcd0961a4b80df29d74372d25e1f9171aa042ee"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/VideoEncoder.h",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "25a373201bfe328f3d528f9ce28f3e4128ee50ab02f7f7b64ad351a6bb67f9b7"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/VideoEncoder.mm",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "8e942be74f229da8b149efc0ffd7d43625b4b58e34c45337c379519e3f863645"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/VideoGenerationModule.mm",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5e896b398418b7877c222b4754e7f8421fb67c8c997a0604b755bd32e02ed780"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/common/BlankImage.hpp",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "3b5a2d25ca9caa97aef636ccf671d15df011c05c624ea4fb605f7c2251c2e333"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/common/EngineErrorLog.hpp",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "5c6e689315f383897e45cec9439eb32c75975fd474d324c83f6eebc02577dbdc"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/common/GpuBudgets.hpp",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "76551df1b444dc2335f9f86402ea057c367cc12c1db05d821a2de1a507dd5655"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/common/VideoRuntime.hpp",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "23fdfe3db43787f29b5b564317d3bef701c2e95ec66187ac13c7d91ff5778625"
+      },
+      {
+        "type": "file",
+        "filePath": "native/video/common/tests/GpuBudgetsTest.cpp",
+        "reasons": [
+          "extra-source"
+        ],
+        "hash": "6da514a50461ee9b2b827cc1d8f76c22fb939b29eeb3b757af796b59ceeaae14"
+      },
+      {
+        "type": "file",
         "filePath": "patches/@kesha-antonov+react-native-background-downloader+4.5.6.patch",
         "reasons": [
           "native-dependency-patch"
@@ -733,7 +813,7 @@
   },
   "android": {
     "engine": "hot-updater/interface@1",
-    "hash": "273c3a6a1689b3ee56238de7d260e50ca1cdbd6b4a477a6392f6df25c639f2bd",
+    "hash": "d8517020a857599648635079196dc6e51652aa465cb6f1214be70190339b5b07",
     "sources": [
       {
         "type": "contents",
@@ -1622,7 +1702,7 @@
         "reasons": [
           "extra-source"
         ],
-        "hash": "3daaade23b2d82e8c17b48b2c997fb8be8a07dd203a2cef97927d4b2aea96043"
+        "hash": "ff8cfe4613ea3b97eae48c40192927ff56a6e8db500c21eb1dc27b9bf55d649d"
       },
       {
         "type": "file",
@@ -1742,7 +1822,7 @@
         "reasons": [
           "extra-source"
         ],
-        "hash": "f9c1a4660ac02576abd8267540c17d030d2fecbcf4392092d9db8f06f5b7e07d"
+        "hash": "c42b61952fe3cdf8bf7474fb7c07be6fda1012327378b03fd6c71943e5bdd366"
       },
       {
         "type": "file",
@@ -1917,7 +1997,8 @@
       ],
       "ios": [
         "ios/OffgridMobile",
-        "pro/native"
+        "pro/native",
+        "native/video"
       ]
     }
   }

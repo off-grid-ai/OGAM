@@ -29,7 +29,7 @@ export default defineConfig({
     // engine would not see them change. Track their folders: any edit there needs a new binary.
     extraSources: {
       android: ['android/app/src/main/java', 'android/appupdate/src/main', 'pro/native'],
-      ios: ['ios/OffgridMobile', 'pro/native'],
+      ios: ['ios/OffgridMobile', 'pro/native', 'native/video'],
     },
   },
   // The public key lives only in the app target (not its extensions, which run no React Native).
