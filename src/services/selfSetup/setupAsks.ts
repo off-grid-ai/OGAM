@@ -39,5 +39,5 @@ export function answerSetupAsk(id: string, yes: boolean): boolean {
 
 /** The reply stopped: every open card answers no. */
 export function declineSetupAsks(): void {
-  for (const id of [...waiting.keys()]) answerSetupAsk(id, false);
+  for (const id of waiting.keys()) answerSetupAsk(id, false);
 }

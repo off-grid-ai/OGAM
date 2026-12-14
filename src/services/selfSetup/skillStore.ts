@@ -47,8 +47,11 @@ export function listPhoneSkills(): Skill[] {
 
 /** The skill a message names with /name at its start, and the rest of the message. */
 export function skillForMessage(text: string): { skill: Skill; rest: string } | null {
-  const match = /^\/(\S+)\s*([\s\S]*)$/.exec(text.trim());
-  if (!match) return null;
-  const skill = listPhoneSkills().find(s => slugify(s.name) === slugify(match[1]!));
-  return skill ? { skill, rest: match[2]!.trim() } : null;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('/')) return null;
+  const space = trimmed.search(/\s/);
+  const name = space < 0 ? trimmed.slice(1) : trimmed.slice(1, space);
+  if (!name) return null;
+  const skill = listPhoneSkills().find(s => slugify(s.name) === slugify(name));
+  return skill ? { skill, rest: space < 0 ? '' : trimmed.slice(space).trim() } : null;
 }

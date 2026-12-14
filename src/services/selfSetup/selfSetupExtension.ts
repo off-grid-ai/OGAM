@@ -36,15 +36,20 @@ function result(call: ToolCall, content: string, started: number): ToolResult {
   return { toolCallId: call.id, name: call.name, content, durationMs: Date.now() - started };
 }
 
+async function addConnector(name: string, url: string): Promise<string> {
+  if (!connectorsPort) return 'Connectors need Off Grid AI Pro on this phone.';
+  const added = await connectorsPort.add({ name, url });
+  if (!added.ok) {
+    return `Added ${name}, but it did not connect: ${added.error ?? 'no answer'}. Sign in or fix it in Pro › Connectors.`;
+  }
+  const tools = added.tools === 1 ? '1 tool' : `${added.tools} tools`;
+  return `Added ${name}. It offers ${tools}.`;
+}
+
 async function apply(change: SetupChange): Promise<string> {
   switch (change.kind) {
-    case 'add_connector': {
-      if (!connectorsPort || !('url' in change)) return 'Connectors need Off Grid AI Pro on this phone.';
-      const added = await connectorsPort.add({ name: change.name, url: change.url });
-      return added.ok
-        ? `Added ${change.name}. It offers ${added.tools} tool${added.tools === 1 ? '' : 's'}.`
-        : `Added ${change.name}, but it did not connect: ${added.error ?? 'no answer'}. Sign in or fix it in Pro › Connectors.`;
-    }
+    case 'add_connector':
+      return 'url' in change ? addConnector(change.name, change.url) : 'Connectors need Off Grid AI Pro on this phone.';
     case 'remove_connector':
       return connectorsPort?.remove(change.name) ? `Removed ${change.name}.` : `No connector named ${change.name}.`;
     case 'save_skill': {

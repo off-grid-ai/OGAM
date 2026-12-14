@@ -870,6 +870,12 @@ function resolveToolsAndPrompt(
   );
   return { enabledTools, rawPrompt, localToolSupport };
 }
+/** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
+function withSkill(prompt: string, messageText: string): string {
+  const skill = skillForMessage(messageText);
+  return skill ? `${prompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}` : prompt;
+}
+
 export async function startGenerationFn(
   deps: GenerationDeps,
   call: StartGenerationCall,
@@ -911,12 +917,7 @@ export async function startGenerationFn(
     conversation,
     messageText,
   );
-  let basePrompt = rawPrompt;
-  // A message that starts with /name runs that skill: its instructions join this turn's prompt.
-  const skill = skillForMessage(messageText);
-  if (skill) {
-    basePrompt = `${basePrompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}`;
-  }
+  let basePrompt = withSkill(rawPrompt, messageText);
 
   // In voice/audio mode the pro audio feature augments the prompt for spoken
   // output. No-op (returns undefined) in free builds.
