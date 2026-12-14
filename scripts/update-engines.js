@@ -54,8 +54,9 @@ function subpathImports(name) {
   let out = '';
   try {
     out = execFileSync('git', ['grep', '-n', '-E', `['"]${name}/[^'"]+['"]`, '--', 'src'], { cwd: ROOT, encoding: 'utf8' });
-  } catch {
-    return []; // git grep exits 1 when nothing matches
+  } catch (error) {
+    if (error.status === 1) return []; // git grep exits 1 when nothing matches
+    throw error; // any other exit (a damaged index) is a failed scan, not "no imports"
   }
   const found = new Map();
   for (const line of out.split('\n').filter(Boolean)) {
