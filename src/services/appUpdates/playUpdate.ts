@@ -43,6 +43,11 @@ function markReady(versionCode: number): void {
   useAppUpdateStore.setState({ ready: { source: 'play', versionName: null, versionCode, path: null }, error: null });
 }
 
+/** Play's flow starts, or says it did not (no activity to show it in, an update no longer allowed). */
+async function startFlow(native: PlayUpdateNative, type: 'flexible' | 'immediate'): Promise<PlayUpdateOutcome> {
+  return (await native.start(type)) ? 'started' : 'failed';
+}
+
 /**
  * Asks Play for a newer release of this Play install and starts its update flow. Never throws.
  * @public Driven directly by the Play journey tests.
@@ -57,16 +62,14 @@ export async function checkPlayUpdate(): Promise<PlayUpdateOutcome> {
       markReady(info.versionCode);
       return 'ready';
     }
-    // An immediate update the person left half way (the app was closed) resumes, as Play asks.
-    if (info.availability === 'inProgress' && info.immediateAllowed) {
-      await native.start('immediate');
-      return 'started';
-    }
-    if (info.availability !== 'available') return 'current';
     const urgent = info.priority >= IMMEDIATE_PRIORITY && info.immediateAllowed;
+    // An urgent update the person left half way (the app was closed) resumes on screen, as Play
+    // asks. Play reports a flexible download in progress the same way; that one carries on in Play
+    // by itself and is never turned into an immediate update.
+    if (info.availability === 'inProgress' && urgent) return await startFlow(native, 'immediate');
+    if (info.availability !== 'available') return 'current';
     if (!urgent && !info.flexibleAllowed) return 'current';
-    await native.start(urgent ? 'immediate' : 'flexible');
-    return 'started';
+    return await startFlow(native, urgent ? 'immediate' : 'flexible');
   } catch (error) {
     logger.warn('[PlayUpdate] check failed:', error);
     return 'failed';

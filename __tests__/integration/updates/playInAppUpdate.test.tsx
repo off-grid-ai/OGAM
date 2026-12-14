@@ -26,7 +26,7 @@ interface World {
   info: Info;
 }
 
-function world(over: Partial<Info> & { native?: boolean; infoFails?: boolean; startFails?: boolean; completeFails?: boolean } = {}): World {
+function world(over: Partial<Info> & { native?: boolean; infoFails?: boolean; startFails?: boolean; startRefused?: boolean; completeFails?: boolean } = {}): World {
   const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 8 * GB, availBytes: 6 * GB } });
   const info: Info = {
     packageName: 'co.getoffgridai', installer: 'com.android.vending', availability: 'available', downloaded: false,
@@ -42,6 +42,7 @@ function world(over: Partial<Info> & { native?: boolean; infoFails?: boolean; st
       }),
       start: jest.fn(async (type: string) => {
         if (over.startFails) throw new Error('no activity');
+        if (over.startRefused) return false;
         started.push(type);
         return true;
       }),
@@ -90,9 +91,14 @@ it('a release Play marks urgent (priority 4+) takes the screen until it is insta
 });
 
 it('an urgent update left half way resumes', async () => {
-  const w = world({ availability: 'inProgress' });
+  const w = world({ availability: 'inProgress', priority: 4 });
   expect(await w.play.checkPlayUpdate()).toBe('started');
   expect(w.started).toEqual(['immediate']);
+});
+
+it('an update flow Play does not start is a failure, not started', async () => {
+  const w = world({ startRefused: true });
+  expect(await w.play.checkPlayUpdate()).toBe('failed');
 });
 
 it('an update downloaded in an earlier session asks to restart at once', async () => {
@@ -107,7 +113,8 @@ it.each([
   ['no newer release', { availability: 'none' }],
   ['Play allows neither flow', { flexibleAllowed: false, immediateAllowed: false }],
   ['an urgent release Play only lets download in the background', { priority: 5, immediateAllowed: false, flexibleAllowed: false }],
-  ['a half-way update Play no longer allows to resume', { availability: 'inProgress', immediateAllowed: false }],
+  ['a half-way update Play no longer allows to resume', { availability: 'inProgress', priority: 4, immediateAllowed: false }],
+  ['a half-way background download, which Play carries on by itself', { availability: 'inProgress' }],
 ])('%s: current, and nothing starts', async (_case, over) => {
   const w = world(over as Partial<Info>);
   expect(await w.play.checkPlayUpdate()).toBe('current');
