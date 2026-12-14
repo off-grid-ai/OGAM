@@ -96,6 +96,21 @@ it('an urgent update left half way resumes', async () => {
   expect(w.started).toEqual(['immediate']);
 });
 
+it('an urgent update left for another app resumes on coming back; a background download does not', async () => {
+  const w = world({ availability: 'none' });
+  const stop = w.play.startPlayUpdates();
+  const { waitFor } = requireRTL();
+  await waitFor(() => expect(NativeModules.PlayUpdate.getInfo).toHaveBeenCalledTimes(1));
+  w.info.availability = 'inProgress';
+  w.boundary.emitAppStateChange('active');
+  await waitFor(() => expect(NativeModules.PlayUpdate.getInfo).toHaveBeenCalledTimes(2));
+  expect(w.started).toEqual([]);
+  w.info.priority = 4;
+  w.boundary.emitAppStateChange('active');
+  await waitFor(() => expect(w.started).toEqual(['immediate']));
+  stop();
+});
+
 it('an update flow Play does not start is a failure, not started', async () => {
   const w = world({ startRefused: true });
   expect(await w.play.checkPlayUpdate()).toBe('failed');

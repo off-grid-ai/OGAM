@@ -1,4 +1,4 @@
-import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import logger from '../../utils/logger';
 import { INSTALL_FAILED, useAppUpdateStore } from './store';
 
@@ -91,6 +91,14 @@ export async function completePlayUpdate(): Promise<boolean> {
   }
 }
 
+/** Resumes only an urgent update in progress; a new release waits for the next launch's check. */
+async function resumeUrgentPlayUpdate(native: PlayUpdateNative): Promise<void> {
+  const info = await native.getInfo();
+  if (info.availability === 'inProgress' && info.priority >= IMMEDIATE_PRIORITY && info.immediateAllowed) {
+    await native.start('immediate');
+  }
+}
+
 /** After boot: follow Play's download, then look for a newer release. Returns what stops listening. */
 export function startPlayUpdates(): () => void {
   const native = playNative();
@@ -105,6 +113,13 @@ export function startPlayUpdates(): () => void {
       }
     },
   );
+  // Back from another app with an urgent update left half way: Play asks the app to resume it then.
+  const back = AppState.addEventListener('change', state => {
+    if (state === 'active') resumeUrgentPlayUpdate(native).catch(logger.warn);
+  });
   checkPlayUpdate().catch(logger.warn); // never throws
-  return () => subscription.remove();
+  return () => {
+    subscription.remove();
+    back.remove();
+  };
 }
