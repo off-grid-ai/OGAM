@@ -32,6 +32,10 @@ on:
         description: What this update fixes (shown in the update list)
         type: string
         required: true
+      shared_ref:
+        description: The shared commit the tested build used, so a rerun bundles the same code
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -42,6 +46,9 @@ concurrency:
 
 jobs:
   deploy:
+    # The signing key and Cloudflare credentials reach only main and release branches, never a
+    # branch anyone with write access dispatched from.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -51,16 +58,25 @@ jobs:
       HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
       HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID }}
     steps:
+      # This repository only: the private checkouts below take the PAT themselves and keep no login.
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.PRO_SUBMODULE_PAT }}
+          persist-credentials: false
 
-      # Pro and shared at the commits this one pins, Node and node_modules: the CI setup.
+      - name: Read pinned Pro revision
+        id: pro_revision
+        run: echo "sha=$(git rev-parse HEAD:pro)" >> "$GITHUB_OUTPUT"
+
+      # Pro at the commit this one pins and shared at the tested commit, Node and node_modules: the
+      # CI setup, with fixed inputs so a rerun bundles the same code.
       - name: Set up the workspace
         uses: ./.github/actions/setup-mobile
         with:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
+          pro-ref: ${{ steps.pro_revision.outputs.sha }}
+          shared-ref: ${{ inputs.shared_ref }}
+          save-caches: 'false'
 
       - name: Deploy
         env:
