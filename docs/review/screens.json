@@ -991,7 +991,7 @@
     "id": "update-system-confirm",
     "name": "Android confirms the update",
     "group": "Updates",
-    "what": "First update only: the phone shows its own install screen; later updates install silently",
+    "what": "Android may show its own install screen: always before Android 12, and on later versions whenever its silent-update conditions are not met",
     "file": "screens/v/update-system-confirm-1.jpg",
     "versions": [
       {
