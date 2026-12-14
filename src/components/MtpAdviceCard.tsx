@@ -5,6 +5,7 @@ import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY, SPACING } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
+import { chatCardStyles } from './chatCardStyles';
 import { useAppStore } from '../stores';
 import { modelSupportsMtp } from '../services/mtpDetection';
 
@@ -65,13 +66,7 @@ export const MtpAdviceCard: React.FC<{ onEnable: () => void }> = ({ onEnable }) 
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  card: {
-    marginHorizontal: SPACING.md, marginBottom: SPACING.sm, padding: SPACING.md,
-    borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
-  },
-  headerRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: SPACING.xs },
-  leadIcon: { marginRight: SPACING.xs },
-  title: { ...TYPOGRAPHY.h3, color: colors.text, flex: 1 },
+  ...chatCardStyles(colors),
   intro: { ...TYPOGRAPHY.meta, color: colors.textSecondary, marginBottom: SPACING.sm },
   action: { flexDirection: 'row' as const, alignItems: 'center' as const },
   tipIcon: { marginRight: SPACING.xs },

@@ -4,6 +4,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY, SPACING } from '../constants';
+import { chatCardStyles } from './chatCardStyles';
 import { Button } from './Button';
 import { answerSetupAsk, useSetupAsks } from '../services/selfSetup/setupAsks';
 
@@ -41,13 +42,7 @@ export const SetupAskCards: React.FC = () => {
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  card: {
-    marginHorizontal: SPACING.md, marginBottom: SPACING.sm, padding: SPACING.md,
-    borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
-  },
-  headerRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: SPACING.xs },
-  leadIcon: { marginRight: SPACING.xs },
-  title: { ...TYPOGRAPHY.h3, color: colors.text, flex: 1 },
+  ...chatCardStyles(colors),
   item: { ...TYPOGRAPHY.body, color: colors.text, marginBottom: SPACING.xs },
   undo: { ...TYPOGRAPHY.meta, color: colors.textSecondary, marginTop: SPACING.xs },
   buttons: { flexDirection: 'row' as const, justifyContent: 'flex-end' as const, gap: SPACING.sm, marginTop: SPACING.sm },
