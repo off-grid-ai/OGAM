@@ -298,21 +298,15 @@ if stage upload; then
   [ "$DO_IOS" = 0 ] || [ -f build/OffgridMobile.ipa ] || error "IPA not found: run --build-only first"
 fi
 if stage all upload; then
-# Betas do not go to the Play Store (Ali, 2026-12-15): the APK and AAB ride the GitHub prerelease only.
-# Play is opt-in, by hand, with PLAY_UPLOAD=1. CI never sets it (uat-dev.yml has its Play step commented out).
-if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ] && [ "${PLAY_UPLOAD:-0}" != 1 ]; then
-  info "Android → no Play upload (PLAY_UPLOAD is not 1). The APK and AAB go on the GitHub prerelease."
-fi
-if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ] && [ "${PLAY_UPLOAD:-0}" = 1 ]; then
-  info "Android → Play internal testing (AAB)…"
-  # Play refuses every upload while the app is suspended there. The beta still ships: TestFlight, the
-  # tag and the GitHub prerelease (APK + AAB) go ahead and the Play step only warns. Set
-  # PLAY_UPLOAD_REQUIRED=1 once the Play listing is back, so a Play failure stops the beta again.
-  if ! bundle exec fastlane android upload_beta; then
-    [ "${PLAY_UPLOAD_REQUIRED:-0}" = 1 ] && error "Play upload failed."
-    warn "Play upload failed (the app is suspended on Play). The APK and AAB still go on the GitHub prerelease."
-    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=Play upload skipped::Play refused the upload (app suspended). The APK and AAB are on the GitHub prerelease."
-  fi
+# Betas never go to the Play Store (Ali, 2026-12-15). The Play upload below is commented out on purpose
+# and must stay that way: the APK and AAB ride the GitHub prerelease only. uat-dev.yml's Play step is
+# commented out too.
+if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
+  info "Android → no Play upload (switched off). The APK and AAB go on the GitHub prerelease."
+  # if ! bundle exec fastlane android upload_beta; then
+  #   [ "${PLAY_UPLOAD_REQUIRED:-0}" = 1 ] && error "Play upload failed."
+  #   warn "Play upload failed. The APK and AAB still go on the GitHub prerelease."
+  # fi
 fi
 if [ "$DO_IOS" = 1 ];     then info "iOS → TestFlight external…";     bundle exec fastlane ios upload_beta;     fi
 fi
