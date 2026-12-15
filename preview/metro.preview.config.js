@@ -21,7 +21,7 @@ const NATIVE_ONLY = [
   'llama.rn',
   'whisper.rn',
   'react-native-executorch',
-  'react-native-executorch-bare-resource-fetcher',
+  '@shopify/react-native-skia',
   '@op-engineering/op-sqlite',
   '@dr.pogodin/react-native-fs',
   'react-native-fs',

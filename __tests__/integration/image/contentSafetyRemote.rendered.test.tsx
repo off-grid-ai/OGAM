@@ -4,7 +4,7 @@
  *
  * Real ChatScreen, real image-mode toggle and send, real imageGenerationService and remote image
  * runner. Fakes only at the network (fetch: the image server; RNFS: the image transfer) and the
- * executorch classifier (jest.setup: ClassificationModule, scored via globalThis.__nsfwClassifier).
+ * executorch classifier (jest.setup: createClassifier, scored via globalThis.__nsfwClassifier).
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 import {

@@ -147,8 +147,8 @@ const config = {
       // falls back to a null stub so free builds bundle cleanly.
       '@offgrid/pro': proExists ? proPackagePath : proStubPath,
       // Single source of truth for react-native-fs. The app imports
-      // 'react-native-fs', but executorch's bare-resource-fetcher pulls the
-      // maintained fork '@dr.pogodin/react-native-fs'. Shipping both produces
+      // 'react-native-fs', but depends on the maintained fork
+      // '@dr.pogodin/react-native-fs'. Shipping both produces
       // duplicate RNFS Objective-C symbols at link time on iOS, so we alias the
       // old name onto the fork and keep a single native module.
       'react-native-fs': path.resolve(__dirname, 'src/shims/react-native-fs.ts'),

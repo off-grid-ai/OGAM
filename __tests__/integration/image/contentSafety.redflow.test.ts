@@ -3,7 +3,7 @@
  *
  * The REAL imageGenerationService runs. Faked are only the native leaves: the diffusion module (via
  * the harness, which writes the PNG into its in-memory file system) and the executorch classifier
- * (jest.setup: ClassificationModule, scored through globalThis.__nsfwClassifier).
+ * (jest.setup: createClassifier, scored through globalThis.__nsfwClassifier).
  *
  * The invariants: a sexual prompt never reaches the diffusion module; an image the classifier marks
  * is deleted and never reaches the Gallery or the chat; a safe image is published as before.
