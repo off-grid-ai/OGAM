@@ -174,5 +174,16 @@ describePro('Vault share links on the phone', () => {
     rtl.fireEvent.press(view.getByText('Open'));
     rtl.fireEvent.press(await view.findByTestId('vault-share-open'));
     await view.findByText(/already opened, taken back, or has expired/);
+
+    // A new link starts clean: the last link's error does not sit under the next one.
+    rtl.fireEvent.changeText(view.getByTestId('vault-share-paste'), 'https://example.com/not-a-share');
+    expect(view.queryByText(/already opened, taken back, or has expired/)).toBeNull();
+    rtl.fireEvent.press(view.getByText('Open'));
+    rtl.fireEvent.press(await view.findByTestId('vault-share-open'));
+    await view.findByText(/not an Off Grid AI share link/);
+    rtl.fireEvent.changeText(view.getByTestId('vault-share-paste'), link);
+    rtl.fireEvent.press(view.getByText('Open'));
+    expect(await view.findByTestId('vault-share-open')).toBeTruthy();
+    expect(view.queryByText(/not an Off Grid AI share link/)).toBeNull();
   });
 });
