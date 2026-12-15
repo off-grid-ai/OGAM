@@ -330,7 +330,7 @@ export const SettingsScreen: React.FC = () => {
 
         </View>
         <View style={wide ? styles.wideColumn : undefined}>
-        {/* Features a person can turn off: Vault and Scribe. */}
+        {/* Settings › Features: every feature this phone has can be switched off. */}
         <SettingsFeatureSwitchesSection focusTrigger={focusTrigger} styles={styles} colors={colors} />
 
         <SettingsCommunitySections

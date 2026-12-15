@@ -58,7 +58,7 @@ export const SettingsFeatureSwitchesSection: React.FC<SettingsFeatureSwitchesSec
               <Text style={styles.navItemTitle} importantForAccessibility="no" accessibilityElementsHidden>
                 {t(feature.name)}
               </Text>
-              <Text style={styles.navItemDesc} numberOfLines={1}>{t(feature.does)}</Text>
+              <Text style={styles.navItemDesc} numberOfLines={2}>{t(feature.does)}</Text>
             </View>
             <AppSwitch
               accessibilityLabel={t(feature.name)}
