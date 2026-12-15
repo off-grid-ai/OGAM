@@ -14,8 +14,9 @@
  */
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
-import { ClassificationModule, initExecutorch } from 'react-native-executorch/legacy';
-import { BareResourceFetcher } from 'react-native-executorch-bare-resource-fetcher';
+import { AlphaType, ColorType, Skia } from '@shopify/react-native-skia';
+import { createClassifier } from 'react-native-executorch';
+import type { ImageBuffer } from 'react-native-executorch/cv';
 import logger from '../../utils/logger';
 
 const SAFETY_MODEL_FILENAME = 'nsfw_384_xnnpack_fp32.pte';
@@ -23,14 +24,19 @@ const SAFETY_MODEL_FILENAME = 'nsfw_384_xnnpack_fp32.pte';
 /** At or above this NSFW confidence the image is blocked. The model's own decision line is 0.5. */
 const NSFW_THRESHOLD = 0.5;
 
-const LABELS = { NSFW: 0, SFW: 1 } as const;
-const PREPROCESS = { normMean: [0.5, 0.5, 0.5], normStd: [0.5, 0.5, 0.5] };
+/** Output order of the model; the classifier applies softmax. */
+const LABELS = ['NSFW', 'SFW'] as const;
+/** Stretch to 384x384, then (pixel / 255 - 0.5) / 0.5 per channel. */
+const PREPROCESS = {
+  resizeMode: 'stretch',
+  interpolation: 'linear',
+  normalizeOpts: { alpha: 2 / 255, beta: -1 },
+} as const;
 
 export type ImageVerdict =
   | { allowed: true; nsfw: number }
   | { allowed: false; nsfw: number | null; reason: 'nsfw' | 'check-failed' };
 
-let fetcherReady = false;
 let modelPathPromise: Promise<string> | null = null;
 /** One check at a time: a second image waits for the first, so two programs never load at once. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -55,24 +61,39 @@ function ensureModelPath(): Promise<string> {
   return modelPathPromise;
 }
 
-async function classify(imagePath: string): Promise<number> {
-  if (!fetcherReady) {
-    initExecutorch({ resourceFetcher: BareResourceFetcher });
-    fetcherReady = true;
-  }
-  const path = await ensureModelPath();
-  const classifier = await ClassificationModule.fromCustomModel(`file://${path}`, {
-    labelMap: LABELS,
-    preprocessorConfig: PREPROCESS,
-  } as never);
+/** Decode an image file (PNG, JPEG or WebP) into RGBA pixels. */
+async function decode(uri: string): Promise<ImageBuffer> {
+  const data = await Skia.Data.fromURI(uri);
+  const image = Skia.Image.MakeImageFromEncoded(data);
+  if (!image) throw new Error('could not decode image');
   try {
-    const uri = imagePath.startsWith('file://') ? imagePath : `file://${imagePath}`;
-    const scores = (await classifier.forward(uri)) as Record<string, number>;
-    const nsfw = scores.NSFW;
+    const width = image.width();
+    const height = image.height();
+    const pixels = image.readPixels(0, 0, {
+      width,
+      height,
+      colorType: ColorType.RGBA_8888,
+      alphaType: AlphaType.Unpremul,
+    });
+    if (!(pixels instanceof Uint8Array)) throw new Error('could not read image pixels');
+    return { data: pixels, width, height, format: 'rgba', layout: 'hwc' };
+  } finally {
+    image.dispose();
+  }
+}
+
+async function classify(imagePath: string): Promise<number> {
+  const path = await ensureModelPath();
+  const uri = imagePath.startsWith('file://') ? imagePath : `file://${imagePath}`;
+  const input = await decode(uri);
+  const classifier = await createClassifier({ modelPath: path, modelOpts: { ...PREPROCESS, labels: LABELS } });
+  try {
+    const scores = await classifier.classify(input);
+    const nsfw = scores.find(score => score.label === 'NSFW')?.confidence;
     if (typeof nsfw !== 'number' || !Number.isFinite(nsfw)) throw new Error('classifier returned no NSFW score');
     return nsfw;
   } finally {
-    classifier.delete();
+    classifier.dispose();
   }
 }
 

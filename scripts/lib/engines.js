@@ -22,8 +22,6 @@ const ENGINES = [
     what: 'Kokoro voice (ExecuTorch)',
     source: 'npm',
     pkg: 'react-native-executorch',
-    // Released in step with the engine; moves with it.
-    with: ['react-native-executorch-bare-resource-fetcher'],
   },
   {
     id: 'litertlm-android',

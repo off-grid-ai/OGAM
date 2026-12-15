@@ -1,7 +1,7 @@
 /**
  * The image safety check runs the bundled classifier on each generated image and fails closed: a
  * score at or over the line, a classifier that will not load, or one that returns nothing all block
- * the image. Only the executorch native boundary is faked (jest.setup: ClassificationModule).
+ * the image. Only the native boundaries are faked (jest.setup: createClassifier, Skia decode).
  */
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
@@ -15,7 +15,7 @@ type Fake = {
   deleted?: number;
 };
 
-let legacy: any;
+let executorch: any;
 function freshModule() {
   let mod!: typeof import('../../../../src/services/contentSafety') &
     typeof import('../../../../src/services/contentSafety/imageSafety');
@@ -24,7 +24,7 @@ function freshModule() {
       ...require('../../../../src/services/contentSafety'),
       ...require('../../../../src/services/contentSafety/imageSafety'),
     };
-    legacy = require('react-native-executorch/legacy');
+    executorch = require('react-native-executorch');
   });
   return mod;
 }
@@ -89,7 +89,7 @@ describe('checkGeneratedImage', () => {
     const fake = setFake();
     const { checkGeneratedImage } = freshModule();
     await checkGeneratedImage('/a.png');
-    expect(fake.loadedFrom).toEqual([`file://${RNFS.MainBundlePath}/nsfw_384_xnnpack_fp32.pte`]);
+    expect(fake.loadedFrom).toEqual([`${RNFS.MainBundlePath}/nsfw_384_xnnpack_fp32.pte`]);
     expect(RNFS.copyFileAssets).not.toHaveBeenCalled();
   });
 
@@ -105,7 +105,7 @@ describe('checkGeneratedImage', () => {
     expect(RNFS.copyFileAssets).toHaveBeenCalledTimes(1);
     expect(RNFS.copyFileAssets).toHaveBeenCalledWith('models/nsfw_384_xnnpack_fp32.pte', `${dest}.part`);
     expect(RNFS.moveFile).toHaveBeenCalledWith(`${dest}.part`, dest);
-    expect(fake.loadedFrom).toEqual([`file://${dest}`, `file://${dest}`]);
+    expect(fake.loadedFrom).toEqual([dest, dest]);
   });
 
   it('on Android uses a classifier copied on an earlier run', async () => {
@@ -138,11 +138,11 @@ describe('checkGeneratedImage', () => {
       peak = Math.max(peak, live);
       await new Promise(resolve => setTimeout(resolve, 5));
       return {
-        forward: async () => ({ NSFW: 0, SFW: 1 }),
-        delete: () => { live -= 1; },
+        classify: async () => [{ label: 'NSFW', confidence: 0 }],
+        dispose: () => { live -= 1; },
       };
     };
-    const load = legacy.ClassificationModule.fromCustomModel;
+    const load = executorch.createClassifier;
     load.mockImplementationOnce(slow).mockImplementationOnce(slow).mockImplementationOnce(slow);
     await Promise.all([checkGeneratedImage('/a.png'), checkGeneratedImage('/b.png'), checkGeneratedImage('/c.png')]);
     expect(load).toHaveBeenCalledTimes(3);
