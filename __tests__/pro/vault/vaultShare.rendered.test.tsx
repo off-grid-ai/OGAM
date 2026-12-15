@@ -151,6 +151,9 @@ describePro('Vault share links on the phone', () => {
     rtl.fireEvent.press(view.getByText('Open'));
     rtl.fireEvent.press(await view.findByTestId('vault-share-open'));
     await view.findByText(/already opened, taken back, or has expired/);
+    // A used-up link offers no pointless retry: the paste box is back.
+    expect(view.queryByTestId('vault-share-open')).toBeNull();
+    expect(view.getByTestId('vault-share-paste')).toBeTruthy();
   });
 
   it('a link taken back before it is opened is gone, and leaves the list', async () => {
