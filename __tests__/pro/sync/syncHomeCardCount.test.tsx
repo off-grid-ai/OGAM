@@ -67,3 +67,16 @@ describe('Home Sync count (hand test 31: Home said 5 saved, Sync listed four)', 
     expect(view.getByText(/0 of 2 devices connected/)).toBeTruthy();
   });
 });
+
+describe('Home Sync card with Clipboard switched off (Settings › Features)', () => {
+  it('drops the Clipboard row and keeps Sync', () => {
+    seed(['a'], ['a']);
+    const on = card();
+    expect(on.getByTestId('open-clipboard-from-home')).toBeTruthy();
+    on.unmount();
+
+    const off = render(<SyncHomeCard isUnlocked onOpen={jest.fn()} />);
+    expect(off.queryByTestId('open-clipboard-from-home')).toBeNull();
+    expect(off.getByTestId('open-sync-from-home')).toBeTruthy();
+  });
+});

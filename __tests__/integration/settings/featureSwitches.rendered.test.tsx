@@ -127,6 +127,35 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     view.unmount();
   });
 
+  it('Notes, Images and Video off take their Home rows away, and back on bring them back', async () => {
+    const { view, rtl } = await launchReturningUser();
+    await rtl.waitFor(() => expect(view.getByTestId('home-notes-card')).toBeTruthy());
+    expect(view.getByTestId('home-gallery-card')).toBeTruthy();
+
+    const flip = async (ids: string[], on: boolean) => {
+      rtl.fireEvent.press(view.getByTestId('settings-tab'));
+      for (const id of ids) {
+        rtl.fireEvent(await rtl.waitFor(() => view.getByTestId(`feature-switch-${id}`)), 'valueChange', on);
+        await rtl.waitFor(() => expect(isOn(view.getByTestId(`feature-switch-${id}`))).toBe(on));
+      }
+      rtl.fireEvent.press(view.getByTestId('home-tab'));
+      await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
+    };
+
+    // Images off alone keeps Gallery: what Video made is still there.
+    await flip(['notes', 'images'], false);
+    expect(view.queryByTestId('home-notes-card')).toBeNull();
+    expect(view.getByTestId('home-gallery-card')).toBeTruthy();
+
+    await flip(['video'], false);
+    expect(view.queryByTestId('home-gallery-card')).toBeNull();
+
+    await flip(['notes', 'images', 'video'], true);
+    expect(view.getByTestId('home-notes-card')).toBeTruthy();
+    expect(view.getByTestId('home-gallery-card')).toBeTruthy();
+    view.unmount();
+  });
+
   it("a paired device's later flip wins here; an older one does not", async () => {
     const { view, rtl } = await launchReturningUser();
     const { useAppStore } = require('../../../src/stores/appStore');
