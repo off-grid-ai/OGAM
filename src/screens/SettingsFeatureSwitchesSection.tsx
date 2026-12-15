@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { t } from '@offgrid/i18n';
-import { FEATURE_SWITCHES, type SwitchableFeature } from '@offgrid/features';
+import { featureSwitchesFor, type SwitchableFeature } from '@offgrid/features';
 import { AppSwitch } from '../components/AppSwitch';
 import { AnimatedEntry } from '../components/AnimatedEntry';
 import { SectionLabel } from '../components/SectionLabel';
@@ -10,7 +10,20 @@ import { useAppStore } from '../stores/appStore';
 import type { ThemeColors } from '../theme';
 import type { createStyles } from './SettingsScreen.styles';
 
-const ICON: Record<SwitchableFeature, string> = { vault: 'lock', scribe: 'edit-3' };
+const ICON: Record<SwitchableFeature, string> = {
+  dictation: 'mic',
+  voiceMode: 'headphones',
+  scribe: 'edit-3',
+  vault: 'lock',
+  clipboard: 'clipboard',
+  notes: 'file-text',
+  meetings: 'users',
+  day: 'sun',
+  images: 'image',
+  video: 'film',
+  assistant: 'zap',
+};
+const PHONE_SWITCHES = featureSwitchesFor('mobile');
 
 interface SettingsFeatureSwitchesSectionProps {
   focusTrigger: number;
@@ -18,7 +31,8 @@ interface SettingsFeatureSwitchesSectionProps {
   colors: ThemeColors;
 }
 
-/** Settings → Features: one switch per feature a person can turn off. Off, it is gone from the app. */
+/** Settings → Features: one switch per feature this phone has. Off, it is gone from the app and from
+ *  your paired devices. */
 export const SettingsFeatureSwitchesSection: React.FC<SettingsFeatureSwitchesSectionProps> = ({
   focusTrigger,
   styles,
@@ -31,10 +45,10 @@ export const SettingsFeatureSwitchesSection: React.FC<SettingsFeatureSwitchesSec
     <AnimatedEntry index={9} staggerMs={40} trigger={focusTrigger}>
       <SectionLabel title="Features" />
       <View style={styles.navSection} testID="settings-feature-switches">
-        {FEATURE_SWITCHES.map((feature, index) => (
+        {PHONE_SWITCHES.map((feature, index) => (
           <View
             key={feature.id}
-            style={[styles.navItem, index === FEATURE_SWITCHES.length - 1 && styles.navItemLast]}
+            style={[styles.navItem, index === PHONE_SWITCHES.length - 1 && styles.navItemLast]}
           >
             {/* Decoration: hidden, or a screen reader reads its glyph. The switch carries the name. */}
             <View style={styles.navItemIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

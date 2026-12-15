@@ -82,7 +82,10 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
     await rtl.waitFor(async () => {
       const saved = JSON.parse((await AsyncStorage.getItem(STORE_KEY)) ?? '{}');
-      expect(saved.state.featureSwitches).toEqual({ vault: false, scribe: false });
+      expect(saved.state.featureSwitches).toMatchObject({ vault: false, scribe: false, dictation: true });
+      // Each flip is stamped, so a paired device's later flip wins over it and an older one does not.
+      expect(saved.state.featureSwitchStamps.vault.on).toBe(false);
+      expect(typeof saved.state.featureSwitchStamps.vault.at).toBe('number');
     });
 
     // Back on: the row returns.
@@ -103,6 +106,51 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-vault'))).toBe(false));
     expect(isOn(view.getByTestId('feature-switch-scribe'))).toBe(true);
+    view.unmount();
+  });
+
+  it('every feature this phone has gets a switch; Dictation off takes its Home card away', async () => {
+    const { view, rtl } = await launchReturningUser();
+    await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-speech')).toBeTruthy());
+
+    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    for (const id of ['dictation', 'voiceMode', 'scribe', 'vault', 'clipboard', 'notes', 'day', 'images', 'video', 'assistant']) {
+      expect(await rtl.waitFor(() => view.getByTestId(`feature-switch-${id}`))).toBeTruthy();
+    }
+    // Meetings records on the computer only: no switch here.
+    expect(view.queryByTestId('feature-switch-meetings')).toBeNull();
+
+    rtl.fireEvent(view.getByTestId('feature-switch-dictation'), 'valueChange', false);
+    rtl.fireEvent.press(view.getByTestId('home-tab'));
+    await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
+    expect(view.queryByTestId('feature-showcase-speech')).toBeNull();
+    view.unmount();
+  });
+
+  it("a paired device's later flip wins here; an older one does not", async () => {
+    const { view, rtl } = await launchReturningUser();
+    const { useAppStore } = require('../../../src/stores/appStore');
+    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-clipboard'))).toBe(true));
+
+    rtl.act(() => useAppStore.getState().setFeatureSwitch('notes', false));
+    const mine = useAppStore.getState().featureSwitchStamps.notes.at;
+
+    rtl.act(() => useAppStore.getState().applyPeerFeatureSwitches({ notes: { on: true, at: mine - 1 } }));
+    expect(useAppStore.getState().featureSwitches.notes).toBe(false);
+
+    rtl.act(() =>
+      useAppStore.getState().applyPeerFeatureSwitches({
+        notes: { on: true, at: mine + 1 },
+        clipboard: { on: false, at: mine + 1 },
+      }),
+    );
+    expect(useAppStore.getState().featureSwitches.notes).toBe(true);
+    expect(useAppStore.getState().featureSwitches.clipboard).toBe(false);
+
+    // Settings, open the whole time, shows the peer's flip without a reload.
+    await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-clipboard'))).toBe(false));
+    expect(isOn(view.getByTestId('feature-switch-notes'))).toBe(true);
     view.unmount();
   });
 });

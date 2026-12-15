@@ -18,7 +18,7 @@ interface PersistedStateMigrationContext {
   documentsPath?: string;
 }
 import { Platform } from 'react-native';
-import { parseFeatureSwitches } from '@offgrid/features';
+import { parseFeatureSwitches, parseStampedFeatureSwitches, type SwitchableFeature } from '@offgrid/features';
 import { withoutReasoning } from '../utils/messageContent';
 import { INFERENCE_BACKENDS } from '../types';
 
@@ -87,6 +87,14 @@ export function migratePersistedState<TState>(
   }
   // Only a stored `false` turns a feature off; anything else (missing, broken) reads as on.
   merged.featureSwitches = parseFeatureSwitches(merged.featureSwitches);
+  merged.featureSwitchStamps = parseStampedFeatureSwitches(merged.featureSwitchStamps);
+  // A switch turned off before switches were stamped keeps that flip, at the dawn of time, so any
+  // later flip on a paired device still wins.
+  for (const [id, on] of Object.entries(merged.featureSwitches) as Array<[SwitchableFeature, boolean]>) {
+    if (!on && !merged.featureSwitchStamps[id]) {
+      merged.featureSwitchStamps = { ...merged.featureSwitchStamps, [id]: { on: false, at: 0 } };
+    }
+  }
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;
   delete merged.imageModelDownloading;

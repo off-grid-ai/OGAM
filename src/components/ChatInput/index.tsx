@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useStopTapGuard } from './useStopTapGuard';
 import { View, Text, TextInput, Animated, Platform, ActionSheetIOS } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
@@ -217,6 +218,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   onChooseModel,
 }) => {
   const { colors } = useTheme();
+  // Dictation switched off in Settings → Features: no mic in the composer.
+  const dictationOn = useFeatureOn('dictation');
   const styles = useThemedStyles(createStyles);
   const [message, setMessage] = useState('');
   // The suggested next message for this chat, while it still follows the chat's last reply.
@@ -737,7 +740,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     >
       <Icon name="square" size={16} color={colors.text} />
     </TouchableOpacity>
-  ) : (
+  ) : !dictationOn ? null : (
     <VoiceRecordButton
       isRecording={isRecording}
       isAvailable={voiceAvailable}
