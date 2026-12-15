@@ -7,7 +7,7 @@ import React, { type ComponentType } from 'react';
 import type { SwitchableFeature } from '@offgrid/features';
 import { useLeaveWhenOff } from '../hooks/useFeatureSwitch';
 
-export const FEATURE_BY_ROUTE: Readonly<Record<string, SwitchableFeature>> = {
+const FEATURE_BY_ROUTE: Readonly<Record<string, SwitchableFeature>> = {
   Clipboard: 'clipboard',
   Notes: 'notes',
   Note: 'notes',
