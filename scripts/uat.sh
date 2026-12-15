@@ -298,7 +298,12 @@ if stage upload; then
   [ "$DO_IOS" = 0 ] || [ -f build/OffgridMobile.ipa ] || error "IPA not found: run --build-only first"
 fi
 if stage all upload; then
-if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
+# Betas do not go to the Play Store (Ali, 2026-12-15): the APK and AAB ride the GitHub prerelease only.
+# Play is opt-in, by hand, with PLAY_UPLOAD=1. CI never sets it (uat-dev.yml has its Play step commented out).
+if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ] && [ "${PLAY_UPLOAD:-0}" != 1 ]; then
+  info "Android → no Play upload (PLAY_UPLOAD is not 1). The APK and AAB go on the GitHub prerelease."
+fi
+if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ] && [ "${PLAY_UPLOAD:-0}" = 1 ]; then
   info "Android → Play internal testing (AAB)…"
   # Play refuses every upload while the app is suspended there. The beta still ships: TestFlight, the
   # tag and the GitHub prerelease (APK + AAB) go ahead and the Play step only warns. Set
