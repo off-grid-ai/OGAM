@@ -89,8 +89,18 @@ const SHOWCASE_GUIDE_TOPIC: Record<string, string> = {
 
 /** Cards of a feature that can be turned off in Settings: off, the card is gone. */
 const SWITCHED_BY: Record<string, keyof FeatureSwitches> = {
+  image: 'images',
+  speech: 'dictation',
+  video: 'video',
+  voice: 'voiceMode',
+  'mac-dictation': 'dictation',
+  tools: 'assistant',
+  notes: 'notes',
   improve: 'scribe',
   vault: 'vault',
+  'mac-recall': 'day',
+  'mac-meetings': 'meetings',
+  'mac-clipboard': 'clipboard',
 };
 
 /**

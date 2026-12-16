@@ -29,6 +29,13 @@ export type GuideOpen =
   | 'sync'
   | 'clipboard'
   | 'tools'
+  /** A new chat, ready to talk (Pro). */
+  | 'assistant'
+  /** What your computer knows, on the phone (Pro screens). */
+  | 'actions'
+  | 'entities'
+  | 'day'
+  | 'search'
   /** Scribe, with a sentence to fix. */
   | 'improve';
 
@@ -56,26 +63,56 @@ const ICONS: Record<string, string> = {
   'phone-sync': 'refresh-cw',
   'phone-tools': 'terminal',
   'phone-models': 'box',
+  'phone-assistant': 'mic',
+  'phone-actions': 'check-square',
+  'phone-entities': 'users',
+  'phone-day': 'sun',
+  'phone-search': 'search',
   computer: 'monitor',
   extension: 'globe',
 };
 
 const tall = 0.85;
+const DAY: GuideMedia = {
+  dark: require('../../assets/guide/day-dark.webp'),
+  light: require('../../assets/guide/day-light.webp'),
+  aspect: 1760 / 1137,
+};
+const VOICE: GuideMedia = {
+  dark: require('../../assets/guide/phone-voice-dark.webp'),
+  light: require('../../assets/guide/phone-voice-light.webp'),
+  aspect: 0.92,
+};
 const MEDIA: Record<string, GuideMedia> = {
   'phone-chat': {
     dark: require('../../assets/guide/phone-dark.webp'),
     light: require('../../assets/guide/phone-light.webp'),
     aspect: tall,
   },
-  'phone-voice': {
-    dark: require('../../assets/guide/phone-voice-dark.webp'),
-    light: require('../../assets/guide/phone-voice-light.webp'),
-    aspect: 0.92,
+  'phone-voice': VOICE,
+  computer: DAY,
+  // The Assistant is talking on the phone.
+  'phone-assistant': VOICE,
+  // The phone's own screens, with made-up people and to-dos.
+  'phone-actions': {
+    dark: require('../../assets/guide/phone-todos-dark.webp'),
+    light: require('../../assets/guide/phone-todos-light.webp'),
+    aspect: 600 / 802,
   },
-  computer: {
-    dark: require('../../assets/guide/day-dark.webp'),
-    light: require('../../assets/guide/day-light.webp'),
-    aspect: 1760 / 1137,
+  'phone-entities': {
+    dark: require('../../assets/guide/phone-person-dark.webp'),
+    light: require('../../assets/guide/phone-person-light.webp'),
+    aspect: 600 / 802,
+  },
+  'phone-day': {
+    dark: require('../../assets/guide/phone-day-dark.webp'),
+    light: require('../../assets/guide/phone-day-light.webp'),
+    aspect: 600 / 802,
+  },
+  'phone-search': {
+    dark: require('../../assets/guide/phone-search-dark.webp'),
+    light: require('../../assets/guide/phone-search-light.webp'),
+    aspect: 600 / 802,
   },
   extension: {
     dark: require('../../assets/guide/extension-dark.webp'),
@@ -135,6 +172,11 @@ const OPEN: Record<string, GuideOpen> = {
   'phone-clipboard': 'clipboard',
   'phone-sync': 'sync',
   'phone-tools': 'tools',
+  'phone-assistant': 'assistant',
+  'phone-actions': 'actions',
+  'phone-entities': 'entities',
+  'phone-day': 'day',
+  'phone-search': 'search',
 };
 
 /** Every topic this phone's guide shows, in page order within each group. */

@@ -1,0 +1,21 @@
+// The app's own updater: downloads a newer APK of Off Grid AI and asks Android to install it.
+// Only builds outside Google Play include this module (see app/build.gradle). Play forbids an app
+// updating itself and REQUEST_INSTALL_PACKAGES for self-update, so the Play AAB carries neither
+// this code nor the permission its manifest declares.
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+android {
+    namespace "ai.offgridmobile.appupdate"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        // MainApplication finds AppUpdatePackage by name, so R8 must keep it.
+        consumerProguardFiles "consumer-rules.pro"
+    }
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+    testImplementation("junit:junit:4.13.2")
+}

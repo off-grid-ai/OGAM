@@ -1,0 +1,294 @@
+[
+  {
+    "id": "android-sync-sharing",
+    "name": "Sync sharing: Memory switch",
+    "group": "Devices and sync",
+    "what": "Memory now has its own switch beside Notes and Writing, so people, to-dos and chat summaries travel to your paired devices.",
+    "file": "screens/android-sync-sharing.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-sync-sharing.jpg"
+      }
+    ],
+    "step": "sync-sharing"
+  },
+  {
+    "id": "android-memory-todos",
+    "name": "To-dos with an item",
+    "group": "To-dos and people",
+    "what": "A to-do added on the phone shows at once and goes to your computer. A day in the words becomes its date.",
+    "file": "screens/android-memory-todos.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-memory-todos.jpg"
+      },
+      {
+        "v": 2,
+        "label": "To-dos and People names",
+        "at": "2026-12-16T03:38:43Z",
+        "file": "screens/android-memory-todos.jpg"
+      }
+    ],
+    "step": "memory-todos"
+  },
+  {
+    "id": "android-memory-people-empty",
+    "name": "People, empty",
+    "group": "To-dos and people",
+    "what": "The people and things your computer learns about show up here once it is paired.",
+    "file": "screens/android-memory-people-empty.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-memory-people-empty.jpg"
+      },
+      {
+        "v": 2,
+        "label": "To-dos and People names",
+        "at": "2026-12-16T03:38:43Z",
+        "file": "screens/android-memory-people-empty.jpg"
+      }
+    ],
+    "step": "memory-people-empty"
+  },
+  {
+    "id": "android-memory-day-empty",
+    "name": "Day, empty",
+    "group": "Day memory",
+    "what": "Your computer's write-up of each day shows here once it is paired.",
+    "file": "screens/android-memory-day-empty.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-memory-day-empty.jpg"
+      }
+    ],
+    "step": "memory-day-empty"
+  },
+  {
+    "group": "To-dos and people",
+    "id": "android-memory-todos-filled",
+    "name": "To-dos",
+    "what": "Grouped by when they are due, with who each is about. Tick, edit, or add one in plain words such as \"call the bank tomorrow\". Suggestions from your computer wait in their own tab.",
+    "file": "screens/android-memory-todos-filled-2.jpg",
+    "step": "memory-todos-filled",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T05:00:00Z",
+        "file": "screens/android-memory-todos-filled.jpg"
+      },
+      {
+        "v": 2,
+        "label": "Production grade",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-todos-filled-2.jpg"
+      }
+    ]
+  },
+  {
+    "group": "To-dos and people",
+    "id": "android-memory-people-filled",
+    "name": "People",
+    "what": "Everyone and everything your computer knows about, with search and a filter by kind.",
+    "file": "screens/android-memory-people-filled-2.jpg",
+    "step": "memory-people-filled",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T05:00:00Z",
+        "file": "screens/android-memory-people-filled.jpg"
+      },
+      {
+        "v": 2,
+        "label": "Production grade",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-people-filled-2.jpg"
+      }
+    ]
+  },
+  {
+    "group": "Day memory",
+    "id": "android-memory-home-row",
+    "name": "Home: Search and Your day",
+    "what": "Search and Your day each have a row on Home.",
+    "file": "screens/android-memory-home-row-2.jpg",
+    "step": "memory-home-row",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T05:00:00Z",
+        "file": "screens/android-memory-home-row.jpg"
+      },
+      {
+        "v": 2,
+        "label": "Production grade",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-home-row-2.jpg"
+      }
+    ]
+  },
+  {
+    "group": "Day memory",
+    "id": "android-memory-day-filled",
+    "name": "Day",
+    "what": "The write-up of a day, what was due, and who was in it. Step day by day or pick one on the calendar.",
+    "file": "screens/android-memory-day-filled-2.jpg",
+    "step": "memory-day-filled",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T05:00:00Z",
+        "file": "screens/android-memory-day-filled.jpg"
+      },
+      {
+        "v": 2,
+        "label": "Production grade",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-day-filled-2.jpg"
+      }
+    ]
+  },
+  {
+    "group": "To-dos and people",
+    "id": "android-memory-pro-tab-filled",
+    "name": "Pro tab: To-dos, People and Day",
+    "what": "Each row opens its screen.",
+    "file": "screens/android-memory-pro-tab-filled.jpg",
+    "step": "pro-tab-memory"
+  },
+  {
+    "id": "android-vault-autofill",
+    "name": "Vault: use it for AutoFill",
+    "group": "Vault",
+    "what": "A new row offers to fill passwords in other apps and browsers, after your fingerprint or screen lock.",
+    "file": "screens/android-vault-autofill.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-vault-autofill.jpg"
+      }
+    ],
+    "step": "vault-autofill"
+  },
+  {
+    "id": "android-vault-locked",
+    "name": "Vault locks when you leave",
+    "group": "Vault",
+    "what": "Leaving the app seals the vault again; unlock with your face, fingerprint or screen lock.",
+    "file": "screens/android-vault-locked.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-vault-locked.jpg"
+      }
+    ],
+    "step": "vault-locked"
+  },
+  {
+    "id": "android-setup-card",
+    "name": "Asked to add a connector",
+    "group": "Agents",
+    "what": "With the 2B on-phone model, asking to add Notion shows the setup card at once; the reply says to tap Set it up.",
+    "file": "screens/android-setup-card.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T03:29:59Z",
+        "file": "screens/android-setup-ask.jpg"
+      },
+      {
+        "v": 2,
+        "label": "App offers the card",
+        "at": "2026-12-16T03:38:43Z",
+        "file": "screens/android-setup-card.jpg"
+      }
+    ],
+    "step": "setup-card"
+  },
+  {
+    "id": "android-memory-todo-edit",
+    "name": "Edit a to-do",
+    "group": "To-dos and people",
+    "what": "Tap a to-do to change its words, date or person. Delete shows Undo for a few seconds. Changes go to your computer.",
+    "file": "screens/android-memory-todo-edit.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-todo-edit.jpg"
+      }
+    ],
+    "step": "memory-todo-edit"
+  },
+  {
+    "id": "android-memory-person",
+    "name": "A person's page",
+    "group": "To-dos and people",
+    "what": "What is known, their to-dos, the days they came up, and what your computer finds about them.",
+    "file": "screens/android-memory-person.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-person.jpg"
+      }
+    ],
+    "step": "memory-person"
+  },
+  {
+    "id": "android-memory-search-computer",
+    "name": "Search, done by your computer",
+    "group": "Search",
+    "what": "The paired computer searches everything it has; the phone only shows the answers.",
+    "file": "screens/android-memory-search-computer.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-search-computer.jpg",
+        "clip": "screens/android-memory-search-computer.mp4"
+      }
+    ],
+    "step": "memory-search-computer",
+    "clip": "screens/android-memory-search-computer.mp4"
+  },
+  {
+    "id": "android-memory-search-phone",
+    "name": "Search, done on the phone",
+    "group": "Search",
+    "what": "With the computer away, the phone reads its own memory. It says this is heavy work, shows how far it is, and can be stopped.",
+    "file": "screens/android-memory-search-phone.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-16T11:26:47Z",
+        "file": "screens/android-memory-search-phone.jpg"
+      }
+    ],
+    "step": "memory-search-phone"
+  }
+]

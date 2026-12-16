@@ -3,6 +3,7 @@ import { useOpenScribe } from '../../hooks/useOpenScribe';
 import { useAppStore } from '../../stores/appStore';
 import React, { useCallback, useEffect } from 'react';
 import { View, Text, Image, Linking } from 'react-native';
+import { msg, t } from '@offgrid/i18n';
 import { OFF_GRID_DESKTOP_URL } from '../../constants';
 import { withUtm } from '../../utils/utm';
 import Animated from 'react-native-reanimated';
@@ -70,6 +71,14 @@ const BoostShownOnFocus: React.FC<{ shown: boolean }> = ({ shown }) => {
   return null;
 };
 
+/** Home's ways in to what your computer knows. */
+const SEARCH_ROW = { screen: 'Search', offer: 'home-search', icon: 'search', title: msg('Search'), about: msg('Your computer, chats, notes and to-dos.'), testID: 'home-search-card' };
+const DAY_ROW = { screen: 'Day', offer: 'home-day', icon: 'sun', title: msg('Your day'), about: msg('What you did, your to-dos and people.'), testID: 'home-day-card' };
+const DAY_OFF_ROWS = [
+  { screen: 'Actions', offer: 'home-todos', icon: 'check-square', title: msg('To-dos'), about: msg('What you said you would do.'), testID: 'home-todos-card' },
+  { screen: 'Entities', offer: 'home-people', icon: 'users', title: msg('People'), about: msg('People, companies and projects you work with.'), testID: 'home-people-card' },
+];
+
 type HomeScreenProps = {
   navigation: HomeScreenNavigationProp;
 };
@@ -111,8 +120,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const notesUnlocked = useHasRegisteredScreen('Notes');
   // Vault is Pro too, reached the same way.
   const vaultUnlocked = useHasRegisteredScreen('Vault');
+  // Search, Day, To-dos and People come together.
+  const memoryUnlocked = useHasRegisteredScreen('Day');
   // Turned off in Settings: its card is gone, upgrade offer included.
   const featureSwitches = useAppStore(s => s.featureSwitches);
+  // To-dos and People open from Day. With Day off they need their own way in.
+  const memoryRows = featureSwitches.day
+    ? [SEARCH_ROW, DAY_ROW]
+    : [SEARCH_ROW, ...DAY_OFF_ROWS];
   const isProActive = useIsProActive();
   const openProTools = useOpenProTools();
 
@@ -439,13 +454,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <SyncHomeCard
                   isUnlocked={isSyncUnlocked}
                   onOpen={openSync}
-                  onOpenClipboard={() =>
-                    isSyncUnlocked
-                      ? navigation.navigate('Clipboard' as never)
-                      : getPro('home-clipboard')
+                  onOpenClipboard={
+                    featureSwitches.clipboard
+                      ? () =>
+                          isSyncUnlocked
+                            ? navigation.navigate('Clipboard' as never)
+                            : getPro('home-clipboard')
+                      : undefined
                   }
                 />
               ) : null}
+              {/* What your computer knows, all Pro, like Notes. */}
+              {memoryRows.map(row => (
+                <AnimatedPressable
+                  key={row.screen}
+                  style={styles.galleryCard}
+                  onPress={() =>
+                    memoryUnlocked
+                      ? navigation.navigate(row.screen as never)
+                      : getPro(row.offer)
+                  }
+                  hapticType="selection"
+                  testID={row.testID}
+                  accessibilityRole="button"
+                  accessibilityLabel={memoryUnlocked ? t(row.title) : t('{0}, part of Off Grid AI Pro', t(row.title))}
+                >
+                  <Icon name={row.icon} size={18} color={colors.textSecondary} />
+                  <View style={styles.galleryCardInfo}>
+                    <Text style={styles.galleryCardTitle}>{row.title}</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={1}>{row.about}</Text>
+                  </View>
+                  {memoryUnlocked ? null : (
+                    <IconMC name="crown" size={14} color={colors.textMuted} />
+                  )}
+                  <Icon name="chevron-right" size={16} color={colors.textMuted} />
+                </AnimatedPressable>
+              ))}
+              {/* Gallery holds what Images and Video made: it stays while either is on. */}
+              {featureSwitches.images || featureSwitches.video ? (
               <AnimatedPressable
                 style={styles.galleryCard}
                 onPress={() => navigation.navigate('Gallery')}
@@ -464,7 +510,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </AnimatedPressable>
-              {/* Notes is Pro: a row like its neighbours; without Pro the crown says why it opens the upgrade page. */}
+              ) : null}
+              {/* Notes is Pro: a row like its neighbours; without Pro the crown says why it opens the upgrade page.
+                  Switched off in Settings › Features, the row goes, like Vault's. */}
+              {featureSwitches.notes ? (
               <AnimatedPressable
                 style={styles.galleryCard}
                 onPress={() =>
@@ -487,6 +536,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 )}
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </AnimatedPressable>
+              ) : null}
               {/* Vault is Pro: the same row as Notes; without Pro the crown says why it opens the upgrade page. */}
               {featureSwitches.vault ? (
                 <AnimatedPressable

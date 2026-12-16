@@ -19,7 +19,6 @@ import { SettingsAppearanceRow } from './SettingsAppearanceRow';
 import { activeLocale, t } from '@offgrid/i18n';
 import { SettingsCommunitySections } from './SettingsCommunitySections';
 import { SettingsAnalyticsSection } from './SettingsAnalyticsSection';
-import { SettingsFeatureSwitchesSection } from './SettingsFeatureSwitchesSection';
 import { AnimatedEntry } from '../components/AnimatedEntry';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { MadeWithLove } from '../components/MadeWithLove';
@@ -214,6 +213,13 @@ export const SettingsScreen: React.FC = () => {
                 testID: 'open-what-you-use',
               },
               {
+                icon: 'toggle-right',
+                title: 'Features',
+                desc: t("Switch off what you don't use"),
+                screen: 'FeaturesSettings' as const,
+                testID: 'open-features-settings',
+              },
+              {
                 icon: 'sliders',
                 title: 'Model settings',
                 desc: t('Instructions, replies, and speed'),
@@ -330,9 +336,6 @@ export const SettingsScreen: React.FC = () => {
 
         </View>
         <View style={wide ? styles.wideColumn : undefined}>
-        {/* Features a person can turn off: Vault and Scribe. */}
-        <SettingsFeatureSwitchesSection focusTrigger={focusTrigger} styles={styles} colors={colors} />
-
         <SettingsCommunitySections
           focusTrigger={focusTrigger}
           styles={styles}

@@ -78,6 +78,17 @@ PLAY_NOTES="release-notes/${TARGET_VERSION}.play.txt"
 for f in "$STORE_NOTES" "$PLAY_NOTES"; do
   [ -s "$f" ] || error "Missing ${f}. Write the user-facing notes for ${TARGET_VERSION} (everything since the last production release) before promoting."
 done
+# The self-update publisher signs with tweetnacl. promote.yml sets up Node only (no node_modules), so
+# its two packages come in at the lockfile's versions, beside the checkout, when they are missing.
+publisher_deps() {
+  [ -d "$ROOT_DIR/node_modules/tweetnacl" ] && [ -d "$ROOT_DIR/node_modules/tweetnacl-util" ] && return 0
+  local dir specs
+  dir="$(mktemp -d)"
+  specs="$(node -p "const l=require(process.argv[1]).packages;['tweetnacl','tweetnacl-util'].map(n=>n+'@'+l['node_modules/'+n].version).join(' ')" "$ROOT_DIR/package-lock.json")" || return 1
+  # shellcheck disable=SC2086
+  npm install --silent --no-audit --no-fund --no-save --prefix "$dir" $specs >/dev/null || return 1
+  export NODE_PATH="$dir/node_modules${NODE_PATH:+:$NODE_PATH}"
+}
 note_len() { node -e "process.stdout.write(String([...require('fs').readFileSync(process.argv[1],'utf8').trim()].length))" "$1"; }
 [ "$(note_len "$PLAY_NOTES")" -le 500 ] || error "${PLAY_NOTES} is $(note_len "$PLAY_NOTES") characters; Play allows 500."
 [ "$(note_len "$STORE_NOTES")" -le 4000 ] || error "${STORE_NOTES} is $(note_len "$STORE_NOTES") characters; the App Store allows 4000."
@@ -200,6 +211,20 @@ if [ "$DO_GITHUB" = 1 ]; then
   else
     warn "No builds found on ${BETA_TAG} - creating the release without a binary (attach manually or run the iOS AltStore workflow)."
     gh release create "v${TARGET_VERSION}" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
+  fi
+  # Website and GitHub installs update themselves (src/services/appUpdates): publish the tested
+  # ai.offgridmobile APK as their update. Google Play's co.getoffgridai build never self-updates.
+  # Fail-soft: the release above stands either way; rerun scripts/publish-app-update.js by hand.
+  SELF_UPDATE_APK="$(find "$TMP_ASSETS" -type f -name 'OffgridMobile-*.apk' ! -name '*with-model*' | head -1)"
+  if [ -n "$SELF_UPDATE_APK" ] && { [ -n "${APP_UPDATE_SIGNING_KEY:-}" ] || [ -f "$HOME/.config/offgrid/ota/app-update-ed25519.json" ]; }; then
+    if publisher_deps; then
+      node "$ROOT_DIR/scripts/publish-app-update.js" "$SELF_UPDATE_APK" --rollout "${APP_UPDATE_ROLLOUT:-100}" \
+        || warn "The self-update for website and GitHub installs did not publish; run scripts/publish-app-update.js."
+    else
+      warn "Could not install the self-update publisher's signing packages; run scripts/publish-app-update.js."
+    fi
+  else
+    warn "No ai.offgridmobile APK or no APP_UPDATE_SIGNING_KEY: website and GitHub installs are not offered this release."
   fi
   # Announce production in Slack, as uat.sh does for a beta. Fail-soft: a chat message must
   # never fail a release. The webhook comes from .env.keygen locally (the SLACK_WEBHOOK_URL secret

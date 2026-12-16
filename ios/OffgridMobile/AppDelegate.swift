@@ -2,6 +2,7 @@ import UIKit
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
+import HotUpdater
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -100,7 +101,8 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
     )
     return embeddedURL
 #else
-    Bundle.main.url(forResource: "main", withExtension: "jsbundle")
+    // The newest over-the-air JS bundle that passed its first launch, or the bundle in the app.
+    HotUpdater.bundleURL()
 #endif
   }
 

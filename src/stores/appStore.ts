@@ -55,8 +55,12 @@ import {
 import { migratePersistedState } from './appStoreMigrations';
 import {
   DEFAULT_FEATURE_SWITCHES,
+  featureSwitchesFromStamped,
+  mergeStampedFeatureSwitches,
+  stampFeatureSwitch,
   withFeatureSwitch,
   type FeatureSwitches,
+  type StampedFeatureSwitches,
   type Picks,
   type SwitchableFeature,
 } from '@offgrid/features';
@@ -203,9 +207,13 @@ export interface AppState extends ProAccessSlice {
    *  or set up before onboarding asked): the app then looks as it always did. */
   onboardingPicks: Picks | null;
   setOnboardingPicks: (picks: Picks | null) => void;
-  /** Features turned off in Settings (Vault, Scribe). On unless the person turned one off. */
+  /** Features turned off in Settings › Features. On unless the person turned one off. */
   featureSwitches: FeatureSwitches;
+  /** When each switch was last flipped, here or on a paired device: the latest flip wins. */
+  featureSwitchStamps: StampedFeatureSwitches;
   setFeatureSwitch: (id: SwitchableFeature, on: boolean) => void;
+  /** A paired device's switches: each later flip wins here. */
+  applyPeerFeatureSwitches: (theirs: StampedFeatureSwitches) => void;
   onboardingChecklist: OnboardingChecklist;
   checklistDismissed: boolean;
   completeChecklistStep: (key: string) => void;
@@ -414,8 +422,20 @@ export const useAppStore = create<AppState>()(
       onboardingPicks: null,
       setOnboardingPicks: picks => set({ onboardingPicks: picks }),
       featureSwitches: DEFAULT_FEATURE_SWITCHES,
+      featureSwitchStamps: {},
       setFeatureSwitch: (id, on) =>
-        set(state => ({ featureSwitches: withFeatureSwitch(state.featureSwitches, id, on) })),
+        set(state => ({
+          featureSwitches: withFeatureSwitch(state.featureSwitches, id, on),
+          featureSwitchStamps: stampFeatureSwitch(state.featureSwitchStamps, id, on, Date.now()),
+        })),
+      applyPeerFeatureSwitches: theirs =>
+        set(state => {
+          const stamps = mergeStampedFeatureSwitches(state.featureSwitchStamps, theirs);
+          return {
+            featureSwitchStamps: stamps,
+            featureSwitches: { ...state.featureSwitches, ...featureSwitchesFromStamped(stamps) },
+          };
+        }),
       onboardingChecklist: { ...DEFAULT_CHECKLIST },
       checklistDismissed: false,
       completeChecklistStep: key =>
@@ -720,6 +740,7 @@ function persistedAppState(state: AppState) {
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     onboardingPicks: state.onboardingPicks,
     featureSwitches: state.featureSwitches,
+    featureSwitchStamps: state.featureSwitchStamps,
     onboardingChecklist: state.onboardingChecklist,
     checklistDismissed: state.checklistDismissed,
     activeModelId: state.activeModelId,

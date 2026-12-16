@@ -86,7 +86,12 @@ module.exports = {
     // Pin them to mobile's own copy.
     '^@babel/runtime/(.*)$': '<rootDir>/node_modules/@babel/runtime/$1',
   },
-  transformIgnorePatterns: ['node_modules/(?!(react-native|@react-native|@react-navigation|react-native-.*|@react-native-.*|moti|@motify|@gorhom|@shopify|@ronradtke|@op-engineering|@offgrid)/)',],
+  transformIgnorePatterns: [
+    'node_modules/(?!(react-native|@react-native|@react-navigation|react-native-.*|@react-native-.*|moti|@motify|@gorhom|@shopify|@ronradtke|@op-engineering|@offgrid)/)',
+    // @offgrid/models is built CommonJS, about 5 MB with the guide's vectors in it. Babel has nothing to do
+    // there and took 25 s over it whenever the package changed, on the clock of whichever test ran first.
+    '/shared/packages/models/dist/',
+  ],
   testEnvironment: 'node',
   clearMocks: true,
   verbose: true,

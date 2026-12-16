@@ -90,9 +90,11 @@ export async function prepareTurnDocuments(input: {
   /** < 1 on a retry after the prompt did not fit. */
   documentScale?: number;
   /**
-   * The model can call search_knowledge_base this turn. Then the project's knowledge base is left
-   * to it (when needed): a question that does not need the documents does not wait on them. A
-   * model without that tool still gets the knowledge base in its prompt.
+   * The model can call search_knowledge_base this turn. The project's best passages for the
+   * question still join the prompt (relevant): a small phone model rarely calls the tool on its
+   * own, so leaving the knowledge base to it meant project chats answered without their files. The
+   * tool stays for anything the passages miss. A model without that tool gets the whole knowledge
+   * base in its prompt.
    */
   knowledgeSearch?: boolean;
   /** What the turn is doing with its documents, for the live status line. */
@@ -111,7 +113,7 @@ export async function prepareTurnDocuments(input: {
     conversationId: input.conversationId,
     ...(input.projectId ? { projectId: input.projectId } : {}),
     ...(input.onStatus ? { onStatus: input.onStatus } : {}),
-    ...(input.knowledgeSearch ? { projectDocuments: 'when-needed' as const } : {}),
+    ...(input.knowledgeSearch ? { projectDocuments: 'relevant' as const } : {}),
     current,
     question: input.question,
     previousQuestions: messages

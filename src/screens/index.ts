@@ -22,6 +22,7 @@ export { ModelSettingsScreen } from './ModelSettingsScreen';
 export { DeviceInfoScreen } from './DeviceInfoScreen';
 export { StorageSettingsScreen } from './StorageSettingsScreen';
 export { SearchModelScreen } from './SearchModelScreen';
+export { FeaturesSettingsScreen } from './FeaturesSettingsScreen';
 export { SecuritySettingsScreen } from './SecuritySettingsScreen';
 export { EngineUpdatesScreen } from './EngineUpdatesScreen';
 export { RemoteServersScreen } from './RemoteServersScreen';

@@ -129,7 +129,7 @@ describe('a project knowledge base', () => {
     expect(turn?.stable).toContain('dal makhani every Friday');
   });
 
-  it('is left to the knowledge-base search when the model can search it, and still searchable', async () => {
+  it('adds its best passages even when the model can search it, and stays searchable', async () => {
     const h = setup();
     h.engine.seedText('/docs/Downloads/menu.txt', 'The canteen serves dal makhani every Friday.');
     await h.knowledgeBase.addFile({
@@ -140,9 +140,11 @@ describe('a project knowledge base', () => {
     });
     const conversationId = h.useChatStore.getState().createConversation('model-1', 'Lunch', 'project-office');
 
-    // A question that does not need the documents does not wait on them.
-    const turn = await turnFor(h, { conversationId, question: 'Tell me a joke.', knowledgeSearch: true });
-    expect(turn).toBeNull();
+    // A small phone model rarely calls the search tool itself, so the matching passage is already
+    // in the turn and cited.
+    const turn = await turnFor(h, { conversationId, question: 'What is served on Friday?', knowledgeSearch: true });
+    expect(turn?.turn).toContain('dal makhani every Friday');
+    expect(turn?.sources.map(source => source.name)).toContain('menu.txt');
 
     // The model searches when it needs to, and finds the document.
     const found = await h.executeToolCall({

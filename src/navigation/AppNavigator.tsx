@@ -37,6 +37,7 @@ import {
   DeviceInfoScreen,
   StorageSettingsScreen,
   SearchModelScreen,
+  FeaturesSettingsScreen,
   SecuritySettingsScreen,
   EngineUpdatesScreen,
   GalleryScreen,
@@ -58,6 +59,7 @@ import {
   MainTabParamList,
 } from './types';
 import { useRegisteredScreens } from './screenRegistry';
+import { withFeatureGate } from './featureRoutes';
 import { ChatRouteScreen, ChatsTabScreen } from './wideChat';
 import { useWideLayout } from '../hooks/useWideLayout';
 
@@ -294,6 +296,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="DeviceInfo" component={DeviceInfoScreen} />
         <RootStack.Screen name="StorageSettings" component={StorageSettingsScreen} />
         <RootStack.Screen name="SearchModel" component={SearchModelScreen} />
+        <RootStack.Screen name="FeaturesSettings" component={FeaturesSettingsScreen} />
         <RootStack.Screen name="SecuritySettings" component={SecuritySettingsScreen} />
         <RootStack.Screen name="EngineUpdates" component={EngineUpdatesScreen} />
         <RootStack.Screen
@@ -330,7 +333,7 @@ export const AppNavigator: React.FC = () => {
           <RootStack.Screen
             key={s.name}
             name={s.name as any}
-            component={s.component}
+            component={withFeatureGate(s.name, s.component)}
             options={s.options as any}
           />
         ))}

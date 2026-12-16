@@ -18,6 +18,8 @@
  * jest's CommonJS VM cannot run, so the same SDK's CommonJS build is served in its place.
  */
 
+import { RUN_ON_COMPUTER_WAIT_MS } from '@offgrid/sync';
+
 jest.mock(
   '@modelcontextprotocol/sdk/dist/esm/client/auth.js',
   () => require('../../../node_modules/@modelcontextprotocol/sdk/dist/cjs/client/auth.js'),
@@ -41,6 +43,7 @@ import { NeedsAuthorizationError } from '@offgrid/pro/mcp/oauth';
 import { configureOAuthAdapters } from '@offgrid/pro/mcp/oauth/adapters';
 import type { McpServerConfig, McpTool } from '@offgrid/pro/mcp/types';
 import { isUnder } from '../../harness/urlMatch';
+import { createSelfSetupConnectors } from '@offgrid/pro/mcp/selfSetupConnectors';
 
 const tool = (
   name: string,
@@ -80,6 +83,8 @@ interface McpRequest {
   method: string;
   headers: Record<string, string>;
   params: Record<string, unknown>;
+  /** How long the client said it would wait for this answer. */
+  timeout: number;
 }
 
 interface Network {
@@ -131,7 +136,7 @@ function serveMcp(servers: Record<string, ServerSpec>): Network {
     send(payload: string) {
       const req = JSON.parse(payload) as { id: number; method: string; params: Record<string, unknown> };
       const server = servers[this.url];
-      requests.push({ url: this.url, method: req.method, headers: { ...this.sent }, params: req.params });
+      requests.push({ url: this.url, method: req.method, headers: { ...this.sent }, params: req.params, timeout: this.timeout });
       const hold = req.method === 'tools/list' ? holds.get(this.url) : undefined;
       if (hold) holds.delete(this.url);
       const reply = () => setTimeout(() => {
@@ -734,6 +739,29 @@ describe('executeMcpTool', () => {
     });
   });
 
+  it('waits minutes, not seconds, for a task your paired computer runs', async () => {
+    network = serveMcp({
+      'http://office-mac/mcp': { tools: [tool('run_on_computer'), tool('web_use')] },
+      'https://other/mcp': { tools: [tool('run_on_computer_elsewhere')] },
+    });
+    addServer({ id: 'desktop-tools', name: 'Office Mac', url: 'http://office-mac/mcp', grantedByDeviceId: 'desktop-1' });
+    addServer({ id: 'other', name: 'Other', url: 'https://other/mcp' });
+    await connectServer('desktop-tools');
+    await connectServer('other');
+
+    await executeMcpTool('run_on_computer', { goal: 'list my Downloads' });
+    await executeMcpTool('web_use', { task: 'x' });
+    await executeMcpTool('run_on_computer_elsewhere', {});
+    const waits = network.requests
+      .filter(r => r.method === 'tools/call')
+      .map(r => [r.params.name, r.timeout]);
+    expect(waits).toEqual([
+      ['run_on_computer', RUN_ON_COMPUTER_WAIT_MS],
+      ['web_use', 60_000],
+      ['run_on_computer_elsewhere', 60_000],
+    ]);
+  });
+
   it('propagates an error the tool reports', async () => {
     network = serveMcp({ 'https://e/mcp': { tools: [tool('boom')], toolError: 'tool blew up' } });
     addServer({ id: 'srvE', name: 'E', url: 'https://e/mcp' });
@@ -817,5 +845,81 @@ describe('integration: connect -> prompt -> execute (real store + real trim)', (
 describe('constants', () => {
   it('exposes the per-tool token estimate', () => {
     expect(TOKENS_PER_TOOL).toBe(50);
+  });
+});
+
+describe("Pro's connectors for the assistant's self setup", () => {
+  // Real store, real mcpService and OAuth client; the servers and the browser sign-in are the network above.
+  const tools4 = [tool('a'), tool('b'), tool('c'), tool('d')];
+  let n = 0;
+  const port = () => createSelfSetupConnectors(() => `setup-${++n}`);
+
+  /** The person cancels the browser sign-in, as the browser reports it. */
+  const signInCancelled = (reason: unknown) => {
+    configureOAuthAdapters({
+      browser: { authorize: async () => { throw reason; } },
+      storage: {
+        getItem: key => keychain.getItem(key),
+        setItem: (key, value) => keychain.setItem(key, value),
+        removeItem: key => keychain.removeItem(key),
+      },
+      crypto: {
+        randomBytes: async len => Uint8Array.from({ length: len }, (_, i) => (i * 13) % 256),
+        sha256: async () => Uint8Array.from({ length: 32 }, (_, i) => i),
+      },
+      redirectUri: 'offgrid://oauth/callback',
+      clientName: 'Off Grid AI',
+    });
+  };
+
+  it('adds a server that answers without a sign-in', async () => {
+    network = serveMcp({ 'https://docs.dev/mcp': { tools: tools4 } });
+    await expect(port().add({ name: 'Docs', url: 'https://docs.dev/mcp' })).resolves.toEqual({ ok: true, tools: 4 });
+    expect(useMcpStore.getState().servers[0]).toMatchObject({ name: 'Docs', authMode: 'none' });
+    expect(network.signIns).toEqual([]);
+  });
+
+  it('opens the browser sign-in when the server needs one', async () => {
+    network = serveMcp({ 'https://g.dev/mcp': { tools: tools4, oauth: true } });
+    await expect(port().add({ name: 'GitHub', url: 'https://g.dev/mcp' })).resolves.toEqual({ ok: true, tools: 4 });
+    expect(useMcpStore.getState().servers[0]).toMatchObject({ authMode: 'oauth' });
+    expect(network.signIns).toHaveLength(1);
+  });
+
+  it('keeps the server and says why when it never connects', async () => {
+    network = serveMcp({ 'https://a.dev/mcp': { tools: tools4, oauth: true }, 'https://b.dev/mcp': { tools: tools4, oauth: true } });
+    signInCancelled(new Error('sign-in cancelled'));
+    const a = await port().add({ name: 'A', url: 'https://a.dev/mcp' });
+    expect(a).toMatchObject({ ok: false, tools: 0 });
+    expect(a.error).toContain('sign-in cancelled');
+    signInCancelled('plain');
+    const b = await port().add({ name: 'B', url: 'https://b.dev/mcp' });
+    expect(b).toMatchObject({ ok: false, tools: 0 });
+    expect(b.error).toContain('plain');
+    expect(port().list().map(s => s.name)).toEqual(['A', 'B']);
+  });
+
+  it('removes by name with its sign-in, and reports a missing one', async () => {
+    network = serveMcp({ 'https://g.dev/mcp': { tools: tools4, oauth: true } });
+    const p = port();
+    await p.add({ name: 'GitHub', url: 'https://g.dev/mcp' });
+    const id = useMcpStore.getState().servers[0].id;
+    expect(keychain.items.has(tokenKey(id))).toBe(true);
+
+    expect(p.remove('nope')).toBe(false);
+    expect(p.remove('github')).toBe(true);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(keychain.items.has(tokenKey(id))).toBe(false);
+    expect(p.list()).toEqual([]);
+  });
+
+  it('still removes it when the sign-in cannot be deleted', async () => {
+    network = serveMcp({ 'https://g.dev/mcp': { tools: tools4, oauth: true } });
+    const p = port();
+    await p.add({ name: 'GitHub', url: 'https://g.dev/mcp' });
+    keychain.failDeletes = new Error('offline');
+    expect(p.remove('GitHub')).toBe(true);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(p.list()).toEqual([]);
   });
 });

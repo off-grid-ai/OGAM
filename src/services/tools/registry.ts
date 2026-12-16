@@ -1,5 +1,6 @@
 import { ToolDefinition } from './types';
 import { videoSeam } from '../../bootstrap/videoSeam';
+import { isFeatureOn } from '../../hooks/useFeatureSwitch';
 
 export const AVAILABLE_TOOLS: ToolDefinition[] = [
   {
@@ -128,9 +129,11 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
 
 const VIDEO_TOOLS = new Set(['generate_video', 'make_film']);
 
-/** Tools this build can run now. Video is Pro: its tool is offered only while Pro video is on. */
+/** Tools this build can run now. Video is Pro: its tool is offered only while Pro video is there and
+ *  Video is on in Settings › Features. */
 export function offeredTools(): ToolDefinition[] {
-  return AVAILABLE_TOOLS.filter(tool => !VIDEO_TOOLS.has(tool.id) || videoSeam.available());
+  const video = videoSeam.available() && isFeatureOn('video');
+  return AVAILABLE_TOOLS.filter(tool => !VIDEO_TOOLS.has(tool.id) || video);
 }
 
 export function getToolsAsOpenAISchema(enabledToolIds: readonly string[]) {

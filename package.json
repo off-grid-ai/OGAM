@@ -1,6 +1,6 @@
 {
   "name": "offgrid-mobile",
-  "version": "0.0.130",
+  "version": "0.0.132",
   "private": true,
   "scripts": {
     "android": "react-native run-android --mode=debug --appId ai.offgridmobile.dev",
@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "^2.38.1",
+    "@hot-updater/react-native": "1.2.0",
     "@kesha-antonov/react-native-background-downloader": "^4.5.6",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@offgrid/design": "file:../shared/packages/design",
@@ -49,6 +50,7 @@
     "@offgrid/notes": "file:../shared/packages/notes",
     "@offgrid/notes-editor": "file:../shared/packages/notes-editor",
     "@offgrid/rag": "file:../shared/packages/rag",
+    "@offgrid/self-setup": "file:../shared/packages/self-setup",
     "@offgrid/speech": "file:../shared/packages/speech",
     "@offgrid/sync": "file:../shared/packages/sync",
     "@offgrid/ui": "file:../shared/packages/ui",
@@ -116,6 +118,7 @@
     "@babel/core": "^7.25.2",
     "@babel/preset-env": "^7.25.3",
     "@babel/runtime": "^7.25.0",
+    "@hot-updater/cloudflare": "1.2.0",
     "@huggingface/jinja": "^0.5.6",
     "@jest/globals": "^30.4.1",
     "@jest/reporters": "^29.7.0",
@@ -137,6 +140,7 @@
     "eslint": "^8.19.0",
     "eslint-plugin-react-compiler": "^19.1.0-rc.2",
     "eslint-plugin-sonarjs": "^1.0.4",
+    "hot-updater": "1.2.0",
     "husky": "^9.1.7",
     "jest": "^29.6.3",
     "jest-config": "^29.7.0",

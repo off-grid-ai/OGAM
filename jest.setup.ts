@@ -205,6 +205,12 @@ jest.mock('llama.rn', () => ({
   detokenize: jest.fn(() => Promise.resolve({ text: 'detokenized' })),
 }), { virtual: true });
 
+// Over-the-air JS updates (src/services/otaUpdates): the HotUpdater TurboModule is native, so a
+// render of App would fail at import. Here the update server has nothing newer for this binary.
+jest.mock('@hot-updater/react-native', () => ({
+  HotUpdater: { init: jest.fn(() => ({ checkForUpdate: jest.fn(() => Promise.resolve(null)) })) },
+}));
+
 // whisper.rn mock - use virtual mock since native module may not resolve
 jest.mock('whisper.rn', () => ({
   initWhisper: jest.fn(() => Promise.resolve({

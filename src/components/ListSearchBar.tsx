@@ -12,6 +12,8 @@ interface ListSearchBarProps {
   /** Spoken label of the clear button, e.g. "Clear chat search". */
   clearLabel: string;
   onSubmitEditing?: () => void;
+  /** The keyboard is up as the screen opens: for a screen that is only a search. */
+  autoFocus?: boolean;
   testID?: string;
   /** testID of the bar itself (the field takes `testID`). */
   barTestID?: string;

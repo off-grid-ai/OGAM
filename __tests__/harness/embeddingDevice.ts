@@ -14,9 +14,9 @@
  * with AsyncStorage (jest.setup's in-memory store, which lives outside the module graph) kept, as on the phone.
  */
 import { installNativeBoundary, GB } from './nativeBoundary';
-import { installDocumentEngine } from './documentEngine';
+import { installDocumentEngine, type DocumentEngineBoundary } from './documentEngine';
 
-export interface EmbeddingDevice {
+export interface EmbeddingDevice extends Pick<DocumentEngineBoundary, 'holdEmbedding' | 'releaseEmbedding'> {
   /** Texts the native embedding context was asked to embed, since launch. */
   embedded: string[];
 }
@@ -28,8 +28,8 @@ export function launchEmbeddingDevice(options: { topics?: string[][] } = {}): Em
     fs: true,
     ram: { platform: 'ios', totalBytes: 8 * GB, availBytes: 4 * GB },
   });
-  installDocumentEngine(boundary.fs!, { llama: boundary.llama!.module, topics: options.topics });
-  const device: EmbeddingDevice = { embedded: [] };
+  const { holdEmbedding, releaseEmbedding } = installDocumentEngine(boundary.fs!, { llama: boundary.llama!.module, topics: options.topics });
+  const device: EmbeddingDevice = { embedded: [], holdEmbedding, releaseEmbedding };
   const initLlama = boundary.llama!.module.initLlama;
   const open = initLlama.getMockImplementation()!;
   initLlama.mockImplementation(async (params: { embedding?: boolean }) => {

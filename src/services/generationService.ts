@@ -1,5 +1,6 @@
 import { videoSeam } from '../bootstrap/videoSeam';
 /** GenerationService - Handles LLM generation independently of UI lifecycle */
+import { declineSetupAsks } from './selfSetup/setupAsks';
 import { llmService } from './llm';
 import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines } from './engines';
 import { activeModelService } from './activeModelService';
@@ -576,6 +577,8 @@ class GenerationService {
     // failed completion has reset `isGenerating`; Stop/Eject must still prevent its retry.
     this.abortRequested = true;
     this.generationAttempt += 1;
+    // A setup card waiting on this reply answers no: the change never waits on a stopped reply.
+    declineSetupAsks();
     // A fallback to a Desktop model may still be loading there: close that request too.
     remoteServerManager.stopModelSwitch();
     // A Stop holds what is queued (except a send-now message), whichever kind of run it stopped.

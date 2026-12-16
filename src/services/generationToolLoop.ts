@@ -1579,14 +1579,18 @@ export async function runToolLoop(
   ctx: ToolLoopContext,
 ): Promise<ToolLoopOutcome> {
   const chatStore = useChatStore.getState();
-  const builtInSchemas = getToolsAsOpenAISchema(ctx.enabledToolIds);
-  const extSchemas = getToolExtensions()
-    .flatMap(e => e.getOpenAISchemas?.() ?? [])
-    .filter(
-      schema =>
-        ctx.assistantEnabled ||
-        !ASSISTANT_TOOL_NAMES.has(schema?.function?.name),
-    );
+  const offered = (always: boolean) =>
+    getToolExtensions()
+      .filter(e => !!e.alwaysOffered === always)
+      .flatMap(e => e.getOpenAISchemas?.() ?? [])
+      .filter(
+        schema =>
+          ctx.assistantEnabled ||
+          !ASSISTANT_TOOL_NAMES.has(schema?.function?.name),
+      );
+  // Always-offered extension tools are kept with the built-in ones; only the rest are routed.
+  const builtInSchemas = [...getToolsAsOpenAISchema(ctx.enabledToolIds), ...offered(true)];
+  const extSchemas = offered(false);
 
   const effectiveSchemas = await selectEffectiveSchemas(
     ctx,

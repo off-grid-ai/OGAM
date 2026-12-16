@@ -1,0 +1,221 @@
+[
+ {
+  "id": "and-vault",
+  "name": "Vault list",
+  "group": "Vault",
+  "what": "A [test] login in the Vault.",
+  "file": "screens/and-vault.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-vault.jpg"
+   }
+  ]
+ },
+ {
+  "id": "and-item",
+  "name": "Item",
+  "group": "Vault",
+  "what": "The item page gains Share.",
+  "file": "screens/and-item.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-item.jpg"
+   }
+  ]
+ },
+ {
+  "id": "and-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Pick how long the link lives; a passphrase is on by default for logins.",
+  "file": "screens/and-share.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-share.jpg"
+   }
+  ],
+  "step": "share"
+ },
+ {
+  "id": "and-sealing",
+  "name": "Sealing",
+  "group": "Vault",
+  "what": "The spinner keeps turning while the passphrase is stretched.",
+  "file": "screens/and-sealing.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-sealing.jpg"
+   }
+  ]
+ },
+ {
+  "id": "and-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "The link and its passphrase, with advice to send them apart.",
+  "file": "screens/and-link.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-link.jpg"
+   }
+  ],
+  "step": "link"
+ },
+ {
+  "id": "and-shared",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Paste a link to open it; links you sent, with take back.",
+  "file": "screens/and-shared.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-shared.jpg"
+   }
+  ],
+  "step": "panel"
+ },
+ {
+  "id": "and-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "The sent list empties once a link is taken back.",
+  "file": "screens/and-taken-back.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-taken-back.jpg"
+   }
+  ],
+  "step": "taken-back"
+ },
+ {
+  "id": "and-paste",
+  "name": "Paste a link",
+  "group": "Vault",
+  "what": "A pasted link waits for Open.",
+  "file": "screens/and-paste.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-paste.jpg"
+   }
+  ]
+ },
+ {
+  "id": "and-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "A link opens once, so the app asks first.",
+  "file": "screens/and-confirm.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-confirm.jpg"
+   }
+  ],
+  "step": "confirm"
+ },
+ {
+  "id": "and-passphrase",
+  "name": "Passphrase",
+  "group": "Vault",
+  "what": "The sender's passphrase, sent another way.",
+  "file": "screens/and-passphrase.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-passphrase.jpg"
+   }
+  ]
+ },
+ {
+  "id": "and-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "A clear error; the share stays to try again.",
+  "file": "screens/and-wrong.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-wrong.jpg"
+   }
+  ],
+  "step": "wrong"
+ },
+ {
+  "id": "and-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "Title, site and username, never the password, before saving.",
+  "file": "screens/and-preview.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-preview.jpg"
+   }
+  ],
+  "step": "preview"
+ },
+ {
+  "id": "and-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "Saved as a new item; nothing replaced.",
+  "file": "screens/and-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-saved.jpg"
+   }
+  ],
+  "step": "saved"
+ },
+ {
+  "id": "and-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "The same link again: already opened, ask for a new one.",
+  "file": "screens/and-used-up.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/and-used-up.jpg"
+   }
+  ],
+  "step": "used-up"
+ }
+]

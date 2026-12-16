@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useStopTapGuard } from './useStopTapGuard';
 import { View, Text, TextInput, Animated, Platform, ActionSheetIOS } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
@@ -217,6 +218,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   onChooseModel,
 }) => {
   const { colors } = useTheme();
+  // Dictation switched off in Settings → Features: no mic in the composer.
+  const dictationOn = useFeatureOn('dictation');
+  const imagesOn = useFeatureOn('images');
+  const videoOn = useFeatureOn('video');
+  const assistantOn = useFeatureOn('assistant');
   const styles = useThemedStyles(createStyles);
   const [message, setMessage] = useState('');
   // The suggested next message for this chat, while it still follows the chat's last reply.
@@ -241,14 +247,17 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   // Focus draws light to the field (brand: its edge glows while you are inside it).
   const [isFocused, setIsFocused] = useState(false);
   const [localAssistantEnabled, setLocalAssistantEnabled] = useState(false);
-  const assistantEnabled = assistantSelected ?? localAssistantEnabled;
+  const assistantEnabled = assistantOn && (assistantSelected ?? localAssistantEnabled);
   const setAssistantEnabled = (selected: boolean) => {
     if (onAssistantSelectedChange) onAssistantSelectedChange(selected);
     else setLocalAssistantEnabled(selected);
   };
   const [assistantTransitioning, setAssistantTransitioning] = useState(false);
   const [assistantGateOpen, setAssistantGateOpen] = useState(false);
-  const [imageMode, setImageMode] = useState<ImageModeState>('auto');
+  const [chosenImageMode, setImageMode] = useState<ImageModeState>('auto');
+  // A mode whose feature was switched off in Settings › Features is no longer chosen.
+  const imageMode: ImageModeState =
+    (chosenImageMode === 'force' && !imagesOn) || (chosenImageMode === 'video' && !videoOn) ? 'auto' : chosenImageMode;
   // Image or video mode shows the styles for that kind; the chat remembers the one it chose.
   const styleKind = imageMode === 'force' ? 'image' : imageMode === 'video' ? 'video' : null;
   const styleChatKey = conversationId ?? NEW_CHAT_STYLE_KEY;
@@ -535,10 +544,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   useEffect(() => {
     if (!startMode || startedMode.current === startMode) return;
     startedMode.current = startMode;
+    if (startMode === 'video' ? !videoOn : !imagesOn) return;
     if (startMode === 'video') modeSwitches.current.video();
     // The image switch cycles auto → on → off: from auto, one press turns it on.
     else modeSwitches.current.image();
-  }, [startMode]);
+  }, [startMode, imagesOn, videoOn]);
 
   const handleVisionPress = () => {
     if (!supportsVision) {
@@ -737,7 +747,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     >
       <Icon name="square" size={16} color={colors.text} />
     </TouchableOpacity>
-  ) : (
+  ) : !dictationOn ? null : (
     <VoiceRecordButton
       isRecording={isRecording}
       isAvailable={voiceAvailable}
@@ -823,7 +833,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             />
           ) : (
             <>
-              <Button
+              {assistantOn ? <Button
                 title=""
                 variant="ghost"
                 size="small"
@@ -844,7 +854,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   strokeWidth={1.5}
                   color={assistantEnabled ? colors.primary : colors.textSecondary}
                 />}
-              />
+              /> : null}
               <TextInput
                 ref={inputRef}
                 testID="chat-input"

@@ -13,6 +13,10 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { NavigationContainer, type NavigationState } from '@react-navigation/native';
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
+import {
+  openPendingVaultAutofill,
+  startVaultAutofillEntry,
+} from './src/services/vaultAutofillEntry';
 import { startProCheckoutReturn } from './src/services/proCheckout';
 import { AliveProvider } from './src/components/AliveProvider';
 import { AppNavigator } from './src/navigation';
@@ -29,6 +33,8 @@ import { useDebugLogsStore } from './src/stores/debugLogsStore';
 import { initDebugLogFile, appendDebugLine, stopDebugLogFile } from './src/utils/debugLogFile';
 import { startStartupMemoryProbe } from './src/services/startupMemoryProbe';
 import { loadProFeatures } from './src/bootstrap/loadProFeatures';
+import { registerToolExtension } from './src/services/tools/extensions';
+import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
@@ -56,11 +62,16 @@ import {
 import { featureSnapshot } from './src/services/analytics/featureSnapshot';
 import { usageSnapshot } from './src/services/analytics/usageSnapshot';
 import { startEnginePacks } from './src/services/enginePacks';
+import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
+import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
+import { AppUpdateSheet } from './src/components/AppUpdateSheet';
 
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
 let stopAnalytics: (() => void) | null = null;
+/** The app-update listeners one startup registered; a rerun of startup removes them first. */
+let stopUpdates: (() => void) | null = null;
 // Every build mirrors logger output into the in-app Debug Logs viewer and the size-capped log
 // file, so Report a problem carries a trace from a store build too. Log lines hold metadata only,
 // never chat content (docs/ANALYTICS.md, Report a problem). The console stays dev-only (logger.ts).
@@ -166,16 +177,17 @@ function App() {
   const AppRoot = useSlot(SLOTS.appRoot);
   const applyPendingProRedirect = useProExpiryRedirect();
   // "Improve" from another app's selection menu or Share sheet.
-  useEffect(
-    () =>
-      startScribeEntry({
-        isReady: () => appNavigationRef.isReady(),
-        navigate: (name, params) =>
-          (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
-        hasRoute: name => getRegisteredScreens().some(screen => screen.name === name),
-      }),
-    [],
-  );
+  useEffect(() => {
+    // Requests from outside the app (Scribe's Improve, Vault AutoFill on Android) open their screens.
+    const outside = {
+      isReady: () => appNavigationRef.isReady(),
+      navigate: (name: string, params?: object) =>
+        (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
+      hasRoute: (name: string) => getRegisteredScreens().some(screen => screen.name === name),
+    };
+    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside)];
+    return () => stops.forEach(stop => stop());
+  }, []);
   // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.
   useEffect(
     () =>
@@ -330,6 +342,8 @@ function App() {
     try {
       // Models a previous "check for new models" saved. Reads the cache only; off the boot gate.
       initModelCatalog();
+      // The assistant can set skills (and, with Pro, connectors) up from chat after a Set it up.
+      registerToolExtension(selfSetupExtension);
 
       // Ensure persisted download metadata is loaded before restore logic reads it.
       logger.log('[BOOT] app store hydrate');
@@ -429,6 +443,15 @@ function App() {
       // Off the boot gate; it never throws, and iOS does nothing here.
       startEnginePacks();
 
+      // A newer JS bundle downloads in the background and runs from the next launch (all builds);
+      // a whole new version comes as our own APK (website, GitHub) or through Google Play.
+      checkOtaUpdate(__DEV__ ? null : otaClient).catch(logger.warn); // never throws
+      if (generation === startupGeneration.current) {
+        stopUpdates?.();
+        const stops = [startAppUpdates(), startPlayUpdates()];
+        stopUpdates = () => stops.forEach(stop => stop());
+      }
+
       // Reconcile downloaded Whisper models against disk at startup. presentModelIds
       // isn't persisted (the filesystem is the source of truth), so it rehydrates
       // empty — without this scan a freshly launched app shows an already-installed
@@ -464,6 +487,8 @@ function App() {
       stopNetworkReconnectWatcher();
       stopAnalytics?.();
       stopAnalytics = null;
+      stopUpdates?.();
+      stopUpdates = null;
     };
   }, [initializeApp]);
 
@@ -512,6 +537,7 @@ function App() {
           onReady={() => {
             applyPendingProRedirect();
             openPendingImprove().catch(() => undefined);
+            openPendingVaultAutofill().catch(() => undefined);
             trackScreen(appNavigationRef.getCurrentRoute()?.name);
           }}
           onStateChange={state => {
@@ -552,6 +578,7 @@ function App() {
           <AppNavigator />
         </NavigationContainer>
         <AnalyticsConsentPrompt />
+        <AppUpdateSheet />
         <ShareCardHost />
         </React.Fragment>
         {__DEV__ && showSyncStatusBar ? <DevSyncStrip /> : null}

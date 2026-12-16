@@ -49,7 +49,18 @@ export function decide(input: {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   installed?: Record<string, string | undefined>;
   patch?: string | null;
+  /** Entry points the app imports that the release no longer exports. */
+  dropped?: DroppedImport[];
 }): Decision;
+export interface DroppedImport {
+  spec: string;
+  file: string;
+}
+export function droppedImports(
+  name: string,
+  exportsMap: Record<string, unknown> | undefined | null,
+  imports: DroppedImport[],
+): DroppedImport[];
 export function patchFileName(pkg: string, version: string): string;
 export function mavenRelease(metadataXml: string): string | null;
 export function gradlePin(gradle: string, group: string, artifact: string): string | null;

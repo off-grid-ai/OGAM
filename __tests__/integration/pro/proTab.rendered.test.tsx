@@ -23,6 +23,10 @@ it('lists the Pro features; without Pro one opens its page in the guide', async 
   await view.findByTestId('pro-tab-screen');
   expect(view.getByTestId('pro-tab-phone-vault')).toBeTruthy();
   expect(view.getByTestId('pro-tab-phone-video')).toBeTruthy();
+  // What your computer knows has its rows too: to-dos, people and things, and the day.
+  for (const id of ['phone-actions', 'phone-entities', 'phone-day']) {
+    expect(view.getByTestId(`pro-tab-${id}`)).toBeTruthy();
+  }
 
   rtl.fireEvent.press(view.getByTestId('pro-tab-phone-vault'));
   await view.findByTestId('guide-topic-screen');

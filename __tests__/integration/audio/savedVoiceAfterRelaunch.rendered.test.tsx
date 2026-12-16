@@ -16,11 +16,12 @@
  * rendered surface, so this test reads it off the native useTextToSpeech leaf (the sanctioned audio
  * exception): each load records the voice file it was configured with, each stream the text it spoke.
  */
-import { launchVoiceApp } from '../../harness/proHarness';
+import { bootVoiceAppOnce, launchVoiceApp } from '../../harness/proHarness';
 
 jest.unmock('@react-navigation/native');
 // Each test boots the whole app twice; on a busy machine the first one runs past the 10 s default.
 jest.setTimeout(30000);
+beforeAll(bootVoiceAppOnce, 180_000);
 
 interface TtsRuntimeRecord {
   /** Voice file each live (preventLoad=false) runtime load was configured with, e.g. "am_michael". */

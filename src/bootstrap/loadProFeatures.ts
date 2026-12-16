@@ -10,6 +10,7 @@ import {
 } from '../services/proLicenseService';
 import { proEntitlementLifecycle } from '../services/proEntitlementLifecycle';
 import { selectHasProAccess } from '../stores/proAccessSlice';
+import { setVaultAutofillEnabled } from '../services/vaultAutofill';
 
 export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
   let pro: any;
@@ -81,6 +82,9 @@ export async function loadProFeatures(isPro?: boolean): Promise<boolean> {
   if (!active || !admitted) {
     // Sync stays reachable on purpose even here: claiming a seat again, by key or from a paired device,
     // goes through the mesh runtime, so tearing it down would strand a deactivated device with no way back.
+    // Vault autofill is a paid feature that lives outside the app (the system's AutoFill): Pro lapsing
+    // while the app was closed must still take it back, and empty the logins the system was shown.
+    setVaultAutofillEnabled(false).catch(logger.warn);
     return false; // every other paid feature stays dormant
   }
 

@@ -35,6 +35,7 @@ export type RootStackParamList = {
   DeviceInfo: undefined;
   StorageSettings: undefined;
   SearchModel: undefined;
+  FeaturesSettings: undefined;
   SecuritySettings: undefined;
   EngineUpdates: undefined;
   Sync: undefined;

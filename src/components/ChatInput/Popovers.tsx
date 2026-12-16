@@ -8,6 +8,7 @@ import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../theme';
 import { ImageModeState } from '../../types';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useAppStore } from '../../stores';
 import { triggerHaptic } from '../../utils/haptics';
 import { TYPOGRAPHY } from '../../constants';
@@ -136,6 +137,8 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
   onMcpPress,
 }) => {
   const { colors, shadows } = useTheme();
+  const imagesOn = useFeatureOn('images');
+  const videoOn = useFeatureOn('video');
   const thinkingEnabled = useAppStore(state => state.settings.thinkingEnabled);
   const reasoningBudget = useAppStore(state => state.settings.reasoningBudget);
   const maxTokens = useAppStore(state => state.settings.maxTokens);
@@ -200,6 +203,7 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
                 },
               ]}
             >
+              {imagesOn ? (
               <TouchableOpacity
                 testID="quick-image-mode"
                 style={popoverStyles.row}
@@ -222,7 +226,9 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
                   label={imgBadge.label}
                 />
               </TouchableOpacity>
+              ) : null}
 
+              {videoOn ? (
               <TouchableOpacity
                 testID="quick-video-mode"
                 disabled={!onVideoModeToggle}
@@ -247,6 +253,7 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
                 </Text>
                 <QuickBadge tone={imageMode === 'video' ? 'on' : 'off'} label={imageMode === 'video' ? 'ON' : 'OFF'} />
               </TouchableOpacity>
+              ) : null}
 
               {supportsThinking && (
                 <TouchableOpacity

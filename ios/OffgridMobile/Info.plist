@@ -189,5 +189,23 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).video.*</string>
 	</array>
+	<!-- Over-the-air JS updates (hot-updater): the RSA key bundles must be signed with, and the release channel. -->
+	<key>HOT_UPDATER_PUBLIC_KEY</key>
+	<string>-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqH4pqdpoCokZ4xud7xJg
+UCuGCqeCYml5Xdm+oyj13HNd7RRNu2jMNvMm3AZ2CfmozVPVq0h0g5oeysHEzgaH
+enPyLQjFFY76ae3awq2l9fYciSrnZq46nqL5ODGlKaEcMhJ8RDSQAPO2UxF9oY4g
+XIJbQNRDx+i3qv0M6a4jdQEgsLiF2abdxgqY/ZS8oTT4UiLdpYVNdIupueAOuAva
+3rL7JXAw3spmaBsAQ6+lnALm1T/u4ON57kC/yvTQMcQnOseGp5ZCMZ5INF/cqQoh
+pDGIKo098ofuIsqZ9S/xgbYPzzeI5yk3tWSJkXJue/dTdEex9dLlOxsGinadrQrx
+xFc85w2TRgP3xciL9gHxaFpixjAJA/To7xqCtJQ/bX7YrAS9F5JP8x5JJzyKQ4Bn
+tXY6g8K0RAYL5WEu0brAn/Ff3XQtNu3akFcSRURxCnNRUjg0KDNx8Z+muQT6k8Iy
+lmWw6JRr2o6tw2H2pIzr5NLuHChWut9ZqNpPyrZ3p/Ngm37AHq9Rlrw8rKBsI3OE
+sNUypTo4hs5vv30Cjt2OGC1wZ1uw/rzbXdjens41ncZ3zePkQvRLT/BP+oHiW/kU
+EHdH+Jn/qP4uB9eihg8ArYbjAyAFbSSPXNWY1ZOcIeKpz+/Ty2hdqr1xgk4cmLCs
+GPPjO+VSiaOVtEeaxx2lcQcCAwEAAQ==
+-----END PUBLIC KEY-----</string>
+	<key>HOT_UPDATER_CHANNEL</key>
+	<string>production</string>
 </dict>
 </plist>

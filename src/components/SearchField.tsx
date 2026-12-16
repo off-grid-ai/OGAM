@@ -14,6 +14,7 @@ export interface SearchFieldProps {
   /** Spoken label of the clear button, e.g. "Clear chat search". */
   clearLabel?: string;
   onSubmitEditing?: () => void;
+  autoFocus?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -25,7 +26,7 @@ export interface SearchFieldProps {
 // A 44 pt frame around the 16 pt clear glyph, pulled back so the field keeps its height.
 const CLEAR_FRAME = { width: 44, height: 44, margin: -14, alignItems: 'center' as const, justifyContent: 'center' as const };
 
-export const SearchField: React.FC<SearchFieldProps> = ({ value, onChangeText, placeholder, clearLabel = 'Clear search', onSubmitEditing, testID, style }) => {
+export const SearchField: React.FC<SearchFieldProps> = ({ value, onChangeText, placeholder, clearLabel = 'Clear search', onSubmitEditing, autoFocus, testID, style }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
@@ -47,6 +48,7 @@ export const SearchField: React.FC<SearchFieldProps> = ({ value, onChangeText, p
         autoCorrect={false}
         returnKeyType="search"
         onSubmitEditing={onSubmitEditing}
+        autoFocus={autoFocus}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         testID={testID}

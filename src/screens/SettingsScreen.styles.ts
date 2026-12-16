@@ -56,6 +56,12 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  // One line under a page's header: what its list does.
+  pageLead: {
+    ...TYPOGRAPHY.bodySmall,
+    color: colors.textSecondary,
+    marginBottom: SPACING.lg,
+  },
   navSection: {
     ...cardSurface(colors),
     marginBottom: SPACING.lg,
@@ -79,6 +85,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginRight: SPACING.md,
   },
   navItemContent: { flex: 1 },
+  navItemSwitch: { marginLeft: SPACING.md },
   navItemTitle: {
     ...TYPOGRAPHY.body,
     fontWeight: '400' as const,

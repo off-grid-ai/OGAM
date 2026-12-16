@@ -1,4 +1,6 @@
 import { activeLocale, t } from '@offgrid/i18n';
+import { skillForMessage } from '../../services/selfSetup/skillStore';
+import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
@@ -70,7 +72,11 @@ import {
   imagesNotDeletedAlert,
 } from '../../services/chatImageCleanup';
 import { ModelReadyOutcome, ensureReadyOrAlert } from './modelReadiness';
-import { describeTurnStatus } from '@offgrid/rag/documents';
+import {
+  describeTurnStatus,
+  FULL_SENTENCES_INSTRUCTION,
+  isCitationsOnly,
+} from '@offgrid/rag/documents';
 import {
   prepareTurnDocuments,
   turnSources,
@@ -92,6 +98,7 @@ import {
   suggestNextMessage,
 } from '../../services/nextMessageSuggestion';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
+import { isFeatureOn } from '../../hooks/useFeatureSwitch';
 type SetState<T> = Dispatch<SetStateAction<T>>;
 const FALLBACK_RECENT_MESSAGE_COUNT = 2;
 
@@ -348,20 +355,27 @@ async function resolveTurnKind(
     imageEnabled?: boolean;
   },
 ): Promise<TurnKind> {
+  // Images or Video switched off in Settings › Features: that kind of turn is answered in text.
+  const imagesOn = isFeatureOn('images');
+  const videoOn = isFeatureOn('video');
+  if (input.recordedKind === 'image' && !imagesOn) return 'text';
+  if (input.recordedKind === 'video' && !videoOn) return 'text';
   if (input.recordedKind) return input.recordedKind; // replay: the recorded fact wins
-  if (input.forceVideoMode) return 'video';
+  if (input.forceVideoMode && videoOn) return 'video';
   if (input.imageEnabled === false) return 'text'; // image route explicitly disabled for this turn
   // "Create a video of…" makes a video in auto mode, as "draw a…" makes an image. Checked before the
   // image rule, which would read "make a video of a sunset scene" as a picture. Manual mode leaves it
   // to the video toggle, and free builds (no video) fall through to the image/text rule.
   if (
     deps.settings.imageGenerationMode !== 'manual' &&
+    videoOn &&
     videoSeam.available() &&
     isVideoRequest(input.text)
   ) {
     logger.log('[ROUTE-SM] → video: the message asks for a video');
     return 'video';
   }
+  if (!imagesOn) return 'text';
   return (await shouldRouteToImageGenerationFn(
     deps,
     input.text,
@@ -738,8 +752,10 @@ async function generateWithCompactionRetry(
  * rebuilt for this question (whole when it fits the time this phone takes to read it, otherwise
  * ranked passages per file). The status line says what the turn is doing until the model starts.
  * Token estimates can run short of the real tokenizer, so a prompt that does not fit is retried once
- * with less document text. Send and resend both run through here, so both answer from the same
- * documents and both keep their [S#] links.
+ * with less document text. A reply that is only [S#] tags (a small model can answer "[S1], [S3]")
+ * says nothing, and left in the chat the next answer copies it: it is dropped and asked once more,
+ * in sentences. Send and resend both run through here, so both answer from the same documents and
+ * both keep their [S#] links.
  */
 async function generateWithTurnDocuments(opts: {
   conversationId: string;
@@ -752,7 +768,10 @@ async function generateWithTurnDocuments(opts: {
   generate: (documents: TurnDocuments | null) => Promise<boolean>;
 }): Promise<boolean> {
   const status = useDocumentTurnStatusStore.getState();
-  const run = async (documentScale?: number): Promise<boolean> => {
+  const run = async (
+    documentScale?: number,
+    instruction?: string,
+  ): Promise<boolean> => {
     let documents: TurnDocuments | null;
     try {
       documents = await prepareTurnDocuments({
@@ -773,6 +792,12 @@ async function generateWithTurnDocuments(opts: {
     } finally {
       status.set(opts.conversationId, null);
     }
+    if (instruction)
+      documents = {
+        stable: documents?.stable ?? '',
+        turn: documents?.turn ? `${documents.turn}\n\n${instruction}` : instruction,
+        sources: documents?.sources ?? [],
+      };
     return opts.generate(documents);
   };
   let stopped: boolean;
@@ -785,6 +810,20 @@ async function generateWithTurnDocuments(opts: {
     )
       throw error;
     stopped = await run(0.75);
+  }
+  const reply = useChatStore
+    .getState()
+    .conversations.find(c => c.id === opts.conversationId)
+    ?.messages.at(-1);
+  if (
+    !stopped &&
+    !generationService.wasAborted() &&
+    reply?.role === 'assistant' &&
+    isCitationsOnly(reply.content)
+  ) {
+    logger.warn('[ChatGen] Reply was only source tags; asking once more');
+    useChatStore.getState().deleteMessage(opts.conversationId, reply.id);
+    stopped = await run(undefined, FULL_SENTENCES_INSTRUCTION);
   }
   attachDocumentSources(opts.conversationId, turnSources(opts.conversationId));
   return stopped;
@@ -840,6 +879,17 @@ function resolveToolsAndPrompt(
   );
   return { enabledTools, rawPrompt, localToolSupport };
 }
+/** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
+function withSkill(prompt: string, messageText: string): string {
+  const skill = skillForMessage(messageText);
+  const withIt = skill ? `${prompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}` : prompt;
+  // The app already shows the card for a connector this message asks for: the reply points at it.
+  const offer = connectorOfferFor(messageText);
+  return offer
+    ? `${withIt}\n\nThe app is showing a card under your reply to add the ${offer.name} connector. In one short line, tell the person to tap Set it up to add it. Do not say you cannot add it.`
+    : withIt;
+}
+
 export async function startGenerationFn(
   deps: GenerationDeps,
   call: StartGenerationCall,
@@ -881,7 +931,7 @@ export async function startGenerationFn(
     conversation,
     messageText,
   );
-  let basePrompt = rawPrompt;
+  let basePrompt = withSkill(rawPrompt, messageText);
 
   // In voice/audio mode the pro audio feature augments the prompt for spoken
   // output. No-op (returns undefined) in free builds.
@@ -1408,6 +1458,12 @@ async function sendTurn(
   }
   // Vision gate (shared with resend): never send an image to a model that can't do vision.
   if (blockedImageForNonVisionModel(deps, attachments)) return 'sent';
+  // Asked to add a connector Pro knows: the card shows at once, beside the reply.
+  offerConnectorFromMessage(text)
+    .then(done => {
+      if (done) deps.setAlertState(showAlert('Connectors', done));
+    })
+    .catch(err => logger.warn('[selfSetup] connector offer failed', err));
   callHook(HOOKS.audioStop); // stop stale TTS on the new turn (not a streaming-flag effect — see useChatScreen)
   await modelResidencyManager.reclaimSttForGeneration(); // free idle Whisper before LLM+TTS so they don't OOM on tight devices
   const targetConversationId =

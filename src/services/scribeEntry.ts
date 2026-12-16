@@ -6,6 +6,7 @@ import {
   Platform,
 } from 'react-native';
 import logger from '../utils/logger';
+import { appSettled, type OutsideRequestNavigator } from '../utils/appSettled';
 import { useAppStore } from '../stores/appStore';
 
 /**
@@ -26,12 +27,7 @@ interface ScribeEntryNative {
 }
 
 /** The app's navigator, handed in by App so this service never imports the navigation layer. */
-export interface ImproveNavigator {
-  isReady(): boolean;
-  navigate(name: string, params?: object): void;
-  /** Whether a screen is registered: Improve is Pro, so without Pro it is not. */
-  hasRoute(name: string): boolean;
-}
+export type ImproveNavigator = OutsideRequestNavigator;
 
 const native: ScribeEntryNative | undefined = NativeModules.ScribeEntryModule;
 /**
@@ -39,11 +35,6 @@ const native: ScribeEntryNative | undefined = NativeModules.ScribeEntryModule;
  * (dev, release) it opens the one it belongs to. `offgrid://improve` still works.
  */
 const IMPROVE_URL = /^[a-z][a-z0-9+.-]*:\/\/improve(?:[/?#]|$)/i;
-/**
- * iOS is still bringing the app in when it reports `active`. A screen pushed then never finishes
- * its transition, and the stack stops taking touches: Back, the swipe and every button go dead.
- */
-const SETTLE_MS = 400;
 let current: string | null = null;
 /** iOS: a request that came in a link, waiting for the navigator. */
 let waiting: ImproveRequest | null = null;
@@ -74,19 +65,6 @@ function holdLinked(url: string | null): boolean {
   return true;
 }
 
-/** Resolves once the app is in front and done arriving. */
-async function settled(): Promise<void> {
-  if (AppState.currentState !== 'active') {
-    await new Promise<void>(resolve => {
-      const sub = AppState.addEventListener('change', state => {
-        if (state !== 'active') return;
-        sub.remove();
-        resolve();
-      });
-    });
-  }
-  await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
-}
 let navigator: ImproveNavigator | null = null;
 
 /** Show the waiting request, if any. Safe to call often: each request is taken once. */
@@ -105,13 +83,13 @@ export async function openPendingImprove(): Promise<void> {
   const navigate = navigator.navigate.bind(navigator);
   if (!navigator.hasRoute('ScribeImprove')) {
     await native.finish(request.id, null);
-    await settled();
+    await appSettled();
     // Without Pro, Scribe's own guide page: it says what Improve does and has Get Pro.
     navigate('GuideTopic', { id: 'phone-improve' });
     return;
   }
   current = request.id;
-  await settled();
+  await appSettled();
   // From outside the app, Improve opens in place: no push animation for iOS to leave half done.
   navigate('ScribeImprove', { text: request.text, apply: request.apply, entry: 'outside' });
 }

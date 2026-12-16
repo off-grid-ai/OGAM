@@ -45,6 +45,8 @@ const i18nPackagePath = path.resolve(sharedRoot, 'packages/i18n');
 const featuresPackagePath = path.resolve(sharedRoot, 'packages/features');
 // @offgrid/failures: why something failed, as one plain line and one next step (every product).
 const failuresPackagePath = path.resolve(sharedRoot, 'packages/failures');
+// @offgrid/self-setup: the rules and card words for setup changes the assistant makes (both apps).
+const selfSetupPackagePath = path.resolve(sharedRoot, 'packages/self-setup');
 const i18nJsxRuntimes = {
   'react/jsx-runtime': path.resolve(i18nPackagePath, 'dist/jsx-runtime.cjs'),
   'react/jsx-dev-runtime': path.resolve(i18nPackagePath, 'dist/jsx-dev-runtime.cjs'),
@@ -95,6 +97,7 @@ const config = {
     i18nPackagePath,
     featuresPackagePath,
     failuresPackagePath,
+    selfSetupPackagePath,
     sharedNodeModulesPath,
     ...linkedNodeModulesPaths,
   ],
@@ -140,6 +143,7 @@ const config = {
       '@offgrid/i18n': path.resolve(i18nPackagePath, 'dist/index.cjs'),
       '@offgrid/features': path.resolve(featuresPackagePath, 'dist/index.js'),
       '@offgrid/failures': path.resolve(failuresPackagePath, 'dist/index.js'),
+      '@offgrid/self-setup': path.resolve(selfSetupPackagePath, 'dist/index.js'),
       // @offgrid/sync owns this dependency in its package manifest. Metro still needs the
       // out-of-root file dependency mapped to a watched, built CommonJS entry.
       '@offgrid/automation': path.resolve(automationPackagePath, 'dist/index.js'),
