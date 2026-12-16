@@ -34,13 +34,13 @@ function installRelay(): Relay {
   (global as any).fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
     const path = url.replace('https://getoffgridai.co', '');
     if (init.body) bodies.push(String(init.body));
-    if (path === '/api/share' && init.method === 'POST') {
+    if (path === '/api/share/' && init.method === 'POST') {
       const { envelope, days } = JSON.parse(String(init.body));
       const id = `phone${String(n++).padStart(17, '0')}`;
       store.set(id, { envelope, revoke: `token-${id}` });
       return reply(201, { id, revokeToken: `token-${id}`, expiresAt: Date.now() + days * 86_400_000 });
     }
-    const id = path.replace('/api/share/', '');
+    const id = path.match(/^\/api\/share\/([^/]+)\/$/)?.[1] ?? '';
     const held = store.get(id);
     if (!held) return reply(404, { error: 'gone' });
     if (init.method === 'POST') {
