@@ -21,7 +21,7 @@ const KEY = 'ogk-test-phone-key';
 const COMPUTER = 'Studio Mac';
 const SCREEN = { id: 'obs:1', title: 'Lease, page 4', snippet: 'The lease deposit is protected', kind: 'screen', source: 'Preview', timestamp: 1 };
 const PERSON = { id: 'ent:1', title: 'Priya Nair', snippet: 'Letting agent for the lease', kind: 'entity', source: 'People', timestamp: 1 };
-const ACTION = { id: 'act:1', title: 'Send the lease', snippet: 'Send the lease', kind: 'action', source: 'To-dos', timestamp: 1 };
+const ACTION = { id: 'act:1', title: 'To-do', snippet: 'Send the lease', kind: 'action', source: 'To-do', timestamp: 1 };
 
 let device: EmbeddingDevice;
 let desktop: DesktopSearch | undefined;
