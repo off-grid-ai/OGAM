@@ -131,6 +131,8 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     const { view, rtl } = await launchReturningUser();
     await rtl.waitFor(() => expect(view.getByTestId('home-notes-card')).toBeTruthy());
     expect(view.getByTestId('home-gallery-card')).toBeTruthy();
+    expect(view.getByTestId('model-summary-image')).toBeTruthy();
+    expect(view.getByTestId('model-summary-video')).toBeTruthy();
 
     const flip = async (ids: string[], on: boolean) => {
       rtl.fireEvent.press(view.getByTestId('settings-tab'));
@@ -147,8 +149,12 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.queryByTestId('home-notes-card')).toBeNull();
     expect(view.getByTestId('home-gallery-card')).toBeTruthy();
 
+    expect(view.queryByTestId('model-summary-image')).toBeNull();
+    expect(view.getByTestId('model-summary-video')).toBeTruthy();
+
     await flip(['video'], false);
     expect(view.queryByTestId('home-gallery-card')).toBeNull();
+    expect(view.queryByTestId('model-summary-video')).toBeNull();
 
     await flip(['notes', 'images', 'video'], true);
     expect(view.getByTestId('home-notes-card')).toBeTruthy();

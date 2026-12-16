@@ -9,6 +9,7 @@ import type { ThemeColors } from '../../theme';
 import { cardFill } from '../../theme/surface';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 import type { ModelRowLabels, ModelRowType } from './ModelsManagerSheet';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useWideLayout } from '../../hooks/useWideLayout';
 
 type Props = {
@@ -49,6 +50,10 @@ export const ModelsSummaryRow: React.FC<Props> = ({
   const styles = useThemedStyles(createStyles);
   // A wide window has room for every chip: they wrap onto a second line instead of scrolling off.
   const { wide } = useWideLayout();
+  // Images or Video switched off in Settings › Features: its chip goes with it.
+  const imagesOn = useFeatureOn('images');
+  const videoOn = useFeatureOn('video');
+  const kinds = TYPE_ICONS.filter(({ type }) => (type !== 'image' || imagesOn) && (type !== 'video' || videoOn));
 
   return (
     <ScrollView
@@ -72,7 +77,7 @@ export const ModelsSummaryRow: React.FC<Props> = ({
           <Text style={styles.chipText}>Models</Text>
         </View>
       </AnimatedPressable>
-      {TYPE_ICONS.map(({ type, icon, caption }) => {
+      {kinds.map(({ type, icon, caption }) => {
         const active = !!labels[type] && labels[type] !== '—';
         const count = counts?.[type];
         const isText = type === 'text';

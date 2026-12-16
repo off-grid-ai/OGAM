@@ -70,6 +70,12 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
   const off: Partial<Record<GuideOpen, boolean>> = {
     vault: !useFeatureOn('vault'),
     improve: !useFeatureOn('scribe'),
+    images: !useFeatureOn('images'),
+    video: !useFeatureOn('video'),
+    notes: !useFeatureOn('notes'),
+    clipboard: !useFeatureOn('clipboard'),
+    day: !useFeatureOn('day'),
+    assistant: !useFeatureOn('assistant'),
   };
   const registered: Record<string, boolean> = {
     Notes: useHasRegisteredScreen('Notes'),
