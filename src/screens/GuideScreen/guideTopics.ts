@@ -91,20 +91,29 @@ const MEDIA: Record<string, GuideMedia> = {
   },
   'phone-voice': VOICE,
   computer: DAY,
-  // The Assistant is talking on the phone. Actions, Entities and Day show what the computer knows,
-  // so their pictures are the computer's own screens (the desktop guide shots).
+  // The Assistant is talking on the phone.
   'phone-assistant': VOICE,
+  // The phone's own screens, with made-up people and to-dos.
   'phone-actions': {
-    dark: require('../../assets/guide/actions-dark.webp'),
-    light: require('../../assets/guide/actions-light.webp'),
-    aspect: 1760 / 1137,
+    dark: require('../../assets/guide/phone-todos-dark.webp'),
+    light: require('../../assets/guide/phone-todos-light.webp'),
+    aspect: 600 / 802,
   },
   'phone-entities': {
-    dark: require('../../assets/guide/entities-dark.webp'),
-    light: require('../../assets/guide/entities-light.webp'),
-    aspect: 1760 / 1137,
+    dark: require('../../assets/guide/phone-person-dark.webp'),
+    light: require('../../assets/guide/phone-person-light.webp'),
+    aspect: 600 / 802,
   },
-  'phone-day': DAY,
+  'phone-day': {
+    dark: require('../../assets/guide/phone-day-dark.webp'),
+    light: require('../../assets/guide/phone-day-light.webp'),
+    aspect: 600 / 802,
+  },
+  'phone-search': {
+    dark: require('../../assets/guide/phone-search-dark.webp'),
+    light: require('../../assets/guide/phone-search-light.webp'),
+    aspect: 600 / 802,
+  },
   extension: {
     dark: require('../../assets/guide/extension-dark.webp'),
     light: require('../../assets/guide/extension-light.webp'),
