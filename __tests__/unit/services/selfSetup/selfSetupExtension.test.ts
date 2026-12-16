@@ -3,7 +3,7 @@
  * taps Set it up on the card. The card store, skill store and shared rules are real; AsyncStorage
  * is the jest in-memory mock.
  */
-import { selfSetupExtension, setSetupConnectorsPort, type SetupConnectorsPort } from '../../../../src/services/selfSetup/selfSetupExtension';
+import { connectorOfferFor, offerConnectorFromMessage, selfSetupExtension, setSetupConnectorsPort, type SetupConnectorsPort } from '../../../../src/services/selfSetup/selfSetupExtension';
 import { answerSetupAsk, declineSetupAsks, useSetupAsks } from '../../../../src/services/selfSetup/setupAsks';
 import { listPhoneSkills, skillForMessage, useSkillStore } from '../../../../src/services/selfSetup/skillStore';
 
@@ -33,6 +33,7 @@ function connectors(ok = true): SetupConnectorsPort & { rows: { name: string; ur
       rows.splice(i, 1);
       return true;
     },
+    known: () => [{ name: 'Notion', url: 'https://mcp.notion.com/mcp' }],
   };
 }
 
@@ -136,5 +137,58 @@ describe('phone self setup', () => {
     expect(useSkillStore.getState().remove('nope')).toBe(false);
     expect(skillForMessage('hello')).toBeNull();
     expect(skillForMessage('/unknown x')).toBeNull();
+  });
+
+  describe('a message that asks for a known connector', () => {
+    it('shows the card from the app, and Set it up adds it', async () => {
+      const port = connectors();
+      setSetupConnectorsPort(port);
+      const pending = offerConnectorFromMessage('Add the Notion connector so you can read my pages');
+      await Promise.resolve();
+      const ask = useSetupAsks.getState().asks[0];
+      expect(ask.title).toBe('Add the Notion connector');
+      answerSetupAsk(ask.id, true);
+      expect(await pending).toBe('Added Notion. It offers 3 tools.');
+      expect(port.rows).toEqual([{ name: 'Notion', url: 'https://mcp.notion.com/mcp' }]);
+    });
+
+    it('Not now changes nothing', async () => {
+      const port = connectors();
+      setSetupConnectorsPort(port);
+      const pending = offerConnectorFromMessage('connect notion');
+      await Promise.resolve();
+      answerSetupAsk(useSetupAsks.getState().asks[0].id, false);
+      expect(await pending).toBeNull();
+      expect(port.rows).toEqual([]);
+    });
+
+    it('names the connector the reply should point at, and none once it is added', () => {
+      const port = connectors();
+      setSetupConnectorsPort(port);
+      expect(connectorOfferFor('please connect Notion')?.name).toBe('Notion');
+      port.rows.push({ name: 'Notion', url: 'https://mcp.notion.com/mcp' });
+      expect(connectorOfferFor('please connect Notion')).toBeUndefined();
+    });
+
+    it('offers nothing for an unknown name, an added one, or without Pro', async () => {
+      expect(await offerConnectorFromMessage('Add the Notion connector')).toBeNull();
+      const port = connectors();
+      setSetupConnectorsPort(port);
+      expect(await offerConnectorFromMessage('Add the Docs connector')).toBeNull();
+      port.rows.push({ name: 'Notion', url: 'https://mcp.notion.com/mcp' });
+      expect(await offerConnectorFromMessage('Add Notion')).toBeNull();
+      expect(useSetupAsks.getState().asks).toEqual([]);
+    });
+
+    it('the model asking for the same card while it is open does not show a second one', async () => {
+      setSetupConnectorsPort(connectors());
+      const first = offerConnectorFromMessage('Add Notion');
+      await Promise.resolve();
+      const out = await selfSetupExtension.execute(call('add_connector', { name: 'Notion', url: 'https://mcp.notion.com/mcp' }));
+      expect(out.content).toBe('The person already has this card open. Wait for their answer.');
+      expect(useSetupAsks.getState().asks).toHaveLength(1);
+      declineSetupAsks();
+      expect(await first).toBeNull();
+    });
   });
 });

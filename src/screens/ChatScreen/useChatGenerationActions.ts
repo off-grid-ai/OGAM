@@ -1,5 +1,6 @@
 import { activeLocale, t } from '@offgrid/i18n';
 import { skillForMessage } from '../../services/selfSetup/skillStore';
+import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
@@ -873,7 +874,12 @@ function resolveToolsAndPrompt(
 /** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
 function withSkill(prompt: string, messageText: string): string {
   const skill = skillForMessage(messageText);
-  return skill ? `${prompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}` : prompt;
+  const withIt = skill ? `${prompt}\n\nUse the ${skill.skill.name} skill for this message:\n${skill.skill.instructions}` : prompt;
+  // The app already shows the card for a connector this message asks for: the reply points at it.
+  const offer = connectorOfferFor(messageText);
+  return offer
+    ? `${withIt}\n\nThe app is showing a card under your reply to add the ${offer.name} connector. In one short line, tell the person to tap Set it up to add it. Do not say you cannot add it.`
+    : withIt;
 }
 
 export async function startGenerationFn(
@@ -1444,6 +1450,12 @@ async function sendTurn(
   }
   // Vision gate (shared with resend): never send an image to a model that can't do vision.
   if (blockedImageForNonVisionModel(deps, attachments)) return 'sent';
+  // Asked to add a connector Pro knows: the card shows at once, beside the reply.
+  offerConnectorFromMessage(text)
+    .then(done => {
+      if (done) deps.setAlertState(showAlert('Connectors', done));
+    })
+    .catch(err => logger.warn('[selfSetup] connector offer failed', err));
   callHook(HOOKS.audioStop); // stop stale TTS on the new turn (not a streaming-flag effect — see useChatScreen)
   await modelResidencyManager.reclaimSttForGeneration(); // free idle Whisper before LLM+TTS so they don't OOM on tight devices
   const targetConversationId =

@@ -4,6 +4,7 @@
 
 import {
   checkSetupChange,
+  connectorRequest,
   describeSetupChange,
   isSelfSetupTool,
   selfSetupToolSchemas,
@@ -11,7 +12,7 @@ import {
 } from '@offgrid/self-setup';
 import type { ToolExtension } from '../tools/extensions';
 import type { ToolCall, ToolResult } from '../tools/types';
-import { askOnPhone } from './setupAsks';
+import { askOnPhone, useSetupAsks } from './setupAsks';
 import { listPhoneSkills, useSkillStore } from './skillStore';
 
 /** Connectors, when Pro is on: Pro owns the store and the sign-in. */
@@ -20,6 +21,8 @@ export interface SetupConnectorsPort {
   /** Add it and connect once; the sign-in opens in the browser when the server needs one. */
   add(c: { name: string; url: string }): Promise<{ ok: boolean; tools: number; error?: string }>;
   remove(name: string): boolean;
+  /** Connectors Pro knows the address of; a message naming one offers the card from the app. */
+  known?(): { name: string; url: string }[];
 }
 
 let connectorsPort: SetupConnectorsPort | null = null;
@@ -70,6 +73,28 @@ async function apply(change: SetupChange): Promise<string> {
   }
 }
 
+/** The known connector this message asks to add, not added yet; undefined without Pro. */
+export function connectorOfferFor(message: string): { name: string; url: string } | undefined {
+  const port = connectorsPort;
+  if (!port?.known) return undefined;
+  return connectorRequest(message, port.known(), name => port.list().some(c => same(c.name, name)));
+}
+
+/**
+ * The person asked, in their own words, to add a connector Pro knows: offer the card from the app,
+ * so a small model that never calls add_connector still gets them there. Resolves to what happened
+ * after Set it up, or null when nothing was offered or they said Not now.
+ */
+export async function offerConnectorFromMessage(message: string): Promise<string | null> {
+  const pick = connectorOfferFor(message);
+  if (!pick) return null;
+  const change = { kind: 'add_connector' as const, name: pick.name, url: pick.url };
+  const ask = describeSetupChange(change);
+  if (useSetupAsks.getState().asks.some(a => a.title === ask.title)) return null;
+  const yes = await askOnPhone(ask);
+  return yes ? apply(change) : null;
+}
+
 export const selfSetupExtension: ToolExtension = {
   id: 'self-setup',
   alwaysOffered: true,
@@ -99,7 +124,11 @@ export const selfSetupExtension: ToolExtension = {
     if (checked.value.kind.endsWith('_connector') && !connectorsPort) {
       return result(call, 'Connectors need Off Grid AI Pro on this phone.', started);
     }
-    const yes = await askOnPhone(describeSetupChange(checked.value));
+    const ask = describeSetupChange(checked.value);
+    if (useSetupAsks.getState().asks.some(a => a.title === ask.title)) {
+      return result(call, 'The person already has this card open. Wait for their answer.', started);
+    }
+    const yes = await askOnPhone(ask);
     if (!yes) return result(call, 'The person said no. Nothing changed.', started);
     return result(call, await apply(checked.value), started);
   },
