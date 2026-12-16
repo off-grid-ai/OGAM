@@ -61,6 +61,7 @@ export const SettingsFeatureSwitchesSection: React.FC<SettingsFeatureSwitchesSec
               <Text style={styles.navItemDesc} numberOfLines={2}>{t(feature.does)}</Text>
             </View>
             <AppSwitch
+              style={styles.navItemSwitch}
               accessibilityLabel={t(feature.name)}
               value={switches[feature.id]}
               onValueChange={on => setFeatureSwitch(feature.id, on)}

@@ -79,6 +79,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginRight: SPACING.md,
   },
   navItemContent: { flex: 1 },
+  navItemSwitch: { marginLeft: SPACING.md },
   navItemTitle: {
     ...TYPOGRAPHY.body,
     fontWeight: '400' as const,

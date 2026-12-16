@@ -10,6 +10,8 @@ import { useTheme } from '../theme';
  * while the switch was off (Remote Servers in dark mode, device 2026-11-05).
  */
 const DISABLED = { opacity: 0.4 };
+/** iOS's own switch pins itself to the top of its row; every row here centres it. */
+const CENTRED = { alignSelf: 'center' as const };
 
 export const AppSwitch: React.FC<Omit<SwitchProps, 'trackColor' | 'thumbColor' | 'ios_backgroundColor'>> = props => {
   const { colors } = useTheme();
@@ -18,7 +20,7 @@ export const AppSwitch: React.FC<Omit<SwitchProps, 'trackColor' | 'thumbColor' |
     <Switch
       {...props}
       // A disabled switch dims on every platform (Android kept full colour, so it looked usable).
-      style={[props.style, props.disabled && DISABLED]}
+      style={[CENTRED, props.style, props.disabled && DISABLED]}
       // On is a white knob on the emerald track on both phones; the TRACK says on. The dark knob read
       // as broken in four iOS hand tests, and on Android it drew black on green (hand test 2026-11-07).
       // Off on Android keeps a muted knob, since a white one vanishes on the light grey track.
