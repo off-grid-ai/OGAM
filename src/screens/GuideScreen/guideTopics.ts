@@ -35,6 +35,7 @@ export type GuideOpen =
   | 'actions'
   | 'entities'
   | 'day'
+  | 'search'
   /** Scribe, with a sentence to fix. */
   | 'improve';
 
@@ -66,6 +67,7 @@ const ICONS: Record<string, string> = {
   'phone-actions': 'check-square',
   'phone-entities': 'users',
   'phone-day': 'sun',
+  'phone-search': 'search',
   computer: 'monitor',
   extension: 'globe',
 };
@@ -165,6 +167,7 @@ const OPEN: Record<string, GuideOpen> = {
   'phone-actions': 'actions',
   'phone-entities': 'entities',
   'phone-day': 'day',
+  'phone-search': 'search',
 };
 
 /** Every topic this phone's guide shows, in page order within each group. */
