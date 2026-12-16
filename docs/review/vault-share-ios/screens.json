@@ -1,0 +1,210 @@
+[
+ {
+  "id": "ios-item",
+  "name": "Item",
+  "group": "Vault",
+  "what": "A [test] login with Share at the top.",
+  "file": "screens/ios-item.jpg",
+  "step": "item",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-item.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Expiry, and a passphrase on by default.",
+  "file": "screens/ios-share.jpg",
+  "step": "share",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-share.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-sealing",
+  "name": "Sealing",
+  "group": "Vault",
+  "what": "The spinner keeps turning while the link is sealed.",
+  "file": "screens/ios-sealing.jpg",
+  "step": "sealing",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-sealing.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "Link and passphrase, with the hint to send them apart.",
+  "file": "screens/ios-link.jpg",
+  "step": "link",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-link.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Open a link; links you sent.",
+  "file": "screens/ios-panel.jpg",
+  "step": "panel",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-panel.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-paste",
+  "name": "Paste",
+  "group": "Vault",
+  "what": "A pasted link waits for Open.",
+  "file": "screens/ios-paste.jpg",
+  "step": "paste",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-paste.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "Confirm before the one open.",
+  "file": "screens/ios-confirm.jpg",
+  "step": "confirm",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-confirm.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-passphrase",
+  "name": "Passphrase",
+  "group": "Vault",
+  "what": "Asks for the passphrase sent another way.",
+  "file": "screens/ios-passphrase.jpg",
+  "step": "passphrase",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-passphrase.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "Clear error, try again.",
+  "file": "screens/ios-wrong.jpg",
+  "step": "wrong",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-wrong.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "No password shown before saving.",
+  "file": "screens/ios-preview.jpg",
+  "step": "preview",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-preview.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "A new item; nothing replaced.",
+  "file": "screens/ios-saved.jpg",
+  "step": "saved",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-saved.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "Second open is refused; back to the paste box.",
+  "file": "screens/ios-used-up.jpg",
+  "step": "used-up",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-used-up.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "A link taken back leaves the list.",
+  "file": "screens/ios-taken-back.jpg",
+  "step": "taken-back",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T11:10:00Z",
+    "file": "screens/ios-taken-back.jpg"
+   }
+  ]
+ }
+]

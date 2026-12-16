@@ -106,6 +106,8 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="offgrid" android:host="oauth" />
             <data android:scheme="offgrid" android:host="pro" />
+            <!-- A Vault share link: offgrid://share/<id>#<key>, from the share page's "Open in Off Grid AI" -->
+            <data android:scheme="offgrid" android:host="share" />
         </intent-filter>
       </activity>
 
