@@ -1,0 +1,54 @@
+# One-off: the stable v0.0.130 code as Google Play's reinstated app, ai.offgridmobile.
+# Builds and keeps the signed AAB as a run artifact. It uploads nothing to any store and tags nothing.
+name: Play AAB for ai.offgridmobile (build only)
+on:
+  push:
+    branches: [play/ai-offgridmobile-0.0.130]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          fetch-depth: 0
+      - name: Only this workflow differs from v0.0.130
+        run: test "$(git diff --name-only v0.0.130 HEAD)" = ".github/workflows/play-ai-offgridmobile.yml"
+      - name: Read the pinned pro commit
+        id: pro_pin
+        run: echo "sha=$(git rev-parse HEAD:pro)" >> "$GITHUB_OUTPUT"
+      - name: Set up the workspace
+        uses: ./.github/actions/setup-mobile
+        with:
+          private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
+          pro-ref: ${{ steps.pro_pin.outputs.sha }}
+          shared-ref: 892d407eed0bad2de8295c2691df00af44b4dfad
+          save-caches: 'false'
+      - name: Set up the Android build
+        uses: ./.github/actions/setup-android
+        with:
+          ccache: release
+          save: 'false'
+      - name: Decode signing keystore
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+      - name: Build the signed AAB
+        env:
+          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_STORE_FILE: ${{ runner.temp }}/release.keystore
+          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          OFFGRID_NATIVE_JOBS: '3'
+        run: cd android && ./gradlew bundleRelease -PoffgridApplicationId=ai.offgridmobile
+      - name: Show the signer
+        run: keytool -printcert -jarfile android/app/build/outputs/bundle/release/app-release.aab | grep -m1 SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai.offgridmobile-0.0.130-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
