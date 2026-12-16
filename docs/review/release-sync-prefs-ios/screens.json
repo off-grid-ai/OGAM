@@ -115,14 +115,20 @@
   "id": "ios-setup-card",
   "name": "Asked to add a connector",
   "group": "Agents",
-  "what": "Before the fix (iPhone): the 2B model answered with words and no card. After the fix the app offers the card itself; see the Android shot of this step.",
-  "file": "screens/ios-setup-ask.jpg",
+  "what": "With the 2B on-phone model, asking to set up Linear shows the setup card at once; the reply says to tap Set it up.",
+  "file": "screens/ios-setup-card.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Before the fix",
     "at": "2026-12-15T04:29:35Z",
     "file": "screens/ios-setup-ask.jpg"
+   },
+   {
+    "v": 2,
+    "label": "App offers the card",
+    "at": "2026-12-16T04:05:31Z",
+    "file": "screens/ios-setup-card.jpg"
    }
   ],
   "step": "setup-card"
