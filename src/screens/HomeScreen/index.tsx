@@ -439,13 +439,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <SyncHomeCard
                   isUnlocked={isSyncUnlocked}
                   onOpen={openSync}
-                  onOpenClipboard={() =>
-                    isSyncUnlocked
-                      ? navigation.navigate('Clipboard' as never)
-                      : getPro('home-clipboard')
+                  onOpenClipboard={
+                    featureSwitches.clipboard
+                      ? () =>
+                          isSyncUnlocked
+                            ? navigation.navigate('Clipboard' as never)
+                            : getPro('home-clipboard')
+                      : undefined
                   }
                 />
               ) : null}
+              {/* Gallery holds what Images and Video made: it stays while either is on. */}
+              {featureSwitches.images || featureSwitches.video ? (
               <AnimatedPressable
                 style={styles.galleryCard}
                 onPress={() => navigation.navigate('Gallery')}
@@ -464,7 +469,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </AnimatedPressable>
-              {/* Notes is Pro: a row like its neighbours; without Pro the crown says why it opens the upgrade page. */}
+              ) : null}
+              {/* Notes is Pro: a row like its neighbours; without Pro the crown says why it opens the upgrade page.
+                  Switched off in Settings › Features, the row goes, like Vault's. */}
+              {featureSwitches.notes ? (
               <AnimatedPressable
                 style={styles.galleryCard}
                 onPress={() =>
@@ -487,6 +495,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 )}
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </AnimatedPressable>
+              ) : null}
               {/* Vault is Pro: the same row as Notes; without Pro the crown says why it opens the upgrade page. */}
               {featureSwitches.vault ? (
                 <AnimatedPressable

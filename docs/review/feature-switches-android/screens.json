@@ -1,0 +1,26 @@
+[
+ {
+  "id": "android-features-settings",
+  "name": "Settings \u203a Features",
+  "group": "Settings \u203a Features",
+  "what": "Every feature on the phone, each with its own switch and a line on what it does.",
+  "file": "screens/android-features-settings.jpg",
+  "step": "features-settings"
+ },
+ {
+  "id": "android-features-dictation-off",
+  "name": "Dictation switched off",
+  "group": "Settings \u203a Features",
+  "what": "The switch turns off at once.",
+  "file": "screens/android-features-dictation-off.jpg",
+  "step": "features-dictation-off"
+ },
+ {
+  "id": "android-dictation-off-chat",
+  "name": "Chat with Dictation off",
+  "group": "Settings \u203a Features",
+  "what": "The chat box has no mic; Voice mode, still on, keeps its button.",
+  "file": "screens/android-dictation-off-chat.jpg",
+  "step": "dictation-off-chat"
+ }
+]
