@@ -102,6 +102,12 @@ export async function launchVoiceApp(options: {
   };
 }
 
+/** Boot the voice app once and close it, so compiling the app is not on a journey's clock. See bootLicensedAppOnce. */
+export async function bootVoiceAppOnce(): Promise<void> {
+  const app = await launchVoiceApp();
+  await app.close();
+}
+
 /** A device already on the licence before the app starts, the way one paired weeks ago is. */
 export interface SavedInstallation {
   id: string;
