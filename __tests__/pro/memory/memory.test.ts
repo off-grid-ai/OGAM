@@ -5,16 +5,30 @@
  * Ours runs for real, Sync's state service included. Faked: SQLite (a real one kept in memory), the
  * sentence model handed to search (its port, MemoryEmbedder), and the phone's TCP module.
  */
-import { MEMORY_PERSON_ENTITY, MEMORY_SUMMARY_ENTITY, MEMORY_TODO_ENTITY } from '@offgrid/sync';
+import { MEMORY_DAY_ENTITY, MEMORY_PERSON_ENTITY, MEMORY_SUMMARY_ENTITY, MEMORY_TODO_ENTITY } from '@offgrid/sync';
 import {
   chatSummaryCount,
   isMemoryEntity,
+  listDays,
   listPeople,
+  listSuggestions,
   listTodos,
   memoryRecords,
+  peopleIn,
+  todosFor,
   useMemoryStore,
 } from '../../../pro/memory/memoryStore';
-import { addTodo, removeTodo, setTodoDone } from '../../../pro/memory/memoryService';
+import {
+  acceptTodo,
+  addTodo,
+  editTodo,
+  removeTodo,
+  restoreTodo,
+  setPersonType,
+  setTodoDone,
+  type MemoryMutationSink,
+} from '../../../pro/memory/memoryService';
+import { dueGroup, dueInWords, dueLabel, endOfDay, addDays, dayKey, dayLabel } from '../../../pro/memory/dueDate';
 import { resetMemoryVectors, searchMemory, type MemoryEmbedder } from '../../../pro/memory/memorySearch';
 import { createMemoryToolExtension, SEARCH_MEMORY_TOOL } from '../../../pro/memory/memoryToolExtension';
 
@@ -26,7 +40,11 @@ jest.mock('react-native-tcp-socket', () => {
   return { __esModule: true, default: createNativeTcpBoundary() };
 });
 
-const sink = () => ({ recordMutation: jest.fn() });
+/** Keeps what would go to your computer. */
+function sink(): MemoryMutationSink & { sent: Parameters<MemoryMutationSink['recordMutation']>[0][] } {
+  const sent: Parameters<MemoryMutationSink['recordMutation']>[0][] = [];
+  return { sent, recordMutation: mutation => void sent.push(mutation) };
+}
 
 /** A sentence model that maps text to word counts over a tiny vocabulary: same meaning, same vector. */
 function embedder(loaded = true): MemoryEmbedder & { embed: jest.Mock; load: jest.Mock } {
@@ -83,9 +101,7 @@ describe('phone memory', () => {
     const s = sink();
     const id = addTodo('  Call the bank ', { due: 'tomorrow', person: 'Ana' }, s);
     expect(listTodos()[0]).toMatchObject({ id, text: 'Call the bank', status: 'open', due: 'tomorrow', person: 'Ana' });
-    expect(s.recordMutation).toHaveBeenLastCalledWith(
-      expect.objectContaining({ entity: MEMORY_TODO_ENTITY, entityId: id, kind: 'put' }),
-    );
+    expect(s.sent.at(-1)).toMatchObject({ entity: MEMORY_TODO_ENTITY, entityId: id, kind: 'put' });
     const plain = addTodo('Plain', {}, s);
     expect(listTodos().find(t => t.id === plain)).toMatchObject({ due: null, person: null });
 
@@ -94,12 +110,101 @@ describe('phone memory', () => {
     setTodoDone(id, false, s);
     expect(listTodos().find(t => t.id === id)?.status).toBe('open');
 
-    removeTodo(id, s);
+    // Dismissed, not erased: your computer then knows not to suggest it again, and Undo has it back.
+    setTodoDone(id, true, s);
+    const was = removeTodo(id, s);
     expect(listTodos().find(t => t.id === id)).toBeUndefined();
-    expect(s.recordMutation).toHaveBeenLastCalledWith({ entity: MEMORY_TODO_ENTITY, entityId: id, kind: 'delete' });
+    expect(s.sent.at(-1)).toMatchObject({ entityId: id, kind: 'put', fields: { status: 'dismissed' } });
+    restoreTodo(id, was, s);
+    expect(listTodos().find(t => t.id === id)?.status).toBe('done');
 
     expect(() => addTodo('   ', {}, s)).toThrow(/needs some text/);
     expect(() => setTodoDone('gone', true, s)).toThrow(/no longer here/);
+  });
+
+  it('a day in the words of a to-do becomes its date', () => {
+    const tomorrow = addDays(new Date(), 1);
+    const id = addTodo('Call the bank tomorrow', {}, sink());
+    const todo = listTodos().find(t => t.id === id)!;
+    expect(dayKey(new Date(todo.dueAt!))).toBe(dayKey(tomorrow));
+    expect(dueLabel(todo)).toBe('Tomorrow');
+    expect(todo.due).toBe(dueInWords(todo.dueAt!));
+  });
+
+  it('edits what a to-do says, when it is due and who it is about, and keeps a date that is only words', () => {
+    const s = sink();
+    useMemoryStore.getState().put(MEMORY_TODO_ENTITY, 't', {
+      text: 'Send deck', status: 'open', due: 'after the launch', entity_name: 'Ana', source_app: 'Slack', priority: 'high',
+    });
+    editTodo('t', { text: ' Send the deck ', person: ' Priya ' }, s);
+    expect(listTodos()[0]).toMatchObject({ text: 'Send the deck', person: 'Priya', due: 'after the launch', dueAt: null });
+    expect(s.sent.at(-1)!.fields).toMatchObject({ source_app: 'Slack', priority: 'high' });
+
+    const friday = endOfDay(addDays(new Date(), 3));
+    editTodo('t', { text: 'Send the deck', person: '', dueAt: friday }, s);
+    expect(listTodos()[0]).toMatchObject({ person: null, dueAt: friday, due: dueInWords(friday) });
+    editTodo('t', { text: 'Send the deck', person: null, dueAt: null }, s);
+    expect(listTodos()[0]).toMatchObject({ due: null, dueAt: null });
+    expect(() => editTodo('t', { text: ' ', person: null }, s)).toThrow(/needs some text/);
+  });
+
+  it('a suggestion waits apart until you keep, edit or dismiss it', () => {
+    const store = useMemoryStore.getState();
+    for (const id of ['a', 'b', 'c']) store.put(MEMORY_TODO_ENTITY, id, { text: id, status: 'suggested', created_at: id.charCodeAt(0) });
+    expect(listSuggestions().map(t => t.id)).toEqual(['c', 'b', 'a']);
+    expect(listTodos()).toEqual([]);
+    acceptTodo('a', sink());
+    editTodo('b', { text: 'b, with Ana', person: 'Ana' }, sink());
+    expect(removeTodo('c', sink())).toBe('suggested');
+    expect(listSuggestions()).toEqual([]);
+    expect(listTodos().map(t => t.text).sort()).toEqual(['a', 'b, with Ana']);
+    restoreTodo('c', 'suggested', sink());
+    expect(listSuggestions().map(t => t.id)).toEqual(['c']);
+  });
+
+  it('corrects what kind of thing a name is, but never makes two of the same', () => {
+    const s = sink();
+    const store = useMemoryStore.getState();
+    store.put(MEMORY_PERSON_ENTITY, 'p', { name: 'Harbour', type: 'Person' });
+    store.put(MEMORY_PERSON_ENTITY, 'q', { name: 'harbour', type: 'Project' });
+    setPersonType('p', 'Company', s);
+    expect(listPeople().find(p => p.id === 'p')?.type).toBe('Company');
+    expect(s.sent).toHaveLength(1);
+    setPersonType('p', 'Company', s);
+    expect(s.sent).toHaveLength(1);
+    expect(() => setPersonType('p', 'Project', s)).toThrow(/already have one/);
+  });
+
+  it('knows whose to-dos are whose, which days were written up, and who a day names', () => {
+    const store = useMemoryStore.getState();
+    store.put(MEMORY_PERSON_ENTITY, 'p', { name: 'Priya Nair', type: 'Person' });
+    store.put(MEMORY_PERSON_ENTITY, 't', { name: 'Tom Becker', type: 'Person' });
+    store.put(MEMORY_PERSON_ENTITY, 'e', { name: 'Elm Street move', type: 'Project' });
+    store.put(MEMORY_TODO_ENTITY, '1', { text: 'Lease', status: 'open', entity_name: 'priya nair ' });
+    store.put(MEMORY_TODO_ENTITY, '2', { text: 'Quote', status: 'open', entity_name: 'Tom Becker' });
+    store.put(MEMORY_DAY_ENTITY, '20261210', { text: 'Older' });
+    store.put(MEMORY_DAY_ENTITY, '20261211', { text: 'Newer' });
+    store.put(MEMORY_DAY_ENTITY, 'nope', { text: 'Ignored' });
+    expect(todosFor('Priya Nair').map(t => t.id)).toEqual(['1']);
+    expect(listDays().map(d => d.key)).toEqual([20261211, 20261210]);
+    // A first name is enough for a person, inside another word it is not; a project needs its whole name.
+    const text = 'The tomato soup was late. Asked Tom, then Priya, about Elm Street.';
+    expect(peopleIn(text, listPeople()).map(p => p.name)).toEqual(['Tom Becker', 'Priya Nair']);
+  });
+
+  it('says when something is due the way a person would', () => {
+    const now = new Date(2026, 11, 16, 10).getTime();
+    const at = (day: number, hour?: number) => hour === undefined ? endOfDay(new Date(2026, 11, day)) : new Date(2026, 11, day, hour).getTime();
+    const label = (dueAt: number) => dueLabel({ due: null, dueAt }, now);
+    expect([label(at(16)), label(at(17)), label(at(15))]).toEqual(['Today', 'Tomorrow', 'Yesterday']);
+    expect(label(at(16, 17))).toMatch(/^Today, /);
+    expect(label(at(21))).toBe(dueInWords(at(21)));
+    expect(dueLabel({ due: 'after the launch', dueAt: null }, now)).toBe('after the launch');
+    const group = (dueAt: number | null) => dueGroup({ dueAt }, now);
+    // Due at eight this morning is still today's, not overdue.
+    expect([group(at(15)), group(at(16, 8)), group(at(17)), group(null)]).toEqual(['overdue', 'today', 'later', 'none']);
+    expect(dayKey(new Date(2026, 11, 11))).toBe(20261211);
+    expect(dayLabel(20261211)).toMatch(/11/);
   });
 
   it('a to-do with no sink given uses Sync itself', async () => {
