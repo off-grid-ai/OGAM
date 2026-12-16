@@ -35,7 +35,7 @@ jest.mock('react-native-fs', () => {
   return { __esModule: true, default: boundary.module, ...boundary.module };
 });
 
-const SETTINGS_ROUTES = ['ModelSettings', 'RemoteServers', 'SecuritySettings', 'DeviceInfo', 'StorageSettings'];
+const SETTINGS_ROUTES = ['ModelSettings', 'RemoteServers', 'FeaturesSettings', 'SecuritySettings', 'DeviceInfo', 'StorageSettings'];
 
 const renderSettings = () =>
   render(
@@ -124,6 +124,7 @@ describe('SettingsScreen', () => {
 
   it.each([
     ['Remote servers', 'RemoteServers'],
+    ['Features', 'FeaturesSettings'],
     ['Security', 'SecuritySettings'],
     ['Device information', 'DeviceInfo'],
     ['Storage', 'StorageSettings'],

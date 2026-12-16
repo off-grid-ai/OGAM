@@ -37,6 +37,7 @@ import {
   DeviceInfoScreen,
   StorageSettingsScreen,
   SearchModelScreen,
+  FeaturesSettingsScreen,
   SecuritySettingsScreen,
   EngineUpdatesScreen,
   GalleryScreen,
@@ -295,6 +296,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="DeviceInfo" component={DeviceInfoScreen} />
         <RootStack.Screen name="StorageSettings" component={StorageSettingsScreen} />
         <RootStack.Screen name="SearchModel" component={SearchModelScreen} />
+        <RootStack.Screen name="FeaturesSettings" component={FeaturesSettingsScreen} />
         <RootStack.Screen name="SecuritySettings" component={SecuritySettingsScreen} />
         <RootStack.Screen name="EngineUpdates" component={EngineUpdatesScreen} />
         <RootStack.Screen

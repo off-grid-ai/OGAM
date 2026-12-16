@@ -114,6 +114,20 @@ describe('Day on the phone', () => {
     expect(order).toEqual([`day-${today}`, 'day-20200101']);
   });
 
+  it('opens To-dos and People, with how many each holds', async () => {
+    const store = useMemoryStore.getState();
+    store.put(MEMORY_TODO_ENTITY, 'a', { text: 'Pay rent', status: 'open' });
+    store.put(MEMORY_TODO_ENTITY, 'b', { text: 'Old one', status: 'done' });
+    store.put(MEMORY_PERSON_ENTITY, 'p', { name: 'Priya', type: 'Person' });
+    for (const [link, route, count] of [['day-open-todos', 'Actions', '1 open'], ['day-open-people', 'Entities', '1 people and things']]) {
+      const screen = render(withNavigatorRoutes(<DayScreen />, { openedFrom: 'Pro', destinations: ['Actions', 'Entities'] }));
+      expect(await screen.findByText(count)).toBeTruthy();
+      fireEvent.press(screen.getByTestId(link));
+      expect(await screen.findByTestId(`route-${route}`)).toBeTruthy();
+      screen.unmount();
+    }
+  });
+
   it('says the computer writes the day when there is none', () => {
     const screen = inNav(<DayScreen />);
     expect(screen.getByTestId('day-empty')).toBeTruthy();

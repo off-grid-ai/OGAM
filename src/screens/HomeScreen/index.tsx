@@ -111,6 +111,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const notesUnlocked = useHasRegisteredScreen('Notes');
   // Vault is Pro too, reached the same way.
   const vaultUnlocked = useHasRegisteredScreen('Vault');
+  // Day, with To-dos and People one tap further from it.
+  const dayUnlocked = useHasRegisteredScreen('Day');
   // Turned off in Settings: its card is gone, upgrade offer included.
   const featureSwitches = useAppStore(s => s.featureSwitches);
   const isProActive = useIsProActive();
@@ -448,6 +450,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                       : undefined
                   }
                 />
+              ) : null}
+              {/* Day is the way in to what your computer knows: To-dos and People open from it. Pro, like Notes. */}
+              {featureSwitches.day ? (
+                <AnimatedPressable
+                  style={styles.galleryCard}
+                  onPress={() =>
+                    dayUnlocked
+                      ? navigation.navigate('Day' as never)
+                      : getPro('home-day')
+                  }
+                  hapticType="selection"
+                  testID="home-day-card"
+                  accessibilityRole="button"
+                  accessibilityLabel={dayUnlocked ? 'Your day' : 'Your day, part of Off Grid AI Pro'}
+                >
+                  <Icon name="sun" size={18} color={colors.textSecondary} />
+                  <View style={styles.galleryCardInfo}>
+                    <Text style={styles.galleryCardTitle}>Your day</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={1}>What you did, your to-dos and people.</Text>
+                  </View>
+                  {dayUnlocked ? null : (
+                    <IconMC name="crown" size={14} color={colors.textMuted} />
+                  )}
+                  <Icon name="chevron-right" size={16} color={colors.textMuted} />
+                </AnimatedPressable>
               ) : null}
               {/* Gallery holds what Images and Video made: it stays while either is on. */}
               {featureSwitches.images || featureSwitches.video ? (

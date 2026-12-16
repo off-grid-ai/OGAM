@@ -51,6 +51,20 @@ async function launchReturningUser(stored: Record<string, unknown> = {}) {
   return { view, rtl, AsyncStorage };
 }
 
+/** Settings → Features, as a person gets there. */
+async function openFeatures(view: any, rtl: any) {
+  rtl.fireEvent.press(view.getByTestId('settings-tab'));
+  rtl.fireEvent.press(await rtl.waitFor(() => view.getByTestId('open-features-settings')));
+  await rtl.waitFor(() => expect(view.getByTestId('settings-feature-switches')).toBeTruthy());
+}
+
+/** Back to Settings, then Home. */
+async function goHome(view: any, rtl: any) {
+  rtl.fireEvent.press(view.getByTestId('features-settings-back'));
+  await rtl.waitFor(() => expect(view.queryByTestId('settings-feature-switches')).toBeNull());
+  rtl.fireEvent.press(view.getByTestId('home-tab'));
+}
+
 describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => {
   it('both start on; turning each off hides it on Home and is kept on disk', async () => {
     const { view, rtl, AsyncStorage } = await launchReturningUser();
@@ -60,7 +74,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.getByTestId('feature-showcase-improve')).toBeTruthy();
     expect(view.getByTestId('feature-showcase-vault')).toBeTruthy();
 
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     const vault = await rtl.waitFor(() => view.getByTestId('feature-switch-vault'));
     const scribe = view.getByTestId('feature-switch-scribe');
     expect(isOn(vault)).toBe(true);
@@ -68,15 +82,15 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
     rtl.fireEvent(vault, 'valueChange', false);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-vault'))).toBe(false));
-    rtl.fireEvent.press(view.getByTestId('home-tab'));
+    await goHome(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-improve')).toBeTruthy());
     expect(view.queryByTestId('home-vault-card')).toBeNull();
     expect(view.queryByTestId('feature-showcase-vault')).toBeNull();
 
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     rtl.fireEvent(await rtl.waitFor(() => view.getByTestId('feature-switch-scribe')), 'valueChange', false);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-scribe'))).toBe(false));
-    rtl.fireEvent.press(view.getByTestId('home-tab'));
+    await goHome(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
     expect(view.queryByTestId('feature-showcase-improve')).toBeNull();
 
@@ -89,9 +103,9 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     });
 
     // Back on: the row returns.
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     rtl.fireEvent(await rtl.waitFor(() => view.getByTestId('feature-switch-vault')), 'valueChange', true);
-    rtl.fireEvent.press(view.getByTestId('home-tab'));
+    await goHome(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('home-vault-card')).toBeTruthy());
     view.unmount();
   });
@@ -103,7 +117,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.queryByTestId('home-vault-card')).toBeNull();
     expect(view.queryByTestId('feature-showcase-vault')).toBeNull();
 
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-vault'))).toBe(false));
     expect(isOn(view.getByTestId('feature-switch-scribe'))).toBe(true);
     view.unmount();
@@ -113,7 +127,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     const { view, rtl } = await launchReturningUser();
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-speech')).toBeTruthy());
 
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     for (const id of ['dictation', 'voiceMode', 'scribe', 'vault', 'clipboard', 'notes', 'day', 'images', 'video', 'assistant']) {
       expect(await rtl.waitFor(() => view.getByTestId(`feature-switch-${id}`))).toBeTruthy();
     }
@@ -121,9 +135,19 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.queryByTestId('feature-switch-meetings')).toBeNull();
 
     rtl.fireEvent(view.getByTestId('feature-switch-dictation'), 'valueChange', false);
-    rtl.fireEvent.press(view.getByTestId('home-tab'));
+    await goHome(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
     expect(view.queryByTestId('feature-showcase-speech')).toBeNull();
+    view.unmount();
+  });
+
+  it('Day off takes Your day off Home', async () => {
+    const { view, rtl } = await launchReturningUser();
+    await rtl.waitFor(() => expect(view.getByTestId('home-day-card')).toBeTruthy());
+    await openFeatures(view, rtl);
+    rtl.fireEvent(view.getByTestId('feature-switch-day'), 'valueChange', false);
+    await goHome(view, rtl);
+    await rtl.waitFor(() => expect(view.queryByTestId('home-day-card')).toBeNull());
     view.unmount();
   });
 
@@ -135,12 +159,12 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.getByTestId('model-summary-video')).toBeTruthy();
 
     const flip = async (ids: string[], on: boolean) => {
-      rtl.fireEvent.press(view.getByTestId('settings-tab'));
+      await openFeatures(view, rtl);
       for (const id of ids) {
         rtl.fireEvent(await rtl.waitFor(() => view.getByTestId(`feature-switch-${id}`)), 'valueChange', on);
         await rtl.waitFor(() => expect(isOn(view.getByTestId(`feature-switch-${id}`))).toBe(on));
       }
-      rtl.fireEvent.press(view.getByTestId('home-tab'));
+      await goHome(view, rtl);
       await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
     };
 
@@ -165,7 +189,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
   it("a paired device's later flip wins here; an older one does not", async () => {
     const { view, rtl } = await launchReturningUser();
     const { useAppStore } = require('../../../src/stores/appStore');
-    rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    await openFeatures(view, rtl);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-clipboard'))).toBe(true));
 
     rtl.act(() => useAppStore.getState().setFeatureSwitch('notes', false));
