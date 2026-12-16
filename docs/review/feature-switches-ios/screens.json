@@ -1,9 +1,17 @@
 [
  {
+  "id": "ios-settings-features-row",
+  "name": "Settings, with Features as one row",
+  "group": "Settings › Features",
+  "what": "Features is one row in Settings; the switches are on their own screen.",
+  "file": "screens/ios-settings-features-row.jpg",
+  "step": "settings-features-row"
+ },
+ {
   "id": "ios-features-settings",
   "name": "Settings › Features",
   "group": "Settings › Features",
-  "what": "Every feature on the phone, each with its own switch and a line on what it does.",
+  "what": "Its own screen: every feature on the phone, each with its own switch and a line on what it does.",
   "file": "screens/ios-features-settings.jpg",
   "step": "features-settings"
  },

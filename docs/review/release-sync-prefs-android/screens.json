@@ -76,6 +76,46 @@
   "step": "memory-day-empty"
  },
  {
+  "group": "To-dos and people",
+  "id": "android-memory-todos-filled",
+  "name": "To-dos, filled",
+  "what": "Your to-dos, the next one due first, done ones last.",
+  "file": "screens/android-memory-todos-filled.jpg",
+  "step": "memory-todos-filled"
+ },
+ {
+  "group": "To-dos and people",
+  "id": "android-memory-people-filled",
+  "name": "People, filled",
+  "what": "The people, companies and projects your computer knows, with a line on each.",
+  "file": "screens/android-memory-people-filled.jpg",
+  "step": "memory-people-filled"
+ },
+ {
+  "group": "To-dos and people",
+  "id": "android-memory-home-row",
+  "name": "Your day on Home",
+  "what": "One row on Home opens Day; To-dos and People are one tap further. Switched off in Features, the row goes.",
+  "file": "screens/android-memory-home-row.jpg",
+  "step": "memory-home-row"
+ },
+ {
+  "group": "To-dos and people",
+  "id": "android-memory-day-filled",
+  "name": "Day, filled",
+  "what": "Your day as your computer wrote it up, what is due today, and To-dos and People one tap away.",
+  "file": "screens/android-memory-day-filled.jpg",
+  "step": "memory-day-filled"
+ },
+ {
+  "group": "To-dos and people",
+  "id": "android-memory-pro-tab-filled",
+  "name": "Pro tab: To-dos, People and Day",
+  "what": "Each row opens its screen.",
+  "file": "screens/android-memory-pro-tab-filled.jpg",
+  "step": "pro-tab-memory"
+ },
+ {
   "id": "android-vault-autofill",
   "name": "Vault: use it for AutoFill",
   "group": "Vault",
