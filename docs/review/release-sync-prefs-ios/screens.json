@@ -115,12 +115,12 @@
   "id": "ios-setup-card",
   "name": "Asked to add a connector",
   "group": "Agents",
-  "what": "With the 2B on-phone model, asking to add the Docs connector gets a plain answer, not the setup card.",
+  "what": "Before the fix (iPhone): the 2B model answered with words and no card. After the fix the app offers the card itself; see the Android shot of this step.",
   "file": "screens/ios-setup-ask.jpg",
   "versions": [
    {
     "v": 1,
-    "label": "New",
+    "label": "Before the fix",
     "at": "2026-12-15T04:29:35Z",
     "file": "screens/ios-setup-ask.jpg"
    }
