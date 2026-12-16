@@ -1,0 +1,34 @@
+[
+ {
+  "id": "ios-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "Every feature on the phone, each with its own switch and a line on what it does.",
+  "file": "screens/ios-features-settings.jpg",
+  "step": "features-settings"
+ },
+ {
+  "id": "ios-features-off",
+  "name": "Dictation, Images and Video switched off",
+  "group": "Settings › Features",
+  "what": "Each switch turns off at once.",
+  "file": "screens/ios-features-off.jpg",
+  "step": "features-dictation-off"
+ },
+ {
+  "id": "ios-home-features-off",
+  "name": "Home with Images and Video off",
+  "group": "Settings › Features",
+  "what": "No Image or Video chip, no picture or clip card, and no Gallery row.",
+  "file": "screens/ios-home-features-off.jpg",
+  "step": "home-features-off"
+ },
+ {
+  "id": "ios-chat-features-off",
+  "name": "Chat with Dictation, Images, Video and Assistant off",
+  "group": "Settings › Features",
+  "what": "The chat box has no mic and no Assistant, and its settings offer no Image or Video mode. \"Draw a…\" is answered in text.",
+  "file": "screens/ios-chat-features-off.jpg",
+  "step": "dictation-off-chat"
+ }
+]
