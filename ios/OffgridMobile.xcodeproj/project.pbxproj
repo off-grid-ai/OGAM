@@ -884,7 +884,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.dev.VaultAutofill;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -912,7 +912,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -945,7 +945,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -971,7 +971,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ImproveShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.dev.ImproveShare;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -998,7 +998,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.VaultAutofill;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1194,7 +1194,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ImproveShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.ImproveShare;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1217,7 +1217,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BundledModelDownloader/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.BundledModel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1240,7 +1240,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BundledModelDownloader/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.0.130;
+				MARKETING_VERSION = 0.0.132;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.offgridmobile.dev.BundledModel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
