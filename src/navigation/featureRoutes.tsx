@@ -14,8 +14,6 @@ const FEATURE_BY_ROUTE: Readonly<Record<string, SwitchableFeature>> = {
   Vault: 'vault',
   VaultItem: 'vault',
   ScribeImprove: 'scribe',
-  Actions: 'day',
-  Entities: 'day',
   Day: 'day',
 };
 

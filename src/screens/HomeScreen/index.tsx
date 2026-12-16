@@ -3,6 +3,7 @@ import { useOpenScribe } from '../../hooks/useOpenScribe';
 import { useAppStore } from '../../stores/appStore';
 import React, { useCallback, useEffect } from 'react';
 import { View, Text, Image, Linking } from 'react-native';
+import { msg, t } from '@offgrid/i18n';
 import { OFF_GRID_DESKTOP_URL } from '../../constants';
 import { withUtm } from '../../utils/utm';
 import Animated from 'react-native-reanimated';
@@ -70,6 +71,14 @@ const BoostShownOnFocus: React.FC<{ shown: boolean }> = ({ shown }) => {
   return null;
 };
 
+/** Home's ways in to what your computer knows. */
+const SEARCH_ROW = { screen: 'Search', offer: 'home-search', icon: 'search', title: msg('Search'), about: msg('Your computer, chats, notes and to-dos.'), testID: 'home-search-card' };
+const DAY_ROW = { screen: 'Day', offer: 'home-day', icon: 'sun', title: msg('Your day'), about: msg('What you did, your to-dos and people.'), testID: 'home-day-card' };
+const DAY_OFF_ROWS = [
+  { screen: 'Actions', offer: 'home-todos', icon: 'check-square', title: msg('To-dos'), about: msg('What you said you would do.'), testID: 'home-todos-card' },
+  { screen: 'Entities', offer: 'home-people', icon: 'users', title: msg('People'), about: msg('People, companies and projects you work with.'), testID: 'home-people-card' },
+];
+
 type HomeScreenProps = {
   navigation: HomeScreenNavigationProp;
 };
@@ -111,10 +120,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const notesUnlocked = useHasRegisteredScreen('Notes');
   // Vault is Pro too, reached the same way.
   const vaultUnlocked = useHasRegisteredScreen('Vault');
-  // Day, with To-dos and People one tap further from it.
-  const dayUnlocked = useHasRegisteredScreen('Day');
+  // Search, Day, To-dos and People come together.
+  const memoryUnlocked = useHasRegisteredScreen('Day');
   // Turned off in Settings: its card is gone, upgrade offer included.
   const featureSwitches = useAppStore(s => s.featureSwitches);
+  // To-dos and People open from Day. With Day off they need their own way in.
+  const memoryRows = featureSwitches.day
+    ? [SEARCH_ROW, DAY_ROW]
+    : [SEARCH_ROW, ...DAY_OFF_ROWS];
   const isProActive = useIsProActive();
   const openProTools = useOpenProTools();
 
@@ -451,31 +464,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   }
                 />
               ) : null}
-              {/* Day is the way in to what your computer knows: To-dos and People open from it. Pro, like Notes. */}
-              {featureSwitches.day ? (
+              {/* What your computer knows, all Pro, like Notes. */}
+              {memoryRows.map(row => (
                 <AnimatedPressable
+                  key={row.screen}
                   style={styles.galleryCard}
                   onPress={() =>
-                    dayUnlocked
-                      ? navigation.navigate('Day' as never)
-                      : getPro('home-day')
+                    memoryUnlocked
+                      ? navigation.navigate(row.screen as never)
+                      : getPro(row.offer)
                   }
                   hapticType="selection"
-                  testID="home-day-card"
+                  testID={row.testID}
                   accessibilityRole="button"
-                  accessibilityLabel={dayUnlocked ? 'Your day' : 'Your day, part of Off Grid AI Pro'}
+                  accessibilityLabel={memoryUnlocked ? t(row.title) : t('{0}, part of Off Grid AI Pro', t(row.title))}
                 >
-                  <Icon name="sun" size={18} color={colors.textSecondary} />
+                  <Icon name={row.icon} size={18} color={colors.textSecondary} />
                   <View style={styles.galleryCardInfo}>
-                    <Text style={styles.galleryCardTitle}>Your day</Text>
-                    <Text style={styles.galleryCardMeta} numberOfLines={1}>What you did, your to-dos and people.</Text>
+                    <Text style={styles.galleryCardTitle}>{row.title}</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={1}>{row.about}</Text>
                   </View>
-                  {dayUnlocked ? null : (
+                  {memoryUnlocked ? null : (
                     <IconMC name="crown" size={14} color={colors.textMuted} />
                   )}
                   <Icon name="chevron-right" size={16} color={colors.textMuted} />
                 </AnimatedPressable>
-              ) : null}
+              ))}
               {/* Gallery holds what Images and Video made: it stays while either is on. */}
               {featureSwitches.images || featureSwitches.video ? (
               <AnimatedPressable

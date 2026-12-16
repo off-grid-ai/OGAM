@@ -23,7 +23,7 @@ interface Props {
 }
 
 /** Why the computer gave no results, and the one step that fixes it (null: no step on the phone). */
-function problem(
+export function computerSearchProblem(
   outcome: Exclude<RemoteSearchOutcome, { status: 'ok' }>,
   name: string,
 ): { line: string; action: 'retry' | 'key' | null } {
@@ -66,7 +66,7 @@ export const PairedComputerResults: React.FC<Props> = ({
         />
       ));
   } else {
-    const { line, action } = problem(outcome, computer.name);
+    const { line, action } = computerSearchProblem(outcome, computer.name);
     body = (
       <View style={styles.problem} testID="computer-search-problem">
         <Text style={[styles.line, styles.problemLine]}>{line}</Text>
