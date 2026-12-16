@@ -98,6 +98,7 @@ import {
   suggestNextMessage,
 } from '../../services/nextMessageSuggestion';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
+import { isFeatureOn } from '../../hooks/useFeatureSwitch';
 type SetState<T> = Dispatch<SetStateAction<T>>;
 const FALLBACK_RECENT_MESSAGE_COUNT = 2;
 
@@ -354,20 +355,27 @@ async function resolveTurnKind(
     imageEnabled?: boolean;
   },
 ): Promise<TurnKind> {
+  // Images or Video switched off in Settings › Features: that kind of turn is answered in text.
+  const imagesOn = isFeatureOn('images');
+  const videoOn = isFeatureOn('video');
+  if (input.recordedKind === 'image' && !imagesOn) return 'text';
+  if (input.recordedKind === 'video' && !videoOn) return 'text';
   if (input.recordedKind) return input.recordedKind; // replay: the recorded fact wins
-  if (input.forceVideoMode) return 'video';
+  if (input.forceVideoMode && videoOn) return 'video';
   if (input.imageEnabled === false) return 'text'; // image route explicitly disabled for this turn
   // "Create a video of…" makes a video in auto mode, as "draw a…" makes an image. Checked before the
   // image rule, which would read "make a video of a sunset scene" as a picture. Manual mode leaves it
   // to the video toggle, and free builds (no video) fall through to the image/text rule.
   if (
     deps.settings.imageGenerationMode !== 'manual' &&
+    videoOn &&
     videoSeam.available() &&
     isVideoRequest(input.text)
   ) {
     logger.log('[ROUTE-SM] → video: the message asks for a video');
     return 'video';
   }
+  if (!imagesOn) return 'text';
   return (await shouldRouteToImageGenerationFn(
     deps,
     input.text,
