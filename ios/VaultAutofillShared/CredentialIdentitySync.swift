@@ -12,7 +12,7 @@ enum CredentialIdentitySync {
     if identities.isEmpty {
       try await store.removeAllCredentialIdentities()
     } else {
-      try await store.replaceCredentialIdentities(identities.map(\.passwordIdentity))
+      try await store.replaceCredentialIdentities(identities.compactMap(\.systemIdentity))
     }
   }
 
@@ -22,10 +22,13 @@ enum CredentialIdentitySync {
 }
 
 extension AutofillIdentity {
-  var passwordIdentity: ASPasswordCredentialIdentity {
-    ASPasswordCredentialIdentity(
-      serviceIdentifier: ASCredentialServiceIdentifier(identifier: domain, type: .domain),
-      user: user,
-      recordIdentifier: recordId)
+  /// A password, or a one-time code (iOS 18 on; before that, nil).
+  var systemIdentity: (any ASCredentialIdentity)? {
+    let service = ASCredentialServiceIdentifier(identifier: domain, type: .domain)
+    guard isCode else {
+      return ASPasswordCredentialIdentity(serviceIdentifier: service, user: user, recordIdentifier: recordId)
+    }
+    guard #available(iOS 18.0, *) else { return nil }
+    return ASOneTimeCodeCredentialIdentity(serviceIdentifier: service, label: user, recordIdentifier: recordId)
   }
 }

@@ -1,5 +1,6 @@
 package ai.offgridmobile.vault
 
+import ai.offgridmobile.R
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -24,8 +25,8 @@ import java.lang.ref.WeakReference
 @RequiresApi(Build.VERSION_CODES.O)
 class VaultAutofillActivity : Activity() {
     private var opened = false
-    private var usernameId: AutofillId? = null
-    private var passwordId: AutofillId? = null
+    private var boxes: Map<String, AutofillBox> = emptyMap()
+    private var kind = AutofillKind.LOGIN
     private var mode = VaultAutofillRequests.Mode.PICK
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,22 +39,22 @@ class VaultAutofillActivity : Activity() {
             return
         }
         mode = parsed
-        @Suppress("DEPRECATION")
-        usernameId = extras.getParcelable(EXTRA_USERNAME_ID)
-        @Suppress("DEPRECATION")
-        passwordId = extras.getParcelable(EXTRA_PASSWORD_ID)
+        kind = AutofillKind.entries.firstOrNull { it.wire == extras.getString(EXTRA_KIND) } ?: AutofillKind.LOGIN
+        boxes = extras.getBundle(EXTRA_BOXES)?.let { readBoxes(it) }.orEmpty()
         val app = extras.getString(EXTRA_APP)
         VaultAutofillRequests.offer(
             VaultAutofillRequests.Request(
                 id = "",
                 mode = mode,
+                kind = kind,
                 recordId = extras.getString(EXTRA_RECORD_ID),
                 site = extras.getString(EXTRA_SITE),
                 app = app,
                 appName = app?.let { appLabel(this, it) },
                 matchIds = extras.getStringArrayList(EXTRA_MATCH_IDS).orEmpty(),
-                username = extras.getString(EXTRA_TYPED_USERNAME),
-                password = extras.getString(EXTRA_TYPED_PASSWORD),
+                typed = extras.getBundle(EXTRA_TYPED)?.let { typed ->
+                    typed.keySet().associateWith { typed.getString(it).orEmpty() }
+                }.orEmpty(),
                 caller = WeakReference(this),
             ),
         )
@@ -74,9 +75,9 @@ class VaultAutofillActivity : Activity() {
         super.onDestroy()
     }
 
-    fun finishWith(credential: VaultAutofillRequests.Credential?) {
+    fun finishWith(values: Map<String, String>?) {
         if (isFinishing) return
-        val dataset = credential?.takeIf { mode != VaultAutofillRequests.Mode.SAVE }?.let { filled(it) }
+        val dataset = values?.takeIf { mode != VaultAutofillRequests.Mode.SAVE }?.let { filled(it) }
         if (dataset == null) {
             setResult(RESULT_CANCELED)
         } else {
@@ -85,15 +86,23 @@ class VaultAutofillActivity : Activity() {
         finish()
     }
 
-    /** The login as Android fills it: the username and password into the fields that asked. */
-    private fun filled(credential: VaultAutofillRequests.Credential): Dataset? {
-        if (usernameId == null && passwordId == null) return null
-        val presentation = VaultAutofillService.presentation(this, credential.username, null)
+    /** The login or card as Android fills it: each value into the box that asked for it. */
+    private fun filled(values: Map<String, String>): Dataset? {
+        val fills = boxes.mapNotNull { (role, box) -> valueFor(role, box, values)?.let { box.id to it } }
+        if (fills.isEmpty()) return null
+        val presentation = VaultAutofillService.presentation(this, getString(R.string.vault_autofill_open), null)
         @Suppress("DEPRECATION")
-        return Dataset.Builder(presentation).apply {
-            usernameId?.let { setValue(it, AutofillValue.forText(credential.username)) }
-            passwordId?.let { setValue(it, AutofillValue.forText(credential.password)) }
-        }.build()
+        return Dataset.Builder(presentation).apply { for ((id, value) in fills) setValue(id, value) }.build()
+    }
+
+    private fun valueFor(role: String, box: AutofillBox, values: Map<String, String>): AutofillValue? {
+        if (kind != AutofillKind.CARD) return values[role]?.let { AutofillValue.forText(it) }
+        val card = CardRole.entries.firstOrNull { it.wire == role } ?: return null
+        return when (val value = AutofillCards.valueFor(card, values, box.shape)) {
+            is FillValue.Text -> AutofillValue.forText(value.text)
+            is FillValue.Choice -> AutofillValue.forList(value.index)
+            null -> null
+        }
     }
 
     companion object {
@@ -102,10 +111,13 @@ class VaultAutofillActivity : Activity() {
         private const val EXTRA_SITE = "vaultAutofill.site"
         private const val EXTRA_APP = "vaultAutofill.app"
         private const val EXTRA_MATCH_IDS = "vaultAutofill.matchIds"
-        private const val EXTRA_USERNAME_ID = "vaultAutofill.usernameId"
-        private const val EXTRA_PASSWORD_ID = "vaultAutofill.passwordId"
-        private const val EXTRA_TYPED_USERNAME = "vaultAutofill.typedUsername"
-        private const val EXTRA_TYPED_PASSWORD = "vaultAutofill.typedPassword"
+        private const val EXTRA_KIND = "vaultAutofill.kind"
+        private const val EXTRA_BOXES = "vaultAutofill.boxes"
+        private const val EXTRA_TYPED = "vaultAutofill.typed"
+        private const val BOX_ID = "id"
+        private const val BOX_OPTIONS = "options"
+        private const val BOX_MAX = "max"
+        private const val BOX_EXAMPLE = "example"
         private var nextRequestCode = 0
 
         /**
@@ -125,16 +137,41 @@ class VaultAutofillActivity : Activity() {
                 .putExtra(EXTRA_SITE, screen.webDomain)
                 .putExtra(EXTRA_APP, screen.packageName)
                 .putStringArrayListExtra(EXTRA_MATCH_IDS, ArrayList(matchIds))
-                .putExtra(EXTRA_USERNAME_ID, screen.fields.username)
-                .putExtra(EXTRA_PASSWORD_ID, screen.fields.password)
+                .putExtra(EXTRA_KIND, screen.kind?.wire)
+                .putExtra(EXTRA_BOXES, writeBoxes(screen.boxes))
             if (mode == VaultAutofillRequests.Mode.SAVE) {
-                intent.putExtra(EXTRA_TYPED_USERNAME, screen.typedUsername())
-                    .putExtra(EXTRA_TYPED_PASSWORD, screen.typedPassword())
+                intent.putExtra(EXTRA_TYPED, Bundle().apply { screen.typed.forEach { (role, text) -> putString(role, text) } })
             }
             val flags = PendingIntent.FLAG_CANCEL_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
             return PendingIntent.getActivity(context, nextRequestCode++, intent, flags).intentSender
         }
+
+        private fun writeBoxes(boxes: Map<String, AutofillBox>): Bundle = Bundle().apply {
+            for ((role, box) in boxes) {
+                putBundle(
+                    role,
+                    Bundle().apply {
+                        putParcelable(BOX_ID, box.id)
+                        putStringArrayList(BOX_OPTIONS, ArrayList(box.shape.options))
+                        putInt(BOX_MAX, box.shape.maxLength)
+                        putString(BOX_EXAMPLE, box.shape.example)
+                    },
+                )
+            }
+        }
+
+        private fun readBoxes(bundle: Bundle): Map<String, AutofillBox> = bundle.keySet().mapNotNull { role ->
+            val box = bundle.getBundle(role) ?: return@mapNotNull null
+            @Suppress("DEPRECATION")
+            val id = box.getParcelable<AutofillId>(BOX_ID) ?: return@mapNotNull null
+            val shape = FieldShape(
+                options = box.getStringArrayList(BOX_OPTIONS).orEmpty(),
+                maxLength = box.getInt(BOX_MAX),
+                example = box.getString(BOX_EXAMPLE).orEmpty(),
+            )
+            role to AutofillBox(id, shape)
+        }.toMap()
 
         fun appLabel(context: Context, packageName: String): String? = try {
             val info = context.packageManager.getApplicationInfo(packageName, 0)

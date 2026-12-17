@@ -1,7 +1,7 @@
 /**
- * Vault AutoFill on Android: Android's autofill asked Off Grid AI for a login (or offered to save
- * one), and the native service is waiting for the app to unlock the vault. The request opens the
- * Pro `VaultAutofill` route; that screen answers with `finishVaultAutofill`, which hands the login to
+ * Vault AutoFill on Android: Android's autofill asked Off Grid AI for a login, a card or a one-time
+ * code (or offered to save what was typed), and the native service is waiting for the app to unlock the vault. The request opens the
+ * Pro `VaultAutofill` route; that screen answers with `finishVaultAutofill`, which hands the values to
  * the other app (or nothing, which leaves its fields as they were) and goes back to it.
  *
  * iOS needs none of this: its AutoFill extension opens the vault itself.
@@ -17,6 +17,8 @@ export interface VaultAutofillRequest {
   id: string;
   /** fill: this vault item, after unlock. pick: choose one. save: keep what was typed. */
   mode: VaultAutofillMode;
+  /** What the screen asks for. */
+  kind: 'login' | 'card' | 'code';
   recordId?: string;
   /** The site asking (a browser), or null for an app. */
   site: string | null;
@@ -26,18 +28,20 @@ export interface VaultAutofillRequest {
   /** Vault item ids that fit the site or app, best first (the native rule, SiteMatch.kt). */
   matchIds: string[];
   /** For save: what the person typed. Held in this process only. */
-  username?: string;
-  password?: string;
+  typed?: VaultAutofillValues;
 }
 
-export interface VaultAutofillCredential {
-  username: string;
-  password: string;
-}
+/**
+ * Text by box. A login: username, password, code. A card: number, holder, month, year, code, and when
+ * saving, expiry as it was typed. The native side writes each the way its box wants it.
+ */
+export type VaultAutofillValues = Partial<
+  Record<'username' | 'password' | 'code' | 'number' | 'holder' | 'month' | 'year' | 'expiry', string>
+>;
 
 interface Native {
   takePending(): Promise<VaultAutofillRequest | null>;
-  finish(id: string, credential: VaultAutofillCredential | null): Promise<boolean>;
+  finish(id: string, values: VaultAutofillValues | null): Promise<boolean>;
 }
 
 const ROUTE = 'VaultAutofill';
@@ -67,15 +71,15 @@ export async function openPendingVaultAutofill(): Promise<void> {
   navigator.navigate(ROUTE, { request });
 }
 
-/** Answer the request: a login fills the other app; null leaves its fields as they were. */
+/** Answer the request: the values fill the other app; null leaves its fields as they were. */
 export async function finishVaultAutofill(
   id: string,
-  credential: VaultAutofillCredential | null,
+  values: VaultAutofillValues | null,
 ): Promise<void> {
   const module = native();
   if (!module || current !== id) return;
   current = null;
-  await module.finish(id, credential).catch((cause: unknown) =>
+  await module.finish(id, values).catch((cause: unknown) =>
     logger.warn(`[VaultAutofill] could not answer: ${cause instanceof Error ? cause.message : String(cause)}`),
   );
 }

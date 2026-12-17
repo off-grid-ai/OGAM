@@ -189,3 +189,120 @@ final class VaultLocationTests: XCTestCase {
     XCTAssertEqual(dev.temporaryFile(in: container).path, "/group/vault/ai.offgridmobile.dev/vault.sealed.tmp")
   }
 }
+
+final class VaultHoldTests: XCTestCase {
+  private func hold(_ text: String) -> VaultHold? { VaultHold(Data(text.utf8)) }
+
+  func testAKeptUnlockLastsUntilItsEndAndNeverBeforeItsStart() throws {
+    let held = try XCTUnwrap(hold(#"{"v":1,"until":2000000,"key":"a2V5","since":1000000}"#))
+    XCTAssertEqual(held.key, "a2V5")
+    XCTAssertTrue(held.isAlive(at: Date(timeIntervalSince1970: 1000)))
+    XCTAssertTrue(held.isAlive(at: Date(timeIntervalSince1970: 1999.9)))
+    XCTAssertFalse(held.isAlive(at: Date(timeIntervalSince1970: 2000)))
+    // The clock was set back: the unlock does not last longer for it.
+    XCTAssertFalse(held.isAlive(at: Date(timeIntervalSince1970: 999)))
+  }
+
+  func testAnythingElseIsNoUnlock() {
+    XCTAssertNil(hold("not json"))
+    XCTAssertNil(hold(#"{"v":1,"until":2,"key":"","since":1}"#))
+    XCTAssertNil(hold(#"{"v":2,"until":2,"key":"k","since":1}"#))
+  }
+}
+
+final class OneTimeCodeTests: XCTestCase {
+  /// RFC 6238 appendix B, the vectors @offgrid/sync is tested with too.
+  func testTheStandardsOwnVectors() {
+    let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    XCTAssertEqual(OneTimeCode.current(secret: secret, at: Date(timeIntervalSince1970: 59)), "287082")
+    let eight = "otpauth://totp/Demo:sam?secret=\(secret)&digits=8&algorithm=SHA1&period=30"
+    XCTAssertEqual(OneTimeCode.current(secret: eight, at: Date(timeIntervalSince1970: 59)), "94287082")
+    XCTAssertEqual(OneTimeCode.current(secret: eight, at: Date(timeIntervalSince1970: 1_111_111_109)), "07081804")
+    let sha256 = "otpauth://totp/Demo?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA&digits=8&algorithm=SHA256"
+    XCTAssertEqual(OneTimeCode.current(secret: sha256, at: Date(timeIntervalSince1970: 59)), "46119246")
+  }
+
+  func testAKeyThatCannotBeReadGivesNoCode() {
+    for text in ["", "not a key!", "otpauth://hotp/x?secret=GEZDGNBV", "otpauth://totp/x?secret=GEZDGNBV&digits=9"] {
+      XCTAssertNil(OneTimeCode.current(secret: text), text)
+    }
+  }
+}
+
+final class CardTests: XCTestCase {
+  private func card(_ item: [String: Any]) -> VaultCard? {
+    guard
+      case .card(let card)? = VaultRecord(json: ["id": "c", "deleted": false, "item": item])?.content
+    else { return nil }
+    return card
+  }
+
+  func testACardsDetailsAreInsertedOneByOneAndShownShort() throws {
+    let visa = try XCTUnwrap(card([
+      "kind": "card", "title": "Everyday", "cardholder": "Sam Demo", "number": "4111111111111111",
+      "expMonth": 3, "expYear": 2031, "cvv": "123",
+    ]))
+    XCTAssertEqual(visa.fields.map(\.value), ["4111111111111111", "03/31", "123", "Sam Demo"])
+    XCTAssertFalse(visa.fields.contains { $0.shown.contains("4111111") || $0.shown.contains("123") })
+  }
+
+  func testACardWithoutANumberIsLeftOut() {
+    XCTAssertNil(card(["kind": "card", "title": "Empty", "number": ""]))
+  }
+}
+
+final class SavedLoginTests: XCTestCase {
+  private let saved = VaultLogin(
+    id: "a", title: "Shop", username: "sam@example.com", password: "old", urls: ["https://shop.example"])
+
+  func testWhatASaveMeans() {
+    let decide = { (user: String, password: String, site: String) in
+      SavedLogin.decide(user: user, password: password, site: site, in: [self.saved])
+    }
+    XCTAssertEqual(decide("SAM@example.com", "old", "shop.example"), .same(saved))
+    XCTAssertEqual(decide("sam@example.com", "new", "shop.example"), .update(saved))
+    XCTAssertEqual(decide("other@example.com", "new", "shop.example"), .new)
+    XCTAssertEqual(decide("sam@example.com", "new", "other.example"), .new)
+  }
+
+  /// What the extension leaves opens with the vault's key and wins over the older copy.
+  func testASavedLoginWaitsSealedAndAnUpdateKeepsTheRest() throws {
+    let key = Data(repeating: 7, count: 32).base64EncodedString()
+    let bank: [String: Any] = [
+      "id": "a", "modifiedAt": 5000, "deleted": false, "deviceOnly": true,
+      "item": ["kind": "login", "title": "Bank", "username": "sam", "password": "old", "urls": ["bank.example"], "folder": "Money"],
+    ]
+    let vault = try SealedVault.seal(records: [bank], keyBase64: key)
+    let now = Date(timeIntervalSince1970: 1)
+    let update = try XCTUnwrap(VaultInboxEntry(updating: "a", password: "new", in: [bank], now: now))
+    let new = VaultInboxEntry(title: "Shop", user: "sam", password: "pw", site: "https://shop.example", now: now)
+    let inbox = try [update, new].map { try SealedVault.seal(records: [$0.record], keyBase64: key) }
+    XCTAssertFalse(String(decoding: inbox[1], as: UTF8.self).contains("shop"))
+
+    let records = try SealedVault.records(vault: vault, inbox: inbox + [Data("junk".utf8)], keyBase64: key)
+    let logins = records.compactMap(VaultRecord.init(json:)).logins
+    XCTAssertEqual(logins.map(\.title), ["Bank", "Shop"])
+    XCTAssertEqual(logins.map(\.password), ["new", "pw"])
+    let kept = try XCTUnwrap(records.first { $0["id"] as? String == "a" })
+    XCTAssertEqual((kept["item"] as? [String: Any])?["folder"] as? String, "Money")
+    XCTAssertEqual(kept["deviceOnly"] as? Bool, true)
+    XCTAssertEqual(kept["modifiedAt"] as? Int, 6000)
+  }
+
+  func testANewPasswordHasEveryKindAndFitsTheSite() {
+    for _ in 0..<50 {
+      let made = NewPassword.make()
+      XCTAssertEqual(made.count, 20)
+      XCTAssertTrue(made.contains { $0.isLowercase } && made.contains { $0.isUppercase })
+      XCTAssertTrue(made.contains { $0.isNumber } && made.contains("-"))
+    }
+    XCTAssertEqual(NewPassword.make(rules: "minlength: 8; maxlength: 12; required: lower;").count, 12)
+  }
+}
+
+final class CodeIdentityTests: XCTestCase {
+  func testALoginWithACodeIsOfferedForBoth() {
+    let login = AutofillLogin(id: "a", title: "GitHub", username: "sam", urls: ["github.com"], hasCode: true)
+    XCTAssertEqual(AutofillIdentities.from([login]).map(\.isCode), [false, true])
+  }
+}

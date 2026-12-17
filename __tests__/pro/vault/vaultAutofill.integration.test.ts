@@ -173,6 +173,7 @@ describePro('the phone vault and AutoFill', () => {
       title: 'Instagram',
       username: 'instagram@example.com',
       urls: ['https://instagram.com/accounts/login'],
+      hasCode: false,
     });
     const everything = JSON.stringify(system.handed);
     expect(everything).not.toMatch(/pässwörd|from-desktop|hunter2|secret note|4111|"123"/);
@@ -190,6 +191,32 @@ describePro('the phone vault and AutoFill', () => {
     await vault.save(login('Router', 'http://192.168.1.1'), undefined, { deviceOnly: true });
     await flush();
     expect(system.handed.at(-1)!.map(l => l.title)).toEqual(['Router']);
+    vault.lock();
+  });
+
+  it('a login saved from Safari waits sealed, and joins the vault when it next opens', async () => {
+    const { fs, vault } = installPhone();
+    installAutofillModule();
+    const { sealVaultSnapshot, createVaultSnapshotKey, newVaultSyncId } = require('@offgrid/sync');
+    await vault.unlock();
+    const id = await vault.save(login('Bank', 'https://bank.example', 'old'));
+    const { modifiedAt } = vault.entry(id)!;
+    vault.lock();
+
+    // What the AutoFill extension leaves: one file per save, sealed with the vault's key.
+    const key = keychainState().items.get(SHARED.keyService)!.password;
+    const leave = (name: string, record: object, sealedWith = key) =>
+      fs.module.writeFile(`${SHARED.directory}/inbox/${name}.sealed`, sealVaultSnapshot([record], sealedWith), 'utf8');
+    await leave('1', { id: newVaultSyncId(), modifiedAt: modifiedAt + 1000, deleted: false, item: login('Shop', 'https://shop.example', 'pw') });
+    await leave('2', { id, modifiedAt: modifiedAt + 1000, deleted: false, item: login('Bank', 'https://bank.example', 'new') });
+    // From a vault that was started over: it opens with nothing and is cleared away.
+    await leave('3', { id: newVaultSyncId(), modifiedAt, deleted: false, item: login('Lost', 'https://lost.example') }, createVaultSnapshotKey());
+
+    await vault.unlock();
+    for (let i = 0; i < 20 && (await fs.module.readDir(`${SHARED.directory}/inbox`)).length > 0; i += 1) await flush();
+    expect(vault.entries().map(entry => entry.item.title)).toEqual(['Bank', 'Shop']);
+    expect(vault.entry(id)!.item).toMatchObject({ password: 'new' });
+    expect(await fs.module.readDir(`${SHARED.directory}/inbox`)).toEqual([]);
     vault.lock();
   });
 
@@ -252,8 +279,8 @@ describe('what AutoFill may know about a login', () => {
         },
     ]);
     expect(system.handed.at(-1)).toEqual([
-      { id: 'a', title: 'A', username: 'a@example.com', urls: ['a.com'] },
-      { id: 'd', title: 'D', username: 'd@example.com', urls: ['d.com'] },
+      { id: 'a', title: 'A', username: 'a@example.com', urls: ['a.com'], hasCode: false },
+      { id: 'd', title: 'D', username: 'd@example.com', urls: ['d.com'], hasCode: true },
     ]);
     removeAutofillModule();
   });
