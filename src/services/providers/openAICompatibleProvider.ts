@@ -14,7 +14,7 @@ import type {
   GenerationOptions,
   StreamCallbacks,
 } from './types';
-import { createStreamingRequest, parseOpenAIMessage } from '../httpClient';
+import { createStreamingRequest, parseOpenAIMessage, sendAdapted, type SSEEvent } from '../httpClient';
 import { ThinkTagParser, processDelta, generateOllamaChatImpl } from './openAICompatibleStream';
 import { buildOpenAIMessagesImpl } from './openAIMessageBuilder';
 import logger from '../../utils/logger';
@@ -152,6 +152,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
           options, callbacks, signal,
           endpoint: this.config.endpoint,
           modelId: this.config.modelId,
+          apiKey: this.config.apiKey,
           thinkingLevelsOnly: this.modelCapabilities.thinkingLevelsOnly,
           abort: () => this.abortController?.abort(),
         });
@@ -177,7 +178,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       };
       const thinkTagParser = new ThinkTagParser();
 
-      await createStreamingRequest(url, { body: requestBody, headers, signal }, (event) => {
+      const onEvent = (event: SSEEvent) => {
         if (signal.aborted) return;
         const message = parseOpenAIMessage(event);
         if (!message) return;
@@ -218,7 +219,9 @@ export class OpenAICompatibleProvider implements LLMProvider {
             });
           }
         }
-      });
+      };
+      await sendAdapted(this.config, requestBody, body =>
+        createStreamingRequest(url, { body, headers, signal }, onEvent));
 
       if (streamError) throw streamError;
 

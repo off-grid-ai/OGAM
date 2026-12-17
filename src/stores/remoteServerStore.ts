@@ -16,6 +16,8 @@ import {
 import logger from '../utils/logger';
 import { generateId } from '../utils/generateId';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
+import { setTrustedServers } from '../services/remoteTransportPolicy';
+import { forgetRefusedFields } from '../services/httpClient';
 import {
   testServerConnection,
   testEndpointAndGetModels,
@@ -380,6 +382,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
 
       testConnectionByEndpoint: async (endpoint, apiKey) => {
         set({ isLoading: true });
+        forgetRefusedFields(endpoint);
         try {
           const result = await testEndpointAndGetModels(endpoint, apiKey);
           set({ isLoading: false });
@@ -449,3 +452,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
   ),
 );
 remoteServerStorage.attach(useRemoteServerStore);
+setTrustedServers(useRemoteServerStore.getState().servers);
+useRemoteServerStore.subscribe((state, previous) => {
+  if (state.servers !== previous.servers) setTrustedServers(state.servers);
+});
