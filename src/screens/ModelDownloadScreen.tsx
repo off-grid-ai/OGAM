@@ -240,13 +240,13 @@ export const AdvancedSetupScreen: React.FC<Props> = ({ navigation }) => {
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: { flex: 1, backgroundColor: colors.background },
-  loadingContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 16 },
+  loadingContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, gap: SPACING.lg },
   loadingText: { ...TYPOGRAPHY.body, color: colors.textSecondary, textAlign: 'center' as const },
   scrollView: { flex: 1 },
-  content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: 72 },
+  content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.xxl * 2 + SPACING.sm },
   header: { marginBottom: SPACING.md },
   title: { ...TYPOGRAPHY.h2, color: colors.text, marginBottom: SPACING.xs },
-  subtitle: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, lineHeight: 20 },
+  subtitle: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   sectionTitle: { ...TYPOGRAPHY.h3, color: colors.text, marginBottom: SPACING.sm },
   deviceCard: {
     flexDirection: 'row' as const,
@@ -258,11 +258,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderColor: colors.border,
   },
   deviceInfo: { flex: 1 },
-  deviceLabel: { ...TYPOGRAPHY.labelSmall, color: colors.textMuted, marginBottom: 2 },
+  deviceLabel: { ...TYPOGRAPHY.labelSmall, color: colors.textMuted, marginBottom: SPACING.xxs },
   deviceValue: { ...TYPOGRAPHY.bodySmall, color: colors.text },
   warningCard: { backgroundColor: `${colors.warning}20`, borderWidth: 1, borderColor: colors.warning },
-  warningTitle: { ...TYPOGRAPHY.h3, color: colors.warning, marginBottom: 8 },
-  warningText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, lineHeight: 20 },
+  warningTitle: { ...TYPOGRAPHY.h3, color: colors.warning, marginBottom: SPACING.sm },
+  warningText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   // Vertical padding is intentionally small: the ghost Button carries its own
   // paddingVertical and the SafeAreaView already insets the home-indicator area, so a
   // full 16 here stacked into an oversized gap below "Skip for Now".

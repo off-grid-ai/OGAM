@@ -124,7 +124,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
     marginBottom: SPACING.lg,
   },
   rateButton: {

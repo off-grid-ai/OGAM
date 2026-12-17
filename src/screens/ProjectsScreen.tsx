@@ -21,7 +21,7 @@ import { ListSearchBar } from '../components/ListSearchBar';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { FONTS, TYPOGRAPHY, SPACING } from '../constants';
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { formatWhen } from '../utils/localTime';
 import { useProjectStore, useChatStore } from '../stores';
 import { Project } from '../types';
@@ -281,7 +281,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // A row of the projects group: one surface with hairlines between rows (ListGroupSeparator).
   // Wide: a tile in the grid, a card of its own sharing its row equally.
   projectTile: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     minHeight: 132,
     alignItems: 'flex-start' as const,
     paddingVertical: SPACING.md,
@@ -318,8 +318,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   projectStats: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
-    marginTop: 2,
+    gap: SPACING.xs,
+    marginTop: SPACING.xxs,
   },
   projectMeta: {
     ...TYPOGRAPHY.metaSmall,
@@ -348,7 +348,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 18,
     marginBottom: SPACING.xl,
   },
   emptyButton: {
@@ -359,7 +358,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderColor: colors.primary,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     gap: SPACING.sm,
   },
   emptyButtonText: {

@@ -9,11 +9,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../../components';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import {
-  SPACING,
-  TYPOGRAPHY,
-  OFF_GRID_DESKTOP_BENEFIT,
-} from '../../constants';
+import { SPACING, TYPOGRAPHY, OFF_GRID_DESKTOP_BENEFIT, RADIUS, TRACKING } from '../../constants';
 import { selectHasProAccess } from '../../stores/proAccessSlice';
 import { useAppStore } from '../../stores';
 import { OfflineError, openProCheckout } from '../../services/proCheckout';
@@ -319,8 +315,8 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     gap: SPACING.sm,
   },
-  logoGrid: { gap: 3 },
-  logoDotRow: { flexDirection: 'row' as const, gap: 3 },
+  logoGrid: { gap: SPACING.xs },
+  logoDotRow: { flexDirection: 'row' as const, gap: SPACING.xs },
   logoDot: {
     width: 6,
     height: 6,
@@ -336,7 +332,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   headerKeyButton: {
     width: 36,
     height: 36,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.primary,
     alignItems: 'center' as const,
@@ -348,7 +344,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     borderColor: colors.primary,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
   },
   getProButtonText: { ...TYPOGRAPHY.bodySmall, color: colors.primary },
   proActiveBadge: {
@@ -383,14 +379,13 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
   },
 
   // Pricing banner
   pricingBanner: {
     marginHorizontal: SPACING.xl,
     marginBottom: SPACING.xl,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.primary,
     backgroundColor: colors.surface,
@@ -408,7 +403,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   pricingLabel: {
     ...TYPOGRAPHY.label,
     color: colors.primary,
-    letterSpacing: 0.8,
+    letterSpacing: TRACKING.wider,
   },
   pricingTitle: {
     ...TYPOGRAPHY.display,
@@ -420,7 +415,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 18,
   },
 
   // Pillars
@@ -428,7 +422,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   sectionLabel: {
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
-    letterSpacing: 1,
+    letterSpacing: TRACKING.wider,
     marginBottom: SPACING.md,
   },
   pillarRow: {
@@ -449,7 +443,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   pillarDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
   },
   // CTAs (Button supplies its own colours/border; these are layout-only).
   ctaButton: {
@@ -475,7 +468,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginTop: SPACING.sm,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.lg,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -490,6 +483,5 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   desktopDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
   },
 });

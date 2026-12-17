@@ -3,7 +3,7 @@ import { Modal, View, Text } from 'react-native';
 import { TouchableOpacity, Pressable } from './Touchable';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import type { AlertButton } from './CustomAlert';
 
 export interface CenteredAlertProps {
@@ -99,7 +99,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: RADIUS.xl,
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.xl,
     paddingBottom: SPACING.lg,
@@ -115,7 +115,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
     marginBottom: SPACING.lg,
   },
   buttonRow: {
@@ -130,7 +129,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent',
   },
   buttonText: {

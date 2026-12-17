@@ -51,7 +51,7 @@ export function aliveTouchDown(signals: AliveSignals, x: number, y: number, stil
   signals.ringY.value = y;
   signals.ringRadius.value = 0;
   signals.ringRadius.value = withTiming(ALIVE.ringReach, {
-    duration: ALIVE.ringReach / ALIVE.waveSpeed,
+    duration: ALIVE.ringMs,
     easing: Easing.linear,
   });
 }

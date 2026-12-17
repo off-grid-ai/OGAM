@@ -2,6 +2,7 @@
 // React Native's form of the same look and stay here.
 import { COLORS_LIGHT, COLORS_DARK, type ThemeColors } from '@offgrid/design';
 
+import { RADIUS } from '../constants';
 export { COLORS_LIGHT, COLORS_DARK };
 export type { ThemeColors };
 
@@ -83,7 +84,7 @@ export function createElevation(colors: ThemeColors) {
       backgroundColor: colors.surface,
       borderTopWidth: 1,
       borderColor: colors.borderLight,
-      borderRadius: 16,
+      borderRadius: RADIUS.xl,
       blur: {
         ios: { blurAmount: 10, blurType: colors.background === '#0A0A0A' ? 'dark' : 'light' },
         android: { overlayColor: colors.overlay },
@@ -93,7 +94,7 @@ export function createElevation(colors: ThemeColors) {
       backgroundColor: colors.surface,
       borderTopWidth: 1,
       borderColor: colors.borderLight,
-      borderRadius: 16,
+      borderRadius: RADIUS.xl,
       blur: {
         ios: { blurAmount: 15, blurType: colors.background === '#0A0A0A' ? 'dark' : 'light' },
         android: { overlayColor: colors.overlay },
@@ -103,7 +104,7 @@ export function createElevation(colors: ThemeColors) {
       width: 40,
       height: 4,
       backgroundColor: colors.textMuted,
-      borderRadius: 2,
+      borderRadius: RADIUS.xs,
       alignSelf: 'center' as const,
     },
   } as const;

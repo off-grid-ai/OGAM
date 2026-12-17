@@ -8,7 +8,7 @@ import { CustomAlert, showAlert, hideAlert, initialAlertState, type AlertState }
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
 import { WHISPER_MODELS } from '../../services/whisperService';
 import { whisperDisplayName } from '../../services/whisperModels';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
@@ -212,7 +212,7 @@ const createStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     gap: SPACING.md,
     padding: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -226,7 +226,7 @@ const createStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
     marginBottom: SPACING.sm,
   },
 });

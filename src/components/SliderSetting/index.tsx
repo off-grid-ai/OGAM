@@ -4,7 +4,7 @@ import { TouchableOpacity } from '../Touchable';
 import Slider from '@react-native-community/slider';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../theme';
-import { TYPOGRAPHY, SPACING, FONTS } from '../../constants';
+import { TYPOGRAPHY, SPACING, FONTS, RADIUS } from '../../constants';
 
 interface SliderSettingProps {
   label: string;
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
@@ -225,7 +225,6 @@ const styles = StyleSheet.create({
   description: {
     ...TYPOGRAPHY.bodySmall,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   compactDescription: {
     marginBottom: SPACING.xs,

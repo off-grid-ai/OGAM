@@ -1,13 +1,13 @@
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { cardSurface } from '../theme/surface';
-import { FONTS, SPACING, TYPOGRAPHY } from '../constants';
+import { FONTS, SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // The one card surface (brand: translucent over the field, hairline edge), not its own shadowed box.
   card: {
     ...cardSurface(colors),
-    padding: 16,
-    marginBottom: 16,
+    padding: SPACING.lg,
+    marginBottom: SPACING.lg,
   },
   cardDense: {
     paddingHorizontal: SPACING.md,
@@ -81,11 +81,11 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   capabilityBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
-    paddingVertical: 2,
+    gap: SPACING.xs,
+    paddingVertical: SPACING.xxs,
   },
   authorTag: {
-    paddingVertical: 2,
+    paddingVertical: SPACING.xxs,
     flexShrink: 0,
   },
   authorTagText: {
@@ -101,10 +101,10 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'flex-start' as const,
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   headerCompact: {
-    marginBottom: 4,
+    marginBottom: SPACING.xs,
   },
   titleContainer: {
     flex: 1,
@@ -120,30 +120,29 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   authorRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    marginTop: 4,
-    marginBottom: 6,
-    gap: 8,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.sm,
+    gap: SPACING.sm,
   },
   credibilityBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    gap: 3,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.md,
+    gap: SPACING.xs,
   },
   credibilityIcon: {
-    ...TYPOGRAPHY.meta,
-    fontSize: 10,
+    ...TYPOGRAPHY.label,
   },
   credibilityText: {
     ...TYPOGRAPHY.meta,
   },
   activeBadge: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.md,
   },
   activeBadgeText: {
     ...TYPOGRAPHY.meta,
@@ -152,12 +151,12 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   description: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   cardRow: {
     flexDirection: 'row' as const,
     alignItems: 'flex-start' as const,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   cardRowDense: {
     alignItems: 'center' as const,
@@ -170,13 +169,13 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   infoRow: {
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,
-    gap: 6,
+    gap: SPACING.sm,
   },
   infoBadge: {
     backgroundColor: colors.surfaceLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.md,
   },
   sizeBadge: {
     backgroundColor: `${colors.primary}20`,
@@ -193,9 +192,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   recommendedPill: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.md,
   },
   recommendedPillText: {
     ...TYPOGRAPHY.metaSmall,
@@ -204,9 +203,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // GPU/NPU capability badge — emerald accent to signal hardware acceleration.
   accelBadge: {
     backgroundColor: `${colors.primary}20`,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.md,
   },
   accelBadgeText: {
     ...TYPOGRAPHY.meta,
@@ -214,9 +213,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   warningBadge: {
     backgroundColor: `${colors.warning}30`,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.md,
   },
   warningText: {
     ...TYPOGRAPHY.bodySmall,
@@ -224,9 +223,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   visionBadge: {
     backgroundColor: `${colors.info}30`,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.md,
   },
   visionText: {
     ...TYPOGRAPHY.meta,
@@ -241,8 +240,8 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   statsRow: {
     flexDirection: 'row' as const,
-    gap: 16,
-    marginBottom: 12,
+    gap: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   statsText: {
     ...TYPOGRAPHY.meta,
@@ -264,7 +263,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   progressContainer: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 12,
+    gap: SPACING.md,
   },
   progressBar: {
     // Fills the line beside its % and actions. The track uses the border tone: surfaceLight vanished
@@ -272,7 +271,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1,
     height: 8,
     backgroundColor: colors.border,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     overflow: 'hidden' as const,
   },
   // Under-bar caption: bytes on the left, % / "Queued" on the right.
@@ -282,12 +281,12 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   progressFill: {
     height: '100%' as const,
     backgroundColor: colors.primary,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
   },
   progressLabelRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
+    gap: SPACING.xs,
   },
   progressText: {
     ...TYPOGRAPHY.meta,
@@ -312,8 +311,8 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexShrink: 0,
   },
   failedSection: {
-    marginTop: 8,
-    paddingTop: 10,
+    marginTop: SPACING.sm,
+    paddingTop: SPACING.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     flexDirection: 'row' as const,
@@ -325,7 +324,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   failedProgressFill: {
     height: '100%' as const,
     backgroundColor: colors.error,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
   },
   failedProgressCaption: {
     ...TYPOGRAPHY.meta,
@@ -335,9 +334,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   failedMessageRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
-    marginTop: 8,
-    marginBottom: 10,
+    gap: SPACING.sm,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.md,
   },
   failedMessageText: {
     ...TYPOGRAPHY.bodySmall,
@@ -346,7 +345,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   failedActionsRow: {
     flexDirection: 'row' as const,
-    gap: 8,
+    gap: SPACING.sm,
     alignItems: 'center' as const,
   },
 });

@@ -25,7 +25,7 @@ import { pairedComputer } from '../services/pairedComputerSearch';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../constants';
 import { useChatStore, useProjectStore, useAppStore, useRemoteServerStore } from '../stores';
 import { useActiveTextModel } from '../hooks/useActiveTextModel';
 import { activeModelService, llmService, remoteServerManager } from '../services';
@@ -567,7 +567,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     minHeight: 48,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.sm,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
   },
   chatItemOpen: {
     backgroundColor: colors.surfaceLight,
@@ -578,8 +578,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1,
   },
   projectName: {
-    ...TYPOGRAPHY.meta,
-    fontSize: 11,
+    ...TYPOGRAPHY.code,
     color: colors.textMuted,
     maxWidth: 120,
   },
@@ -594,9 +593,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingHorizontal: SPACING.sm,
   },
   sectionLabel: {
-    ...TYPOGRAPHY.label,
-    fontSize: 11,
-    letterSpacing: 1,
+    ...TYPOGRAPHY.code,
+    letterSpacing: TRACKING.wider,
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
   },
@@ -609,7 +607,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   emptyIcon: {
     width: 72,
     height: 72,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center' as const,
@@ -625,7 +623,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
     marginBottom: SPACING.xl,
   },
   emptyButton: {
@@ -636,7 +633,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderColor: colors.primary,
     paddingHorizontal: SPACING.xl - SPACING.xs,
     paddingVertical: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     gap: SPACING.sm,
   },
   emptyButtonText: {

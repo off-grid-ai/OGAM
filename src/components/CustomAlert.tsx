@@ -8,7 +8,7 @@ import { LoadingDots } from './LoadingDots';
 import { AppSheet } from './AppSheet';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import { countErrorShown } from '../services/analytics/interactions';
 import { GuideHint } from './GuideHint';
 
@@ -123,13 +123,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
     marginBottom: SPACING.lg,
   },
   messageProminent: {
     ...TYPOGRAPHY.body,
     color: colors.text,
-    lineHeight: 22,
   },
   buttonContainer: {
     flexDirection: 'row' as const,
@@ -145,7 +143,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent',
   },
   buttonText: {

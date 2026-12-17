@@ -7,7 +7,7 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { cardFill } from '../../theme/surface';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import type { ModelRowLabels, ModelRowType } from './ModelsManagerSheet';
 import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useWideLayout } from '../../hooks/useWideLayout';
@@ -150,11 +150,11 @@ const createStyles = (colors: ThemeColors) => ({
   chip: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
     height: 34,
     paddingHorizontal: SPACING.md,
     // brand Mobile profile: controls use an 8px radius.
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
     backgroundColor: cardFill(colors),
@@ -167,11 +167,11 @@ const createStyles = (colors: ThemeColors) => ({
   liveDot: {
     width: 6,
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
   chipText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   chipTextActive: { color: colors.text },
   chipTextInUse: { color: colors.primary, fontWeight: '500' as const },
-  count: { ...TYPOGRAPHY.meta, fontSize: 11, color: colors.textMuted },
+  count: { ...TYPOGRAPHY.code,color: colors.textMuted },
 });

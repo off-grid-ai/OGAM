@@ -15,14 +15,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import {
-  onboardingIntro,
-  type OnboardingIntro,
-  SPACING,
-  TYPOGRAPHY,
-  FONTS,
-  WEDNESDAY_URL,
-} from '../constants';
+import { onboardingIntro, type OnboardingIntro, SPACING, TYPOGRAPHY, WEDNESDAY_URL, RADIUS } from '../constants';
 import { RootStackParamList } from '../navigation/types';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { GuideTiles } from './GuideScreen/GuideTiles';
@@ -250,10 +243,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     width: '100%' as const,
   },
   keyword: {
-    fontFamily: FONTS.mono,
-    fontSize: 48,
-    fontWeight: '200' as const,
-    letterSpacing: 6,
+    ...TYPOGRAPHY.displayLarge,
+    letterSpacing: TYPOGRAPHY.displayLarge.fontSize / 8,
     marginBottom: SPACING.lg,
   },
   accentLine: {
@@ -271,7 +262,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
     textAlign: 'left' as const,
-    lineHeight: 22,
   },
   languageBar: {
     flexDirection: 'row' as const,
@@ -285,7 +275,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     gap: SPACING.xs,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -313,13 +303,13 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingBottom: SPACING.lg,
   },
   madeWithLoveText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
-  heart: { color: '#FF0000', fontSize: 14 },
+  heart: { ...TYPOGRAPHY.body, color: '#FF0000',},
   wednesdayLink: { textDecorationLine: 'underline' as const },
   wednesdayLogo: {
     width: 20,
     height: 20,
     resizeMode: 'contain' as const,
-    marginHorizontal: 4,
+    marginHorizontal: SPACING.xs,
   },
   madeWithLoveRow: {
     flexDirection: 'row' as const,

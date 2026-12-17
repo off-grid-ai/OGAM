@@ -13,7 +13,7 @@ import {
 } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { hardwareService, modelManager } from '../services';
 
 interface OrphanedFile {
@@ -217,7 +217,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   headerOnly: { marginBottom: 0 },
   emptyInline: {
@@ -244,11 +243,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   orphanedMeta: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   // A 44px target around the 16-18px glyph.
   deleteButton: {
-    padding: 13,
+    padding: SPACING.md,
   },
   deleteAllButton: {
     flexDirection: 'row' as const,
@@ -260,7 +259,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
   },
   deleteAllText: {
     ...TYPOGRAPHY.body,

@@ -11,7 +11,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { ListGroup, listRowStyle } from '../../../components/ListGroup';
-import { FONTS, SPACING, TYPOGRAPHY } from '../../../constants';
+import { FONTS, SPACING, TYPOGRAPHY, TRACKING } from '../../../constants';
 import { useTheme, useThemedStyles } from '../../../theme';
 import type { ThemeColors, ThemeShadows } from '../../../theme';
 import { useAppStore } from '../../../stores/appStore';
@@ -83,11 +83,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
   },
   row: { ...listRowStyle, gap: SPACING.md },
   info: { flex: 1 },
   title: { ...TYPOGRAPHY.body, color: colors.text },
-  meta: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: 2 },
+  meta: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.xxs },
 });

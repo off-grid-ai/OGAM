@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { COLORS_DARK, type ThemeColors } from './palettes';
 
+import { RADIUS } from '../constants';
 /**
  * The card's fill alone, for a row or chip that draws its own surface without the card's edge.
  * Glass: the living field shows through (Mac, 2026-11-06: "the transparent glass thing much much
@@ -33,7 +34,7 @@ export function cardSurface(colors: ThemeColors) {
     backgroundColor: cardFill(colors),
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     boxShadow: cardLift(colors),
   };
 }

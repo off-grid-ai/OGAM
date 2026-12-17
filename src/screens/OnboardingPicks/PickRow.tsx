@@ -6,7 +6,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { Pressable } from '../../components/Touchable';
-import { FONTS, SPACING, TYPOGRAPHY } from '../../constants';
+import { FONTS, SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { cardSurface } from '../../theme/surface';
@@ -104,7 +104,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   rowGrow: { flexGrow: 1 },
   rowOn: { borderColor: colors.primary },
   rowPressed: { transform: [{ scale: 0.98 }] },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: SPACING.xxs },
   titleLine: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -115,7 +115,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
   },
   line: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },

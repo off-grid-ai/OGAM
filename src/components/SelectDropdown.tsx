@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { useThemedStyles } from '../theme';
 
@@ -179,7 +179,7 @@ function createStyles(colors: ThemeColors, shadows: ThemeShadows) {
       paddingHorizontal: SPACING.md,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
+      borderRadius: RADIUS.md,
       backgroundColor: colors.surfaceLight,
     },
     selectDropdownText: {
@@ -194,7 +194,7 @@ function createStyles(colors: ThemeColors, shadows: ThemeShadows) {
       zIndex: 100,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
+      borderRadius: RADIUS.md,
       backgroundColor: colors.surfaceLight,
       overflow: 'hidden' as const,
       ...shadows.medium,

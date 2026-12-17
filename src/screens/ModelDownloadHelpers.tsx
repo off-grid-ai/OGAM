@@ -8,7 +8,7 @@ import { TouchableOpacity } from '../components/Touchable';
 import { LoadingDots } from '../components/LoadingDots';
 import { Card } from '../components';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING, FONTS, OFF_GRID_DESKTOP_URL } from '../constants';
+import { TYPOGRAPHY, SPACING, FONTS, OFF_GRID_DESKTOP_URL, RADIUS } from '../constants';
 import { RemoteModel, RemoteServer } from '../types';
 export { fetchModelFiles } from '../services/modelCatalogFiles';
 import { withUtm } from '../utils/utm';
@@ -163,11 +163,10 @@ const serverCardStyles = (colors: ThemeColors) => ({
     marginRight: SPACING.sm,
   },
   serverName: {
-    fontFamily: FONTS.mono,
-    fontSize: 14,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
     color: colors.text,
-    marginBottom: 2,
+    marginBottom: SPACING.xxs,
   },
   serverMeta: {
     ...TYPOGRAPHY.meta,
@@ -175,19 +174,18 @@ const serverCardStyles = (colors: ThemeColors) => ({
   },
   connectButton: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
   },
   connectedBadge: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
   },
   connectButtonText: {
-    fontFamily: FONTS.mono,
-    fontSize: 12,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
   },
 });
@@ -214,7 +212,6 @@ const networkSectionStyles = (colors: ThemeColors) => ({
   emptyText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
     marginBottom: SPACING.xs,
   },
   getDesktopLink: {
@@ -236,8 +233,7 @@ const networkSectionStyles = (colors: ThemeColors) => ({
     justifyContent: 'center' as const,
   },
   actionButtonText: {
-    fontFamily: FONTS.mono,
-    fontSize: 12,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
   },
 });

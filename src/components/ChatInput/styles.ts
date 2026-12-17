@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { FONTS, TYPOGRAPHY, SPACING } from '../../constants';
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { Platform } from 'react-native';
 
 // 44 pt: the frame is what a screen reader and a thumb measure, not hitSlop (hand test 37).
@@ -21,10 +21,10 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexGrow: 0,
   },
   attachmentsContent: {
-    gap: 14,
-    paddingTop: 14,
-    paddingLeft: 12,
-    paddingRight: 14,
+    gap: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingLeft: SPACING.md,
+    paddingRight: SPACING.lg,
   },
   attachmentPreview: {
     position: 'relative' as const,
@@ -35,7 +35,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   attachmentClip: {
     width: '100%' as const,
     height: '100%' as const,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden' as const,
     backgroundColor: colors.surfaceGlass,
   },
@@ -49,21 +49,19 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     backgroundColor: colors.surface,
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
-    padding: 4,
+    padding: SPACING.xs,
   },
   documentName: {
-    fontSize: 10,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textAlign: 'center' as const,
-    marginTop: 4,
+    marginTop: SPACING.xs,
   },
   documentStatus: {
-    fontSize: 9,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.labelSmall,
     color: colors.primary,
     textAlign: 'center' as const,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   // A quiet ×: a small dark disc on the corner, in a 44 pt frame (remove loses nothing; never red).
   removeAttachment: {
@@ -78,38 +76,37 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   removeAttachmentDisc: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.full,
     backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
   // Queued messages (above input)
   queueList: {
-    marginBottom: 4,
-    gap: 2,
+    marginBottom: SPACING.xs,
+    gap: SPACING.xxs,
   },
   queueItem: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: colors.surface,
-    borderRadius: 8,
-    paddingLeft: 8,
-    gap: 2,
+    borderRadius: RADIUS.md,
+    paddingLeft: SPACING.sm,
+    gap: SPACING.xxs,
   },
   queueItemText: {
+    ...TYPOGRAPHY.caption,
     flex: 1,
-    fontSize: 12,
     color: colors.textSecondary,
   },
   queueResumeButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.lg,
     backgroundColor: colors.primary,
   },
   queueResumeText: {
-    fontSize: 11,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
     color: colors.background,
   },
@@ -117,33 +114,31 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   queueRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
+    gap: SPACING.xs,
   },
   queueBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: `${colors.primary}20`,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    gap: 4,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.lg,
+    gap: SPACING.xs,
     flex: 1,
   },
   queueBadgeText: {
-    fontSize: 11,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
     color: colors.primary,
   },
   queuePreview: {
-    fontSize: 11,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     fontWeight: '300' as const,
     color: colors.textMuted,
     flex: 1,
   },
   queueClearButton: {
-    padding: 4,
+    padding: SPACING.xs,
   },
   // Main input row (pill + circular button)
   transcriptionNotice: {
@@ -155,8 +150,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   mainRow: {
     flexDirection: 'row' as const,
     alignItems: 'flex-end' as const,
-    gap: 8,
-    paddingRight: 12,
+    gap: SPACING.sm,
+    paddingRight: SPACING.md,
   },
   // Send / mic / stop: centred on one line of the pill (the 44 god button, 6 padding and a 1 border each
   // side = 58), so they sit level with the icons; a longer message grows the pill up and they stay at its foot.
@@ -170,10 +165,10 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: colors.surface,
-    borderRadius: 24,
-    paddingLeft: 16,
-    paddingRight: 4,
-    paddingVertical: 6,
+    borderRadius: RADIUS.xxl,
+    paddingLeft: SPACING.lg,
+    paddingRight: SPACING.xs,
+    paddingVertical: SPACING.sm,
     minHeight: 56,
     borderWidth: 1,
     borderColor: 'transparent',
@@ -196,8 +191,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginHorizontal: 0,
     paddingHorizontal: SPACING.sm,
     overflow: 'hidden' as const,
-    paddingTop: 4,
-    paddingBottom: 8,
+    paddingTop: SPACING.xs,
+    paddingBottom: SPACING.sm,
     ...shadows.small,
   },
   // Focus draws light to the field: the edge turns emerald with a soft emerald ring (desktop's composer).
@@ -206,20 +201,19 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   composerFocused: {},
   pillInComposer: { backgroundColor: 'transparent', borderRadius: 0, boxShadow: [] },
   pillInput: {
+    ...TYPOGRAPHY.h2,
     flex: 1,
     color: colors.text,
-    fontSize: 15,
     // What you type is reading text: Geist, not the Mono kept for labels and numbers.
-    fontFamily: FONTS.sans,
     minHeight: 36,
     maxHeight: 150,
     // One line sits on the row's centre, level with the god icon; more lines grow the field down.
     textAlignVertical: 'center' as const,
     // Android adds space above the font's ascent, which pushed the text above the icons' centre.
     includeFontPadding: false,
-    paddingTop: Platform.OS === 'ios' ? 10 : 6,
-    paddingBottom: Platform.OS === 'ios' ? 10 : 6,
-    paddingRight: 4,
+    paddingTop: Platform.OS === 'ios' ? SPACING.md : SPACING.sm,
+    paddingBottom: Platform.OS === 'ios' ? SPACING.md : SPACING.sm,
+    paddingRight: SPACING.xs,
   },
   assistantButton: {
     width: 36,
@@ -250,7 +244,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   recordingDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
     marginRight: SPACING.sm,
   },
@@ -259,7 +253,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    gap: 2,
+    gap: SPACING.xxs,
   },
   slideToCancelText: {
     ...TYPOGRAPHY.body,
@@ -293,7 +287,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     right: -2,
     width: 7,
     height: 7,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     // One accent only (brand): the hint dot is emerald, not orange.
     backgroundColor: colors.primary,
   },
@@ -304,8 +298,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     right: 2,
     minWidth: 16,
     height: 14,
-    borderRadius: 7,
-    paddingHorizontal: 3,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.xs,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -319,17 +313,15 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     backgroundColor: colors.textMuted,
   },
   iconBadgeText: {
-    fontSize: 7,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.labelSmall,
     fontWeight: '500' as const,
     color: colors.background,
-    lineHeight: 10,
   },
   // Circular action button (send/stop/mic)
   circleButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.primary,
@@ -347,7 +339,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   circleButtonLarge: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.full,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.surfaceLight,
@@ -357,13 +349,12 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   visionBadge: {
     backgroundColor: `${colors.primary}20`,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.md,
   },
   visionBadgeText: {
-    fontSize: 10,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.label,
     fontWeight: '500' as const,
     color: colors.primary,
   },
@@ -373,16 +364,16 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: SPACING.md,
-    paddingVertical: 2, // tight — the mic already gives the row its height
+    paddingVertical: SPACING.xxs, // tight — the mic already gives the row its height
   },
   // Voice cycle button — shows icon + voice name
   audioVoiceButton: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
+    gap: SPACING.xs,
     paddingHorizontal: SPACING.sm,
     height: 32,
-    borderRadius: 16,
+    borderRadius: RADIUS.xl,
   },
   audioControlButton: {
     backgroundColor: colors.surface,

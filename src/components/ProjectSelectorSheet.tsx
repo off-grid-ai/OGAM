@@ -5,7 +5,7 @@ import { TouchableOpacity } from './Touchable';
 import { AppSheet } from './AppSheet';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { Project } from '../types';
 
 interface ProjectSelectorSheetProps {
@@ -121,11 +121,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   projectOptionIcon: {
     width: 36,
     height: 36,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: colors.surfaceLight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   projectOptionIconText: {
     ...TYPOGRAPHY.h2,
@@ -142,11 +142,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   projectOptionDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   projectCheckmark: {
-    ...TYPOGRAPHY.h1,
-    fontSize: 18,
+    ...TYPOGRAPHY.title,
     color: colors.primary,
     fontWeight: '500' as const,
     marginLeft: SPACING.sm,

@@ -1,6 +1,7 @@
 package ai.offgridmobile
 
 import android.app.Application
+import android.content.Context
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -28,6 +29,10 @@ import ai.offgridmobile.enginepack.EnginePackPackage
 import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
+
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(UiScale.wrap(base))
+  }
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(

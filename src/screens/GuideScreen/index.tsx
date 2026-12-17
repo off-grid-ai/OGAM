@@ -48,7 +48,7 @@ import { TouchableOpacity } from '../../components/Touchable';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { cardSurface } from '../../theme/surface';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../constants';
 import { SCROLL_DEPTH_PROPS } from '../../constants/scrollDepth';
 import { useAppStore } from '../../stores';
 import { selectHasProAccess } from '../../stores/proAccessSlice';
@@ -665,7 +665,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   starter: {
     ...cardSurface(colors),
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     minHeight: 36,
@@ -684,7 +684,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignSelf: 'flex-end' as const,
     maxWidth: '82%' as const,
     backgroundColor: colors.primary,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
   },
@@ -709,7 +709,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     minHeight: 44,
     justifyContent: 'center' as const,
     paddingHorizontal: SPACING.md,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -759,7 +759,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   send: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -783,7 +783,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderBottomColor: colors.border,
   },
   lastRow: { borderBottomWidth: 0 },
-  rowText: { flex: 1, gap: 2 },
+  rowText: { flex: 1, gap: SPACING.xxs },
   rowTitle: { ...TYPOGRAPHY.body, color: colors.text },
   rowLine: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
 });

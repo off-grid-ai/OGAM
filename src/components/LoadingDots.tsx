@@ -3,6 +3,7 @@ import { View, StyleSheet, ViewStyle } from 'react-native';
 import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 import { useTheme } from '../theme';
 
+import { SPACING } from '../constants';
 const WAVE_MS = 1050;
 
 const wave = css.keyframes({
@@ -80,6 +81,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   dot: {
-    marginHorizontal: 2,
+    marginHorizontal: SPACING.xxs,
   },
 });

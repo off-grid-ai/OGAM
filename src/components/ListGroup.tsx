@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useThemedStyles } from '../theme';
 import { cardSurface } from '../theme/surface';
 import type { ThemeColors } from '../theme';
-import { SPACING } from '../constants';
+import { SPACING, RADIUS } from '../constants';
 
 /**
  * A list as one surface divided by hairlines (brand/DESIGN_PHILOSOPHY.md).
@@ -61,8 +61,8 @@ export const GROUPED_CARD_ROW: ViewStyle = { borderRadius: 0, marginTop: 0, marg
  */
 export function listGroupRowEnds(index: number, count: number): ViewStyle {
   return {
-    ...(index === 0 ? { borderTopLeftRadius: 12, borderTopRightRadius: 12 } : {}),
-    ...(index === count - 1 ? { borderBottomLeftRadius: 12, borderBottomRightRadius: 12 } : {}),
+    ...(index === 0 ? { borderTopLeftRadius: RADIUS.lg, borderTopRightRadius: RADIUS.lg } : {}),
+    ...(index === count - 1 ? { borderBottomLeftRadius: RADIUS.lg, borderBottomRightRadius: RADIUS.lg } : {}),
   };
 }
 

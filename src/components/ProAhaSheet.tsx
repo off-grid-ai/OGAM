@@ -5,7 +5,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from './AppSheet';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY, PRO_AHA_FEATURES } from '../constants';
+import { SPACING, TYPOGRAPHY, PRO_AHA_FEATURES, RADIUS } from '../constants';
 import { getPricingCopy } from '../utils/proPricing';
 
 interface ProAhaSheetProps {
@@ -102,7 +102,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     width: '100%' as const,
     paddingVertical: SPACING.md,
     backgroundColor: colors.primary,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     marginBottom: SPACING.sm,

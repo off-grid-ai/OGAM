@@ -42,6 +42,7 @@ import {
 import logger from '../../utils/logger';
 import { useGetPro } from '../../hooks/useGetPro';
 
+import { SPACING, TYPOGRAPHY } from '../../constants';
 type TabType = 'text' | 'image' | 'video' | 'search';
 
 function savedTextModels(
@@ -435,12 +436,11 @@ const localStyles = {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    padding: 16,
+    padding: SPACING.lg,
     borderTopWidth: 1,
-    gap: 8,
+    gap: SPACING.sm,
   },
   browseMoreText: {
-    fontSize: 14,
-    fontWeight: '400' as const,
+    ...TYPOGRAPHY.body,
   },
 };

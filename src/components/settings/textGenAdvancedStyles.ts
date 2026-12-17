@@ -1,5 +1,5 @@
 import type { ThemeColors } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 
 /**
  * Shared pill-button styles for the advanced text-generation setting sections.
@@ -26,7 +26,6 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
   desc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
   },
   buttons: {
     flexDirection: 'row' as const,
@@ -39,7 +38,7 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.xs,
     justifyContent: 'center' as const,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent' as const,
     alignItems: 'center' as const,
     borderWidth: 1,
@@ -68,6 +67,5 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.warning,
     marginTop: SPACING.xs,
-    lineHeight: 18,
   },
 });

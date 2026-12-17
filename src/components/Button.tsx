@@ -4,7 +4,7 @@ import { TouchableOpacity } from './Touchable';
 import type { AccessibilityRole, AccessibilityState } from 'react-native';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import { LoadingDots } from './LoadingDots';
 
 /** Height of a rendered text line as a multiple of its font size, on both platforms. */
@@ -100,7 +100,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     gap: SPACING.sm,
   },
   // The screen's main action: lifted on the surface layer with the brand's soft emerald halo
@@ -142,11 +142,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderColor: colors.primary,
   },
   button_small: {
-    paddingVertical: 10,
+    paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.md,
   },
   button_medium: {
-    paddingVertical: 14,
+    paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.lg,
   },
   button_large: {

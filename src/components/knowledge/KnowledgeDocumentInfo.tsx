@@ -198,7 +198,7 @@ const createStyles = (colors: ThemeColors) => ({
   metaTransfer: {
     ...TYPOGRAPHY.bodySmall,
     marginLeft: 0,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   // A failed transfer is news, not an alarm: the words say what happened, in the quiet grey.
   metaFailed: {

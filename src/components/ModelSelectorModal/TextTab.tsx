@@ -19,6 +19,7 @@ import { LoadingDots } from '../LoadingDots';
 import { textRowState } from './rowState';
 import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 export interface TextTabProps {
   downloadedModels: DownloadedModel[];
   remoteModels: Array<{
@@ -288,22 +289,21 @@ export const TextTab: React.FC<TextTabProps> = ({
 const localStyles = StyleSheet.create({
   emptyActions: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
+    gap: SPACING.md,
+    marginTop: SPACING.xs,
     flexWrap: 'wrap' as const,
     justifyContent: 'center' as const,
   },
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   actionButtonText: {
-    fontSize: 13,
-    fontWeight: '400',
+    ...TYPOGRAPHY.bodySmall,
   },
 });

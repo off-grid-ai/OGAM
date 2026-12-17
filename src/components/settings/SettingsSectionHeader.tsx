@@ -49,5 +49,5 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, marginRight: SPACING.md },
   title: { ...TYPOGRAPHY.body },
-  summary: { ...TYPOGRAPHY.meta, fontFamily: FONTS.mono, marginTop: 2 },
+  summary: { ...TYPOGRAPHY.meta, fontFamily: FONTS.mono, marginTop: SPACING.xxs },
 });

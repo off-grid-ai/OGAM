@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 import { listRowStyle } from '../components/ListGroup';
 import { cardSurface } from '../theme/surface';
 import type { ThemeColors, ThemeShadows } from '../theme/palettes';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 
 /**
  * Remote Servers, on the same tokens as the rest of the app.
@@ -37,7 +37,6 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     intro: {
       ...TYPOGRAPHY.bodySmall,
       color: colors.textSecondary,
-      lineHeight: 20,
     },
 
     card,
@@ -69,7 +68,6 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     cardDesc: {
       ...TYPOGRAPHY.bodySmall,
       color: colors.textSecondary,
-      lineHeight: 18,
     },
 
     /* Scan and Add sit side by side: they are two ways to do one job, not a ranked pair. */
@@ -86,7 +84,6 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     scanNote: {
       ...TYPOGRAPHY.bodySmall,
       color: colors.textMuted,
-      lineHeight: 18,
     },
 
     sectionLabel: {
@@ -110,7 +107,6 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       ...TYPOGRAPHY.bodySmall,
       color: colors.textSecondary,
       textAlign: 'center' as const,
-      lineHeight: 18,
     },
     desktopLink: {
       flexDirection: 'row' as const,
@@ -134,7 +130,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       alignItems: 'center' as const,
       gap: SPACING.md,
     },
-    serverText: { flex: 1, gap: 2 },
+    serverText: { flex: 1, gap: SPACING.xxs },
     serverTopRow: {
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
@@ -143,7 +139,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     statusDot: {
       width: 6,
       height: 6,
-      borderRadius: 3,
+      borderRadius: RADIUS.full,
     },
     statusDotActive: {
       backgroundColor: colors.success,

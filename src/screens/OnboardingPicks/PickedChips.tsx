@@ -5,7 +5,7 @@
 import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
-import { FONTS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { FONTS, RADIUS, SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { useAppStore } from '../../stores/appStore';
@@ -45,7 +45,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
   },
   chips: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm },

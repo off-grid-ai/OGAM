@@ -8,7 +8,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import Icon from 'react-native-vector-icons/Feather';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS, TRACKING } from '../constants';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 
@@ -99,7 +99,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   card: {
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     backgroundColor: colors.surface,
     ...shadows.small,
   },
@@ -125,7 +125,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
     flex: 1,
   },
   titleWithPreview: {

@@ -12,7 +12,7 @@ import { useAppStore } from '../stores';
 import { selectHasProAccess } from '../stores/proAccessSlice';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 
 interface Props {
   /** What each way back does on this screen. An action with no handler is not offered. */
@@ -52,7 +52,7 @@ const createStyles = (colors: ThemeColors) => ({
   card: {
     marginHorizontal: SPACING.xl,
     marginBottom: SPACING.xl,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

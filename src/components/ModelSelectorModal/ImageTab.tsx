@@ -13,6 +13,7 @@ import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
 import { fileExceedsBudget } from '../../services/memoryBudget';
 import { createAllStyles } from './styles';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 export interface ImageTabProps {
   downloadedImageModels: ONNXImageModel[];
   remoteVisionModels: Array<{
@@ -201,14 +202,13 @@ const localStyles = StyleSheet.create({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   actionButtonText: {
-    fontSize: 13,
-    fontWeight: '400',
+    ...TYPOGRAPHY.bodySmall,
   },
 });
