@@ -171,7 +171,13 @@ final class AutofillModel: ObservableObject {
     do {
       guard let entry else { throw VaultReadError.unreadable }
       try reader.save(entry, in: vault)
-      answer(.saved)
+      // Suggested above the keyboard from now on, not only after the app takes it in.
+      let saved = [entry.record].compactMap(VaultRecord.init(json:)).logins
+      let suggested = logins.filter { login in !saved.contains { $0.id == login.id } } + saved
+      Task {
+        try? await CredentialIdentitySync.replace(with: suggested)
+        answer(.saved)
+      }
     } catch {
       notice = "Not saved. Try again."
     }
