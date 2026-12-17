@@ -50,7 +50,7 @@ class VaultAutofillService : AutofillService() {
         }
         val pick = VaultAutofillActivity.sender(this, VaultAutofillRequests.Mode.PICK, screen, matchIds)
         response.addDataset(locked(ids, presentation(this, getString(R.string.vault_autofill_open), null), pick))
-        saveInfo(screen)?.let { response.setSaveInfo(it) }
+        saveInfo(screen, request.flags)?.let { response.setSaveInfo(it) }
         callback.onSuccess(response.build())
     }
 
@@ -66,7 +66,7 @@ class VaultAutofillService : AutofillService() {
             .map { Offer(it.id, it.displayUser, it.title) }
     }
 
-    private fun saveInfo(screen: AutofillScreen): SaveInfo? {
+    private fun saveInfo(screen: AutofillScreen, requestFlags: Int): SaveInfo? {
         val card = screen.kind == AutofillKind.CARD
         val main = screen.boxes[if (card) CardRole.NUMBER.wire else AutofillScreen.PASSWORD]?.id ?: return null
         val others = screen.boxes
@@ -79,6 +79,11 @@ class VaultAutofillService : AutofillService() {
         }
         return SaveInfo.Builder(type, arrayOf(main)).apply {
             if (others.isNotEmpty()) setOptionalIds(others.toTypedArray())
+            // In a browser read through compatibility mode, the next page's address ends the session before
+            // anything can be saved, unless Android is told to wait for the form itself to go.
+            if (requestFlags and FillRequest.FLAG_COMPATIBILITY_MODE_REQUEST != 0) {
+                setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+            }
         }.build()
     }
 
