@@ -28,8 +28,8 @@ describe('computeFooterPaddingBottom', () => {
   });
 
   it('lifts the voice mic clear of the home bar', () => {
-    expect(computeFooterPaddingBottom(false, 34, true)).toBe(24);
-    expect(computeFooterPaddingBottom(false, 24, true)).toBe(24);
+    expect(computeFooterPaddingBottom(false, 34, true)).toBe(32);
+    expect(computeFooterPaddingBottom(false, 24, true)).toBe(32);
     expect(computeFooterPaddingBottom(false, 0, true)).toBe(8);
     expect(computeFooterPaddingBottom(true, 34, true)).toBe(0);
   });
