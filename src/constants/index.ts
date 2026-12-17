@@ -174,6 +174,6 @@ export const onboardingIntro = (): OnboardingIntro => ({
 });
 
 // Fonts, type, spacing, radius and the living field come from @offgrid/design (the one token source).
-import { FONTS, TYPOGRAPHY, SPACING, RADIUS, LIVING_FIELD, ALIVE } from '@offgrid/design';
+import { FONTS, TYPOGRAPHY, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE } from '@offgrid/design';
 
-export { FONTS, TYPOGRAPHY, SPACING, RADIUS, LIVING_FIELD, ALIVE };
+export { FONTS, TYPOGRAPHY, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE };

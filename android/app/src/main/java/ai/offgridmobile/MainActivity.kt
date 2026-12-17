@@ -1,6 +1,7 @@
 package ai.offgridmobile
 
 import ai.offgridmobile.hardwarekeyboard.HardwareEnter
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
@@ -25,6 +26,10 @@ class MainActivity : ReactActivity() {
    */
   override fun createReactActivityDelegate(): ReactActivityDelegate =
       DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+
+  override fun attachBaseContext(newBase: Context) {
+    super.attachBaseContext(UiScale.wrap(newBase))
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // Switch from SplashTheme back to AppTheme once React Native loads

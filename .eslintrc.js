@@ -102,6 +102,29 @@ module.exports = {
         message:
           'Spread {...LIST_CLIPPING_PROPS} (src/constants/listClipping.ts) on every list: Android clipping crashes Fabric.',
       },
+      // The design system owns every gap and corner (@offgrid/design). A number typed into a style
+      // is a value the system never saw, so it drifts between screens and platforms. 0 and 1 (none,
+      // hairline) and negative offsets are not steps, so they stay.
+      {
+        selector:
+          "Property[key.name=/^(margin|padding)(Top|Bottom|Left|Right|Horizontal|Vertical|Start|End)?$|^(gap|rowGap|columnGap)$/][value.type='Literal'][value.value>1]",
+        message: 'Use a SPACING token (src/constants, from @offgrid/design) instead of a typed number.',
+      },
+      {
+        selector:
+          "Property[key.name=/^border(Top|Bottom)?(Left|Right|Start|End)?Radius$/][value.type='Literal'][value.value>1]",
+        message: 'Use a RADIUS token (src/constants, from @offgrid/design) instead of a typed number.',
+      },
+      // Type is a token too: size, line height and tracking come from TYPOGRAPHY / TRACKING, which
+      // derive the line height from the size and the spacing grid.
+      {
+        selector: "Property[key.name=/^(fontSize|lineHeight)$/][value.type='Literal']",
+        message: 'Spread a TYPOGRAPHY token (src/constants, from @offgrid/design): size and line height are derived, not typed.',
+      },
+      {
+        selector: "Property[key.name='letterSpacing'][value.type='Literal'][value.value!=0]",
+        message: 'Use a TRACKING step (src/constants, from @offgrid/design) instead of a typed letter-spacing.',
+      },
     ],
     // Every tap is counted by testID (docs/ANALYTICS.md, session_summary.actions) through the app's own
     // touchables. Importing react-native's directly would leave that button uncounted.
