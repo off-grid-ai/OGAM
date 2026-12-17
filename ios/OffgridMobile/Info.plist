@@ -88,16 +88,11 @@
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key>
+		<!-- A server the person vouched for can be any host name on their VPN, and ATS cannot name those ahead
+		     of time (NSAllowsLocalNetworking covers only .local names and addresses, and overrides this key).
+		     remoteTransportPolicy.ts refuses plain HTTP to every other public host, as on Android. -->
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>100.64.0.0/10</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>

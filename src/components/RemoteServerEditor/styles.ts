@@ -81,12 +81,22 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       marginTop: SPACING.sm,
       lineHeight: 18,
     },
+    trustRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: SPACING.md,
+      marginTop: SPACING.md,
+    },
+    trustWords: { flex: 1 },
+    trustTitle: { ...TYPOGRAPHY.body, color: colors.text },
+    trustLine: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, lineHeight: 18 },
     // Boost: where the key comes from, with the link to get one on the same line.
     boostKeyRow: {
       flexDirection: 'row' as const,
       alignItems: 'baseline' as const,
       gap: SPACING.sm,
     },
+    cloudRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm, marginBottom: SPACING.sm },
     boostKeyLine: { flexShrink: 1 },
     boostKeyLink: {
       ...TYPOGRAPHY.bodySmall,

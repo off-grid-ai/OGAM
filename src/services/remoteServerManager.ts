@@ -17,6 +17,7 @@ import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { useAppStore } from '../stores/appStore';
 import { OpenAICompatibleProvider } from './providers/openAICompatibleProvider';
 import { providerRegistry } from './providers/registry';
+import { withTrustedEndpoint } from './remoteTransportPolicy';
 import {
   discoverLANServers,
   type DiscoveredServer,
@@ -207,10 +208,12 @@ class RemoteServerManager {
   async testConnectionByEndpoint(
     endpoint: string,
     apiKey?: string,
+    { trusted = false }: { trusted?: boolean } = {},
   ): Promise<ServerTestResult> {
-    const result = await useRemoteServerStore
+    const test = () => useRemoteServerStore
       .getState()
       .testConnectionByEndpoint(endpoint, apiKey);
+    const result = await (trusted ? withTrustedEndpoint(endpoint, test) : test());
     if (result.success) flowStep('remote_server', 'tested');
     return result;
   }
