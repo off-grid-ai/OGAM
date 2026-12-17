@@ -26,7 +26,7 @@ const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Where a request line should be sent on to, or null when it is not the callback. */
-export function callbackTarget(requestLine: string, appRedirectUri: string): string | null {
+function callbackTarget(requestLine: string, appRedirectUri: string): string | null {
   const match = /^GET (\/[^\s#]*) HTTP\/1\.[01]$/.exec(requestLine);
   if (!match) return null;
   const query = match[1].indexOf('?');
