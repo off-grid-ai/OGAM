@@ -1,9 +1,11 @@
-import React, { useCallback, useMemo } from 'react';
-import { Linking, Text } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clipboard, Linking, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import Icon from 'react-native-vector-icons/Feather';
 import Markdown, { MarkdownIt } from '@ronradtke/react-native-markdown-display';
 import { preprocessChatMarkdown, safeChatExternalUrl } from '@offgrid/sync';
 import { plainMath } from '../utils/visibleMessages';
 import { useTheme } from '../theme';
+import { Pressable } from './Touchable';
 import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY, SPACING, FONTS } from '../constants';
 
@@ -63,6 +65,38 @@ function trimTrailingNewline(content: string): string {
     : content;
 }
 
+/** Code in a reply, with a button that copies just the code. */
+const CodeBlock: React.FC<{ code: string; style: StyleProp<TextStyle> }> = ({ code, style }) => {
+  const { colors } = useTheme();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <View>
+      <Text style={[style, codeBlockStyles.code]} selectable>{code}</Text>
+      <Pressable
+        style={codeBlockStyles.copy}
+        hitSlop={SPACING.sm}
+        onPress={() => { Clipboard.setString(code); setCopied(true); }}
+        accessibilityRole="button"
+        accessibilityLabel={copied ? 'Copied' : 'Copy code'}
+        testID="copy-code"
+      >
+        <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.primary : colors.textSecondary} />
+      </Pressable>
+    </View>
+  );
+};
+
+const codeBlockStyles = StyleSheet.create({
+  // Room for the button, so no line runs under it.
+  code: { paddingRight: SPACING.xxl + SPACING.sm },
+  copy: { position: 'absolute', top: SPACING.sm, right: 0, padding: SPACING.sm },
+});
+
 /**
  * Make rendered text selectable so users can long-press to select and copy
  * partial text (selectable propagates to nested inline Text). `textgroup` wraps
@@ -81,22 +115,14 @@ const selectableRules = {
     _children: any,
     ...[, styles, inheritedStyles = {}]: any[]
   ) => (
-    <Text key={node.key} style={[inheritedStyles, styles.fence]} selectable>
-      {trimTrailingNewline(node.content)}
-    </Text>
+    <CodeBlock key={node.key} code={trimTrailingNewline(node.content)} style={[inheritedStyles, styles.fence]} />
   ),
   code_block: (
     node: any,
     _children: any,
     ...[, styles, inheritedStyles = {}]: any[]
   ) => (
-    <Text
-      key={node.key}
-      style={[inheritedStyles, styles.code_block]}
-      selectable
-    >
-      {trimTrailingNewline(node.content)}
-    </Text>
+    <CodeBlock key={node.key} code={trimTrailingNewline(node.content)} style={[inheritedStyles, styles.code_block]} />
   ),
 };
 
