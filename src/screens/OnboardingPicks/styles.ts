@@ -1,4 +1,5 @@
 /** The layout the three picks steps share: a full-screen scroll and a footer with one main action. */
+import { StyleSheet } from 'react-native';
 import { FONTS, SPACING, TYPOGRAPHY } from '../../constants';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 
@@ -45,6 +46,10 @@ export const createPicksStyles = (
     gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.sm,
+    // The list scrolls under it: a real surface with an edge, as the header has.
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderLight,
+    backgroundColor: colors.background,
   },
   footerMain: { flex: 1 },
   // Wide: the buttons sit at the right at their own size, not stretched across the window.
