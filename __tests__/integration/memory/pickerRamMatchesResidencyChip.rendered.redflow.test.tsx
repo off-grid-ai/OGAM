@@ -63,7 +63,7 @@ function ramGb(node: { props?: { children?: unknown } }): string {
 
 describe('RAM display agreement — picker label matches the residency chip for the same model', () => {
   it('shows the SAME GB figure on the manager-sheet chip and the picker "Currently Loaded" label (GPU backend)', async () => {
-    const boundary = installNativeBoundary({ llama: true, fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
+    const boundary = installNativeBoundary({ llama: true, fs: true, deviceHardware: 'qcom', ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const g = globalThis as unknown as { window?: Record<string, unknown> };
     if (!g.window) g.window = { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} };
 

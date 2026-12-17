@@ -47,7 +47,7 @@ afterEach(() => restoreFetch());
 /** Search for the repo, open it, and return the file the "Recommended" size card names, and every
  *  file name in the order the "All files" list shows them. */
 async function openDetailFileOrder(opts: { platform: 'android' | 'ios'; files?: typeof FILES; pickGpu?: boolean }): Promise<{ recommended: string; order: string[] }> {
-  installNativeBoundary({ download: true, fs: true, ram: { platform: opts.platform, totalBytes: 12 * GB, availBytes: 8 * GB } });
+  installNativeBoundary({ download: true, fs: true, deviceHardware: 'qcom', ram: { platform: opts.platform, totalBytes: 12 * GB, availBytes: 8 * GB } });
   restoreFetch = installHuggingFace(opts.files ?? FILES);
   const React = require('react');
   const { render, fireEvent, waitFor, act, within } = requireRTL();
@@ -59,7 +59,7 @@ async function openDetailFileOrder(opts: { platform: 'android' | 'ios'; files?: 
     // The user picked the GPU in settings before browsing.
     const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
     const settings = render(React.createElement(BackendSelector, {}));
-    fireEvent.press(settings.getByTestId('backend-opencl-button'));
+    fireEvent.press(await settings.findByTestId('backend-opencl-button'));
     await waitFor(() => expect(settings.queryByText('GPU layers')).not.toBeNull());
     settings.unmount();
   }

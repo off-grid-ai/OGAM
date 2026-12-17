@@ -12,6 +12,7 @@
  * - Reset to defaults (header button)
  */
 
+import DeviceInfo from 'react-native-device-info';
 import React from 'react';
 import { render, fireEvent, within } from '@testing-library/react-native';
 import { APP_CONFIG } from '../../../src/constants';
@@ -74,6 +75,8 @@ const renderTab = (tab: Tab) => {
 
 describe('ModelSettingsScreen', () => {
   beforeEach(() => {
+    // A Snapdragon phone: the only GPU the engine runs on.
+    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
     resetStores();
     jest.clearAllMocks();
   });
@@ -775,11 +778,11 @@ describe('ModelSettingsScreen', () => {
         expect(useAppStore.getState().settings.inferenceBackend).toBe('cpu');
       });
 
-      it('updates inferenceBackend to opencl when OpenCL button is pressed', () => {
+      it('updates inferenceBackend to opencl when OpenCL button is pressed', async () => {
         useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' });
-        const { getByTestId } = renderTab('general');
+        const { findByTestId } = renderTab('general');
 
-        fireEvent.press(getByTestId('backend-opencl-button'));
+        fireEvent.press(await findByTestId('backend-opencl-button'));
 
         expect(useAppStore.getState().settings.inferenceBackend).toBe('opencl');
       });

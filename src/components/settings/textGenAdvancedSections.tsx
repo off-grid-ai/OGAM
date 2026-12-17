@@ -32,7 +32,6 @@ import { HTP_ENABLED as HTP_UI_ENABLED } from '../../config/featureFlags';
 import { createTextGenAdvancedStyles } from './textGenAdvancedStyles';
 import { SegmentedRow, BOOL_OPTIONS, type PillOption } from './segmentedRow';
 
-const isAndroid = Platform.OS === 'android';
 
 // ─── Inference Backend ─────────────────────────────────────────────────────────
 
@@ -60,19 +59,23 @@ export const BackendSelector: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
   const { settings, updateSettings } = useAppStore();
   const { gpuLayersEffective } = useTextGenerationAdvanced();
-  const [hasNPU, setHasNPU] = useState(false);
+  const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
 
   useEffect(() => {
-    if (isAndroid) {
-      hardwareService.getSoCInfo().then(info => setHasNPU(info.hasNPU));
-    }
+    hardwareService.getAccelerationCapability().then(setCan, () => undefined);
   }, []);
-
-  const androidBackends = hasNPU && HTP_UI_ENABLED ? [...ANDROID_BASE_BACKENDS, HTP_BACKEND] : ANDROID_BASE_BACKENDS;
-  const backends: BackendOption[] = Platform.OS === 'ios' ? IOS_BACKENDS : androidBackends;
 
   const defaultBackend = Platform.OS === 'ios' ? INFERENCE_BACKENDS.METAL : INFERENCE_BACKENDS.CPU;
   const current = settings.inferenceBackend ?? defaultBackend;
+  // Only what this phone can run, and whatever is chosen now, so it can always be changed back.
+  const offered: Partial<Record<InferenceBackend, boolean>> = {
+    [INFERENCE_BACKENDS.CPU]: true,
+    [INFERENCE_BACKENDS.OPENCL]: can.hasGpu,
+    [INFERENCE_BACKENDS.HTP]: can.hasNpu && HTP_UI_ENABLED,
+  };
+  const backends = Platform.OS === 'ios'
+    ? IOS_BACKENDS
+    : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === current);
   const showLayers = current !== INFERENCE_BACKENDS.CPU;
   const layersLabel = current === INFERENCE_BACKENDS.HTP
     ? 'NPU layers'
