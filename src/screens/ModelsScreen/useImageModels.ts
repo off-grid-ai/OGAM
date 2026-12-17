@@ -11,6 +11,7 @@ import { fetchAvailableCoreMLModels } from '../../services/coreMLModelBrowser';
 import { ImageModelRecommendation } from '../../types';
 import { BackendFilter, ImageFilterDimension, ImageModelDescriptor } from './types';
 import { matchesSdVersionFilter } from './utils';
+import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { cancelSyntheticImageDownload } from '../../services/imageDownloadActions';
 import { startImageModelDownload as downloadImageModel, type ImageDownloadDeps } from '../../services/imageModelDownloadOwner';
 import { resumeImageDownload } from './imageDownloadResume';
@@ -169,7 +170,8 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
 
   useEffect(() => {
     let cancelled = false;
-    hardwareService.getImageModelRecommendation().then(rec => {
+    // The phone's real memory first: until it is read, the total is a 4 GB guess that would hide models.
+    hardwareService.getDeviceInfo().then(() => hardwareService.getImageModelRecommendation()).then(rec => {
       if (cancelled) return;
       setImageRec(rec);
       if (!userChangedBackendFilterRef.current && Platform.OS !== 'ios') {
@@ -193,7 +195,7 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- remoteModels: a catalog check can add one
   const sdRecommended = useMemo(() => getRecommendedSDImageModels(hardwareService.getTotalMemoryGB()), [remoteModels]);
   const isRecommendedModel = useCallback((model: HFImageModel): boolean => {
-    if (!imageRec) return false;
+    if (!imageRec || !imageModelFitsPhone(model)) return false;
     // sd.cpp runs on every phone; it is recommended when the catalog says it fits this one.
     if (model.backend === 'sd') return sdRecommended.some(candidate => candidate.id === model.id);
     if (model.backend !== imageRec.recommendedBackend && imageRec.recommendedBackend !== 'all') return false;

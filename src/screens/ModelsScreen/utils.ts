@@ -6,6 +6,7 @@ import { ImageModelDescriptor, ModelTypeFilter } from './types';
 import { imageBackendLabel } from '../../utils/imageBackend';
 import { looksLikeVisionModel } from '../../utils/visionModel';
 import { sizeToBytes } from '../../utils/fileSize';
+import { imageModelFitsPhone, imageModelNeedLabel } from '../../services/imageModelMemory';
 
 // Re-export the canonical byte formatter so existing importers keep working while
 // there is only ONE implementation (see src/utils/formatBytes.ts).
@@ -117,7 +118,9 @@ export function getImageModelCompatibility(
     imageRec.qnnVariant === '8gen2' ||
     (imageRec.qnnVariant === '8gen1' && model.variant !== '8gen2');
 
-  const isCompatible = backendCompatible && variantCompatible;
+  // The phone's memory is read with the recommendation; before that the total is only a guess.
+  const fitsMemory = !imageRec || imageModelFitsPhone(model);
+  const isCompatible = backendCompatible && variantCompatible && fitsMemory;
 
   let incompatibleReason: string | undefined;
   if (!backendCompatible) {
@@ -131,6 +134,8 @@ export function getImageModelCompatibility(
     if (model.variant === '8gen2') variantName = 'Snapdragon 8 Gen 2+';
     else if (model.variant === 'min') variantName = 'non-flagship Snapdragon';
     incompatibleReason = `Requires ${variantName}`;
+  } else if (!fitsMemory) {
+    incompatibleReason = `Needs about ${imageModelNeedLabel(model)} of memory`;
   }
 
   return { isCompatible, incompatibleReason };

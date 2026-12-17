@@ -25,6 +25,7 @@ import { BackendFilter, ImageFilterDimension } from './types';
 import { formatBytes, getImageModelCompatibility, hfModelToDescriptor } from './utils';
 import { standardImageModelDefaults } from '@offgrid/models';
 import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
+import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import logger from '../../utils/logger';
@@ -194,9 +195,16 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
   const pickedFamilies = new Set(imagePicks(compatible, ramGB, isRecommendedModel).map(({ item }) => imageFamilyName(item.displayName)));
   const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)));
 
+  // Every model was left out for memory: say that once, instead of a hint about best fits and an empty list.
+  const noneFit = !!imageRec && !hfModelsLoading && availableHFModels.length > 0 &&
+    !availableHFModels.some(model => imageModelFitsPhone(model));
+
   let emptyMessage: string;
   if (imageSearchQuery.trim()) {
     emptyMessage = 'No models match your search';
+  } else if (noneFit && showRecommendedOnly) {
+    // Before the filter line: Android sets a backend filter by itself, so that line would always win.
+    emptyMessage = "This phone doesn't have enough memory to make pictures. Chat, documents and voice still work.";
   } else if (hasActiveImageFilters) {
     emptyMessage = 'No models match your filters';
   } else {
@@ -206,7 +214,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
   return (
     <ScrollView keyboardShouldPersistTaps="handled">
       <View style={styles.imageModelsList}>
-        {showRecHint && showRecommendedOnly && (
+        {showRecHint && showRecommendedOnly && !noneFit && (
           <TouchableOpacity style={styles.recHint} onPress={() => setShowRecHint(false)} activeOpacity={0.7}>
             <Icon name="info" size={11} color={colors.textMuted} />
             <Text style={styles.recHintText}>
@@ -225,7 +233,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
             onDownload={handleDownloadImageModel}
           />
         ) : null}
-        {imageRec?.warning && (
+        {imageRec?.warning && !noneFit && (
           <View style={styles.deviceBanner}>
             <Text style={[styles.deviceBannerText, styles.deviceBannerWarning]}>{imageRec.warning}</Text>
           </View>

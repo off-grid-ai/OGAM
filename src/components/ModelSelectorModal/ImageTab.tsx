@@ -10,7 +10,7 @@ import { hardwareService } from '../../services';
 import { ModelCard } from '../ModelCard';
 import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
 import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
-import { fileExceedsBudget } from '../../services/memoryBudget';
+import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { createAllStyles } from './styles';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
@@ -149,7 +149,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
           <ListGroup>
           {downloadedImageModels.map(model => {
             const estimatedMemory = hardwareService.estimateImageModelRam(model);
-            const memoryFits = !fileExceedsBudget(model.size, hardwareService.getTotalMemoryGB());
+            const memoryFits = imageModelFitsPhone(model);
             const isCurrent = !hasRemoteSelection && activeImageModelId === model.id;
             return (
               <ModelCard
