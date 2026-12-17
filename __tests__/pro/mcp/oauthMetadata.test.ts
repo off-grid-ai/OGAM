@@ -181,7 +181,7 @@ describePro('registering this app with a server', () => {
     ).rejects.toMatchObject({ code: 'registration_failed' });
   });
 
-  it('reports an HTTP failure as an HTTP failure', async () => {
+  it('reports a refused registration as a refusal, with the status the server sent', async () => {
     scriptFetch({ ok: false, status: 403 });
 
     await expect(
@@ -189,7 +189,7 @@ describePro('registering this app with a server', () => {
         clientName: 'Off Grid',
         redirectUri: 'offgrid://oauth',
       }),
-    ).rejects.toMatchObject({ code: 'metadata_http_error' });
+    ).rejects.toMatchObject({ code: 'registration_refused', status: 403 });
   });
 
   it('reports a body that is not JSON as a parse failure, not a network one', async () => {
