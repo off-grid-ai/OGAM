@@ -51,6 +51,54 @@ class SyncDirectorySourceModule(
         }
     }
 
+    /** Writes a text file inside the folder, making it and its subfolders when they are not there. */
+    @ReactMethod
+    fun writeText(grant: String, path: String, text: String, promise: Promise) {
+        try {
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            require(parts.isNotEmpty() && parts.none { it == "." || it == ".." }) { "That path is not inside the folder." }
+            val tree = Uri.parse(grant)
+            var parent = DocumentsContract.getTreeDocumentId(tree)
+            for (folder in parts.dropLast(1)) {
+                parent = childId(tree, parent, folder, isFolder = true)
+                    ?: create(tree, parent, DocumentsContract.Document.MIME_TYPE_DIR, folder)
+            }
+            val file = childId(tree, parent, parts.last(), isFolder = false)
+                // A generic type: the provider would add its own ending to a name whose type it knows differently.
+                ?: create(tree, parent, "application/octet-stream", parts.last())
+            val target = DocumentsContract.buildDocumentUriUsingTree(tree, file)
+            context.contentResolver.openOutputStream(target, "wt").use { output ->
+                requireNotNull(output) { "The folder did not let the file be written." }
+                output.write(text.toByteArray(Charsets.UTF_8))
+            }
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("directory_write_failed", error.message ?: "The file could not be written.", error)
+        }
+    }
+
+    private fun create(tree: Uri, parentId: String, mimeType: String, name: String): String {
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+        val made = DocumentsContract.createDocument(context.contentResolver, parent, mimeType, name)
+        return DocumentsContract.getDocumentId(requireNotNull(made) { "The folder did not let \"$name\" be made." })
+    }
+
+    private fun childId(tree: Uri, parentId: String, name: String, isFolder: Boolean): String? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        context.contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) != name) continue
+                if ((cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) == isFolder) return cursor.getString(0)
+            }
+        }
+        return null
+    }
+
     private fun enumerateChildren(
         tree: Uri,
         parentId: String,
@@ -88,6 +136,7 @@ class SyncDirectorySourceModule(
                     Arguments.createMap().apply {
                         putString("sourceId", documentId)
                         putString("name", name)
+                        putString("path", relative)
                         putString("mimeType", resolvedMime)
                         putDouble("fileSize", fileSize.toDouble())
                         putString(

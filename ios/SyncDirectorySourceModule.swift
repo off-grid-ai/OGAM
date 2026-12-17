@@ -51,6 +51,7 @@ final class SyncDirectorySourceModule: NSObject {
           let createdAt = values?.creationDate ?? modifiedAt
           return [
             "sourceId": relative,
+            "path": relative,
             "name": name,
             "mimeType": type?.preferredMIMEType ?? "application/octet-stream",
             "fileSize": fileSize,
@@ -106,6 +107,39 @@ final class SyncDirectorySourceModule: NSObject {
       })
     } catch {
       reject("directory_stage_failed", error.localizedDescription, error)
+    }
+  }
+
+  /// Writes a text file inside the folder, making it and its subfolders when they are not there.
+  @objc
+  func writeText(
+    _ grant: String,
+    path: String,
+    text: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try withFolder(grant) { root in
+        // Links resolved first: a link inside the folder must not lead the write out of it.
+        let base = root.resolvingSymlinksInPath().standardizedFileURL
+        let target = base.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard target.path.hasPrefix(base.path + "/") else { throw DirectorySourceError.invalidSource }
+        try FileManager.default.createDirectory(
+          at: target.deletingLastPathComponent(),
+          withIntermediateDirectories: true
+        )
+        // Through the coordinator, so iCloud Drive and other file apps see the change.
+        var coordination: NSError?
+        var failure: Error?
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &coordination) { url in
+          do { try Data(text.utf8).write(to: url, options: .atomic) } catch { failure = error }
+        }
+        if let error = failure ?? coordination { throw error }
+      }
+      resolve(nil)
+    } catch {
+      reject("directory_write_failed", error.localizedDescription, error)
     }
   }
 

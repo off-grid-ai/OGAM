@@ -12,4 +12,10 @@ RCT_EXTERN_METHOD(stage:(NSString *)grant
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(writeText:(NSString *)grant
+                  path:(NSString *)path
+                  text:(NSString *)text
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 @end

@@ -35,6 +35,7 @@ import { startStartupMemoryProbe } from './src/services/startupMemoryProbe';
 import { loadProFeatures } from './src/bootstrap/loadProFeatures';
 import { registerToolExtension } from './src/services/tools/extensions';
 import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
+import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
@@ -344,6 +345,8 @@ function App() {
       initModelCatalog();
       // The assistant can set skills (and, with Pro, connectors) up from chat after a Set it up.
       registerToolExtension(selfSetupExtension);
+      // Files in the folders picked on this phone (+ › Folder in a chat).
+      registerToolExtension(folderExtension);
 
       // Ensure persisted download metadata is loaded before restore logic reads it.
       logger.log('[BOOT] app store hydrate');

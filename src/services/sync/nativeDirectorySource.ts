@@ -19,6 +19,8 @@ const MEDIA_STORE_DOWNLOADS_GRANT = 'mediastore:downloads';
 export interface NativeDirectoryCandidate {
   sourceId: string;
   name: string;
+  /** Where it sits inside the folder, with `/` between folders. */
+  path?: string;
   mimeType: string;
   fileSize: number;
   createdAt: string;
@@ -40,6 +42,7 @@ interface SyncDirectorySourceNativeModule {
     sourceId: string,
     destinationName: string,
   ): Promise<NativeStagedDirectoryFile>;
+  writeText(grant: string, path: string, text: string): Promise<void>;
 }
 
 interface DownloadsAccessState {
@@ -147,6 +150,28 @@ async function refreshDownloadsAccess(): Promise<void> {
   }
 }
 
+/** The system's folder picker. The grant lasts across launches; undefined when the person backs out. */
+export async function pickFolder(): Promise<{ grant: string; name: string } | undefined> {
+  try {
+    const result = await pickDirectory({ requestLongTermAccess: true });
+    // "…/tree/primary%3ANotes" on Android, "file:///…/Notes/" on iPhone.
+    const path = decodeURIComponent(decodeURIComponent(result.uri)).replace(/\/+$/, '');
+    const name = path.split(/[/:]/).pop() || 'Folder';
+    if (Platform.OS === 'ios') {
+      if (result.bookmarkStatus !== 'success') throw new Error(result.bookmarkError);
+      return { grant: result.bookmark, name };
+    }
+    return { grant: result.uri, name };
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return undefined;
+    throw error;
+  }
+}
+
+/** Write a text file inside a folder the person picked. */
+export const writeTextInFolder = (grant: string, path: string, text: string): Promise<void> =>
+  nativeModule().writeText(grant, path, text);
+
 export const nativeDirectorySourceBoundary = {
   available(): boolean {
     return (
@@ -175,24 +200,7 @@ export const nativeDirectorySourceBoundary = {
       await refreshDownloadsAccess();
       return grant;
     }
-    try {
-      const result = await pickDirectory({ requestLongTermAccess: true });
-      if (Platform.OS === 'ios') {
-        if (result.bookmarkStatus !== 'success') {
-          throw new Error(result.bookmarkError);
-        }
-        return result.bookmark;
-      }
-      return result.uri;
-    } catch (error) {
-      if (
-        isErrorWithCode(error) &&
-        error.code === errorCodes.OPERATION_CANCELED
-      ) {
-        return undefined;
-      }
-      throw error;
-    }
+    return (await pickFolder())?.grant;
   },
 
   enumerate(grant: string): Promise<NativeDirectoryCandidate[]> {

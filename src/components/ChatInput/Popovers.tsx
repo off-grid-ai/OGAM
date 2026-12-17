@@ -332,7 +332,7 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
 
 /** One thing the + can add. The same list feeds the iOS action sheet and this popover. */
 export interface AttachChoice {
-  key: 'camera' | 'library' | 'photo' | 'document';
+  key: 'camera' | 'library' | 'photo' | 'document' | 'folder';
   label: string;
   icon: string;
   onPress: () => void;
