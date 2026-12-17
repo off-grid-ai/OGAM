@@ -239,7 +239,7 @@ describe('ProDetailScreen', () => {
     const ui = render(<ProDetailScreen />);
     enterKey(ui, 'key/nope');
     await waitFor(() =>
-      expect(ui.getByText('That license key is invalid or revoked.')).toBeTruthy(),
+      expect(ui.getByText(/Copy all of it from your email/)).toBeTruthy(),
     );
     expect(ui.getByText('License not accepted')).toBeTruthy();
   });
