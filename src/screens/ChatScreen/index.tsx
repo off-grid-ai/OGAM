@@ -1,6 +1,6 @@
 import { videoModelDisplayName } from '../../utils/modelHelpers';
 import { useAppStore } from '../../stores/appStore';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Keyboard, Platform } from 'react-native';
 // Edge-to-edge-aware KeyboardAvoidingView. RN's own version leaves a residual
 // padding band on Android under edge-to-edge (adjustResize is a no-op there);
@@ -25,6 +25,7 @@ import {
   type ShareVariant,
 } from '../../utils/sharePrompt';
 import { subscribeProPrompt } from '../../services/proPrompt';
+import { voiceSession } from '../../services/voiceSession';
 import type { Message } from '../../types';
 import { useTheme, useThemedStyles } from '../../theme';
 import { createStyles } from './styles';
@@ -56,6 +57,11 @@ import { useNextMessageStore } from '../../stores/nextMessageStore';
 import { useIsFocused } from '@react-navigation/native';
 import { LivingField } from '../../components/LivingField';
 import { useGetPro } from '../../hooks/useGetPro';
+
+/** In Voice mode, with the mic open or a reply being made or spoken. */
+const isTalking = (): boolean =>
+  useUiModeStore.getState().interfaceMode === 'audio' &&
+  ['listen', 'speak'].includes(voiceSession.current().state);
 
 function countConversationImages(messages: Message[] | undefined): number {
   return (messages || []).reduce(
@@ -194,6 +200,9 @@ export const ChatScreen: React.FC = () => {
   // (same as main, on both platforms). The custom androidKbPad mechanism that
   // previously lived here floated the input mid-screen, so it was removed.
 
+  // A sheet never lands on a spoken conversation: it would cover the mic of someone whose hands are
+  // busy. It waits until they stop talking.
+  const talking = useSyncExternalStore(voiceSession.subscribe, isTalking);
   const [sharePromptVisible, setSharePromptVisible] = useState(false);
   const [sharePromptTrigger, setSharePromptTrigger] =
     useState<ShareVariant>('text');
@@ -467,12 +476,12 @@ export const ChatScreen: React.FC = () => {
       </KeyboardAvoidingView>
       {alertEl}
       <SharePromptSheet
-        visible={sharePromptVisible}
+        visible={sharePromptVisible && !talking}
         trigger={sharePromptTrigger}
         onClose={() => setSharePromptVisible(false)}
       />
       <ProAhaSheet
-        visible={proAhaVisible}
+        visible={proAhaVisible && !talking}
         onClose={() => setProAhaVisible(false)}
         onRegister={() => getPro('pro-aha')}
       />
