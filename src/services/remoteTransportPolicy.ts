@@ -3,20 +3,42 @@ import { isTailscaleIPv4 } from '../utils/network';
 export const PUBLIC_HTTP_REMOTE_ERROR =
   'Remote HTTP servers must use a private LAN or Tailscale address.';
 
+/**
+ * Private-use DNS suffixes that cannot be resolved via public ICANN/IANA DNS
+ * without a local or mesh-VPN resolver (mDNS, RFC 8375 home.arpa, ICANN
+ * reserved .internal, and NetBird self-hosted default DNS).
+ */
+const PRIVATE_DNS_SUFFIXES = [
+  '.local',
+  '.home.arpa',
+  '.internal',
+  '.netbird.selfhosted',
+] as const;
+
+export function isPrivateDnsHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/\.$/, '');
+  return PRIVATE_DNS_SUFFIXES.some(
+    suffix => normalized.endsWith(suffix) && normalized.length > suffix.length,
+  );
+}
+
 function isPrivateHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/\.$/, '');
   if (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '::1' ||
-    hostname === '[::1]' ||
-    hostname.endsWith('.local') ||
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]' ||
+    isPrivateDnsHostname(normalized) ||
     // Single-label names use the device's local DNS search domain. Public DNS
     // cannot resolve them without a local resolver.
-    (!hostname.includes('.') && !hostname.includes(':'))
+    (normalized.length > 0 &&
+      !normalized.includes('.') &&
+      !normalized.includes(':'))
   )
     return true;
 
-  const octets = hostname.split('.');
+  const octets = normalized.split('.');
   if (
     octets.length !== 4 ||
     octets.some(octet => !/^\d{1,3}$/.test(octet) || Number(octet) > 255)
@@ -30,7 +52,7 @@ function isPrivateHost(hostname: string): boolean {
     (first === 172 && second >= 16 && second <= 31) ||
     (first === 192 && second === 168) ||
     (first === 169 && second === 254) ||
-    isTailscaleIPv4(hostname)
+    isTailscaleIPv4(normalized)
   );
 }
 
