@@ -23,7 +23,7 @@ export const GGUF_THINKING_NAME_PATTERNS: readonly string[] = [
 
 /** Model families whose GGUF chat templates support tool calling. */
 export const GGUF_TOOLS_NAME_PATTERNS: readonly string[] = [
-  'gemma-4', 'gemma4', 'qwen', 'llama-3', 'llama3', 'mistral', 'smollm3', 'deepseek', 'gpt-oss', 'hermes', 'minicpm5',
+  'gemma-4', 'gemma4', 'qwen', 'llama-3', 'llama3', 'mistral', 'smollm3', 'deepseek', 'gpt-oss', 'hermes', 'minicpm5', 'lfm2', 'lfm-2',
 ];
 
 export interface PredictedGgufCapabilities {
