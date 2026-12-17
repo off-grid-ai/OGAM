@@ -86,7 +86,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     right: 4,
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

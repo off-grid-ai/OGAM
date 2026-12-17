@@ -3,6 +3,7 @@ import { Animated, StyleSheet, View, Text } from 'react-native';
 import type { ChecklistTheme } from './types';
 import { useProgressAnimation } from './animations';
 
+import { SPACING } from '../../constants';
 interface ProgressBarProps {
   completed: number;
   total: number;
@@ -61,12 +62,12 @@ export function ProgressBar({ completed, total, theme }: ProgressBarProps) {
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   barRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: SPACING.md,
   },
   track: {
     flex: 1,

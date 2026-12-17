@@ -8,7 +8,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { HeaderStatusFill, headerSurface } from '../components/ScreenHeader';
 import { useProjectStore } from '../stores';
 import { PROJECT_DELETE_FALLBACK_REASON } from '../stores/projectDeleteOutcome';
@@ -235,7 +235,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   contentContainer: {
     padding: SPACING.xl,
-    paddingBottom: 100,
+    paddingBottom: SPACING.xxl * 3 + SPACING.xs,
   },
   label: {
     ...TYPOGRAPHY.label,
@@ -253,7 +253,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   input: {
     ...TYPOGRAPHY.body,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
     padding: SPACING.md,
@@ -268,7 +268,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     marginTop: SPACING.md,
-    lineHeight: 18,
   },
   deleteButton: { alignSelf: 'flex-start' as const, marginTop: SPACING.xl },
   bottomPadding: {

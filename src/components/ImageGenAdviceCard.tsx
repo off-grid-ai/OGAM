@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
 import { useAppStore } from '../stores';
 import { getImageGenAdvice } from '../utils/imageGenAdvice';
@@ -61,7 +61,7 @@ export const ImageGenAdviceCard: React.FC = () => {
 
 const createStyles = (colors: ThemeColors) => ({
   card: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surfaceLight,
@@ -92,7 +92,7 @@ const createStyles = (colors: ThemeColors) => ({
     gap: SPACING.xs,
     marginTop: SPACING.sm,
   },
-  tipIcon: { marginTop: 2 },
+  tipIcon: { marginTop: SPACING.xxs },
   tip: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.text,

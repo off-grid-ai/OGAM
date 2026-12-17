@@ -5,7 +5,7 @@ import { preprocessChatMarkdown, safeChatExternalUrl } from '@offgrid/sync';
 import { plainMath } from '../utils/visibleMessages';
 import { useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING, FONTS } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
 const chatMarkdownParser = MarkdownIt({ typographer: true, linkify: true });
 
@@ -174,13 +174,13 @@ function createMarkdownStyles(
       fontWeight: '500' as const,
       color: textColor,
       marginTop: SPACING.xs,
-      marginBottom: 2,
+      marginBottom: SPACING.xxs,
     },
     heading4: {
       ...TYPOGRAPHY.h3,
       color: textColor,
       marginTop: SPACING.xs,
-      marginBottom: 2,
+      marginBottom: SPACING.xxs,
     },
     strong: {
       fontWeight: '500' as const,
@@ -192,32 +192,29 @@ function createMarkdownStyles(
       textDecorationLine: 'line-through' as const,
     },
     code_inline: {
-      fontFamily: FONTS.mono,
-      fontSize: 13,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: colors.primary,
-      paddingHorizontal: 4,
+      paddingHorizontal: SPACING.xs,
       paddingVertical: 1,
-      borderRadius: 3,
+      borderRadius: RADIUS.xs,
       // Override default border
       borderWidth: 0,
     },
     fence: {
-      fontFamily: FONTS.mono,
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: textColor,
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
       padding: SPACING.md,
       marginVertical: SPACING.sm,
       borderWidth: 0,
     },
     code_block: {
-      fontFamily: FONTS.mono,
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: textColor,
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
       padding: SPACING.md,
       marginVertical: SPACING.sm,
       borderWidth: 0,
@@ -239,13 +236,13 @@ function createMarkdownStyles(
       marginVertical: SPACING.xs,
     },
     list_item: {
-      marginVertical: 4,
+      marginVertical: SPACING.xs,
     },
     // Tables
     table: {
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 4,
+      borderRadius: RADIUS.sm,
       marginVertical: SPACING.sm,
     },
     thead: {
@@ -281,7 +278,7 @@ function createMarkdownStyles(
     },
     // Image (unlikely in LLM text but handle gracefully)
     image: {
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
     },
   };
 }

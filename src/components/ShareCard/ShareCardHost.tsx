@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import RNFS from 'react-native-fs';
 import ViewShot from 'react-native-view-shot';
 import { COLORS_LIGHT } from '@offgrid/design';
-import { FONTS } from '../../constants';
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 import { registerShareCardRenderer, SHARE_MARK, type ShareCard } from '../../services/shareCard';
 
 /** Card width in points; captured at 3x, so 1080 px wide, the size messaging apps show in full. */
@@ -93,12 +93,12 @@ const styles = StyleSheet.create({
   offscreen: { position: 'absolute', left: -10000, top: 0, width: CARD_WIDTH },
   card: { width: CARD_WIDTH, backgroundColor: COLORS_LIGHT.background },
   image: { width: CARD_WIDTH },
-  reply: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 20 },
-  replyText: { fontFamily: FONTS.sans, fontSize: 17, lineHeight: 25, color: COLORS_LIGHT.text },
+  reply: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xxl, paddingBottom: SPACING.xl },
+  replyText: { ...TYPOGRAPHY.title,color: COLORS_LIGHT.text },
   mark: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12,
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS_LIGHT.border,
   },
-  logo: { width: 18, height: 18, borderRadius: 4 },
-  markText: { fontFamily: FONTS.sans, fontSize: 13, color: COLORS_LIGHT.textMuted },
+  logo: { width: 18, height: 18, borderRadius: RADIUS.sm },
+  markText: { ...TYPOGRAPHY.bodySmall,color: COLORS_LIGHT.textMuted },
 });

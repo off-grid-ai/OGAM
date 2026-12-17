@@ -4,7 +4,7 @@ import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, TRACKING } from '../constants';
 
 interface AdvancedToggleProps {
   isExpanded: boolean;
@@ -27,7 +27,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
 });
 

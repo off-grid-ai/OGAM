@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, TRACKING } from '../constants';
 
 /**
  * The quiet uppercase label above a group (brand: labels are whispers). One component, so every
@@ -17,7 +17,7 @@ const createStyles = (colors: ThemeColors) => ({
   label: {
     ...TYPOGRAPHY.label,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
     color: colors.textMuted,
     marginBottom: SPACING.sm,
     marginLeft: SPACING.xs,

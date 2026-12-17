@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
 import { LoadingDots } from './LoadingDots';
 
+import { SPACING, TYPOGRAPHY } from '../constants';
 interface ThinkingIndicatorProps {
   text?: string;
   textStyle?: any;
@@ -29,10 +30,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   thinkingDots: {
-    marginRight: 8,
+    marginRight: SPACING.sm,
   },
   thinkingText: {
-    fontSize: 12,
+    ...TYPOGRAPHY.caption,
     // No italic. Callers style this with TYPOGRAPHY tokens, which name Menlo, and Menlo does not
     // exist on Android. Android falls back to another face and SYNTHESISES the slant, so it
     // measures the line with one typeface and draws it with another: "Looking for servers on

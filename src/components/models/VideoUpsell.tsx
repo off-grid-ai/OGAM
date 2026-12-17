@@ -51,7 +51,6 @@ const createStyles = (colors: ThemeColors) =>
       ...TYPOGRAPHY.body,
       color: colors.textSecondary,
       textAlign: 'center' as const,
-      lineHeight: 22,
       marginBottom: SPACING.xl,
     },
     button: { minWidth: 160 },

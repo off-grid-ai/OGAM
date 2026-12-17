@@ -16,7 +16,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import VideoPlayer, { type VideoPlayerRef } from 'react-native-video-player';
 import { ResizeMode } from 'react-native-video';
 import { useTheme, useThemedStyles, type ThemeColors, type ThemeShadows } from '../../../theme';
-import { SPACING, TYPOGRAPHY } from '../../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../../constants';
 import { Button } from '../../Button';
 // Imported directly, not through the barrel: a component that reaches its sibling via the index
 // resolves undefined at render time.
@@ -84,7 +84,7 @@ const createVideoAttachmentStyles = (colors: ThemeColors, shadows: ThemeShadows)
     width: '100%' as const,
     gap: SPACING.xs,
     padding: SPACING.sm,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: colors.surface,
     ...shadows.small,
   },
@@ -94,7 +94,7 @@ const createVideoAttachmentStyles = (colors: ThemeColors, shadows: ThemeShadows)
 
 const fadeInImageStyles = StyleSheet.create({
   wrapper: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
   },
 });

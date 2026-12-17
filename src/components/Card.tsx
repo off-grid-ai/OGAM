@@ -9,6 +9,7 @@ import { useThemedStyles } from '../theme/useThemedStyles';
 import { cardSurface } from '../theme/surface';
 import type { ThemeColors } from '../theme';
 
+import { SPACING, TYPOGRAPHY } from '../constants';
 interface CardProps {
   children: React.ReactNode;
   title?: string;
@@ -55,25 +56,25 @@ export const Card: React.FC<CardProps> = ({
 const createStyles = (colors: ThemeColors) => ({
   card: {
     ...cardSurface(colors),
-    padding: 16,
+    padding: SPACING.lg,
   },
   header: {
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'flex-start' as const,
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   headerText: {
     flex: 1,
   },
   title: {
-    fontSize: 18,
+    ...TYPOGRAPHY.title,
     fontWeight: '500' as const,
     color: colors.text,
   },
   subtitle: {
-    fontSize: 14,
+    ...TYPOGRAPHY.body,
     color: colors.textSecondary,
-    marginTop: 4,
+    marginTop: SPACING.xs,
   },
 });

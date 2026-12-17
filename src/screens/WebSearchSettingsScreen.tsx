@@ -20,7 +20,7 @@ import { TouchableOpacity } from '../components/Touchable';
 import { Button } from '../components/Button';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import { cardSurface } from '../theme/surface';
 import { useAppStore } from '../stores';
 import { getWebSearchKey, removeWebSearchKey, saveWebSearchKey } from '../services/webSearchKey';
@@ -249,7 +249,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.md,
   },

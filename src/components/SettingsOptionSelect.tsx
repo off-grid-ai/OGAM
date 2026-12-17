@@ -4,7 +4,7 @@ import { ScrollView } from './ScrollView';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from './AppSheet';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 
@@ -77,7 +77,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   container: { gap: SPACING.xs as number, marginBottom: SPACING.md },
   label: { ...TYPOGRAPHY.label, color: colors.textMuted, textTransform: 'uppercase' as const },
   trigger: {
-    minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 8,
+    minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md, flexDirection: 'row' as const,
     alignItems: 'center' as const, justifyContent: 'space-between' as const,
     backgroundColor: colors.surface,
@@ -89,7 +89,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   options: { padding: SPACING.lg, paddingBottom: SPACING.xxl },
   option: {
     minHeight: 48, paddingHorizontal: SPACING.md, borderWidth: 1, borderColor: colors.border,
-    borderRadius: 8, marginBottom: SPACING.sm, flexDirection: 'row' as const,
+    borderRadius: RADIUS.md, marginBottom: SPACING.sm, flexDirection: 'row' as const,
     alignItems: 'center' as const, justifyContent: 'space-between' as const,
     backgroundColor: colors.surface,
   },

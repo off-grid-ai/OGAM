@@ -15,7 +15,7 @@ import { Button } from '../../components/Button';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { cardSurface } from '../../theme/surface';
-import { FONTS, SPACING, TYPOGRAPHY } from '../../constants';
+import { FONTS, SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import { SCROLL_DEPTH_PROPS } from '../../constants/scrollDepth';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -153,7 +153,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
   },
   // The topic's promise, large and light: the one big line on the page.
@@ -164,7 +164,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  description: { ...TYPOGRAPHY.body, color: colors.textSecondary, lineHeight: 21 },
+  description: { ...TYPOGRAPHY.body, color: colors.textSecondary },
   highlights: { gap: SPACING.sm },
   highlight: { flexDirection: 'row' as const, alignItems: 'flex-start' as const, gap: SPACING.sm },
   highlightText: { ...TYPOGRAPHY.body, color: colors.text, flex: 1 },

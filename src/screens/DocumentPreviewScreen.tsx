@@ -14,7 +14,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import RNFS from 'react-native-fs';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING, FONTS } from '../constants';
+import { TYPOGRAPHY, SPACING } from '../constants';
 import { documentStore } from '../services/documents/store';
 import { RootStackParamList } from '../navigation/types';
 import logger from '../utils/logger';
@@ -92,14 +92,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   headerSubtitle: {
     ...TYPOGRAPHY.labelSmall,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   contentText: {
-    ...TYPOGRAPHY.body,
+    ...TYPOGRAPHY.code,
     color: colors.text,
-    fontFamily: FONTS.mono,
-    fontSize: 13,
-    lineHeight: 20,
   },
   centered: {
     flex: 1,

@@ -121,7 +121,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   wideBody: { flex: 1 },
   pressed: { transform: [{ scale: 0.98 }] },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: SPACING.xxs },
   label: { ...TYPOGRAPHY.body, color: colors.text },
   tagline: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
 });

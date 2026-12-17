@@ -61,6 +61,7 @@ import { useRegisteredScreens } from './screenRegistry';
 import { ChatRouteScreen, ChatsTabScreen } from './wideChat';
 import { useWideLayout } from '../hooks/useWideLayout';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -112,7 +113,7 @@ const createTabBarStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     top: -6,
     width: 4,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
 });
@@ -171,7 +172,7 @@ const MainTabs: React.FC = () => {
                 borderTopWidth: 1,
                 height: tabBarHeight,
                 paddingBottom: bottomInset,
-                paddingTop: 10,
+                paddingTop: SPACING.md,
                 ...shadows.medium,
               },
             }),
@@ -181,7 +182,7 @@ const MainTabs: React.FC = () => {
             <TabBarIcon name={route.name} focused={focused} />
           ),
           tabBarLabelStyle: {
-            fontSize: 11,
+            ...TYPOGRAPHY.captionSmall,
             fontWeight: '500' as const,
           },
         })}

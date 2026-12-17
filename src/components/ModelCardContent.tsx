@@ -11,6 +11,7 @@ import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 
+import { RADIUS } from '../constants';
 const OFF_GRID_LOGO = require('../assets/logo.png');
 
 /** The app's own mark beside a model Off Grid AI made: small, no words on the row. */
@@ -24,7 +25,7 @@ export const MadeByOffGrid: React.FC = () => (
   />
 );
 
-const markStyles = StyleSheet.create({ mark: { width: 12, height: 12, borderRadius: 3 } });
+const markStyles = StyleSheet.create({ mark: { width: 12, height: 12, borderRadius: RADIUS.xs } });
 
 interface CredibilityInfo {
   color: string;

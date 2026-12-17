@@ -4,7 +4,7 @@ import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { cardFill } from '../theme/surface';
 
 export interface SearchFieldProps {
@@ -67,7 +67,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     gap: SPACING.sm,
     paddingHorizontal: SPACING.md,
     minHeight: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
     // Glass, as the rows below it: the field sits on the screen's field, not raised above it (Mac,

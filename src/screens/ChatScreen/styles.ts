@@ -1,21 +1,21 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { createImageStyles } from './stylesImage';
 import { headerSurface } from '../../components/ScreenHeader';
 
 const createLayoutStyles = (colors: ThemeColors) => ({
   container: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  messageList: { paddingVertical: 16 },
+  messageList: { paddingVertical: SPACING.lg },
 });
 
 const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   header: {
     // The 24 pt gutter every other screen uses (hand test 34: chat sat at 16).
     paddingHorizontal: SPACING.xl,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md,
     // A bar the messages scroll under: its own surface and edge shadow, a hairline under it.
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderLight,
@@ -30,12 +30,12 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   // 44 pt frames pulled back by negative margins: the header keeps its look, the targets their size.
   backButton: { width: 44, height: 44, margin: -8, alignItems: 'center' as const, justifyContent: 'center' as const },
-  headerLeft: { flex: 1, marginRight: 12 },
-  headerTitle: { ...TYPOGRAPHY.h2, color: colors.text, marginBottom: 2 },
+  headerLeft: { flex: 1, marginRight: SPACING.md },
+  headerTitle: { ...TYPOGRAPHY.h2, color: colors.text, marginBottom: SPACING.xxs },
   headerSubtitleRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
     overflow: 'hidden' as const,
     // Keep the header's measured height unchanged while giving the title and
     // controls one full spacing step of visual separation.
@@ -48,21 +48,21 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   // tap, which model was loaded. The model label is fixed text ("Models") plus two small icons, so
   // it has a bounded width and can safely refuse to shrink; a project name is arbitrarily long and
   // is the thing that should truncate. `minWidth: 0` lets its Text actually ellipsize.
-  headerProjectRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 3, flexShrink: 1, minWidth: 0 },
+  headerProjectRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.xs, flexShrink: 1, minWidth: 0 },
   headerSubtitle: { ...TYPOGRAPHY.h3, color: colors.textMuted, flexShrink: 1 },
   // A 44 pt tall frame around a 16 pt line, pulled back so the subtitle row keeps its height.
   modelSelector: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, overflow: 'hidden' as const, minHeight: 44, marginVertical: -14 },
   headerProjectTarget: { minHeight: 44, marginVertical: -14, justifyContent: 'center' as const },
-  remoteIcon: { marginRight: 4 },
+  remoteIcon: { marginRight: SPACING.xs },
   modelSelectorArrow: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginLeft: SPACING.xs },
   headerImageBadge: {
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: RADIUS.md,
     backgroundColor: `${colors.primary}20`,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginLeft: 6,
+    marginLeft: SPACING.sm,
   },
   // The glyphs' 44 pt frames are pulled back 7 pt each side, so the gap must cover 14 pt or the
   // frames overlap (hand test 39: Voice mode over Chat settings by 9 pt).
@@ -70,14 +70,14 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    gap: 14,
+    gap: SPACING.lg,
   },
   // Header actions are bare glyphs, as on desktop: no box behind them.
   iconButton: {
     width: 44,
     height: 44,
     margin: -7,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -92,7 +92,7 @@ const createScrollStyles = (colors: ThemeColors) => ({
   scrollToBottomButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -102,7 +102,7 @@ const createScrollStyles = (colors: ThemeColors) => ({
 });
 
 const createEmptyChatStyles = (colors: ThemeColors) => ({
-  emptyChat: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, paddingHorizontal: 32 },
+  emptyChat: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, paddingHorizontal: SPACING.xxl },
   emptyChatIconContainer: {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -115,7 +115,7 @@ const createEmptyChatStyles = (colors: ThemeColors) => ({
     alignSelf: 'stretch' as const,
     marginBottom: SPACING.lg,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     overflow: 'hidden' as const,
@@ -141,10 +141,10 @@ const createEmptyChatStyles = (colors: ThemeColors) => ({
 });
 
 const createStateScreenStyles = (colors: ThemeColors) => ({
-  loadingContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 16, paddingHorizontal: 24 },
-  loadingText: { ...TYPOGRAPHY.h1, fontSize: 18, fontWeight: '500' as const, textAlign: 'center' as const, color: colors.text },
+  loadingContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, gap: SPACING.lg, paddingHorizontal: SPACING.xl },
+  loadingText: { ...TYPOGRAPHY.title,fontWeight: '500' as const, textAlign: 'center' as const, color: colors.text },
   loadingSubtext: { ...TYPOGRAPHY.body, color: colors.textSecondary },
-  loadingHint: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.lg, textAlign: 'center' as const, paddingHorizontal: 32 },
+  loadingHint: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.lg, textAlign: 'center' as const, paddingHorizontal: SPACING.xxl },
   noModelContainer: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, paddingHorizontal: SPACING.xxl },
   noModelIconContainer: {
     alignItems: 'center' as const,
@@ -160,7 +160,7 @@ const createStateScreenStyles = (colors: ThemeColors) => ({
     borderColor: colors.primary,
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
   },
   selectModelButtonText: { ...TYPOGRAPHY.body, color: colors.primary },
 });
@@ -169,9 +169,9 @@ const createIndicatorStyles = (colors: ThemeColors) => ({
   classifyingBar: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 8,
+    gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.background,
@@ -180,26 +180,26 @@ const createIndicatorStyles = (colors: ThemeColors) => ({
   pendingSettingsBar: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 8,
+    gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surfaceLight,
   },
   pendingSettingsText: { ...TYPOGRAPHY.meta, color: colors.warning, flex: 1 },
   imageProgressContainer: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.xs,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
   imageProgressCard: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
     borderWidth: 1,
     borderColor: `${colors.primary}30`,
   },
@@ -209,24 +209,24 @@ const createIndicatorStyles = (colors: ThemeColors) => ({
   imageProgressIconContainer: {
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: `${colors.primary}20`,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginRight: 20,
+    marginRight: SPACING.xl,
   },
   imageProgressInfo: { flex: 1 },
   imageProgressTitle: { ...TYPOGRAPHY.body, fontWeight: '500' as const, color: colors.text },
   imageProgressStatus: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, fontStyle: 'normal' as const },
-  imageProgressBarContainer: { marginTop: 10 },
-  imageProgressBar: { height: 4, backgroundColor: colors.surfaceLight, borderRadius: 2, overflow: 'hidden' as const },
-  imageProgressFill: { height: '100%' as const, backgroundColor: colors.primary, borderRadius: 2 },
+  imageProgressBarContainer: { marginTop: SPACING.md },
+  imageProgressBar: { height: 4, backgroundColor: colors.surfaceLight, borderRadius: RADIUS.xs, overflow: 'hidden' as const },
+  imageProgressFill: { height: '100%' as const, backgroundColor: colors.primary, borderRadius: RADIUS.xs },
   imageProgressSteps: { ...TYPOGRAPHY.bodySmall, fontWeight: '500' as const, color: colors.primary, marginRight: SPACING.sm },
-  imagePreview: { width: 100, height: 100, borderRadius: 8, marginRight: 12, backgroundColor: colors.surfaceLight },
+  imagePreview: { width: 100, height: 100, borderRadius: RADIUS.md, marginRight: SPACING.md, backgroundColor: colors.surfaceLight },
   imageStopButton: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.xl,
     backgroundColor: `${colors.error}20`,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

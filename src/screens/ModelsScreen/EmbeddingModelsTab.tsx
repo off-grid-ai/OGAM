@@ -10,7 +10,7 @@ import { embeddingService } from '../../services/rag/embedding';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../../services/documents/store';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import { createStyles } from './styles';
 import { cardSurface } from '../../theme/surface';
 import { SearchField } from '../../components/SearchField';
@@ -34,7 +34,7 @@ const createEmbeddingStyles = (colors: ThemeColors) => ({
   sectionLabel: {
     ...TYPOGRAPHY.label,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
     color: colors.textMuted,
     marginTop: SPACING.sm,
     marginBottom: SPACING.sm,

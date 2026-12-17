@@ -5,12 +5,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { Button } from '../Button';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
-import {
-  TYPOGRAPHY,
-  SPACING,
-  OFF_GRID_DESKTOP_BENEFIT,
-  OFF_GRID_DESKTOP_URL,
-} from '../../constants';
+import { TYPOGRAPHY, SPACING, OFF_GRID_DESKTOP_BENEFIT, OFF_GRID_DESKTOP_URL, RADIUS } from '../../constants';
 import { withUtm } from '../../utils/utm';
 
 interface VoiceModelsUpsellProps {
@@ -63,7 +58,7 @@ const createStyles = (colors: ThemeColors) =>
     iconCircle: {
       width: 64,
       height: 64,
-      borderRadius: 32,
+      borderRadius: RADIUS.full,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
       backgroundColor: colors.surfaceLight,
@@ -74,7 +69,6 @@ const createStyles = (colors: ThemeColors) =>
       ...TYPOGRAPHY.body,
       color: colors.textSecondary,
       textAlign: 'center' as const,
-      lineHeight: 22,
       marginBottom: SPACING.xl,
     },
     button: { minWidth: 160 },

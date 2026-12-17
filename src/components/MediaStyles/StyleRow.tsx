@@ -6,7 +6,7 @@ import type { MediaStyle, MediaStyleKind } from '@offgrid/models';
 import { TouchableOpacity } from '../Touchable';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { RADIUS, SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import { LIST_CLIPPING_PROPS } from '../../constants/listClipping';
 import { stylePreview, stylesFor } from '../../services/mediaStyles';
 
@@ -186,7 +186,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     minHeight: 20,
   },
   actions: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.lg },
-  label: { ...TYPOGRAPHY.label, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: 1 },
+  label: { ...TYPOGRAPHY.label, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: TRACKING.wider },
   list: { paddingHorizontal: SPACING.md, gap: SPACING.sm },
   tile: { width: THUMB, alignItems: 'center' as const, gap: SPACING.xs },
   thumb: {
@@ -206,13 +206,13 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     right: 3,
     width: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
   // A name is words, so Geist (the Mono meta face is for numbers and detail).
-  name: { ...TYPOGRAPHY.h3, fontSize: 11, lineHeight: 14, color: colors.textSecondary, maxWidth: THUMB, textAlign: 'center' as const },
+  name: { ...TYPOGRAPHY.captionSmall,color: colors.textSecondary, maxWidth: THUMB, textAlign: 'center' as const },
   nameSelected: { color: colors.primary },
   // Centred on the previews at the row's edge, on the surface so it reads over a tile.
   moreLeft: { left: SPACING.xs },
@@ -222,7 +222,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     top: THUMB / 2 - 12,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,

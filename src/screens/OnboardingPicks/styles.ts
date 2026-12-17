@@ -1,5 +1,5 @@
 /** The layout the three picks steps share: a full-screen scroll and a footer with one main action. */
-import { FONTS, SPACING, TYPOGRAPHY } from '../../constants';
+import { FONTS, SPACING, TYPOGRAPHY, TRACKING } from '../../constants';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 
 export const createPicksStyles = (
@@ -19,7 +19,7 @@ export const createPicksStyles = (
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
   },
   title: { ...TYPOGRAPHY.h1, fontWeight: '300' as const, color: colors.text },
@@ -32,7 +32,7 @@ export const createPicksStyles = (
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1.2,
+    letterSpacing: TRACKING.wider,
     color: colors.textMuted,
     marginTop: SPACING.lg,
   },

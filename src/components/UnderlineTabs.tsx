@@ -55,7 +55,7 @@ const createStyles = (colors: ThemeColors) => ({
     flexShrink: 0,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   bar: {
     flexDirection: 'row' as const,

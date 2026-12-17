@@ -4,7 +4,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { formatFileSize } from '@offgrid/models';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, TRACKING } from '../../constants';
 import { AnimatedPressable } from '../AnimatedPressable';
 import type { PickSlot } from '../../services/devicePicks';
 import { cardSurface } from '../../theme/surface';
@@ -100,7 +100,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   section: { marginBottom: SPACING.md },
   sectionLabel: {
     ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted,
-    letterSpacing: 0.3, marginBottom: SPACING.sm,
+    letterSpacing: TRACKING.label, marginBottom: SPACING.sm,
   },
   tiles: { flexDirection: 'row' as const, gap: SPACING.sm },
   card: {
@@ -108,7 +108,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1, gap: SPACING.xs, padding: SPACING.md, minHeight: 104,
   },
   cardActive: { backgroundColor: colors.selectedFill, borderColor: colors.primary },
-  slot: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted, letterSpacing: 0.3 },
+  slot: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted, letterSpacing: TRACKING.label },
   name: { ...TYPOGRAPHY.bodySmall, color: colors.text, flexGrow: 1 },
   footer: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
   meta: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.xs },

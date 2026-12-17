@@ -1,5 +1,5 @@
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../constants';
 import { createRemoteStyles } from './remoteStyles';
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
@@ -17,9 +17,9 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     backgroundColor: colors.surface,
-    gap: 8,
+    gap: SPACING.sm,
   },
   tabActive: {
     backgroundColor: `${colors.primary}20`,
@@ -34,7 +34,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   tabBadge: {
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: RADIUS.md,
     backgroundColor: `${colors.primary}30`,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -42,7 +42,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   tabBadgeDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
   // The same gutter as the transcription and voice pickers (hand test 88: 12 pt here, 24 pt there).
@@ -56,7 +56,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadedSection: {
     marginBottom: SPACING.md,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     padding: SPACING.md,
     borderWidth: 1,
     borderColor: `${colors.primary}40`,
@@ -67,7 +67,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadedHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: SPACING.sm,
     marginBottom: SPACING.sm,
   },
   loadedLabel: {
@@ -85,7 +85,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadedModelName: {
     ...TYPOGRAPHY.body,
     color: colors.text,
-    marginBottom: 2,
+    marginBottom: SPACING.xxs,
   },
   loadedModelMeta: {
     ...TYPOGRAPHY.bodySmall,
@@ -117,8 +117,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   emptyState: {
     alignItems: 'center' as const,
-    paddingVertical: 40,
-    gap: 12,
+    paddingVertical: SPACING.xxl + SPACING.sm,
+    gap: SPACING.md,
   },
   emptyTitle: {
     ...TYPOGRAPHY.h2,
@@ -134,7 +134,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     marginBottom: SPACING.sm,
     backgroundColor: colors.surface,
   },
@@ -173,7 +173,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   metaSeparator: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginHorizontal: 6,
+    marginHorizontal: SPACING.sm,
   },
   modelQuant: {
     ...TYPOGRAPHY.bodySmall,
@@ -187,10 +187,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: `${colors.info}20`,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    gap: 4,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.sm,
+    gap: SPACING.xs,
   },
   visionBadgeText: {
     ...TYPOGRAPHY.label,
@@ -199,7 +199,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   checkmark: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

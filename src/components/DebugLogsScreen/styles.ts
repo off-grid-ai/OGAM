@@ -1,5 +1,5 @@
 import type { ThemeColors, ThemeShadows } from '../../theme/palettes';
-import { FONTS } from '../../constants';
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 
 export function createStyles(_colors: ThemeColors, _shadows: ThemeShadows) {
   const colors = _colors;
@@ -11,20 +11,20 @@ export function createStyles(_colors: ThemeColors, _shadows: ThemeShadows) {
       flexDirection: 'row' as const,
       justifyContent: 'space-between' as const,
       alignItems: 'center' as const,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.md,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
     title: {
-      fontSize: 16,
+      ...TYPOGRAPHY.h2,
       fontWeight: '500' as const,
       color: colors.text,
     },
     subtitle: {
-      fontSize: 12,
+      ...TYPOGRAPHY.caption,
       color: colors.textSecondary,
-      marginTop: 4,
+      marginTop: SPACING.xs,
     },
     headerSpacer: {
       width: 24,
@@ -33,73 +33,70 @@ export function createStyles(_colors: ThemeColors, _shadows: ThemeShadows) {
     actionBar: {
       flexDirection: 'row' as const,
       flexWrap: 'wrap' as const,
-      paddingHorizontal: 12,
-      paddingVertical: 12,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: SPACING.md,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
-      gap: 8,
+      gap: SPACING.sm,
     },
     actionButton: {
       minWidth: 88,
       flexDirection: 'row' as const,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: SPACING.sm,
       backgroundColor: colors.surface,
-      borderRadius: 6,
-      gap: 4,
+      borderRadius: RADIUS.md,
+      gap: SPACING.xs,
     },
     filterSelected: {
       borderWidth: 1,
       borderColor: colors.primary,
     },
     actionIcon: {
-      marginRight: 4,
+      marginRight: SPACING.xs,
     },
     actionButtonText: {
-      fontSize: 13,
+      ...TYPOGRAPHY.bodySmall,
       fontWeight: '500' as const,
       color: colors.primary,
     },
     copyStatusRow: {
-      paddingHorizontal: 12,
-      paddingBottom: 8,
+      paddingHorizontal: SPACING.md,
+      paddingBottom: SPACING.sm,
     },
     copyStatusText: {
-      fontSize: 12,
+      ...TYPOGRAPHY.caption,
       color: colors.textSecondary,
     },
     listContent: {
-      paddingHorizontal: 12,
-      paddingVertical: 12,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: SPACING.md,
     },
     logEntry: {
       flexDirection: 'row' as const,
       alignItems: 'flex-start' as const,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      marginBottom: 8,
+      paddingVertical: SPACING.sm,
+      paddingHorizontal: SPACING.md,
+      marginBottom: SPACING.sm,
       backgroundColor: colors.surface,
-      borderRadius: 4,
-      gap: 8,
+      borderRadius: RADIUS.sm,
+      gap: SPACING.sm,
     },
     logTime: {
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       color: colors.textSecondary,
-      fontFamily: FONTS.mono,
       minWidth: 80,
     },
     logLevel: {
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       fontWeight: '500' as const,
-      fontFamily: FONTS.mono,
       minWidth: 54,
     },
     logMessage: {
+      ...TYPOGRAPHY.code,
       flex: 1 as const,
-      fontSize: 12,
-      fontFamily: FONTS.mono,
     },
     emptyContainer: {
       flex: 1 as const,
@@ -107,7 +104,7 @@ export function createStyles(_colors: ThemeColors, _shadows: ThemeShadows) {
       alignItems: 'center' as const,
     },
     emptyText: {
-      fontSize: 14,
+      ...TYPOGRAPHY.body,
       color: colors.textSecondary,
     },
   };

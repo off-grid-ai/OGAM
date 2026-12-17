@@ -1,5 +1,5 @@
 import type { ThemeColors, ThemeShadows } from '../../theme/palettes';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../constants';
 
 /**
  * The full-screen server editor, on the same tokens as the rest of the app.
@@ -41,7 +41,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
+      borderRadius: RADIUS.md,
       minHeight: 44,
       paddingHorizontal: SPACING.md,
       paddingVertical: SPACING.sm,
@@ -61,7 +61,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       gap: SPACING.sm,
       borderWidth: 1,
       borderColor: colors.error,
-      borderRadius: 8,
+      borderRadius: RADIUS.md,
       padding: SPACING.md,
       marginTop: SPACING.md,
     },
@@ -72,14 +72,12 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       ...TYPOGRAPHY.bodySmall,
       color: colors.error,
       flex: 1,
-      lineHeight: 18,
     },
 
     helperText: {
       ...TYPOGRAPHY.bodySmall,
       color: colors.textMuted,
       marginTop: SPACING.sm,
-      lineHeight: 18,
     },
     // Boost: where the key comes from, with the link to get one on the same line.
     boostKeyRow: {
@@ -112,7 +110,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     modelItem: {
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 4,
+      borderRadius: RADIUS.sm,
       paddingVertical: SPACING.xs,
       paddingHorizontal: SPACING.sm,
       marginBottom: SPACING.xs,
@@ -131,7 +129,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     statusDot: {
       width: 6,
       height: 6,
-      borderRadius: 3,
+      borderRadius: RADIUS.full,
     },
     statusDotSuccess: {
       backgroundColor: colors.success,
@@ -168,7 +166,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       padding: SPACING.md,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
+      borderRadius: RADIUS.md,
     },
   };
 }
