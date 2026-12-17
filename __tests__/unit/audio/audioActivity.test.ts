@@ -12,7 +12,6 @@ describe('deriveAudioActivity', () => {
     const a = deriveAudioActivity(base);
     expect(a.action).toBe('mic');
     expect(a.ttsBusy).toBe(false);
-    expect(a.ttsStopDisabled).toBe(false);
     expect(a.switchingVoice).toBe(false);
   });
 
@@ -28,9 +27,8 @@ describe('deriveAudioActivity', () => {
     expect(a.ttsBusy).toBe(false);
   });
 
-  it('disables the tts stop only while preparing (stop mid-load crashes the stream)', () => {
-    expect(deriveAudioActivity({ ...base, playbackStatus: 'preparing' }).ttsStopDisabled).toBe(true);
-    expect(deriveAudioActivity({ ...base, playbackStatus: 'playing' }).ttsStopDisabled).toBe(false);
+  it('offers the stop while the voice is still loading, so it never has to be waited out', () => {
+    expect(deriveAudioActivity({ ...base, playbackStatus: 'preparing' }).action).toBe('tts-stop');
   });
 
   it('generation stop OUTRANKS tts playback (precedence)', () => {

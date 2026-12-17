@@ -77,7 +77,9 @@ export function installAudioOutput(): AudioOutput {
       for (const ctx of output.contexts) {
         if (ctx.state !== 'running') continue;
         ctx.currentTime += seconds;
-        for (const source of output.sources) {
+        // Only what was sounding when the time began: a sentence that starts as another ends has played
+        // none of it.
+        for (const source of [...output.sources]) {
           if (source.context !== ctx || source.offset === null || source.ended || source.stopped) continue;
           source.played += seconds * source.playbackRate.value;
           const length = (source.buffer?.duration ?? 0) - source.offset;

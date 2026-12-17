@@ -45,7 +45,8 @@ describe('streaming TTS — full answer is spoken to the end', () => {
     await feed('One. Two. ');
     await feed('One. Two. Three. ');
     expect(app.streaming.isStreamingSpeechActive()).toBe(true);
-    expect(app.said()).toEqual(['One.']); // "One." playing; Two./Three. queued
+    expect(app.said()).toEqual(['One.', 'Two.']); // "One." playing; "Two." made behind it; Three. queued
+    expect(app.output.sounding()).toHaveLength(1); // made ahead, never played over each other
 
     // Generation ends with a trailing partial that has no terminal punctuation.
     await app.rtl.act(async () => { app.streaming.finishStreamingText('One. Two. Three. And finally four', 'assistant-1'); });
@@ -66,6 +67,41 @@ describe('streaming TTS — full answer is spoken to the end', () => {
     await finishSentence();
     expect(app.store().currentMessageId).toBe('assistant-42'); // "Second part" still playing
     expect(app.said()).toEqual(['Hello world.', 'Second part']);
+  });
+});
+
+describe('streaming TTS — no gap between sentences', () => {
+  it('has the next sentence ready, so it starts the moment the one before it ends', async () => {
+    await feed('One. ');
+    await feed('One. Two. ');
+    // Nothing but the audio clock moves here: the next sentence must not need another synthesis.
+    await app.rtl.act(async () => {
+      app.output.play(1);
+      expect(app.output.sounding()).toHaveLength(1);
+    });
+    expect(app.said()).toEqual(['One.', 'Two.']);
+  });
+
+  it('stop silences the sentence playing and the one made behind it', async () => {
+    await feed('One. ');
+    await feed('One. Two. ');
+    await app.rtl.act(async () => { app.store().stopStreaming(); });
+    await app.play(3);
+    expect(app.output.sounding()).toEqual([]);
+    expect(app.store().playbackStatus).toBe('idle');
+    expect(app.store().isReady).toBe(true); // stopped, not released
+  });
+
+  it('a sentence that fails is skipped in its turn, after the one before it was heard', async () => {
+    app.runtime.reply({ seconds: 1 }, new Error('synthesis failed'));
+    await feed('One. ');
+    await feed('One. Two. Three. '.slice(0, 10));
+    expect(app.store().playbackStatus).toBe('playing');
+    expect(app.output.sounding()).toHaveLength(1);
+    await app.play(1);
+    await feed('One. Two. Three. ');
+    expect(app.said()).toEqual(['One.', 'Two.', 'Three.']);
+    expect(app.output.sounding()).toHaveLength(1);
   });
 });
 

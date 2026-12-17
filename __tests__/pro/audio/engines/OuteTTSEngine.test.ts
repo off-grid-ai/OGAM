@@ -375,13 +375,33 @@ describe('OuteTTSEngine — speak', () => {
     e.on('audioComplete', (a) => completes.push(a));
 
     const first = e.speak('first');
-    // Second speak resolves immediately (default mock) and bumps the session.
-    await e.speak('second');
+    // The second takes over at once, and waits for the model: the runtime makes one thing at a time.
+    const second = e.speak('second');
+    await new Promise<void>(resolve => setImmediate(resolve));
     releaseGen();
-    await first;
+    await Promise.all([first, second]);
 
     // Only the second call should have produced audio/playback.
     expect(completes).toHaveLength(1);
+  });
+
+  it('makes a queued sentence while the one before it plays, and plays it after', async () => {
+    mockAudioApi.fireEnded = false;
+    const e = await readyEngine();
+    const completes: unknown[] = [];
+    e.on('audioComplete', (a) => completes.push(a));
+
+    const first = e.speak('first', { enqueue: true });
+    const second = e.speak('second', { enqueue: true });
+    for (let i = 0; i < 10; i++) await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect(mockRuntime.lastContext!.completion).toHaveBeenCalledTimes(2); // both made
+    expect(completes).toHaveLength(1); // one heard
+    expect(e.getPhase()).toBe('processing');
+    e.stop();
+    expect(e.getPhase()).toBe('ready');
+    first.catch(() => {});
+    second.catch(() => {});
   });
 
   it('emits error + rethrows when generation fails', async () => {

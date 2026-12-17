@@ -166,24 +166,6 @@ describe('AudioModeLayout — center slot precedence (generation > tts > mic)', 
   });
 });
 
-describe('AudioModeLayout — TTS stop control gating while preparing', () => {
-  it('renders the TTS stop button DISABLED while preparing (stop mid-load crashes the stream)', () => {
-    useTTSStore.setState({ playbackStatus: 'preparing' } as any);
-    const { getByTestId } = renderLayout({ isGenerating: false });
-    const btn = getByTestId('tts-stop-button');
-    expect(btn).toBeTruthy();
-    // The activity.ttsStopDisabled verdict must reach the TouchableOpacity as disabled.
-    expect(btn.props.accessibilityState?.disabled ?? btn.props.disabled).toBe(true);
-  });
-
-  it('renders the TTS stop button ENABLED while playing', () => {
-    useTTSStore.setState({ playbackStatus: 'playing' } as any);
-    const { getByTestId } = renderLayout({ isGenerating: false });
-    const btn = getByTestId('tts-stop-button');
-    expect(btn.props.accessibilityState?.disabled ?? btn.props.disabled ?? false).toBe(false);
-  });
-});
-
 describe('AudioModeLayout — press handlers respect the real state (assert the consequence)', () => {
   it('shows the Assistant control beside attachments and exposes its selected state', () => {
     const onAssistantPress = jest.fn();
@@ -209,27 +191,12 @@ describe('AudioModeLayout — press handlers respect the real state (assert the 
     expect(queryByTestId('feather-mic')).toBeTruthy();
   });
 
-  it('the disabled TTS stop button does not fire stop while PREPARING', () => {
-    // While preparing the control renders disabled; a UI press must never reach stop.
+  it('pressing TTS stop while the voice is still loading stops it at once', () => {
     useTTSStore.setState({ playbackStatus: 'preparing' } as any);
-    const { getByTestId } = renderLayout({ isGenerating: false });
+    const { getByTestId, queryByTestId } = renderLayout({ isGenerating: false });
     fireEvent.press(getByTestId('tts-stop-button'));
-    // Playback was not stopped: the store is still preparing.
-    expect(useTTSStore.getState().playbackStatus).toBe('preparing');
-  });
-
-  it('handleStopTts internally guards against a preparing status even if invoked', () => {
-    // Defense-in-depth: even if the press handler runs, the live getState() preparing-check
-    // must short-circuit before stop() — a stop mid-load crashes the freshly-created stream.
-    // Render with the button ENABLED (playing) so we hold a live onPress handler, then flip
-    // the store to 'preparing' so the handler reads that status when invoked.
-    useTTSStore.setState({ playbackStatus: 'playing' } as any);
-    const { UNSAFE_getByProps } = renderLayout({ isGenerating: false });
-    const btn = UNSAFE_getByProps({ testID: 'tts-stop-button' });
-    useTTSStore.setState({ playbackStatus: 'preparing' } as any);
-    btn.props.onPress();
-    // The handler short-circuited: the store is still preparing, not stopped to idle.
-    expect(useTTSStore.getState().playbackStatus).toBe('preparing');
+    expect(useTTSStore.getState().playbackStatus).toBe('idle');
+    expect(queryByTestId('feather-mic')).toBeTruthy();
   });
 });
 
