@@ -165,7 +165,11 @@ export const RemoteServerEditorScreen: React.FC = () => {
         {form.errors.endpoint ? (
           <Text style={styles.errorText}>{form.errors.endpoint}</Text>
         ) : null}
-        {form.isPublicNetwork && form.trusted ? (
+        {cloud ? (
+          <Text style={styles.helperText} testID="server-cloud-line">
+            {t('Your prompts, images and audio go to {0}.', cloud.name)}
+          </Text>
+        ) : form.isPublicNetwork && form.trusted ? (
           <Text style={styles.helperText} testID="server-trusted-line">
             Trusted connection. Requests go to {form.host} as you set it up.
           </Text>
@@ -182,7 +186,7 @@ export const RemoteServerEditorScreen: React.FC = () => {
             A server on your network keeps requests between your devices.
           </Text>
         )}
-        {form.isPublicNetwork && form.host ? (
+        {form.isPublicNetwork && form.host && !cloud ? (
           <View style={styles.trustRow}>
             <View style={styles.trustWords}>
               <Text style={styles.trustTitle}>I trust this connection</Text>

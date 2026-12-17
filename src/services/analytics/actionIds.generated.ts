@@ -572,6 +572,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "server-boost-get-key",
   "server-boost-key",
   "server-cloud-get-key",
+  "server-cloud-line",
   "server-endpoint",
   "server-image-model",
   "server-list",

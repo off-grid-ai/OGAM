@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { cloudModelServer } from '@offgrid/models';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { useRemoteServerStore } from '../../stores';
 import {
@@ -392,8 +393,8 @@ export function useRemoteServerForm({
 
   const handleSave = useCallback(async () => {
     if (!validateForm()) return;
-    // Warn if connecting to public internet
-    if (endpoint && !trusted && !isPrivateNetworkEndpoint(endpoint)) {
+    // Warn if connecting to public internet. A cloud service picked by name says it on the form.
+    if (endpoint && !trusted && !cloudModelServer(endpoint) && !isPrivateNetworkEndpoint(endpoint)) {
       setAlertState(
         showAlert(
           'Public Network Warning',
