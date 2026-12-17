@@ -1,0 +1,455 @@
+[
+ {
+  "id": "android-vault-list",
+  "name": "Vault list",
+  "group": "Vault",
+  "what": "Logins and cards in one list, with a tab for each kind you have.",
+  "file": "screens/android-vault-list.jpg",
+  "step": "vault-list",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:51:51Z",
+    "file": "screens/android-vault-list.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-vault-add",
+  "name": "Add to Vault",
+  "group": "Vault",
+  "what": "Login, card, note, address, authenticator, API key or file. The phone now keeps every kind the desktop does.",
+  "file": "screens/android-vault-add.jpg",
+  "step": "vault-add",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:33Z",
+    "file": "screens/android-vault-add.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-vault-card",
+  "name": "A saved card",
+  "group": "Vault",
+  "what": "Number and code stay hidden until you ask. Copy any field with one tap.",
+  "file": "screens/android-vault-card.jpg",
+  "step": "vault-card",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:50:17Z",
+    "file": "screens/android-vault-card.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-vault-settings",
+  "name": "Vault settings: stay unlocked",
+  "group": "Vault",
+  "what": "One unlock lasts 7 days, even after a restart. Pick a shorter time, or lock it now.",
+  "file": "screens/android-vault-settings.jpg",
+  "step": "vault-settings",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:51:09Z",
+    "file": "screens/android-vault-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-card-offer",
+  "name": "Your card at checkout",
+  "group": "Vault",
+  "what": "Tap the card box on a shop page and your saved card is offered.",
+  "file": "screens/android-card-offer.jpg",
+  "step": "card-offer",
+  "features": [
+   "vault"
+  ],
+  "clip": "screens/android-card-offer.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:52:13Z",
+    "file": "screens/android-card-offer.jpg",
+    "clip": "screens/android-card-offer.mp4"
+   }
+  ]
+ },
+ {
+  "id": "android-card-filled",
+  "name": "Card filled",
+  "group": "Vault",
+  "what": "One tap fills number, name, expiry and security code.",
+  "file": "screens/android-card-filled.jpg",
+  "step": "card-filled",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:52:21Z",
+    "file": "screens/android-card-filled.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-card-save",
+  "name": "Asked to save a new card",
+  "group": "Vault",
+  "what": "Pay with a card the Vault does not have and it asks. It never saves by itself.",
+  "file": "screens/android-card-save.jpg",
+  "step": "card-save",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:54:47Z",
+    "file": "screens/android-card-save.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-card-save-form",
+  "name": "Save this card",
+  "group": "Vault",
+  "what": "The card you just used, ready to name and save.",
+  "file": "screens/android-card-save-form.jpg",
+  "step": "card-save-form",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:55:01Z",
+    "file": "screens/android-card-save-form.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-login-save",
+  "name": "Asked to save a login",
+  "group": "Vault",
+  "what": "Sign in somewhere new and it asks to keep the login.",
+  "file": "screens/android-login-save.jpg",
+  "step": "login-save",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:59:56Z",
+    "file": "screens/android-login-save.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-login-offer",
+  "name": "A saved login offered",
+  "group": "Vault",
+  "what": "The login you saved is offered the next time, under the site’s own name.",
+  "file": "screens/android-login-offer.jpg",
+  "step": "login-offer",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:00:18Z",
+    "file": "screens/android-login-offer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-login-filled",
+  "name": "Login filled",
+  "group": "Vault",
+  "what": "Email and password filled from the Vault.",
+  "file": "screens/android-login-filled.jpg",
+  "step": "login-filled",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:00:24Z",
+    "file": "screens/android-login-filled.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
+  "file": "screens/android-features-settings.jpg",
+  "step": "features-settings",
+  "features": [
+   "switches"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "Last release",
+    "at": "2026-12-16T10:37:50Z",
+    "file": "screens/v/android-features-settings-1.jpg",
+    "what": "Switches only. What you star lived on another page."
+   },
+   {
+    "v": 2,
+    "label": "One page",
+    "at": "2026-12-17T10:10:18Z",
+    "file": "screens/android-features-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-connector-signin",
+  "name": "A connector opens its own sign-in",
+  "group": "Connectors and cloud models",
+  "what": "Add InVideo by its address and its sign-in page opens. Before, it failed with an error.",
+  "file": "screens/android-connector-signin.jpg",
+  "step": "connector-signin",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "Last release",
+    "at": "2026-12-17T06:00:00Z",
+    "file": "screens/v/android-connector-signin-1.jpg",
+    "what": "Adding InVideo by its address failed with an error."
+   },
+   {
+    "v": 2,
+    "label": "Sign-in opens",
+    "at": "2026-12-17T10:06:01Z",
+    "file": "screens/android-connector-signin.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-connector-added",
+  "name": "Connector working",
+  "group": "Connectors and cloud models",
+  "what": "Signed in and back in the app, with its tools ready.",
+  "file": "screens/android-connector-added.jpg",
+  "step": "connector-added",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:07:00Z",
+    "file": "screens/android-connector-added.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-cloud-pick",
+  "name": "Use a cloud model",
+  "group": "Connectors and cloud models",
+  "what": "Pick OpenRouter, OpenAI, Groq or Mistral and paste your own key. One line says where your prompts go.",
+  "file": "screens/android-cloud-pick.jpg",
+  "step": "cloud-pick",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:38:58Z",
+    "file": "screens/android-cloud-pick.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-trust-vpn",
+  "name": "Your own VPN or server",
+  "group": "Connectors and cloud models",
+  "what": "The warning stays until you say you trust the address.",
+  "file": "screens/android-trust-vpn.jpg",
+  "step": "trust-vpn",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:11:34Z",
+    "file": "screens/android-trust-vpn.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-trust-ask",
+  "name": "Trust this connection?",
+  "group": "Connectors and cloud models",
+  "what": "An address without https says so once, in plain words, before you choose.",
+  "file": "screens/android-trust-ask.jpg",
+  "step": "trust-ask",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:11:45Z",
+    "file": "screens/android-trust-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-trust-on",
+  "name": "Trusted",
+  "group": "Connectors and cloud models",
+  "what": "The warning is gone, for that address only.",
+  "file": "screens/android-trust-on.jpg",
+  "step": "trust-on",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:11:52Z",
+    "file": "screens/android-trust-on.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-folder-add",
+  "name": "A folder for the assistant",
+  "group": "Assistant on the phone",
+  "what": "Pick a folder. The assistant reads it, and shows every change before it saves.",
+  "file": "screens/android-folder-add.jpg",
+  "step": "folder-add",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:12:49Z",
+    "file": "screens/android-folder-add.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-folder-answer",
+  "name": "An answer from your folder",
+  "group": "Assistant on the phone",
+  "what": "It looked in the folder and answered from a file.",
+  "file": "screens/android-folder-answer.jpg",
+  "step": "folder-answer",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:26:28Z",
+    "file": "screens/android-folder-answer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-folder-change",
+  "name": "It shows the change first",
+  "group": "Assistant on the phone",
+  "what": "Ask it to add a line. You see exactly what changes, and nothing is written until you tap Save.",
+  "file": "screens/android-folder-change.jpg",
+  "step": "folder-change",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:23:00Z",
+    "file": "screens/android-folder-change.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-voice-settings",
+  "name": "Hands-free voice",
+  "group": "Voice",
+  "what": "Pick Hands-free once: it starts when you speak, and listens again after it answers.",
+  "file": "screens/android-voice-settings.jpg",
+  "step": "voice-settings",
+  "features": [
+   "stt"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:24:37Z",
+    "file": "screens/android-voice-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "android-voice-talk",
+  "name": "A hands-free chat",
+  "group": "Voice",
+  "what": "Ask, hear the answer, and ask again without touching the phone. The mic button sits clear of the home bar.",
+  "file": "screens/android-voice-talk.jpg",
+  "step": "voice-talk",
+  "features": [
+   "stt"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:32:58Z",
+    "file": "screens/android-voice-talk.jpg"
+   }
+  ]
+ }
+]

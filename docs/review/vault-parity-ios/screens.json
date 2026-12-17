@@ -1,0 +1,256 @@
+[
+ {
+  "id": "ios-vault-list",
+  "name": "Vault list",
+  "group": "Vault",
+  "what": "Logins and cards in one list, with a tab for each kind you have.",
+  "file": "screens/ios-vault-list.jpg",
+  "step": "vault-list",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:51:51Z",
+    "file": "screens/ios-vault-list.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-vault-add",
+  "name": "Add to Vault",
+  "group": "Vault",
+  "what": "Login, card, note, address, authenticator, API key or file. The phone now keeps every kind the desktop does.",
+  "file": "screens/ios-vault-add.jpg",
+  "step": "vault-add",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:33Z",
+    "file": "screens/ios-vault-add.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-vault-card",
+  "name": "A saved card",
+  "group": "Vault",
+  "what": "Number and code stay hidden until you ask. Copy any field with one tap.",
+  "file": "screens/ios-vault-card.jpg",
+  "step": "vault-card",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:50:16Z",
+    "file": "screens/ios-vault-card.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-vault-settings",
+  "name": "Vault settings: stay unlocked",
+  "group": "Vault",
+  "what": "One unlock lasts 7 days, even after a restart. Pick a shorter time, or lock it now.",
+  "file": "screens/ios-vault-settings.jpg",
+  "step": "vault-settings",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:51:08Z",
+    "file": "screens/ios-vault-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-vault-generate",
+  "name": "Generate a password",
+  "group": "Vault",
+  "what": "Random, easy to say, or words. Save it as a login from here.",
+  "file": "screens/ios-vault-generate.jpg",
+  "step": "vault-generate",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:54:06Z",
+    "file": "screens/ios-vault-generate.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-login-save",
+  "name": "Asked to save a login",
+  "group": "Vault",
+  "what": "Sign in somewhere new and it asks to keep the login.",
+  "file": "screens/ios-login-save.jpg",
+  "step": "login-save",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:58:03Z",
+    "file": "screens/ios-login-save.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-login-offer",
+  "name": "A saved login offered",
+  "group": "Vault",
+  "what": "The login you saved is offered the next time, under the site’s own name.",
+  "file": "screens/ios-login-offer.jpg",
+  "step": "login-offer",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:59:36Z",
+    "file": "screens/ios-login-offer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-login-filled",
+  "name": "Login filled",
+  "group": "Vault",
+  "what": "Email and password filled from the Vault.",
+  "file": "screens/ios-login-filled.jpg",
+  "step": "login-filled",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:59:55Z",
+    "file": "screens/ios-login-filled.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
+  "file": "screens/ios-features-settings.jpg",
+  "step": "features-settings",
+  "features": [
+   "switches"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "Last release",
+    "at": "2026-12-16T10:37:50Z",
+    "file": "screens/v/ios-features-settings-1.jpg",
+    "what": "Switches only. What you star lived on another page."
+   },
+   {
+    "v": 2,
+    "label": "One page",
+    "at": "2026-12-17T10:10:18Z",
+    "file": "screens/ios-features-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-connector-signin",
+  "name": "A connector opens its own sign-in",
+  "group": "Connectors and cloud models",
+  "what": "Add InVideo by its address and its sign-in page opens. Before, it failed with an error.",
+  "file": "screens/ios-connector-signin.jpg",
+  "step": "connector-signin",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:09:04Z",
+    "file": "screens/ios-connector-signin.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-connector-added",
+  "name": "Connector working",
+  "group": "Connectors and cloud models",
+  "what": "Signed in and back in the app, with its tools ready.",
+  "file": "screens/ios-connector-added.jpg",
+  "step": "connector-added",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:08:35Z",
+    "file": "screens/ios-connector-added.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-cloud-pick",
+  "name": "Use a cloud model",
+  "group": "Connectors and cloud models",
+  "what": "Pick OpenRouter, OpenAI, Groq or Mistral and paste your own key. One line says where your prompts go.",
+  "file": "screens/ios-cloud-pick.jpg",
+  "step": "cloud-pick",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:11:33Z",
+    "file": "screens/ios-cloud-pick.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ios-folder-add",
+  "name": "A folder for the assistant",
+  "group": "Assistant on the phone",
+  "what": "Pick a folder. The assistant reads it, and shows every change before it saves.",
+  "file": "screens/ios-folder-add.jpg",
+  "step": "folder-add",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:36:07Z",
+    "file": "screens/ios-folder-add.jpg"
+   }
+  ]
+ }
+]
