@@ -34,11 +34,12 @@ function pressByWalkingUp(node: unknown): Promise<void> {
   throw new Error('no onPress found walking up from the node');
 }
 
-function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
+async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
    
   const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
   const s = h.rtl.render(h.React.createElement(BackendSelector, {}));
-  h.rtl.fireEvent.press(s.getByTestId(`backend-${backendId}-button`));
+  // The phone says what it can run a moment after the control mounts.
+  h.rtl.fireEvent.press(await s.findByTestId(`backend-${backendId}-button`));
   s.unmount();
 }
 
@@ -46,7 +47,7 @@ async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
    
   const DeviceInfo = require('react-native-device-info');
   (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // Adreno → OpenCL allowed
-  selectBackendViaUI(h, 'opencl');
+  await selectBackendViaUI(h, 'opencl');
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
   await h.rtl.act(async () => { await pressByWalkingUp(h.view!.getByTestId('reload-model-banner')); });
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).toBeNull(); }, { timeout: 20000 });

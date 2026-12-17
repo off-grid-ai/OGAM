@@ -36,11 +36,12 @@ function pressByWalkingUp(node: unknown): void {
 /** Arrive-via-UI: change the text inference backend by tapping the real BackendSelector segment (the same
  *  control Model Settings → Text → Advanced renders). Shares the app store with the mounted ChatScreen, so
  *  the change flips the "settings changed" reload banner. NOT updateSettings seeding. */
-function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
+async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
    
   const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
   const s = h.renderAside(h.React.createElement(BackendSelector, {}));
-  h.rtl.fireEvent.press(s.getByTestId(`backend-${backendId}-button`));
+  // The phone says what it can run a moment after the control mounts.
+  h.rtl.fireEvent.press(await s.findByTestId(`backend-${backendId}-button`));
   s.unmount();
 }
 
@@ -59,7 +60,7 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
 
     // Precondition: the model was loaded on the default (CPU) backend — no GPU meta yet.
     // GESTURE: pick GPU/OpenCL in the real BackendSelector → the "settings changed" reload banner appears.
-    selectBackendViaUI(h, 'opencl');
+    await selectBackendViaUI(h, 'opencl');
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
     // GESTURE: tap the banner → the REAL reload unloads + reloads the model on the OpenCL backend.
     // The banner is an AnimatedPressable (createAnimatedComponent(TouchableOpacity)); its onPress lives on
