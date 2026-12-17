@@ -572,11 +572,12 @@ function isNonRetryableError(msg: string): boolean {
   );
 }
 /** A server rejected the request because it couldn't compile the tool schemas into a
- *  grammar (llama.cpp: "failed to parse grammar" / "failed to initialize samplers").
+ *  grammar (llama.cpp: "failed to parse grammar" / "failed to initialize samplers"), or the model's own
+ *  template has no place for them (LM Studio: "Error rendering prompt with jinja template").
  *  We can't know a server's grammar-compiler limits up front, so we detect it from the
  *  error and retry without tools rather than hard-failing the turn. Exported for tests. */
 function isToolGrammarError(msg: string): boolean {
-  return /parse grammar|initialize samplers/i.test(msg);
+  return /parse grammar|initialize samplers|jinja/i.test(msg);
 }
 
 /** One remote generation attempt with the given tool set. */
