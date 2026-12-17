@@ -13,6 +13,7 @@ import { outstandingDownloadItems } from '../DownloadManagerScreen/outstandingDo
 import { modelStoreCompletedItems, videoCompletedItems } from '../DownloadManagerScreen/downloadItemMapping';
 import { modelManager } from '../../services';
 import { isLiteRTAvailable } from '../../services/engines';
+import { resolveImageModelDir, validateImageModelDir, type ImageBackend } from '../../services/imageModelIntegrity';
 import { resolveCoreMLModelDir } from '../../utils/coreMLModelUtils';
 import { ONNXImageModel } from '../../types';
 import { ModelTab, NavigationProp } from './types';
@@ -34,6 +35,29 @@ type ZipImportDeps = {
   setAlertState: (s: AlertState) => void;
 };
 
+/** What an unpacked zip holds: the folder with the model and the engine that runs it, or why it can't be used. */
+async function importedImagePack(
+  root: string,
+): Promise<{ dir: string; backend: ImageBackend } | { problem: string }> {
+  if (Platform.OS === 'ios') {
+    const dir = await resolveCoreMLModelDir(root);
+    if ((await RNFS.readDir(dir)).some(f => f.name.endsWith('.mlmodelc'))) return { dir, backend: 'coreml' };
+  } else {
+    // The picture network's own file says which engine: a Snapdragon pack also carries an .mnn text part.
+    for (const backend of ['qnn', 'mnn', 'sd'] as const) {
+      const dir = await resolveImageModelDir(root, backend);
+      if (!dir) continue;
+      const { complete, missing } = await validateImageModelDir(dir, backend);
+      return complete ? { dir, backend } : { problem: `This zip is missing ${missing.join(', ')}. Download it again or pick the full pack.` };
+    }
+  }
+  return {
+    problem: Platform.OS === 'ios'
+      ? 'This zip has no picture model this phone can run. Pick one with .mlmodelc files.'
+      : 'This zip has no picture model this phone can run. Pick one with unet.mnn (any phone) or unet.bin (Snapdragon).',
+  };
+}
+
 async function importImageModelZip(sourceUri: string, fileName: string, deps: ZipImportDeps): Promise<void> {
   const { addDownloadedImageModel, activeImageModelId, setActiveImageModelId, setImportProgress, setAlertState } = deps;
   const imageModelsDir = modelManager.getImageModelsDirectory();
@@ -49,21 +73,13 @@ async function importImageModelZip(sourceUri: string, fileName: string, deps: Zi
   setImportProgress({ fraction: 0.6, fileName });
   await unzip(zipPath, modelDir);
   setImportProgress({ fraction: 0.85, fileName });
-  const dirContents = await RNFS.readDir(modelDir);
-  const hasMLModelC = dirContents.some(f => f.name.endsWith('.mlmodelc'));
-  const hasNestedMLModelC = !hasMLModelC && dirContents.some(f => f.isDirectory());
-  let resolvedModelDir = modelDir;
-  let backend: 'mnn' | 'qnn' | 'coreml' | undefined;
-  if (hasMLModelC || hasNestedMLModelC) {
-    backend = 'coreml';
-    resolvedModelDir = await resolveCoreMLModelDir(modelDir);
-  } else {
-    const hasMNN = dirContents.some(f => f.name.endsWith('.mnn'));
-    const hasQNN = dirContents.some(f => f.name.endsWith('.bin') || f.name.includes('qnn'));
-    if (hasMNN) backend = 'mnn';
-    else if (hasQNN) backend = 'qnn';
-  }
+  const found = await importedImagePack(modelDir);
   await RNFS.unlink(zipPath).catch(() => { });
+  if ('problem' in found) {
+    await RNFS.unlink(modelDir).catch(() => { });
+    throw new Error(found.problem);
+  }
+  const { dir: resolvedModelDir, backend } = found;
   const totalSize = await getDirectorySize(resolvedModelDir);
   setImportProgress({ fraction: 0.95, fileName });
   const modelName = fileName.replaceAll(/\.zip$/gi, '').replaceAll(/[_-]/g, ' ');

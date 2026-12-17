@@ -10,6 +10,7 @@
  * Outcomes are read from what the hook hands the screen (tab, alert, import progress, counts, lists),
  * the model registry on disk, the download store and the native downloader's rows.
  */
+import { SD_MNN_PACKAGE_FILES } from '../../../harness/imageModelPackage';
 import { installModelManagerDevice, type ModelManagerDevice } from '../../../harness/modelManagerDevice';
 import { installImageDownloadDevice, type ImageDownloadDevice } from '../../../harness/imageDownloadDevice';
 import { serveHfImageCatalog, lfsFile, type HfImageCatalogServer } from '../../../harness/hfImageCatalogServer';
@@ -184,6 +185,14 @@ describe('importing from Files', () => {
   });
 });
 
+/** A whole CPU pack, and a whole Snapdragon one: its text part is an .mnn file too. */
+const CPU_PACK = Object.fromEntries(SD_MNN_PACKAGE_FILES.map(name => [name, 1024]));
+const NPU_PACK = {
+  'tokenizer.json': 1, 'pos_emb.bin': 1, 'token_emb.bin': 1, 'clip_v2.mnn': 1, 'unet.bin': 1, 'vae_decoder.bin': 1,
+};
+const inFolder = (folder: string, pack: Record<string, number>) =>
+  Object.fromEntries(Object.entries(pack).map(([name, size]) => [`${folder}/${name}`, size]));
+
 describe('importing an image model zip', () => {
   async function importZip(name: string, entries: Record<string, number>) {
     image.seedZip(`/picked/${name}`, entries, 1000);
@@ -192,24 +201,37 @@ describe('importing an image model zip', () => {
     return model;
   }
 
-  it('moves the zip in on iOS, unpacks it and registers a GPU model', async () => {
+  it('moves the zip in on iOS, unpacks it and registers the model', async () => {
     await mount('ios');
 
-    const model = await importZip('TestModel.zip', { 'unet.mnn': 1024, 'vae.mnn': 512 });
+    const model = await importZip('TestModel.zip', { 'Unet.mlmodelc/weights.bin': 1536 });
 
     expect(current().alertState.title).toBe('Success');
-    expect(model).toEqual(expect.objectContaining({ name: 'TestModel', backend: 'mnn', size: 1536 }));
+    expect(model).toEqual(expect.objectContaining({ name: 'TestModel', backend: 'coreml', size: 1536 }));
     expect(await device.fs.exists('/picked/TestModel.zip')).toBe(false);
-    expect(await device.fs.exists(`${model.modelPath}/unet.mnn`)).toBe(true);
+    expect(await device.fs.exists(`${model.modelPath}/Unet.mlmodelc/weights.bin`)).toBe(true);
   });
 
-  it('copies the zip on Android and reads an NPU model from its .bin files', async () => {
+  it('copies the zip on Android and knows a Snapdragon pack from a CPU one, in a folder or not', async () => {
     await mount('android');
 
-    const model = await importZip('QNNModel.zip', { 'model.bin': 2048 });
+    const model = await importZip('QNNModel.zip', inFolder('output_512', NPU_PACK));
 
     expect(model.backend).toBe('qnn');
+    expect(model.modelPath).toMatch(/\/output_512$/);
     expect(await device.fs.exists('/picked/QNNModel.zip')).toBe(true);
+    await importZip('CpuModel.zip', CPU_PACK);
+    expect((await imageModels()).map(m => m.backend).sort()).toEqual(['mnn', 'qnn']);
+  });
+
+  it('says what is missing and keeps nothing, instead of "imported" for a pack that cannot draw', async () => {
+    await mount('android');
+    const { 'vae_decoder.mnn': _gone, ...partial } = CPU_PACK;
+
+    expect(await importZip('Half.zip', partial)).toBeUndefined();
+
+    expect(current().alertState.title).not.toBe('Success');
+    expect(current().alertState.message).toContain('vae_decoder.mnn');
   });
 
   it('reads a Core ML model from its .mlmodelc bundle', async () => {
@@ -231,18 +253,18 @@ describe('importing an image model zip', () => {
   });
 
   it('makes the imported model active when none is', async () => {
-    await mount();
+    await mount('android');
 
-    const model = await importZip('Test.zip', { 'unet.mnn': 1024 });
+    const model = await importZip('Test.zip', CPU_PACK);
 
     expect(useAppStore.getState().activeImageModelId).toBe(model.id);
   });
 
   it('keeps the active image model when one is already chosen', async () => {
-    await mount();
-    const first = await importZip('First.zip', { 'unet.mnn': 1024 });
+    await mount('android');
+    const first = await importZip('First.zip', CPU_PACK);
 
-    await importZip('Second.zip', { 'unet.mnn': 1024 });
+    await importZip('Second.zip', CPU_PACK);
 
     expect((await imageModels()).length).toBe(2);
     expect(useAppStore.getState().activeImageModelId).toBe(first.id);
@@ -270,7 +292,7 @@ describe('refresh and counts', () => {
       device.fs.seedFile(`/picked/${name}`, 4000);
       await importPicked([{ uri: `/picked/${name}`, name, size: 4000 }]);
     }
-    image.seedZip('/picked/Img.zip', { 'unet.mnn': 1024 }, 1000);
+    image.seedZip('/picked/Img.zip', { 'Unet.mlmodelc/weights.bin': 1024 }, 1000);
     await importPicked([{ uri: '/picked/Img.zip', name: 'Img.zip', size: 1000 }]);
     const file = createModelFile({ name: 'c-Q4_K_M.gguf', size: 100_000_000 });
     image.serve(file.downloadUrl, { hold: true });
