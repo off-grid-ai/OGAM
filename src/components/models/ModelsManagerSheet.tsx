@@ -32,7 +32,7 @@ const ROWS: RowDef[] = [
   { type: 'image', icon: 'image', label: 'Image' },
   { type: 'video', icon: 'video', label: 'Video' },
   { type: 'voice', icon: 'volume-2', label: 'Voice' },
-  { type: 'speech', icon: 'mic', label: 'Speech' },
+  { type: 'speech', icon: 'mic', label: 'Transcription' },
   { type: 'search', icon: 'search', label: 'Search' },
 ];
 

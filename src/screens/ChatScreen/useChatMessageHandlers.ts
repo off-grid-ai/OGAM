@@ -214,8 +214,8 @@ export async function handleTranscribeAgainFn(p: {
       if (!ready) {
         p.setAlertState(
           showAlert(
-            'Speech model unavailable',
-            'Download a speech model in Models, then try again.',
+            'Transcription model unavailable',
+            'Download a transcription model in Models, then try again.',
           ),
         );
         return;

@@ -30,7 +30,7 @@ const TYPE_ICONS: { type: ModelRowType; icon: string; caption: string }[] = [
   { type: 'image', icon: 'image', caption: 'Image' },
   { type: 'video', icon: 'video', caption: 'Video' },
   { type: 'voice', icon: 'volume-2', caption: 'Voice' },
-  { type: 'speech', icon: 'mic', caption: 'Speech' },
+  { type: 'speech', icon: 'mic', caption: 'Transcription' },
   { type: 'search', icon: 'search', caption: 'Search' },
 ];
 

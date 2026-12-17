@@ -368,7 +368,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         value={query}
         onChangeText={setQuery}
         placeholder="Search Hugging Face"
-        clearLabel="Clear speech model search"
+        clearLabel="Clear transcription model search"
         testID="speech-search-input"
       />
       {query.trim() ? (

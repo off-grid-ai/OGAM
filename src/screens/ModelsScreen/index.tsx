@@ -38,7 +38,7 @@ const MODEL_TABS: ReadonlyArray<{
   { key: 'image', label: 'Image' },
   { key: 'video', label: 'Video', testID: 'video-models-tab' },
   { key: 'voice', label: 'Voice', testID: 'voice-models-tab' },
-  { key: 'transcription', label: 'Speech', testID: 'transcription-models-tab' },
+  { key: 'transcription', label: 'Transcription', testID: 'transcription-models-tab' },
 ];
 
 interface ModelsScreenProps {

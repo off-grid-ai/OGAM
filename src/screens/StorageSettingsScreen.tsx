@@ -216,7 +216,7 @@ export const StorageSettingsScreen: React.FC = () => {
                 <Text style={styles.infoValue}>{size(extra.search)}</Text>
               </View>
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Speech-to-text models</Text>
+                <Text style={styles.infoLabel}>Transcription models</Text>
                 <Text style={styles.infoValue}>{count(transcriptionModelCount, 'model')}</Text>
               </View>
               <View style={styles.infoRow}>

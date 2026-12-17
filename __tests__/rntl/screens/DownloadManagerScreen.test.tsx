@@ -239,7 +239,7 @@ describe('DownloadManagerScreen', () => {
     expect(view.queryByText('Image Generation')).toBeNull();
   });
 
-  it('filters by the Models tab names: Video holds video models, Voice text to speech, Speech transcription', async () => {
+  it('filters by the Models tab names: Video holds video models, Voice text to speech, Transcription speech to text', async () => {
     const { view, rtl } = await openManager(ctx =>
       nativeDownloads(ctx, [
         runningText({ downloadId: 'dl-text' }),
@@ -251,7 +251,7 @@ describe('DownloadManagerScreen', () => {
     const names = { 'dl-text': 'Model file', 'dl-video': 'Wan video', 'dl-tts': 'Kokoro voice', 'dl-stt': 'Whisper Base (English)' };
     const shown = () => Object.entries(names).filter(([, name]) => view.queryByText(name)).map(([id]) => id);
     // The Models tabs, in the Models order; vision models live under Text there, so there is no Vision tab.
-    expect(['All', 'Text', 'Documents', 'Image', 'Video', 'Voice', 'Speech'].every(label => view.queryByText(label))).toBe(true);
+    expect(['All', 'Text', 'Documents', 'Image', 'Video', 'Voice', 'Transcription'].every(label => view.queryByText(label))).toBe(true);
     expect(view.queryByText('Vision')).toBeNull();
     expect(view.queryByText('Voice Models')).toBeNull();
     expect(view.queryByText('Image Gen')).toBeNull();
@@ -264,7 +264,7 @@ describe('DownloadManagerScreen', () => {
     expect(shown()).toEqual(['dl-video']);
     rtl.fireEvent.press(view.getByText('Voice'));
     expect(shown()).toEqual(['dl-tts']);
-    rtl.fireEvent.press(view.getByText('Speech'));
+    rtl.fireEvent.press(view.getByText('Transcription'));
     expect(shown()).toEqual(['dl-stt']);
     rtl.fireEvent.press(view.getByText('All'));
     expect(shown()).toEqual(['dl-text', 'dl-video', 'dl-tts', 'dl-stt']);
