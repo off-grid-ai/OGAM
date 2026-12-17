@@ -183,6 +183,16 @@ describe('startRecording', () => {
     expect(audioRecorderService.isCurrentlyRecording()).toBe(true);
   });
 
+  it('two starts at once open one microphone, so the one stop closes it', async () => {
+    Platform.OS = 'ios';
+    await Promise.all([audioRecorderService.startRecording(), audioRecorderService.startRecording()]);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+
+    await audioRecorderService.stopRecording();
+    await audioRecorderService.startRecording();
+    expect(mockStart).toHaveBeenCalledTimes(2);
+  });
+
   it('does not start another recorder when stopping the prior one fails', async () => {
     Platform.OS = 'ios';
     (audioRecorderService as any).isRecording = true;
