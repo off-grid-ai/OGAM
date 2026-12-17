@@ -130,6 +130,9 @@ runs:
       with:
         key: ios-${{ inputs.configuration }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'scripts/video/revision') }}
         restore-keys: ios-${{ inputs.configuration }}-${{ runner.os }}-${{ runner.arch }}-
+        # The official build, pinned and checksummed by the action. Homebrew has no bottle for Intel
+        # Macs, so it compiled ccache and every dependency from source and stalled the beta for hours.
+        install: binary
         max-size: 2G
         # Keep only what this build used, so the saved cache does not grow run after run.
         evict-old-files: job
