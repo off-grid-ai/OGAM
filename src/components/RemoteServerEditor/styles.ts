@@ -87,7 +87,7 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
     },
     trustWords: { flex: 1 },
     trustTitle: { ...TYPOGRAPHY.body, color: colors.text },
-    trustLine: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, lineHeight: 18 },
+    trustLine: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
     // Boost: where the key comes from, with the link to get one on the same line.
     boostKeyRow: {
       flexDirection: 'row' as const,
