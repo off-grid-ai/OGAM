@@ -75,6 +75,13 @@ function getToolLabel(toolName?: string, content?: string): string {
     case 'web_fetch':
     case 'read_wiki_contents':
       return 'Read the page';
+    case 'list_folder':
+    case 'find_files':
+    case 'search_text':
+    case 'read_file':
+      return 'Read your files';
+    case 'write_file':
+      return content?.startsWith('Saved ') ? 'Saved the file' : 'File not changed';
     case 'model_fallback':
       return 'Model changed';
     case 'generate_image':
@@ -107,6 +114,13 @@ function getRunningLabel(toolName?: string): string {
     case 'send_email':
     case 'draft_email':
       return 'Writing the email';
+    case 'list_folder':
+    case 'find_files':
+    case 'search_text':
+    case 'read_file':
+      return 'Reading your files';
+    case 'write_file':
+      return 'Saving the file';
     case 'calculator':
       return 'Calculating';
     case 'get_current_datetime':
