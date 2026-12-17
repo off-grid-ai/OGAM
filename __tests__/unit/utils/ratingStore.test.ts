@@ -53,10 +53,10 @@ describe('ratingStore - links name the package this build was installed as', () 
 
   afterEach(() => (require('react-native-device-info').getBundleId as jest.Mock).mockReturnValue('ai.offgridmobile'));
 
-  it('sends a Google Play install to the co.getoffgridai listing', async () => {
-    await expect(storeFor('co.getoffgridai', 'com.android.vending')).resolves.toMatchObject({
-      appUrl: 'market://details?id=co.getoffgridai',
-      webUrl: 'https://play.google.com/store/apps/details?id=co.getoffgridai',
+  it('sends a Google Play install to the ai.offgridmobile listing', async () => {
+    await expect(storeFor('ai.offgridmobile', 'com.android.vending')).resolves.toMatchObject({
+      appUrl: 'market://details?id=ai.offgridmobile',
+      webUrl: 'https://play.google.com/store/apps/details?id=ai.offgridmobile',
     });
   });
 

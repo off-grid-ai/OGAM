@@ -20,8 +20,6 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Off Grid AI uses Face ID to unlock your Vault, so only you can fill the passwords saved on this phone.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
@@ -49,5 +47,9 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).CredentialProviderViewController</string>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Off Grid AI uses Face ID to unlock your Vault, so only you can fill the passwords saved on this phone.</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
 </dict>
 </plist>

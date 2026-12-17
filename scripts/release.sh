@@ -108,8 +108,8 @@ info "APK ready: $APK_DST"
 
 # ── 4. Build AAB ───────────────────────────────────────────────────
 info "Building release AAB..."
-# Play lists the app as co.getoffgridai; the APK above keeps ai.offgridmobile for the other stores.
-(cd android && ./gradlew bundleRelease -PoffgridApplicationId=co.getoffgridai)
+# The same package as the APK above, without the app's own updater, which Play forbids.
+(cd android && ./gradlew bundleRelease -PoffgridPlayBuild=true)
 
 AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
 AAB_DST="android/app/build/outputs/bundle/release/OffgridMobile-v${NEW_VERSION}.aab"

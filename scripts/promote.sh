@@ -213,7 +213,7 @@ if [ "$DO_GITHUB" = 1 ]; then
     gh release create "v${TARGET_VERSION}" --title "Off Grid ${TARGET_VERSION}" --notes-file "$NOTES_FILE" --latest
   fi
   # Website and GitHub installs update themselves (src/services/appUpdates): publish the tested
-  # ai.offgridmobile APK as their update. Google Play's co.getoffgridai build never self-updates.
+  # ai.offgridmobile APK as their update. The Google Play build never self-updates.
   # Fail-soft: the release above stands either way; rerun scripts/publish-app-update.js by hand.
   SELF_UPDATE_APK="$(find "$TMP_ASSETS" -type f -name 'OffgridMobile-*.apk' ! -name '*with-model*' | head -1)"
   if [ -n "$SELF_UPDATE_APK" ] && { [ -n "${APP_UPDATE_SIGNING_KEY:-}" ] || [ -f "$HOME/.config/offgrid/ota/app-update-ed25519.json" ]; }; then

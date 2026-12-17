@@ -219,8 +219,12 @@ end
 # ── Android ────────────────────────────────────────────────────────────────
 
 platform :android do
-  # The Play AAB carries Play's package name (Appfile package_name); see android/app/build.gradle.
-  PLAY_BUILD = { "offgridApplicationId" => CredentialsManager::AppfileConfig.try_fetch_value(:package_name) }.freeze
+  # The Play AAB carries Play's package name (Appfile package_name) and leaves out the app's own updater,
+  # which Play forbids; see android/app/build.gradle.
+  PLAY_BUILD = {
+    "offgridApplicationId" => CredentialsManager::AppfileConfig.try_fetch_value(:package_name),
+    "offgridPlayBuild" => "true"
+  }.freeze
 
   desc "Build a signed release AAB locally - NO upload. Artifact for testing the pipeline."
   lane :build do

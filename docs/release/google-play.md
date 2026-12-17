@@ -1,19 +1,21 @@
 # Google Play release
 
-Google Play lists Off Grid AI as `co.getoffgridai` (Wednesday Solutions developer account, app 4974843248946790419). The website, GitHub and every other store keep `ai.offgridmobile`, so their installs still update.
+Google Play builds are `ai.offgridmobile`, the original listing, which Google reinstated on appeal (16 Dec 2026). The website, GitHub and every other store use the same package. The second listing, `co.getoffgridai` (Wednesday Solutions developer account, app 4974843248946790419), gets no new builds from here.
+
+Play uploads are switched off (14 Dec 2026). While a build is in review, sending another one puts it at the back of the queue.
 
 ## How the package is chosen
 
 - `android/app/build.gradle` reads `-PoffgridApplicationId` and defaults to `ai.offgridmobile`.
-- `fastlane/Appfile` names `co.getoffgridai`. The Android bundle lanes pass it to gradle (`PLAY_BUILD`), so every AAB fastlane builds is the Play package.
-- The APK (`./gradlew assembleRelease`) keeps `ai.offgridmobile`.
-- `namespace` stays `ai.offgridmobile`, so the Java/Kotlin package is the same in both builds.
+- `fastlane/Appfile` names `ai.offgridmobile`. The Android bundle lanes pass it to gradle (`PLAY_BUILD`).
+- A Play build also passes `-PoffgridPlayBuild=true`, which leaves out the app's own updater (`android/appupdate`) and its `REQUEST_INSTALL_PACKAGES` permission. Play forbids both. The package name no longer tells a Play build apart, so never build a Play AAB without this flag.
+- The APK (`./gradlew assembleRelease`) has the updater.
 
 ## Normal release
 
 `scripts/uat.sh` (or the UAT workflow) on main builds the one AAB and uploads it to the open-testing track; `promote` ships that same AAB to production. The upload uses the service account `off-grid-ai@off-grid-ai.iam.gserviceaccount.com`, which is Admin on the app. CI reads it from the `PLAY_STORE_JSON_KEY` secret; a Mac reads `PLAY_STORE_JSON_KEY_PATH` in `fastlane/.env`.
 
-## What the first release (0.0.129, 2 Dec 2026) needed
+## What the first co.getoffgridai release (0.0.129, 2 Dec 2026) needed
 
 1. Build the AAB from main with the upload key: `./gradlew bundleRelease -PoffgridApplicationId=co.getoffgridai`, signing properties `OFFGRID_UPLOAD_*` (upload key SHA-256 `2a882a68…`).
 2. Upload through the Play API (the Console is not required). A brand-new app takes only a **draft** release, so commit the edit with the production release as `draft`.

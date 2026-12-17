@@ -26,7 +26,7 @@ export const APP_UPDATE_SOURCE = {
   publicKey: 'SqchriSGA3Rp/yl5XzWOapsCvTVDB3ZqbI0xIpwE/QM=',
 };
 
-/** The package that updates itself: our own-signed APK. Google Play's co.getoffgridai never does. */
+/** The package that updates itself: our own-signed APK. The Google Play build has no updater in it. */
 const SELF_UPDATE_PACKAGE = 'ai.offgridmobile';
 
 /** Who may have installed an app that updates itself: no store is on this list. */
