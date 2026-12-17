@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { FONTS, TYPOGRAPHY, SPACING } from '../constants';
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { chatCardStyles } from './chatCardStyles';
 import { Button } from './Button';
 import { answerSetupAsk, useSetupAsks } from '../services/selfSetup/setupAsks';
@@ -57,7 +57,7 @@ export const SetupAskCards: React.FC = () => {
 const createStyles = (colors: ThemeColors) => ({
   ...chatCardStyles(colors),
   item: { ...TYPOGRAPHY.body, color: colors.text, marginBottom: SPACING.xs },
-  diff: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: SPACING.sm },
+  diff: { borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: SPACING.sm },
   diffLine: { ...TYPOGRAPHY.meta, fontFamily: FONTS.mono, color: colors.textSecondary },
   added: { color: colors.primary },
   removed: { color: colors.error },
