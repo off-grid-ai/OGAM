@@ -204,6 +204,8 @@ function serveMcp(servers: Record<string, ServerSpec>): Network {
     const body = typeof init?.body === 'string' ? init.body : '';
     if (url.includes('/.well-known/oauth-protected-resource')) {
       const resource = Object.keys(servers).find(u => isUnder(url, new URL(u).origin));
+      // A server that takes a key publishes no sign-in.
+      if (resource && servers[resource].header) return new Response('', { status: 404 });
       return json({ resource, authorization_servers: [AUTH_ISSUER] });
     }
     if (!isUnder(url, AUTH_ISSUER)) return new Response('', { status: 404 });
@@ -897,6 +899,15 @@ describe("Pro's connectors for the assistant's self setup", () => {
     expect(b).toMatchObject({ ok: false, tools: 0 });
     expect(b.error).toContain('plain');
     expect(port().list().map(s => s.name)).toEqual(['A', 'B']);
+  });
+
+  it('says a key is needed when the server has no sign-in page', async () => {
+    network = serveMcp({ 'https://key.dev/mcp': { tools: tools4, header: { name: 'x-api-key', value: 'k' } } });
+    const added = await port().add({ name: 'Keyed', url: 'https://key.dev/mcp' });
+    expect(added).toMatchObject({ ok: false, tools: 0 });
+    expect(added.error).toContain('needs a key');
+    expect(useMcpStore.getState().servers[0]).toMatchObject({ authMode: 'none' });
+    expect(network.signIns).toEqual([]);
   });
 
   it('removes by name with its sign-in, and reports a missing one', async () => {
