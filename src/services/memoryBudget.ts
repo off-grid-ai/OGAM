@@ -38,6 +38,8 @@
  * ALWAYS-available escape hatch — not gated by this policy. Aggressive mode changes
  * the default budget so fewer loads need forcing; the override remains the explicit,
  * per-load, user-confirmed way to push past whatever budget is in effect.
+ * The one exception (Mac, 18 Dec 2026, after a Google Play rejection): an image model that needs more
+ * memory than the phone has is not offered it (imageModelMemory's imageModelExceedsPhone).
  */
 import { Platform } from 'react-native';
 import { fitTier, PHONE_FIT_BUDGET, phoneFitBudget, phoneLoaderShare, type FitBudget, type FitTier } from '@offgrid/models';

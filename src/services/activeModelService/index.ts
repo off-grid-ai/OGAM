@@ -6,7 +6,7 @@ import { localDreamGeneratorService as onnxImageGeneratorService } from '../loca
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
 import { startsInLowMemory } from '../lowMemoryLoads';
-import { OverridableMemoryError, ImageModelIncompleteError } from '../modelLoadErrors';
+import { ModelTooBigForPhoneError, OverridableMemoryError, ImageModelIncompleteError } from '../modelLoadErrors';
 import { validateImageModelDir } from '../imageModelIntegrity';
 import { remoteServerManager } from '../remoteServerManager';
 import { useAppStore, useRemoteServerStore } from '../../stores';
@@ -407,6 +407,7 @@ class ActiveModelService {
     }
     const check = await checkImageModelCanLoad(modelId, model, opts);
     if (!check.canLoad) {
+      if (check.tooBig) throw new ModelTooBigForPhoneError(check.error ?? 'This model is too big for this phone.');
       throw check.overridable
         ? new OverridableMemoryError(check.error ?? 'Not enough memory to load this model.')
         : new Error(check.error);
