@@ -1,4 +1,4 @@
-import { CATALOG, isLoadableOnDevice, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, isLoadableOnDevice, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
@@ -47,10 +47,12 @@ function chatEntries(catalog: readonly ModelEntry[]): ModelEntry[] {
   );
 }
 
-/** A catalog entry as the phone's download request: the primary weights plus the projector. */
+/** A catalog entry as the phone's download request: the primary weights plus the projector. Null for a
+ *  model split into parts: the phone downloads one weights file, so it would get only the first part and
+ *  read that part's size as the model's (Qwen4 35B, 33 GB, showed as 596 MB and became the Best pick). */
 function catalogEntryToDownload(entry: ModelEntry): { model: ModelInfo; file: ModelFile } | null {
   const primary = entry.files.find(file => file.role === 'primary') ?? entry.files.find(file => file.role === undefined);
-  if (!primary?.sizeBytes) return null;
+  if (!primary?.sizeBytes || isSplitGgufPart(primary.name)) return null;
   const mmproj = entry.files.find(file => file.role === 'mmproj');
   const file: ModelFile = {
     name: primary.name,
