@@ -94,10 +94,8 @@ android {
     externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
     sourceSets.main.assets.srcDir("../../.video-build/hexagon-assets")
     defaultConfig {
-        // Google Play lists the app as co.getoffgridai (a new listing, 2 Dec 2026). The website, GitHub and every
-        // other store keep ai.offgridmobile so their installs still update. The Play AAB passes
-        // -PoffgridApplicationId=co.getoffgridai (fastlane android lanes, scripts/release.sh); everything else
-        // builds the default.
+        // ai.offgridmobile everywhere: Google Play (the original listing, reinstated 16 Dec 2026), the website,
+        // GitHub and every other store. -PoffgridApplicationId builds another package from the same code.
         applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -214,8 +212,10 @@ dependencies {
     implementation("com.facebook.react:react-android")
 
     // The app's own updater (download a newer APK, install it) ships only outside Google Play: Play
-    // forbids self-update and REQUEST_INSTALL_PACKAGES for it, so the Play AAB has neither.
-    if ((project.findProperty("offgridApplicationId") ?: "ai.offgridmobile") != "co.getoffgridai") {
+    // forbids self-update and REQUEST_INSTALL_PACKAGES for it, so the Play AAB has neither. The package
+    // name is the same on and off Play, so a Play build says so: -PoffgridPlayBuild=true (fastlane
+    // android lanes, scripts/release.sh). co.getoffgridai builds never had the updater.
+    if (project.findProperty("offgridPlayBuild") != "true" && project.findProperty("offgridApplicationId") != "co.getoffgridai") {
         implementation project(":appupdate")
     }
 

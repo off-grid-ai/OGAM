@@ -29,7 +29,7 @@ interface World {
 function world(over: Partial<Info> & { native?: boolean; infoFails?: boolean; startFails?: boolean; startRefused?: boolean; completeFails?: boolean } = {}): World {
   const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 8 * GB, availBytes: 6 * GB } });
   const info: Info = {
-    packageName: 'co.getoffgridai', installer: 'com.android.vending', availability: 'available', downloaded: false,
+    packageName: 'ai.offgridmobile', installer: 'com.android.vending', availability: 'available', downloaded: false,
     versionCode: 1796400000, priority: 0, flexibleAllowed: true, immediateAllowed: true, ...over,
   };
   const started: string[] = [];
@@ -137,8 +137,10 @@ it.each([
 });
 
 it.each([
-  ['the website APK of the Play package', { installer: 'com.google.android.packageinstaller' }],
-  ['the website and GitHub build', { packageName: 'ai.offgridmobile' }],
+  ['the website and GitHub build', { installer: 'com.google.android.packageinstaller' }],
+  ['the website APK under the other package', { packageName: 'co.getoffgridai', installer: 'com.google.android.packageinstaller' }],
+  ['an install another store made', { installer: 'com.sec.android.app.samsungapps' }],
+  ['an install with no recorded installer', { installer: null }],
 ])('%s is not a Play install, so Play is not asked', async (_case, over) => {
   const w = world(over);
   expect(await w.play.checkPlayUpdate()).toBe('off');
