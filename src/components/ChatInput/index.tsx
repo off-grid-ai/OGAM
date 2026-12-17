@@ -636,10 +636,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         { key: 'document', label: 'Document', icon: 'file', onPress: () => settle(handlePickDocument()) },
       ];
 
-  // Reading a folder is a tool, so it is there for the models that can use tools.
-  if (supportsToolCalling) {
-    attachChoices.push({ key: 'folder', label: 'Folder', icon: 'folder', onPress: () => setFoldersOpen(true) });
-  }
+  // Reading a folder is a tool: a model that can't use tools says so and offers another one.
+  const askForToolModel = () => setBlocked(modelReadiness({ need: 'tools', ready: false, canChoose: !!onChooseModel }));
+  attachChoices.push({
+    key: 'folder', label: 'Folder', icon: 'folder',
+    onPress: () => (supportsToolCalling ? setFoldersOpen(true) : askForToolModel()),
+  });
 
   const handleAttachPress = () => {
     logger.log(`[COMPOSER-SM] attach pressed platform=${Platform.OS} supportsVision=${supportsVision}`);
@@ -922,7 +924,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         supportsToolCalling={supportsToolCalling}
         enabledToolCount={enabledToolCount}
         onToolsPress={onToolsPress}
-        onToolsUnsupported={() => setBlocked(modelReadiness({ need: 'tools', ready: false, canChoose: !!onChooseModel }))}
+        onToolsUnsupported={askForToolModel}
         mcpToolCount={mcpToolCount}
         onMcpPress={onMcpPress}
       />
