@@ -42,6 +42,7 @@ export type VaultAutofillValues = Partial<
 interface Native {
   takePending(): Promise<VaultAutofillRequest | null>;
   finish(id: string, values: VaultAutofillValues | null): Promise<boolean>;
+  openApp?(id: string): Promise<void>;
 }
 
 const ROUTE = 'VaultAutofill';
@@ -51,6 +52,18 @@ const native = (): Native | undefined =>
 let navigator: OutsideRequestNavigator | null = null;
 let current: string | null = null;
 
+/** What fills a tapped suggestion when the vault is already open; null when the person is needed. */
+type QuietFill = (request: VaultAutofillRequest) => VaultAutofillValues | null;
+let quietFill: QuietFill | null = null;
+
+/** The Vault feature answers tapped suggestions while it is open, so the app never shows. Returns the undo. */
+export function registerQuietVaultFill(fill: QuietFill): () => void {
+  quietFill = fill;
+  return () => {
+    if (quietFill === fill) quietFill = null;
+  };
+}
+
 /** Show the waiting request, if any. Safe to call often: each request is taken once. */
 export async function openPendingVaultAutofill(): Promise<void> {
   const module = native();
@@ -59,6 +72,12 @@ export async function openPendingVaultAutofill(): Promise<void> {
   if (!request) return;
   // A request still open on screen is answered with nothing, so its caller is never left waiting.
   if (current) await finishVaultAutofill(current, null);
+  const ready = request.mode === 'fill' ? quietFill?.(request) : null;
+  if (ready) {
+    await module.finish(request.id, ready);
+    return;
+  }
+  await module.openApp?.(request.id);
   if (!navigator.hasRoute(ROUTE)) {
     // Without Pro: the other app's fields stay as they were; Vault's guide page says what it does.
     await module.finish(request.id, null);

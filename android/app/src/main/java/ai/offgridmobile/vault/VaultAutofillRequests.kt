@@ -28,14 +28,16 @@ object VaultAutofillRequests {
         private set
     @Volatile var current: Request? = null
         private set
-    var onOffer: (() -> Unit)? = null
+    /** Tells the running app about a request; false when no app is running to hear it. */
+    var onOffer: (() -> Boolean)? = null
 
-    fun offer(request: Request) {
+    /** Queue the request and tell the app. False when the app has to be opened to answer. */
+    fun offer(request: Request): Boolean {
         // A newer request replaces an unanswered one: that caller is answered with nothing.
         current?.caller?.get()?.finishWith(null)
         pending?.caller?.get()?.finishWith(null)
         pending = request.copy(id = UUID.randomUUID().toString())
-        onOffer?.invoke()
+        return onOffer?.invoke() == true
     }
 
     fun take(): Request? {
@@ -52,6 +54,12 @@ object VaultAutofillRequests {
         val caller = request.caller?.get() ?: return false
         caller.runOnUiThread { caller.finishWith(values) }
         return true
+    }
+
+    /** The app needs the person (to unlock or choose): bring it to the front. */
+    fun openApp(id: String) {
+        val caller = current?.takeIf { it.id == id }?.caller?.get() ?: return
+        caller.runOnUiThread { caller.openApp() }
     }
 
     fun release(activity: VaultAutofillActivity) {

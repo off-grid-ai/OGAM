@@ -4,7 +4,8 @@
  * SPEC: Android's autofill asks Off Grid AI for a login (a tapped suggestion, or "Off Grid Vault"),
  * or offers one the person just typed for saving. The app opens Vault AutoFill, which asks to unlock
  * straight away.
- * - A tapped suggestion fills that login as soon as the vault opens, and the screen goes away.
+ * - A tapped suggestion fills that login as soon as the vault opens, and the screen goes away. With
+ *   the vault already open it fills without the app being shown at all.
  * - "Off Grid Vault" lists the logins for that site or app first, then every other login, with
  *   search across all of them. Tapping one fills it. A suggestion whose login was deleted says so and
  *   offers the list.
@@ -36,6 +37,7 @@ import type { AutofillCard, AutofillLogin } from '../../../src/services/vaultAut
 type VaultModule = typeof import('../../../pro/vault/phoneVault');
 type ListModule = typeof import('../../../pro/vault/ui/VaultScreen');
 type AutofillModule = typeof import('../../../pro/vault/ui/VaultAutofillScreen');
+type FeatureModule = typeof import('../../../pro/vault');
 type EntryModule = typeof import('../../../src/services/vaultAutofillEntry');
 
 const describePro = proIsPresent() ? describe : describe.skip;
@@ -48,6 +50,8 @@ interface AndroidAutofill {
   cards: AutofillCard[][];
   selected: boolean;
   requests: number;
+  /** Requests the app had to come to the front for. */
+  shown: string[];
 }
 
 let nextId = 0;
@@ -73,6 +77,7 @@ function installAndroid(): {
     cards: [],
     selected: false,
     requests: 0,
+    shown: [],
   };
   RN.NativeModules.OffgridVaultAutofill = {
     takePending: async () => {
@@ -83,6 +88,9 @@ function installAndroid(): {
     finish: async (id: string, credential: VaultAutofillValues | null) => {
       android.answers.push({ id, credential });
       return true;
+    },
+    openApp: async (id: string) => {
+      android.shown.push(id);
     },
     replaceLogins: async (logins: AutofillLogin[]) => {
       android.handed.push(JSON.parse(JSON.stringify(logins)));
@@ -191,6 +199,41 @@ describePro('Vault AutoFill on Android', () => {
       timeout: 3000,
     });
     await app.rtl.waitFor(() => expect(routeName(app.navigation)).toBe('Vault'));
+  });
+
+  it('with the vault open, a tapped suggestion fills without showing the app; locked, the app comes up to unlock', async () => {
+    const { android, vault } = installAndroid();
+    const { instagram } = await vaultWith(vault);
+    const { activateVault } = requirePro<FeatureModule>('@offgrid/pro/vault')!;
+    const endFeature = activateVault({ registerScreen: () => () => undefined });
+    const app = openApp();
+    stop = () => {
+      app.stop();
+      endFeature();
+    };
+    const tapped = {
+      mode: 'fill' as const,
+      kind: 'login' as const,
+      recordId: instagram,
+      site: 'www.instagram.com',
+      app: 'com.android.chrome',
+      appName: 'Chrome',
+      matchIds: [instagram],
+    };
+    const credential = { username: 'ali', password: 'insta-pass' };
+
+    await app.rtl.act(() => vault.unlock());
+    const quiet = android.offer(tapped);
+    await app.deliver();
+    expect(android.answers).toEqual([{ id: quiet, credential }]);
+    expect(android.shown).toEqual([]);
+    expect(routeName(app.navigation)).toBe('Vault');
+
+    await app.rtl.act(() => vault.lock());
+    const asked = android.offer(tapped);
+    await app.deliver();
+    expect(android.shown).toEqual([asked]);
+    await app.rtl.waitFor(() => expect(android.answers).toContainEqual({ id: asked, credential }), { timeout: 3000 });
   });
 
   it('Off Grid Vault lists the site’s logins first, searches every login, and fills the one tapped', async () => {

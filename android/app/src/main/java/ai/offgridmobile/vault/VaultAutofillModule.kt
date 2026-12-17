@@ -26,11 +26,13 @@ class VaultAutofillModule(private val reactContext: ReactApplicationContext) :
 
     init {
         VaultAutofillRequests.onOffer = {
-            if (reactContext.hasActiveReactInstance()) {
+            val running = reactContext.hasActiveReactInstance()
+            if (running) {
                 reactContext
                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
                     .emit("VaultAutofillRequested", null)
             }
+            running
         }
     }
 
@@ -125,9 +127,17 @@ class VaultAutofillModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun finish(id: String, values: ReadableMap?, promise: Promise) {
         val byRole = values?.toHashMap()?.mapNotNull { (role, value) -> (value as? String)?.let { role to it } }?.toMap()
+        val shown = VaultAutofillRequests.current?.caller?.get()?.opened == true
         val delivered = VaultAutofillRequests.finish(id, byRole)
-        if (delivered) reactContext.currentActivity?.moveTaskToBack(true)
+        if (delivered && shown) reactContext.currentActivity?.moveTaskToBack(true)
         promise.resolve(delivered)
+    }
+
+    /** The request needs the person: show the app over the other one. */
+    @ReactMethod
+    fun openApp(id: String, promise: Promise) {
+        VaultAutofillRequests.openApp(id)
+        promise.resolve(null)
     }
 
     @ReactMethod

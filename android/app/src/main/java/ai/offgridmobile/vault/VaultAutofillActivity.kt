@@ -18,13 +18,16 @@ import java.lang.ref.WeakReference
 
 /**
  * The invisible screen Android opens over another app when a Vault suggestion is tapped (or a login
- * is offered for saving). It hands the request to the app, which unlocks the vault, and stays until
- * the app answers: the login then fills the other app's fields, and this closes. Coming back without
- * an answer leaves the fields as they were. Same pattern as Scribe's ImproveTextActivity.
+ * is offered for saving). It hands the request to the app and stays until the app answers: the login
+ * then fills the other app's fields, and this closes. With the vault already open the app answers a
+ * tapped suggestion without being shown; otherwise it comes to the front to unlock or choose. Coming
+ * back without an answer leaves the fields as they were. Same pattern as Scribe's ImproveTextActivity.
  */
 @RequiresApi(Build.VERSION_CODES.O)
 class VaultAutofillActivity : Activity() {
-    private var opened = false
+    /** The app was brought to the front for this request. */
+    @Volatile var opened = false
+        private set
     private var boxes: Map<String, AutofillBox> = emptyMap()
     private var kind = AutofillKind.LOGIN
     private var mode = VaultAutofillRequests.Mode.PICK
@@ -42,7 +45,7 @@ class VaultAutofillActivity : Activity() {
         kind = AutofillKind.entries.firstOrNull { it.wire == extras.getString(EXTRA_KIND) } ?: AutofillKind.LOGIN
         boxes = extras.getBundle(EXTRA_BOXES)?.let { readBoxes(it) }.orEmpty()
         val app = extras.getString(EXTRA_APP)
-        VaultAutofillRequests.offer(
+        val heard = VaultAutofillRequests.offer(
             VaultAutofillRequests.Request(
                 id = "",
                 mode = mode,
@@ -58,10 +61,21 @@ class VaultAutofillActivity : Activity() {
                 caller = WeakReference(this),
             ),
         )
+        // A tapped suggestion may be answered without showing the app. No answer soon: show it.
+        if (heard && mode == VaultAutofillRequests.Mode.FILL) {
+            window.decorView.postDelayed({ openApp() }, QUIET_ANSWER_MS)
+        } else {
+            openApp()
+        }
+    }
+
+    /** Bring the app to the front, once, for the person to unlock or choose. */
+    fun openApp() {
+        if (opened || isFinishing) return
+        opened = true
         packageManager.getLaunchIntentForPackage(packageName)?.let {
             startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        opened = true
     }
 
     override fun onRestart() {
@@ -106,6 +120,8 @@ class VaultAutofillActivity : Activity() {
     }
 
     companion object {
+        /** How long the app has to answer before it is shown. */
+        private const val QUIET_ANSWER_MS = 1200L
         private const val EXTRA_MODE = "vaultAutofill.mode"
         private const val EXTRA_RECORD_ID = "vaultAutofill.recordId"
         private const val EXTRA_SITE = "vaultAutofill.site"
