@@ -1,5 +1,5 @@
 /**
- * After onboarding: Settings → What you use changes the picks, and Home's "Your picks" follows.
+ * After onboarding: Settings → Features changes the picks, and Home's "Your picks" follows.
  * Real screens, real shared feature list, real app store, on a real stack navigator.
  */
 jest.unmock('@react-navigation/native');
@@ -12,7 +12,7 @@ import {
   createNavigationContainerRef,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { WhatYouUseScreen } from '../../../src/screens/OnboardingPicks/WhatYouUseScreen';
+import { FeaturesSettingsScreen } from '../../../src/screens/FeaturesSettingsScreen';
 import { HomePicks } from '../../../src/screens/HomeScreen/components/HomePicks';
 import { useAppStore } from '../../../src/stores/appStore';
 
@@ -20,7 +20,7 @@ const Stack = createNativeStackNavigator();
 const Home = () => <HomePicks />;
 const Stub = () => <Text>other screen</Text>;
 
-function mount(first: 'Home' | 'WhatYouUse') {
+function mount(first: 'Home' | 'FeaturesSettings') {
   const ref =
     createNavigationContainerRef<Record<string, object | undefined>>();
   const view = render(
@@ -28,8 +28,8 @@ function mount(first: 'Home' | 'WhatYouUse') {
       <Stack.Navigator initialRouteName={first}>
         <Stack.Screen name="Home" component={Home} />
         <Stack.Screen
-          name="WhatYouUse"
-          component={WhatYouUseScreen as React.ComponentType<any>}
+          name="FeaturesSettings"
+          component={FeaturesSettingsScreen as React.ComponentType<any>}
         />
         <Stack.Screen name="GuideTopic" component={Stub} />
         <Stack.Screen name="AutoSetup" component={Stub} />
@@ -45,7 +45,7 @@ function mount(first: 'Home' | 'WhatYouUse') {
   };
 }
 
-describe('What you use and Home picks', () => {
+describe('Features and Home picks', () => {
   beforeEach(() =>
     useAppStore.setState({
       onboardingPicks: null,
@@ -109,27 +109,27 @@ describe('What you use and Home picks', () => {
     expect(params()).toEqual({ mode: 'image' });
   });
 
-  it('What you use: a tap picks or unpicks and saves; the last one out leaves no picks', () => {
+  it('Features: a star picks or unpicks and saves; the last one out leaves no picks', () => {
     useAppStore.setState({
       onboardingPicks: { groups: ['chat'], parts: ['chat'] },
     });
-    const { view } = mount('WhatYouUse');
+    const { view } = mount('FeaturesSettings');
     expect(
-      view.getByTestId('what-you-use-chat').props.accessibilityState.checked,
+      view.getByTestId('feature-star-chat').props.accessibilityState.selected,
     ).toBe(true);
-    fireEvent.press(view.getByTestId('what-you-use-images'));
+    fireEvent.press(view.getByTestId('feature-star-images'));
     expect(useAppStore.getState().onboardingPicks).toEqual({
       groups: ['chat', 'create'],
       parts: ['chat', 'images'],
     });
-    fireEvent.press(view.getByTestId('what-you-use-chat'));
-    fireEvent.press(view.getByTestId('what-you-use-images'));
+    fireEvent.press(view.getByTestId('feature-star-chat'));
+    fireEvent.press(view.getByTestId('feature-star-images'));
     expect(useAppStore.getState().onboardingPicks).toBeNull();
   });
 
   it('Set up their models opens model setup', async () => {
-    const { view, route } = mount('WhatYouUse');
-    fireEvent.press(view.getByTestId('what-you-use-setup'));
+    const { view, route } = mount('FeaturesSettings');
+    fireEvent.press(view.getByTestId('features-setup-models'));
     await waitFor(() => expect(route()).toBe('AutoSetup'));
   });
 });
