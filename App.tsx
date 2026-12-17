@@ -67,6 +67,7 @@ import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
 import { AppUpdateSheet } from './src/components/AppUpdateSheet';
 
+import { SPACING, TYPOGRAPHY } from './src/constants';
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
@@ -607,12 +608,12 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 1000,
     borderBottomWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
   },
   syncText: {
     fontFamily: 'Menlo',
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.captionSmall.fontSize,
   },
 });
 
