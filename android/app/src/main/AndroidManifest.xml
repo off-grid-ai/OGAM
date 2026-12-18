@@ -108,6 +108,8 @@
             <data android:scheme="offgrid" android:host="pro" />
             <!-- A Vault share link: offgrid://share/<id>#<key>, from the share page's "Open in Off Grid AI" -->
             <data android:scheme="offgrid" android:host="share" />
+            <!-- The dictation keyboard's setup steps: offgrid://dictation/mic and offgrid://dictation/model -->
+            <data android:scheme="offgrid" android:host="dictation" />
         </intent-filter>
       </activity>
 

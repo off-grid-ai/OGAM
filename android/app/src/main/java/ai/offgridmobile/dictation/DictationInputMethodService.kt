@@ -2,7 +2,9 @@ package ai.offgridmobile.dictation
 
 import ai.offgridmobile.R
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -45,6 +47,8 @@ class DictationInputMethodService : InputMethodService() {
     private var recordingThread: Thread? = null
     private var recordingFile: File? = null
     private var status: TextView? = null
+    /** A setup step the status line opens on a tap (offgrid://dictation/…), while it names one. */
+    private var setupLink: String? = null
     private var mic: ImageButton? = null
     private val main = Handler(Looper.getMainLooper())
 
@@ -72,6 +76,7 @@ class DictationInputMethodService : InputMethodService() {
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             text = getString(R.string.dictation_tap_to_speak)
+            setOnClickListener { setupLink?.let { openSetup(it) } }
         }
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -131,15 +136,15 @@ class DictationInputMethodService : InputMethodService() {
 
     private fun startRecording() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            show(getString(R.string.dictation_needs_mic))
-            openApp()
+            offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
+            openSetup("offgrid://dictation/mic")
             return
         }
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val audio = try {
             AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 4)
         } catch (error: SecurityException) {
-            show(getString(R.string.dictation_needs_mic))
+            offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
             return
         }
         if (audio.state != AudioRecord.STATE_INITIALIZED) {
@@ -215,6 +220,12 @@ class DictationInputMethodService : InputMethodService() {
         if (words.isEmpty()) show(getString(R.string.dictation_heard_nothing))
     }
 
+    /** No transcription model chosen, from the JS task. */
+    fun onNeedsModel() = main.post {
+        setState(State.IDLE)
+        offerSetup(R.string.dictation_needs_model, "offgrid://dictation/model")
+    }
+
     /** Why it could not be written, from the JS task. */
     fun onFailure(message: String) = main.post {
         setState(State.IDLE)
@@ -223,6 +234,8 @@ class DictationInputMethodService : InputMethodService() {
 
     private fun setState(next: State) = main.post {
         state = next
+        setupLink = null
+        status?.setTextColor(MUTED)
         status?.text = getString(
             when (next) {
                 State.IDLE -> R.string.dictation_tap_to_speak
@@ -238,6 +251,13 @@ class DictationInputMethodService : InputMethodService() {
 
     private fun show(message: String) = main.post { status?.text = message }
 
+    /** Say what is missing, in the accent colour, and open its setup step on a tap. */
+    private fun offerSetup(message: Int, link: String) = main.post {
+        status?.text = getString(message)
+        status?.setTextColor(ACCENT)
+        setupLink = link
+    }
+
     private fun pressEnter() {
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
@@ -247,10 +267,13 @@ class DictationInputMethodService : InputMethodService() {
         }
     }
 
-    private fun openApp() {
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(it)
+    /** Open the app at a setup step; the link stays in this app's own package. */
+    private fun openSetup(link: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (error: ActivityNotFoundException) {
+            packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }
 

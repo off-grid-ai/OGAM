@@ -18,6 +18,13 @@ class DictationKeyboardModule(reactContext: ReactApplicationContext) : ReactCont
         DictationInputMethodService.current?.onTranscript(text)
     }
 
+    /** No transcription model: the keyboard offers to open the model list. */
+    @ReactMethod
+    fun needsModel(path: String) {
+        File(path).delete()
+        DictationInputMethodService.current?.onNeedsModel()
+    }
+
     @ReactMethod
     fun fail(path: String, message: String) {
         File(path).delete()

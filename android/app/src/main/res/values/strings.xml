@@ -6,7 +6,8 @@
     <string name="dictation_writing">Writing…</string>
     <string name="dictation_heard_nothing">Heard nothing. Tap to try again.</string>
     <string name="dictation_too_short">Too short. Tap, speak, then tap again.</string>
-    <string name="dictation_needs_mic">Allow the microphone in Off Grid AI, then come back.</string>
+    <string name="dictation_needs_mic">Microphone is off. Tap here to allow it.</string>
+    <string name="dictation_needs_model">No transcription model ready. Tap here to pick one.</string>
     <string name="dictation_mic_busy">The microphone is in use by another app.</string>
     <string name="dictation_failed">Could not write that down. Try again.</string>
     <string name="dictation_speak">Speak</string>

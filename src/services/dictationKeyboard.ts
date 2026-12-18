@@ -16,6 +16,7 @@ export const DICTATION_TASK = 'OffGridDictation';
 interface DictationKeyboardNative {
   deliver(path: string, text: string): void;
   fail(path: string, message: string): void;
+  needsModel(path: string): void;
 }
 
 type Persisted = {
@@ -54,7 +55,7 @@ export async function transcribeDictation({ path }: { path: string }): Promise<v
         freeGenerationModels: () => activeModelService.unloadAllModels(true).then(() => {}),
       });
       if (!ready) {
-        keyboard.fail(path, 'Open Off Grid AI and choose a transcription model first.');
+        keyboard.needsModel(path);
         return;
       }
     }
