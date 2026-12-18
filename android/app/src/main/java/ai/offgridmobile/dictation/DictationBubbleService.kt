@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
+import android.provider.Settings
 import android.os.Vibrator
 import android.util.TypedValue
 import android.view.Gravity
@@ -81,7 +82,10 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
         if (state != State.IDLE) return
         val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         val usable = focused != null && focused.isEditable && !focused.isPassword && focused.packageName != packageName
-        if (usable) show() else hide()
+        // The dictation keyboard has its own mic: the bubble steps aside while it is the keyboard.
+        val ownKeyboard = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            .orEmpty().startsWith("$packageName/")
+        if (usable && !ownKeyboard) show() else hide()
     }
 
     // ── The bubble ────────────────────────────────────────────────────────────────────────────────
