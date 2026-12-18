@@ -63,17 +63,29 @@ class SyncDirectorySourceModule(
                 parent = childId(tree, parent, folder, isFolder = true)
                     ?: create(tree, parent, DocumentsContract.Document.MIME_TYPE_DIR, folder)
             }
-            val file = childId(tree, parent, parts.last(), isFolder = false)
+            val existing = childId(tree, parent, parts.last(), isFolder = false)
+            val file = existing
                 // A generic type: the provider would add its own ending to a name whose type it knows differently.
                 ?: create(tree, parent, "application/octet-stream", parts.last())
             val target = DocumentsContract.buildDocumentUriUsingTree(tree, file)
-            context.contentResolver.openOutputStream(target, "wt").use { output ->
-                requireNotNull(output) { "The folder did not let the file be written." }
-                output.write(text.toByteArray(Charsets.UTF_8))
+            // "wt" empties the file first, so its old bytes are kept to put back if the write fails.
+            val before = existing?.let { context.contentResolver.openInputStream(target)?.use { it.readBytes() } }
+            try {
+                writeBytes(target, text.toByteArray(Charsets.UTF_8))
+            } catch (error: Exception) {
+                if (before != null) runCatching { writeBytes(target, before) }
+                throw error
             }
             promise.resolve(null)
         } catch (error: Exception) {
             promise.reject("directory_write_failed", error.message ?: "The file could not be written.", error)
+        }
+    }
+
+    private fun writeBytes(target: Uri, bytes: ByteArray) {
+        context.contentResolver.openOutputStream(target, "wt").use { output ->
+            requireNotNull(output) { "The folder did not let the file be written." }
+            output.write(bytes)
         }
     }
 
