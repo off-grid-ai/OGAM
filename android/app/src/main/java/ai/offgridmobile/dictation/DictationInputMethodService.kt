@@ -202,9 +202,14 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
         }
     }
 
+    /** The field a recording was made in, so its words never land in another one. */
+    private var writingFor: String? = null
+
+    private fun fieldId(): String? = currentInputEditorInfo?.let { "${it.packageName}:${it.fieldId}" }
+
     private fun finishRecording() {
         when (recording.finish()) {
-            DictationRecorder.Finish.SENT -> setState(State.WRITING)
+            DictationRecorder.Finish.SENT -> { writingFor = fieldId(); setState(State.WRITING) }
             DictationRecorder.Finish.TOO_SHORT -> { setState(State.IDLE); show(getString(R.string.dictation_too_short)) }
             DictationRecorder.Finish.FAILED -> { setState(State.IDLE); show(getString(R.string.dictation_failed)) }
             DictationRecorder.Finish.NOT_RECORDING -> setState(State.IDLE)
@@ -214,6 +219,13 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
     /** The transcript, from the JS task: write it where the person is typing. */
     override fun onTranscript(text: String) { main.post {
         val words = text.trim()
+        val sameField = writingFor == null || writingFor == fieldId()
+        writingFor = null
+        if (!sameField) {
+            // The person moved to another field while it was being written: drop it, never paste it there.
+            setState(State.IDLE)
+            return@post
+        }
         if (words.isNotEmpty()) {
             val before = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
             val spaced = if (before.isNotEmpty() && !before.endsWith(" ") && !before.endsWith("\n")) " $words" else words
@@ -230,13 +242,13 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
 
     /** No transcription model chosen, from the JS task. */
     override fun onNeedsModel() {
-        main.post { setState(State.IDLE) }
+        main.post { writingFor = null; setState(State.IDLE) }
         offerSetup(R.string.dictation_needs_model, "offgrid://dictation/model")
     }
 
     /** Why it could not be written, from the JS task. */
     override fun onFailure(message: String) {
-        main.post { setState(State.IDLE) }
+        main.post { writingFor = null; setState(State.IDLE) }
         show(message)
     }
 
@@ -268,8 +280,11 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
     }
 
     private fun pressEnter() {
-        val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
-        if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+        val options = currentInputEditorInfo?.imeOptions ?: 0
+        val action = options and EditorInfo.IME_MASK_ACTION
+        // A field that asks for no Enter action (a chat box, multi-line) gets a new line, never Send.
+        val noEnterAction = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             currentInputConnection?.performEditorAction(action)
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
