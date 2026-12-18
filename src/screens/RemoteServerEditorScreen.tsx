@@ -24,7 +24,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { useRemoteServerForm } from '../components/RemoteServerEditor/useRemoteServerForm';
 import { RemoteModelField } from '../components/RemoteServerEditor/RemoteModelField';
 import { createStyles } from '../components/RemoteServerEditor/styles';
-import { BOOST_SERVER, cloudModelServer } from '@offgrid/models';
+import { BOOST_SAVING, BOOST_SERVER, CLOUD_MODEL_SERVERS, cloudModelServer } from '@offgrid/models';
 import { useOpenBoost } from '../hooks/useOpenBoost';
 import type { RemoteModel } from '../types';
 
@@ -114,6 +114,37 @@ export const RemoteServerEditorScreen: React.FC = () => {
         style={styles.container}
         contentContainerStyle={styles.content}
       >
+        {!server && !boost && !needsKey ? (
+          <>
+            <Text style={styles.label}>Use a cloud model with your own key</Text>
+            <View style={styles.cloudRow}>
+              {/* Our own cloud leads, with what it saves next to the others. */}
+              <Button
+                title={`${BOOST_SERVER.name} · ${BOOST_SAVING}`}
+                size="small"
+                variant="primary"
+                testID="server-cloud-boost"
+                onPress={() => navigation.replace('RemoteServerEditor', { preset: 'boost' })}
+              />
+              {CLOUD_MODEL_SERVERS.map(option => (
+                <Button
+                  key={option.id}
+                  title={option.name}
+                  size="small"
+                  variant={cloud?.id === option.id ? 'primary' : 'outline'}
+                  accessibilityState={{ selected: cloud?.id === option.id }}
+                  testID={`server-cloud-${option.id}`}
+                  onPress={() => {
+                    form.setName(option.name);
+                    form.setEndpoint(option.endpoint);
+                    apiKeyInput.current?.focus();
+                  }}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
         <Text style={styles.label}>Server name</Text>
         <TextInput
           testID="server-name"
