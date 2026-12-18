@@ -10,6 +10,8 @@ interface EmbeddingModelCandidate {
   size: number;
   downloadUrl: string;
   sha256?: string;
+  /** A search model on one of your servers: chosen, not downloaded. */
+  remote?: { serverId: string; model: string };
 }
 
 interface EmbeddingModelChange {
@@ -71,11 +73,13 @@ class EmbeddingModelChanger {
     const progress = (message: string) => this.report(true, message, '', fraction);
     progress('Preparing model change...');
     try {
-      const model: EmbeddingModelSelection | null = candidate
-        ? await embeddingService.downloadModel(candidate, progress, controller.signal, value => {
-            fraction = value;
-          })
-        : null;
+      const model: EmbeddingModelSelection | null = !candidate
+        ? null
+        : candidate.remote
+          ? { id: candidate.id, name: candidate.name, filePath: '', size: 0, remote: candidate.remote }
+          : await embeddingService.downloadModel(candidate, progress, controller.signal, value => {
+              fraction = value;
+            });
       await embeddingService.runExclusive(async () => {
         if (controller.signal.aborted) throw new Error('Model change cancelled');
         progress('Checking model compatibility...');

@@ -7,6 +7,8 @@ import logger from '../../utils/logger';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents/store';
 import { modelResidencyManager } from '../modelResidency';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from '../llmNativeLog';
+import { remoteMediaRuntime } from '../remoteMediaRuntime';
+import { useRemoteServerStore } from '../../stores/remoteServerStore';
 
 const EMBEDDING_MODEL_FILENAME = 'all-MiniLM-L6-v2-Q8_0.gguf';
 const EMBEDDING_DIMENSION = 384;
@@ -45,8 +47,13 @@ function withTimeout<T>(promise: Promise<T>, opts: { ms: number; message: string
   });
 }
 
+/** Texts sent to a server's search model in one request. */
+const REMOTE_BATCH = 32;
+
 class EmbeddingService {
   private context: LlamaContext | null = null;
+  /** Set while the chosen search model runs on one of your servers instead of this phone. */
+  private remote: { serverId: string; model: string } | null = null;
   private loading: Promise<void> | null = null;
   private operations: Promise<unknown> = Promise.resolve();
   private downloads: Promise<unknown> = Promise.resolve();
@@ -201,6 +208,15 @@ class EmbeddingService {
 
   private async doLoad(): Promise<void> {
     const selected = this.pendingModel !== undefined ? this.pendingModel : activeEmbeddingModel();
+    if (selected?.remote) {
+      // Nothing loads on the phone: ask the server once, so the vector size is known.
+      const remote = selected.remote;
+      const [probe] = await this.embedRemote(remote, ['Embedding compatibility test.']);
+      this.dimension = probe.length;
+      this.remote = remote;
+      logger.log(`[Embedding] Using ${remote.model} on a server (${probe.length} dimensions)`);
+      return;
+    }
     // iOS can move the app container after a restore; derive its current path from the stable identity.
     const modelPath = selected
       ? `${RNFS.DocumentDirectoryPath}/embedding-${sha256(selected.id)}.gguf`
@@ -329,7 +345,22 @@ class EmbeddingService {
     return destPath;
   }
 
+  private async embedRemote(remote: { serverId: string; model: string }, texts: string[]): Promise<number[][]> {
+    const server = useRemoteServerStore.getState().getServerById(remote.serverId);
+    if (!server) throw new Error('The server with this search model was removed. Choose another search model.');
+    const vectors = await remoteMediaRuntime.embed(server, { model: remote.model, inputs: texts });
+    for (const vector of vectors) {
+      if ((this.remote && vector.length !== this.dimension) ||
+          !vector.every(value => typeof value === 'number' && Number.isFinite(value)) ||
+          !vector.some(value => value !== 0)) {
+        throw new Error('The server did not return a valid sentence embedding.');
+      }
+    }
+    return vectors;
+  }
+
   async embed(text: string): Promise<number[]> {
+    if (this.remote) return (await this.embedRemote(this.remote, [text]))[0];
     if (!this.context) throw new Error('Embedding model not loaded. Call load() first.');
     try {
       const result = await (this.context as any).embedding(text);
@@ -357,6 +388,14 @@ class EmbeddingService {
   }
 
   async embedBatch(texts: string[]): Promise<number[][]> {
+    if (this.remote) {
+      const remote = this.remote;
+      const out: number[][] = [];
+      for (let i = 0; i < texts.length; i += REMOTE_BATCH) {
+        out.push(...(await this.embedRemote(remote, texts.slice(i, i + REMOTE_BATCH))));
+      }
+      return out;
+    }
     const results: number[][] = [];
     for (const text of texts) {
       results.push(await this.embed(text));
@@ -365,6 +404,7 @@ class EmbeddingService {
   }
 
   async unload(): Promise<void> {
+    this.remote = null;
     if (this.context) {
       try {
         await this.context.release();
@@ -381,7 +421,7 @@ class EmbeddingService {
   }
 
   isLoaded(): boolean {
-    return this.context !== null;
+    return this.context !== null || this.remote !== null;
   }
 
   getDimension(): number {

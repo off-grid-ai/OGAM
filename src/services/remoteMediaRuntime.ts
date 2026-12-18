@@ -250,6 +250,34 @@ export const remoteMediaRuntime = {
     return { base64: image?.b64_json, url: imageUrl };
   },
 
+  /** Vectors for `inputs`, in order, from the server's search model. */
+  async embed(
+    server: RemoteServer,
+    input: { model: string; inputs: string[] },
+    options: RemoteMediaRequestOptions = {},
+  ): Promise<number[][]> {
+    const payload = await request({
+      server,
+      path: '/v1/embeddings',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: input.model, input: input.inputs }),
+      },
+      signal: options.signal,
+    }, response => response.json() as Promise<{ data?: { index?: unknown; embedding?: unknown }[] }>);
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+    const vectors: number[][] = new Array(input.inputs.length);
+    rows.forEach((row, position) => {
+      const index = typeof row.index === 'number' ? row.index : position;
+      if (Array.isArray(row.embedding)) vectors[index] = row.embedding as number[];
+    });
+    if (vectors.length !== input.inputs.length || vectors.some(vector => !vector)) {
+      throw new Error('The server did not return a vector for every text.');
+    }
+    return vectors;
+  },
+
   async transcribe(
     server: RemoteServer,
     input: { fileUri: string; language?: string },
