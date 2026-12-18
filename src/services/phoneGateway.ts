@@ -39,8 +39,14 @@ import logger from '../utils/logger';
 type Server = ReturnType<typeof TcpSocketModule.createServer>;
 type Socket = Parameters<NonNullable<Parameters<typeof TcpSocketModule.createServer>[1]>>[0];
 
-/** Loaded when the Gateway starts, so screens that only show it never load the socket module. */
-const tcp = (): typeof TcpSocketModule => require('react-native-tcp-socket').default;
+/**
+ * Loaded when the Gateway starts, so screens that only show it never load the socket module.
+ * The library replaces module.exports, so a bare require has no `.default` on the device.
+ */
+const tcp = (): typeof TcpSocketModule => {
+  const loaded = require('react-native-tcp-socket');
+  return loaded.default ?? loaded;
+};
 
 const ENABLED_KEY = 'phoneGateway.enabled';
 const KEY_SERVICE = 'offgrid-phone-gateway';
