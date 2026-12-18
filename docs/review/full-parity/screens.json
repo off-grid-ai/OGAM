@@ -5,13 +5,14 @@
   "group": "Day",
   "step": "day",
   "what": "Journals from each of your computers, labelled by name; meetings; links to Reflect and Replay",
-  "file": "screens/day-android.jpg",
+  "file": "screens/day-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/day-android.jpg"
+    "file": "screens/day-iphone.jpg",
+    "android": "screens/day-android.jpg"
    }
   ]
  },
@@ -21,13 +22,14 @@
   "group": "Meetings",
   "step": "meetings",
   "what": "Meetings recorded on your computers, once transcribed",
-  "file": "screens/meetings-android.jpg",
+  "file": "screens/meetings-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/meetings-android.jpg"
+    "file": "screens/meetings-iphone.jpg",
+    "android": "screens/meetings-android.jpg"
    }
   ]
  },
@@ -37,13 +39,14 @@
   "group": "Meetings",
   "step": "meeting",
   "what": "Summary and searchable transcript, with the computer it was recorded on",
-  "file": "screens/meeting-android.jpg",
+  "file": "screens/meeting-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/meeting-android.jpg"
+    "file": "screens/meeting-iphone.jpg",
+    "android": "screens/meeting-android.jpg"
    }
   ]
  },
@@ -53,13 +56,14 @@
   "group": "Reflect",
   "step": "reflect",
   "what": "Where your time went today, from all your computers",
-  "file": "screens/reflect-day-android.jpg",
+  "file": "screens/reflect-day-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/reflect-day-android.jpg"
+    "file": "screens/reflect-day-iphone.jpg",
+    "android": "screens/reflect-day-android.jpg"
    }
   ]
  },
@@ -69,13 +73,14 @@
   "group": "Reflect",
   "step": "reflect-week",
   "what": "The week by day, from all your computers",
-  "file": "screens/reflect-week-android.jpg",
+  "file": "screens/reflect-week-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/reflect-week-android.jpg"
+    "file": "screens/reflect-week-iphone.jpg",
+    "android": "screens/reflect-week-android.jpg"
    }
   ]
  },
@@ -85,13 +90,14 @@
   "group": "Search",
   "step": "search",
   "what": "One search over synced memory, chats and notes; each hit says where it came from",
-  "file": "screens/search-android.jpg",
+  "file": "screens/search-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "screens/search-android.jpg"
+    "file": "screens/search-iphone.jpg",
+    "android": "screens/search-android.jpg"
    }
   ]
  }
