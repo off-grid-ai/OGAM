@@ -37,14 +37,16 @@ describe('OnboardingScreen', () => {
     useAppStore.getState().setOnboardingComplete(false);
   });
 
-  it('is one page about Off Grid AI: no pager, no dots, no Skip, just Get Started', () => {
+  it('is one page about Off Grid AI: no pager, no dots, no Skip, just Get started', () => {
     const { view } = mount();
 
     expect(view.getByTestId('onboarding-intro')).toBeTruthy();
     expect(view.getByText(onboardingIntro().keyword)).toBeTruthy();
     expect(view.getByText(onboardingIntro().title)).toBeTruthy();
     expect(view.getByText(onboardingIntro().description)).toBeTruthy();
-    expect(view.getByText('Get Started')).toBeTruthy();
+    expect(view.getByText('Get started')).toBeTruthy();
+    // The footer is plain words: no heart emoji.
+    expect(view.queryByText(/❤|♥/)).toBeNull();
     expect(view.queryByText('Next')).toBeNull();
     expect(view.queryByText('Skip')).toBeNull();
     expect(view.queryByTestId('onboarding-dots')).toBeNull();
@@ -54,7 +56,7 @@ describe('OnboardingScreen', () => {
     }
   });
 
-  it('Get Started goes straight to what you want to do; onboarding is done only once the picks are', async () => {
+  it('Get started goes straight to what you want to do; onboarding is done only once the picks are', async () => {
     const { view, route } = mount();
     expect(route()).toBe('Onboarding');
 
@@ -65,7 +67,7 @@ describe('OnboardingScreen', () => {
     expect(useAppStore.getState().hasCompletedOnboarding).toBe(false);
   });
 
-  it('"made with love by Wednesday" opens wednesday.is', () => {
+  it('"Made by Wednesday" opens wednesday.is', () => {
     const opened: string[] = [];
     const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async url => { opened.push(url); });
     try {

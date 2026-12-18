@@ -364,7 +364,8 @@ function desktopImageServer(error: { message: string; code?: string }, hold = fa
 }
 
 async function selectRemoteImage(app: App) {
-  app.rtl.fireEvent.press(app.view.getByTestId('model-summary-image-open'));
+  app.rtl.fireEvent.press(app.view.getByTestId('models-summary'));
+  app.rtl.fireEvent.press(await app.view.findByTestId('models-row-image'));
   app.rtl.fireEvent.press(await app.view.findByTestId('remote-image-model-image-server-flux-schnell'));
   await app.rtl.waitFor(() => expect(app.view.queryByTestId('remote-image-model-image-server-flux-schnell')).toBeNull());
 }

@@ -508,8 +508,8 @@ describe('an install upgraded from v0.0.119', () => {
 
     // ── Home → Models: the speech-to-text model v0.0.119 downloaded is the one chosen.
     fireEvent.press(await waitFor(() => view.getByTestId('home-tab'), WAIT));
-    expect(view.getByTestId('model-summary-speech').props.accessibilityState).toEqual({ selected: true });
-    fireEvent.press(view.getByTestId('model-summary-speech-open'));
+    fireEvent.press(view.getByTestId('models-summary'));
+    fireEvent.press(await waitFor(() => view.getByTestId('models-row-speech'), WAIT));
     await view.findByText('TRANSCRIPTION MODEL', {}, WAIT);
     // English-only Base is the chosen row (the multilingual Base is a different model and is not).
     await waitFor(() =>
