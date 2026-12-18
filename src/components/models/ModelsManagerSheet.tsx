@@ -271,7 +271,8 @@ const createStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.label,
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
-    width: 64,
+    // Fits the longest kind, TRANSCRIPTION, on one line.
+    width: 88,
   },
   // Fixed-width control column right of the label — all four rows align whether or not resident.
   // A 44 pt frame in the fixed column, pulled back so the rows keep their height.

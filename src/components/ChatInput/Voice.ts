@@ -11,7 +11,7 @@ import { finaliseRecording, type RecordedAudio } from './finaliseRecording';
 import { useVoiceSessionDriver } from './useVoiceSessionDriver';
 import { voiceSession } from '../../services/voiceSession';
 import { resolveTranscription } from './transcriptionOutcome';
-import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
+import { ensureWhisperForTranscription } from '../../services/ensureWhisperForTranscription';
 import logger from '../../utils/logger';
 
 /** A hands-free wait nobody spoke in: there is nothing to transcribe. */

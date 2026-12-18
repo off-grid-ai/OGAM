@@ -258,6 +258,34 @@ maybe('McpServerModal', () => {
     expect(props.onSaved).toHaveBeenCalledWith(servers[0].id);
   });
 
+  it('opens filled in for Slack, says where to make the app, and needs its Client ID', () => {
+    enableOAuth();
+    const slack = require(['..', '..', '..', 'pro', 'ui', 'mcpPresets'].join('/')).MCP_PRESETS
+      .find((p: { id: string }) => p.id === 'slack');
+    const props = baseProps();
+    const { getByText, getByTestId, getByDisplayValue } = render(<McpServerModal {...props} preset={slack} />);
+
+    expect(getByDisplayValue('https://mcp.slack.com/mcp')).toBeTruthy();
+    expect(getByDisplayValue('Slack')).toBeTruthy();
+    expect(getByText(/api\.slack\.com\/apps/)).toBeTruthy();
+    expect(getByText('offgrid://oauth/callback')).toBeTruthy();
+    expect(getByText(/turn on PKCE/)).toBeTruthy();
+
+    fireEvent.press(getByText('Add'));
+    expect(getByText("Slack needs your app's Client ID.")).toBeTruthy();
+    expect(useMcpStore.getState().servers).toHaveLength(0);
+
+    fireEvent.changeText(getByTestId('mcp-client-id'), ' 123.456 ');
+    fireEvent.press(getByText('Add'));
+
+    const servers = useMcpStore.getState().servers;
+    expect(servers).toHaveLength(1);
+    expect(servers[0]).toMatchObject({
+      name: 'Slack', url: 'https://mcp.slack.com/mcp', authMode: 'oauth', oauthClientId: '123.456',
+    });
+    expect(props.onSaved).toHaveBeenCalledWith(servers[0].id);
+  });
+
   it('validates name + URL on blur (empty -> error shown)', () => {
     const props = baseProps();
     const { getByPlaceholderText, getByText, queryByText } = render(

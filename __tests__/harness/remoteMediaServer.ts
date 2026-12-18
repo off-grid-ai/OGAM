@@ -6,6 +6,7 @@
  *  - POST /v1/images/generations → `{ data: [{ b64_json }] }`
  *  - POST /v1/audio/transcriptions → `{ text }` (an empty object when the transcript is blank)
  *  - POST /v1/audio/speech → audio bytes with an audio content type
+ *  - POST /v1/embeddings → `{ data: [{ index, embedding }] }`, one vector per input
  * Any other path or origin answers 404. With `apiKey` set, a request without `Authorization: Bearer
  * <key>` is refused with 401, as an authenticating gateway does. With `hang`, the server accepts the
  * request and never answers; an aborted request rejects, as a closed socket does.
@@ -23,6 +24,8 @@ export interface RemoteMediaServerOptions {
   /** The transcript; undefined answers `{}` (a server that heard nothing). */
   transcript?: string;
   speech?: { bytes: Uint8Array; contentType: string };
+  /** The search model's vector for a text; unset, the server has no search model. */
+  embed?: (text: string) => number[];
   /** Accept every request and never answer. */
   hang?: boolean;
 }
@@ -79,6 +82,11 @@ export function installRemoteMediaServer(opts: RemoteMediaServerOptions): Remote
     }
     if (method === 'POST' && url.pathname === '/v1/audio/transcriptions') {
       return json(opts.transcript === undefined ? {} : { text: opts.transcript });
+    }
+    if (method === 'POST' && url.pathname === '/v1/embeddings' && opts.embed) {
+      const embedInput = (body as { input?: unknown }).input;
+      const texts = Array.isArray(embedInput) ? embedInput.map(String) : [String(embedInput)];
+      return json({ object: 'list', data: texts.map((text, index) => ({ object: 'embedding', index, embedding: opts.embed!(text) })) });
     }
     if (method === 'POST' && url.pathname === '/v1/audio/speech' && opts.speech) {
       return new Response(opts.speech.bytes, {

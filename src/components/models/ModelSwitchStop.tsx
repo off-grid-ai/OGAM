@@ -11,13 +11,14 @@ import { useTheme } from '../../theme';
  * deadline and a server may never answer, so the row offers Stop: the request is closed and the
  * selection stays as it was.
  */
-export const ModelSwitchStop: React.FC<{ testID?: string }> = ({ testID }) => {
+export const ModelSwitchStop: React.FC<{ testID?: string; onStop?: () => void }> = ({ testID, onStop }) => {
   const { colors } = useTheme();
   return (
     <View style={styles.row}>
       <LoadingDots color={colors.primary} testID={testID} />
       <TouchableOpacity
-        onPress={() => remoteServerManager.stopModelSwitch()}
+        // A picker whose change runs elsewhere (the search model) passes its own stop.
+        onPress={() => (onStop ? onStop() : remoteServerManager.stopModelSwitch())}
         accessibilityRole="button"
         accessibilityLabel="Stop loading this model"
         hitSlop={8}

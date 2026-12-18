@@ -16,5 +16,8 @@ import './src/services/otaUpdates/client';
 import { AppRegistry } from 'react-native';
 import App from './App';
 import { name as appName } from './app.json';
+import { DICTATION_TASK, transcribeDictation } from './src/services/dictationKeyboard';
 
 AppRegistry.registerComponent(appName, () => App);
+// The dictation keyboard's transcription, with the app open or closed (Android).
+AppRegistry.registerHeadlessTask(DICTATION_TASK, () => transcribeDictation);

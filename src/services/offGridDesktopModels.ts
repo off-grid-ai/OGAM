@@ -47,7 +47,25 @@ function categoryForKind(kind: string): GatewayCategory {
   if (kind === 'image') return 'image';
   if (kind === 'voice' || kind === 'speech') return 'voice';
   if (kind === 'transcription') return 'transcription';
+  if (kind === 'embedding') return 'embedding';
   return null;
+}
+
+/**
+ * Desktop's search model ships inside the app, so it is not in the catalog: it is listed only in
+ * /v1/models, as an entry whose output is embeddings. Every one found there is offered.
+ */
+function searchModels(value: unknown): RemoteModelOption[] {
+  const payload = record(value);
+  if (!payload || !Array.isArray(payload.data)) return [];
+  return payload.data.flatMap(item => {
+    const candidate = record(item);
+    if (typeof candidate?.id !== 'string') return [];
+    const outputs = record(candidate.architecture)?.output_modalities;
+    const isSearch = candidate.kind === 'embedding' || (Array.isArray(outputs) && outputs.includes('embeddings'));
+    if (!isSearch) return [];
+    return [{ id: candidate.id, name: typeof candidate.name === 'string' && candidate.name ? candidate.name : candidate.id }];
+  });
 }
 
 function modelFiles(value: unknown): string[] {
@@ -202,12 +220,14 @@ function projectActive(
     'voice',
     active.speech ?? active.voice,
   );
+  const embedding = activeOptionId(catalog, 'embedding', active.embedding);
   return {
     ...(text ? { text } : {}),
     ...(image ? { image } : {}),
     ...(video ? { video } : {}),
     ...(transcription ? { transcription } : {}),
     ...(voice ? { voice } : {}),
+    ...(embedding ? { embedding } : {}),
   };
 }
 
@@ -278,14 +298,20 @@ export async function readOffGridDesktopModelState(
     const models = parseCatalog(catalogPayload);
     const installed = parseInstalled(installedPayload);
     const activeValues = parseActive(activePayload);
-    const liveModels = liveResponse.ok
-      ? parseLiveModels(await liveResponse.json().catch(() => null))
-      : new Map<string, GatewayLiveModel>();
+    const livePayload = liveResponse.ok ? await liveResponse.json().catch(() => null) : null;
+    const liveModels = parseLiveModels(livePayload);
     if (!models || !installed || !activeValues) return null;
     const catalog = optionFor(models, installed);
+    const search = searchModels(livePayload).filter(
+      option => !(catalog.embedding ?? []).some(existing => existing.id === option.id),
+    );
+    if (search.length > 0) catalog.embedding = [...(catalog.embedding ?? []), ...search];
+    const active = projectActive(catalog, activeValues);
+    // The built-in search model is always on: it is the one /v1/embeddings answers with.
+    if (!active.embedding && catalog.embedding?.length) active.embedding = catalog.embedding[0].id;
     return {
       catalog,
-      active: projectActive(catalog, activeValues),
+      active,
       textModels: textModels(server.id, models, installed, liveModels),
     };
   } catch (error) {

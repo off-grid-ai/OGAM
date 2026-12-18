@@ -33,6 +33,11 @@ export type GuideOpen =
   | 'assistant'
   /** What your computer knows, on the phone (Pro screens). */
   | 'actions'
+  | 'meetings'
+  | 'reflect'
+  | 'replay'
+  /** Settings › Gateway: lend this phone's model to your Wi-Fi. */
+  | 'gateway'
   | 'entities'
   | 'day'
   | 'search'
@@ -67,6 +72,10 @@ const ICONS: Record<string, string> = {
   'phone-actions': 'check-square',
   'phone-entities': 'users',
   'phone-day': 'sun',
+  'phone-meetings': 'mic',
+  'phone-reflect': 'pie-chart',
+  'phone-replay': 'film',
+  'phone-gateway': 'radio',
   'phone-search': 'search',
   computer: 'monitor',
   extension: 'globe',
@@ -109,6 +118,23 @@ const MEDIA: Record<string, GuideMedia> = {
     light: require('../../assets/guide/phone-day-light.webp'),
     aspect: 600 / 802,
   },
+  'phone-meetings': {
+    dark: require('../../assets/guide/phone-meetings-dark.webp'),
+    light: require('../../assets/guide/phone-meetings-light.webp'),
+    aspect: 600 / 802,
+  },
+  'phone-reflect': {
+    dark: require('../../assets/guide/phone-reflect-dark.webp'),
+    light: require('../../assets/guide/phone-reflect-light.webp'),
+    aspect: 600 / 802,
+  },
+  'phone-gateway': {
+    dark: require('../../assets/guide/phone-gateway-dark.webp'),
+    light: require('../../assets/guide/phone-gateway-light.webp'),
+    aspect: 600 / 802,
+  },
+  // Replay is what the computer saw: its own screen says it best.
+  'phone-replay': DAY,
   'phone-search': {
     dark: require('../../assets/guide/phone-search-dark.webp'),
     light: require('../../assets/guide/phone-search-light.webp'),
@@ -176,6 +202,10 @@ const OPEN: Record<string, GuideOpen> = {
   'phone-actions': 'actions',
   'phone-entities': 'entities',
   'phone-day': 'day',
+  'phone-meetings': 'meetings',
+  'phone-reflect': 'reflect',
+  'phone-replay': 'replay',
+  'phone-gateway': 'gateway',
   'phone-search': 'search',
 };
 

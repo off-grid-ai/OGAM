@@ -40,6 +40,10 @@ const OPEN_LABEL: Record<GuideOpen, string> = {
   actions: 'Open to-dos',
   entities: 'Open People',
   day: 'Open Day',
+  meetings: 'Open Meetings',
+  reflect: 'Open Reflect',
+  replay: 'Open Replay',
+  gateway: 'Open Gateway',
   search: 'Open Search',
   improve: 'Try Scribe',
 };
@@ -53,6 +57,9 @@ const PRO_SCREEN: Partial<Record<GuideOpen, keyof RootStackParamList | string>> 
   actions: 'Actions',
   entities: 'Entities',
   day: 'Day',
+  meetings: 'Meetings',
+  reflect: 'Reflect',
+  replay: 'Replay',
   search: 'Search',
 };
 
@@ -87,6 +94,9 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
     Actions: useHasRegisteredScreen('Actions'),
     Entities: useHasRegisteredScreen('Entities'),
     Day: useHasRegisteredScreen('Day'),
+    Meetings: useHasRegisteredScreen('Meetings'),
+    Reflect: useHasRegisteredScreen('Reflect'),
+    Replay: useHasRegisteredScreen('Replay'),
     Search: useHasRegisteredScreen('Search'),
   };
 
@@ -122,6 +132,9 @@ export function useGuideAction(): (topic: MobileGuideTopic) => GuideAction | nul
         return;
       case 'improve':
         openScribe();
+        return;
+      case 'gateway':
+        navigation.navigate('Gateway' as never);
         return;
       default: {
         const screen = PRO_SCREEN[open];

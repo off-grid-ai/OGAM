@@ -77,6 +77,7 @@ const DAY_ROW = { screen: 'Day', offer: 'home-day', icon: 'sun', title: msg('You
 const DAY_OFF_ROWS = [
   { screen: 'Actions', offer: 'home-todos', icon: 'check-square', title: msg('To-dos'), about: msg('What you said you would do.'), testID: 'home-todos-card' },
   { screen: 'Entities', offer: 'home-people', icon: 'users', title: msg('People'), about: msg('People, companies and projects you work with.'), testID: 'home-people-card' },
+  { screen: 'Meetings', offer: 'home-meetings', icon: 'mic', title: msg('Meetings'), about: msg('What was said in your calls, from your computer.'), testID: 'home-meetings-card' },
 ];
 
 type HomeScreenProps = {

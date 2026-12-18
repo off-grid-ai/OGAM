@@ -17,7 +17,22 @@ interface Rig {
   analytics: Analytics;
   stop: () => void;
   background: () => Promise<void>;
+  /** Away long enough for the session to end (PostHog's 30 minutes), then back. */
+  leave: () => Promise<void>;
 }
+
+/** Only the clock is faked; timers stay real, so the SDK and the waits run as they do on a phone. */
+function fakeClock(): void {
+  jest.useFakeTimers({
+    now: Date.now(),
+    doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'hrtime', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+  });
+}
+
+const minutes = (n: number) => n * 60 * 1000;
+const passes = (ms: number) => jest.setSystemTime(Date.now() + ms);
+
+beforeEach(fakeClock);
 
 let rigs: Rig[] = [];
 
@@ -27,6 +42,7 @@ afterEach(async () => {
   for (const rig of rigs) rig.endpoint.restore();
   rigs = [];
   restoreBuildFlavor();
+  jest.useRealTimers();
 });
 
 /** Launch analytics as a store build. `relaunch` keeps the disk of the previous launch. */
@@ -34,6 +50,8 @@ async function launch(
   consent: { usage?: boolean; crashes?: boolean } | null,
   relaunch = false,
   usage?: () => Promise<Record<string, unknown>>,
+  /** Set the consent before analytics starts, as a choice made in an earlier step of the launch. */
+  consentFirst = false,
 ): Promise<Rig> {
   (global as unknown as { __DEV__: boolean }).__DEV__ = false;
   const AsyncStorageBefore = require('@react-native-async-storage/async-storage');
@@ -47,14 +65,22 @@ async function launch(
   const analytics: Analytics = require('../../../src/services/analytics/analytics');
   const { featureSnapshot } = require('../../../src/services/analytics/featureSnapshot');
   const { usageSnapshot } = require('../../../src/services/analytics/usageSnapshot');
+  if (consent && consentFirst) await analytics.setAnalyticsConsent(consent, 'settings');
   const stop = analytics.startAnalytics(featureSnapshot, usage ?? usageSnapshot);
-  if (consent) await analytics.setAnalyticsConsent(consent, 'settings');
+  if (consent && !consentFirst) await analytics.setAnalyticsConsent(consent, 'settings');
   await new Promise(resolve => setTimeout(resolve, 20));
   const background = async () => {
     boundary.emitAppStateChange('background');
     await new Promise(resolve => setTimeout(resolve, 30));
   };
-  const rig = { boundary, endpoint, analytics, stop, background };
+  const leave = async () => {
+    boundary.emitAppStateChange('background');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    passes(minutes(31));
+    boundary.emitAppStateChange('active');
+    await new Promise(resolve => setTimeout(resolve, 30));
+  };
+  const rig = { boundary, endpoint, analytics, stop, background, leave };
   rigs.push(rig);
   return rig;
 }
@@ -64,7 +90,7 @@ const waitFor = async (check: () => void) => {
 };
 
 it('taps, a long-press, a switch, an error, a scroll, settings and a sheet add up to one summary that names no file', async () => {
-  const { analytics, endpoint, background } = await launch({ usage: true });
+  const { analytics, endpoint, leave } = await launch({ usage: true });
   const rtl = requireRTL();
   const { TouchableOpacity, Switch } = require('../../../src/components/Touchable');
   const { AppSheet } = require('../../../src/components/AppSheet');
@@ -102,7 +128,7 @@ it('taps, a long-press, a switch, an error, a scroll, settings and a sheet add u
   );
   sheet.unmount();
   rtl.render(<CustomAlert visible title="Download failed" message="Diary.pdf could not be read" />);
-  await background();
+  await leave();
 
   expect(onPress).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(endpoint.named('session_summary')).toHaveLength(1));
@@ -137,7 +163,7 @@ it('a session the app was killed in is sent on the next launch, once, marked rec
   expect(first.endpoint.named('session_summary')).toEqual([]);
 
   const second = await launch(null, true);
-  await second.background();
+  await second.leave();
   await waitFor(() => expect(second.endpoint.named('session_summary')).toHaveLength(2));
   const [recovered, current] = second.endpoint.named('session_summary').map(e => e.properties);
   expect(recovered).toMatchObject({ recovered: true, actions: { 'chat:stop-button': 1 }, screens: 1 });
@@ -226,7 +252,7 @@ it('Auto Setup shown before opt-in is sent when the person opts in there', async
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 it('tabs, nested sheets and a tab picked under a sheet each show the right view; a tap before any screen counts as app', async () => {
-  const { analytics, endpoint, background } = await launch({ usage: true });
+  const { analytics, endpoint, leave } = await launch({ usage: true });
   const { countPress, sheetShown, sheetHidden, subScreenShown } = require('../../../src/services/analytics/interactions');
   // Nothing is on screen yet: a sheet or a tab has no screen to belong to.
   sheetShown('model-selector');
@@ -247,7 +273,7 @@ it('tabs, nested sheets and a tab picked under a sheet each show the right view;
   sheetShown('voice-models');
   subScreenShown('video');
   sheetHidden('voice-models');
-  await background();
+  await leave();
 
   await waitFor(() => expect(endpoint.named('session_summary')).toHaveLength(1));
   expect(endpoint.named('$screen').map(e => e.properties.screen)).toEqual([
@@ -265,21 +291,90 @@ it('tabs, nested sheets and a tab picked under a sheet each show the right view;
 });
 
 it('a tap in the background is not counted, and a session that ended leaves nothing on disk', async () => {
-  const { analytics, endpoint, background, boundary } = await launch({ usage: true });
+  const { analytics, endpoint, boundary, leave } = await launch({ usage: true });
   const { countPress } = require('../../../src/services/analytics/interactions');
   const AsyncStorage = require('@react-native-async-storage/async-storage');
   analytics.trackScreen('Chat');
   countPress('send-button');
-  await background();
+  boundary.emitAppStateChange('background');
+  await pause(30);
   countPress('send-button');
-  await pause(1_100);
-  expect(await AsyncStorage.getItem('offgrid.analytics.pendingSession')).toBeNull();
+  passes(minutes(31));
   boundary.emitAppStateChange('active');
-  await background();
+  await waitFor(() => expect(endpoint.named('session_summary')).toHaveLength(1));
+  expect(await AsyncStorage.getItem('offgrid.analytics.pendingSession')).toBeNull();
+  await leave();
   await waitFor(() => expect(endpoint.named('session_summary')).toHaveLength(2));
   const [first, second] = endpoint.named('session_summary').map(e => e.properties);
   expect(first.actions).toEqual({ 'chat:send-button': 1 });
   expect(second.actions).toEqual({});
+});
+
+it('a short trip to another app sends nothing and carries on the session; 30 minutes away sends one of each', async () => {
+  const { analytics, endpoint, boundary, leave } = await launch({ usage: true });
+  const { countPress } = require('../../../src/services/analytics/interactions');
+  analytics.trackScreen('Chat');
+  passes(minutes(2));
+  countPress('send-button');
+  boundary.emitAppStateChange('background');
+  await pause(30);
+  passes(minutes(5));
+  boundary.emitAppStateChange('active');
+  passes(minutes(1));
+  countPress('send-button');
+  await pause(50);
+  expect(endpoint.named('app_backgrounded')).toEqual([]);
+  expect(endpoint.named('session_summary')).toEqual([]);
+
+  await leave();
+  await waitFor(() => expect(endpoint.named('session_summary')).toHaveLength(1));
+  expect(endpoint.named('app_backgrounded')).toHaveLength(1);
+  const summary = endpoint.named('session_summary')[0].properties;
+  // One session across the short trip: both taps, and only the three minutes in the foreground.
+  expect(summary.actions).toEqual({ 'chat:send-button': 2 });
+  expect(summary.session_ms).toBeGreaterThanOrEqual(minutes(3));
+  expect(summary.session_ms).toBeLessThan(minutes(4));
+  expect(endpoint.named('app_backgrounded')[0].properties.session_ms).toBe(summary.session_ms);
+});
+
+it('a session left in the background and killed there is sent on the next launch, not marked recovered', async () => {
+  const first = await launch({ usage: true });
+  const { countPress } = require('../../../src/services/analytics/interactions');
+  first.analytics.trackScreen('Chat');
+  countPress('stop-button');
+  first.boundary.emitAppStateChange('background');
+  await pause(50);
+  expect(first.endpoint.named('session_summary')).toEqual([]);
+
+  const second = await launch(null, true);
+  await second.background();
+  await waitFor(() => expect(second.endpoint.named('session_summary')).toHaveLength(1));
+  expect(second.endpoint.named('app_backgrounded')).toHaveLength(1);
+  const summary = second.endpoint.named('session_summary')[0].properties;
+  expect(summary).toMatchObject({ actions: { 'chat:stop-button': 1 } });
+  expect(summary.recovered).toBeUndefined();
+});
+
+it('with only crash reports on, a session and a left-over one send nothing about the session', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  const sessionEvents = (rig: Rig) =>
+    rig.endpoint.events.filter(e => e.event === 'session_summary' || e.event === 'app_backgrounded');
+  const rig = await launch({ usage: false, crashes: true }, false, undefined, true);
+  rig.analytics.trackScreen('Chat');
+  await rig.leave();
+  await pause(50);
+  expect(sessionEvents(rig)).toEqual([]);
+
+  // A session left on disk by an earlier opted-in launch, ended in the background or in the foreground.
+  const left = { startedAt: 1_000, lastAt: 2_000, foregroundMs: 1_000, foregroundSince: null, screens: ['chat'], screenViews: 1, maxScroll: {}, counters: { actions: { 'chat:send-button': 1 } } };
+  for (const backgroundedAt of [2_000, 0]) {
+    await AsyncStorage.setItem('offgrid.analytics.pendingSession', JSON.stringify({ ...left, backgroundedAt }));
+    const next = await launch(null, true);
+    await next.background();
+    await pause(50);
+    expect(sessionEvents(next)).toEqual([]);
+    expect(await AsyncStorage.getItem('offgrid.analytics.pendingSession')).toBeNull();
+  }
 });
 
 it('turning Anonymous stats off forgets the open session: nothing reaches the disk or PostHog', async () => {
@@ -298,14 +393,14 @@ it('turning Anonymous stats off forgets the open session: nothing reaches the di
 it('a left-over session that is unreadable, empty, or from before opting out is dropped, not sent', async () => {
   const AsyncStorage = require('@react-native-async-storage/async-storage');
   const first = await launch({ usage: true });
-  await first.background();
+  await first.leave();
   // The first session is sent before the relaunch, as on a phone: a queued summary still in flight
   // would otherwise arrive at the next launch and be counted as its own.
   await waitFor(() => expect(first.endpoint.named('session_summary')).toHaveLength(1));
   for (const raw of ['{not json', '{}']) {
     await AsyncStorage.setItem('offgrid.analytics.pendingSession', raw);
     const next = await launch(null, true);
-    await next.background();
+    await next.leave();
     await waitFor(() => expect(next.endpoint.named('session_summary')).toHaveLength(1));
     expect(next.endpoint.named('session_summary')[0].properties.recovered).toBeUndefined();
     expect(await AsyncStorage.getItem('offgrid.analytics.pendingSession')).toBeNull();

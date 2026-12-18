@@ -372,6 +372,8 @@ export interface EmbeddingModelSelection {
   name: string;
   filePath: string;
   size: number;
+  /** A search model on one of your servers: vectors come from it, nothing is downloaded. */
+  remote?: { serverId: string; model: string };
 }
 
 /** The chosen embedding model; null means the built-in one. */

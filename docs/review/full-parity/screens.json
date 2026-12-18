@@ -1,0 +1,104 @@
+[
+ {
+  "id": "day",
+  "name": "Day",
+  "group": "Day",
+  "step": "day",
+  "what": "Journals from each of your computers, labelled by name; meetings; links to Reflect and Replay",
+  "file": "screens/day-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/day-iphone.jpg",
+    "android": "screens/day-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "meetings",
+  "name": "Meetings",
+  "group": "Meetings",
+  "step": "meetings",
+  "what": "Meetings recorded on your computers, once transcribed",
+  "file": "screens/meetings-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/meetings-iphone.jpg",
+    "android": "screens/meetings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "meeting",
+  "name": "Meeting",
+  "group": "Meetings",
+  "step": "meeting",
+  "what": "Summary and searchable transcript, with the computer it was recorded on",
+  "file": "screens/meeting-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/meeting-iphone.jpg",
+    "android": "screens/meeting-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "reflect-day",
+  "name": "Reflect, day",
+  "group": "Reflect",
+  "step": "reflect",
+  "what": "Where your time went today, from all your computers",
+  "file": "screens/reflect-day-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/reflect-day-iphone.jpg",
+    "android": "screens/reflect-day-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "reflect-week",
+  "name": "Reflect, week",
+  "group": "Reflect",
+  "step": "reflect-week",
+  "what": "The week by day, from all your computers",
+  "file": "screens/reflect-week-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/reflect-week-iphone.jpg",
+    "android": "screens/reflect-week-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "search",
+  "name": "Search",
+  "group": "Search",
+  "step": "search",
+  "what": "One search over synced memory, chats and notes; each hit says where it came from",
+  "file": "screens/search-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/search-iphone.jpg",
+    "android": "screens/search-android.jpg"
+   }
+  ]
+ }
+]

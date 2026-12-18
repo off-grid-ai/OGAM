@@ -29,6 +29,7 @@ import {
 } from '../../hooks/useTranscriptionModelSetting';
 import { UnderlineTabs, type UnderlineTab } from '../../components/UnderlineTabs';
 import { TranscriptionLanguageSelect } from '../../components/TranscriptionLanguageSelect';
+import { DictationAnywhere } from '../../components/settings/DictationAnywhere';
 import { useRemoteServerStore } from '../../stores';
 import { AliveScreen } from '../../components/AliveScreen';
 import { SectionLabel } from '../../components/SectionLabel';
@@ -171,6 +172,8 @@ export const ModelSettingsScreen: React.FC = () => {
                   </View>
                   <Icon name="chevron-right" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
+                {/* The same transcription, in every app (Android): the bubble beside your keyboard, or the dictation keyboard. */}
+                <DictationAnywhere styles={styles} setAlert={setAlertState} />
                 <TranscriptionLanguageSelect testID="settings-transcription-language" />
                 {/* Voice mode ends a turn on silence. Lives with listening. */}
                 <VoiceTurnSettings />

@@ -29,7 +29,8 @@ export interface AnalyticsClientOptions {
 }
 
 export interface AnalyticsClient {
-  capture(event: string, properties?: Properties): void;
+  /** `at`: when it happened, for an event sent later than it happened (a session closed on return). */
+  capture(event: string, properties?: Properties, at?: number): void;
   screen(name: string, properties?: Properties): void;
   register(properties: Properties): void;
   /** Send what is queued and stop. The anonymous ID is kept. */
@@ -78,7 +79,8 @@ export function createAnalyticsClient(options: AnalyticsClientOptions): Analytic
   });
 
   return {
-    capture: (event, properties) => posthog.capture(event, properties as never),
+    capture: (event, properties, at) =>
+      posthog.capture(event, properties as never, at === undefined ? undefined : { timestamp: new Date(at) }),
     screen: (name, properties) => {
       posthog.screen(name, properties as never).catch(ignore);
     },

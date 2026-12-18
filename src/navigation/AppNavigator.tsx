@@ -52,6 +52,7 @@ import {
   LanguageScreen,
   ToolsScreen,
   WebSearchSettingsScreen,
+  GatewayScreen,
 } from '../screens';
 import {
   RootStackParamList,
@@ -314,6 +315,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="Language" component={LanguageScreen} />
         <RootStack.Screen name="Tools" component={ToolsScreen} />
         <RootStack.Screen name="WebSearchSettings" component={WebSearchSettingsScreen} />
+        <RootStack.Screen name="Gateway" component={GatewayScreen} />
         <RootStack.Screen
           name="DownloadManager"
           component={DownloadManagerScreen}

@@ -100,6 +100,19 @@ maybe('McpAddServerSheet', () => {
     expect(props.onAddedPreset).toHaveBeenCalledWith(servers[0].id);
   });
 
+  it('opens the form for Slack instead of connecting, since Slack needs your own app', () => {
+    const props = baseProps();
+    const { getByTestId } = render(<McpAddServerSheet {...props} />);
+
+    fireEvent.press(getByTestId('mcp-preset-add-slack'));
+
+    expect(useMcpStore.getState().servers).toHaveLength(0);
+    expect(props.onAddedPreset).not.toHaveBeenCalled();
+    expect(props.onAddCustom).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'slack', url: 'https://mcp.slack.com/mcp', authMode: 'oauth' }),
+    );
+  });
+
   it('filters the list via the search box', () => {
     const props = baseProps();
     const { getByPlaceholderText, queryByTestId } = render(<McpAddServerSheet {...props} />);

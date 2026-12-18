@@ -13,6 +13,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { NavigationContainer, type NavigationState } from '@react-navigation/native';
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
+import { startDictationSetupEntry } from './src/services/dictationSetupEntry';
 import {
   openPendingVaultAutofill,
   startVaultAutofillEntry,
@@ -45,6 +46,7 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
+import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -180,14 +182,14 @@ function App() {
   const applyPendingProRedirect = useProExpiryRedirect();
   // "Improve" from another app's selection menu or Share sheet.
   useEffect(() => {
-    // Requests from outside the app (Scribe's Improve, Vault AutoFill on Android) open their screens.
+    // Requests from outside the app (Scribe's Improve, Vault AutoFill and the dictation keyboard on Android) open their screens.
     const outside = {
       isReady: () => appNavigationRef.isReady(),
       navigate: (name: string, params?: object) =>
         (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
       hasRoute: (name: string) => getRegisteredScreens().some(screen => screen.name === name),
     };
-    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside)];
+    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside), startDictationSetupEntry(outside)];
     return () => stops.forEach(stop => stop());
   }, []);
   // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.
@@ -412,6 +414,9 @@ function App() {
           // must still start the watcher so a later network recovery can repair the connection.
           startNetworkReconnectWatcher();
         });
+
+      // The Gateway comes back on if the person left it on. Never blocks the home screen.
+      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
 
       // Check if passphrase is set and lock app if needed
       logger.log('[BOOT] auth passphrase check');
