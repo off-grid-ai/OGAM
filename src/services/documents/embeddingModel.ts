@@ -4,7 +4,7 @@
 import { embeddingService } from '../rag/embedding';
 import { commitEmbeddingModel, type EmbeddingModelSelection } from './store';
 
-interface EmbeddingModelCandidate {
+export interface EmbeddingModelCandidate {
   id: string;
   name: string;
   size: number;

@@ -17,14 +17,7 @@ import { SearchField } from '../../components/SearchField';
 import { GROUPED_CARD_ROW } from '../../components/ListGroup';
 import { ModelGrid } from '../../components/ModelGrid';
 import { useRemoteServerStore } from '../../stores';
-
-/** A search model one of your servers offers: vectors come from it, nothing is downloaded. */
-interface ServerSearchModel {
-  id: string;
-  name: string;
-  serverName: string;
-  remote: { serverId: string; model: string };
-}
+import { serverSearchCandidate, serverSearchModels, type ServerSearchModel } from '../../services/documents/serverSearchModels';
 
 type Candidate = Awaited<ReturnType<typeof searchEmbeddingModels>>[number];
 
@@ -98,14 +91,7 @@ export const EmbeddingModelsTab: React.FC = () => {
   const [error, setError] = useState('');
   const [alert, setAlert] = useState(initialAlertState);
   const servers = useRemoteServerStore(s => s.servers);
-  const serverModels: ServerSearchModel[] = servers.flatMap(server =>
-    (server.modelCatalog?.embedding ?? []).map(option => ({
-      id: `remote:${server.id}:${option.id}`,
-      name: option.name || option.id,
-      serverName: server.name,
-      remote: { serverId: server.id, model: option.id },
-    })),
-  );
+  const serverModels = serverSearchModels(servers);
   const [downloaded, setDownloaded] = useState<Set<string>>(new Set());
   // The failed row whose file is being removed: it shows that it is working, and offers neither Retry
   // (an install could start while the file is deleted) nor a second Remove until it is done.
@@ -161,7 +147,7 @@ export const EmbeddingModelsTab: React.FC = () => {
       { text: 'Switch', onPress: () => {
         setError('');
         embeddingModelChanger
-          .install({ id: model.id, name: model.name, size: 0, downloadUrl: '', remote: model.remote })
+          .install(serverSearchCandidate(model))
           .catch(() => undefined);
       } },
     ]));

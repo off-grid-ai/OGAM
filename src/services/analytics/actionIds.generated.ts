@@ -981,6 +981,7 @@ export const TEMPLATE_ACTION_IDS: ReadonlyArray<readonly [string, string]> = [
   ["^tool-result-accordion-.+$", "tool-result-accordion"],
   ["^chat-document-toggle-.+$", "chat-document-toggle"],
   ["^feature-showcase-.+-pro$", "feature-showcase-pro"],
+  ["^search-server-model-.+-.+$", "search-server-model"],
   ["^storage-delete-video-.+$", "storage-delete-video"],
   ["^sync-activity-cancel-.+$", "sync-activity-cancel"],
   ["^sync-activity-origin-.+$", "sync-activity-origin"],
