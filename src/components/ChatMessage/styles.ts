@@ -335,9 +335,9 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingTop: 0,
     fontStyle: 'italic' as const,
   },
+  // The reasoning is secondary: one step smaller (13) and one tone quieter than the answer, set in a
+  // little from the left. No rule down its side: a left stripe reads as decoration (ui-balance §4).
   thinkingBlockContent: {
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: colors.border,
     paddingLeft: SPACING.md,
     marginLeft: SPACING.xs,
     marginTop: SPACING.xxs,
