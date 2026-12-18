@@ -45,6 +45,7 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
+import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -412,6 +413,9 @@ function App() {
           // must still start the watcher so a later network recovery can repair the connection.
           startNetworkReconnectWatcher();
         });
+
+      // The Gateway comes back on if the person left it on. Never blocks the home screen.
+      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
 
       // Check if passphrase is set and lock app if needed
       logger.log('[BOOT] auth passphrase check');

@@ -234,6 +234,13 @@ export const SettingsScreen: React.FC = () => {
                 desc: t('Your computer, Ollama or LM Studio'),
                 screen: 'RemoteServers' as const,
               },
+              {
+                icon: 'radio',
+                title: 'Gateway',
+                desc: t('Let your computer use this phone\'s model'),
+                screen: 'Gateway' as const,
+                testID: 'open-gateway',
+              },
               ...(hasSync
                 ? [
                     {
