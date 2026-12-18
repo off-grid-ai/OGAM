@@ -82,7 +82,8 @@ class DictationRecorder(private val context: Context, private val target: Dictat
                         if (live && voiceAt >= 0 && now - lastLive >= LIVE_EVERY_MS && written - voiceAt in LIVE_MIN_BYTES..LIVE_MAX_BYTES && !DictationRouter.liveBusy) {
                             lastLive = now
                             stream.flush()
-                            sendLive(out, voiceAt, written)
+                            // Only the last few seconds: quick to write down, and it is what you are saying now.
+                            sendLive(out, maxOf(voiceAt, (written - LIVE_WINDOW_BYTES) and 1L.inv()), written)
                         }
                     }
                 }
@@ -161,6 +162,8 @@ class DictationRecorder(private val context: Context, private val target: Dictat
         /** Live words start after about a second, and stop after about 30 (the full text still comes). */
         private const val LIVE_MIN_BYTES = SAMPLE_RATE * 2L
         private const val LIVE_MAX_BYTES = SAMPLE_RATE * 2L * 30
+        /** A preview reads at most the last 10 seconds. */
+        private const val LIVE_WINDOW_BYTES = SAMPLE_RATE * 2L * 10
         /** How loud counts as a voice, on the 0..1 level scale, and the half second kept before it. */
         private const val VOICE_LEVEL = 0.35f
         private const val LEAD_BYTES = SAMPLE_RATE.toLong()
