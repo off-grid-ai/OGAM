@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Platform, Clipboard } from 'react-native';
+import { View, Text, StyleSheet, Platform, Clipboard, AppState } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from 'react-native-vector-icons/Feather';
@@ -23,6 +23,7 @@ import {
   setPhoneGatewayEnabled,
 } from '../services/phoneGateway';
 import type { RootStackParamList } from '../navigation/types';
+import { backgroundDownloadService } from '../services/backgroundDownloadService';
 
 /** An icon button: the glyph is enough, the label is for screen readers. */
 const RowAction: React.FC<{ icon: string; label: string; onPress: () => void; testID: string; done?: boolean }> = ({ icon, label, onPress, testID, done }) => {
@@ -64,6 +65,16 @@ export const GatewayScreen: React.FC = () => {
 
   const on = pending ?? gateway.enabled;
   const running = gateway.status === 'on';
+  // Phone makers' battery savers (OnePlus, Samsung, Xiaomi) freeze an app with the screen off even
+  // while its notification shows. Taking the app off battery optimisation is what keeps it answering.
+  const [unrestricted, setUnrestricted] = useState(true);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !running) return undefined;
+    const check = () => { backgroundDownloadService.isBatteryOptimizationIgnored().then(setUnrestricted).catch(() => undefined); };
+    check();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => sub.remove();
+  }, [running]);
 
   useEffect(() => {
     if (running) {
@@ -95,7 +106,7 @@ export const GatewayScreen: React.FC = () => {
   const masked = key ? `${key.slice(0, 4)}…${key.slice(-4)}` : '…';
   const background = Platform.OS === 'ios'
     ? t('Answers while Off Grid AI is open. iPhone stops apps serving in the background.')
-    : t('Keeps answering with the screen off. A notification shows while it is on.');
+    : t('Keeps answering with the screen off, so it uses more battery. A notification shows while it is on.');
 
   return (
     <AliveScreen style={styles.container} edges={['top', 'bottom']} testID="gateway-screen">
@@ -104,14 +115,21 @@ export const GatewayScreen: React.FC = () => {
         <Text style={styles.intro}>{t('Let your computer and other apps use this phone\'s model over Wi-Fi. They connect with a key, and nothing leaves your network.')}</Text>
 
         <View style={styles.group}>
-          <View style={styles.row}>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => toggle(!on)}
+            testID="gateway-row"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={t('Share this phone\'s model')}
+          >
             <Icon name="radio" size={18} color={running ? colors.primary : colors.textSecondary} />
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{t('Share this phone\'s model')}</Text>
               <Text style={[styles.rowSubtitle, gateway.status === 'failed' && { color: colors.error }]} testID="gateway-status" accessibilityLiveRegion="polite">{status}</Text>
             </View>
-            <AppSwitch value={on} onValueChange={toggle} testID="gateway-switch" accessibilityLabel={t('Share this phone\'s model')} />
-          </View>
+            <AppSwitch value={on} onValueChange={toggle} testID="gateway-switch" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          </TouchableOpacity>
         </View>
 
         {running && (
@@ -153,8 +171,19 @@ export const GatewayScreen: React.FC = () => {
                 {!modelName && <Button title={t('Choose')} variant="secondary" size="small" onPress={() => navigation.navigate('Main', { screen: 'ModelsTab' } as never)} testID="gateway-choose-model" />}
               </View>
               <View style={[styles.row, styles.rowDivided]}>
-                <Icon name={Platform.OS === 'ios' ? 'smartphone' : 'moon'} size={16} color={colors.textSecondary} />
-                <Text style={[styles.rowSubtitle, styles.rowText]} testID="gateway-background">{background}</Text>
+                <Icon name={Platform.OS === 'ios' ? 'smartphone' : 'moon'} size={16} color={unrestricted ? colors.textSecondary : colors.warning} />
+                <Text style={[styles.rowSubtitle, styles.rowText]} testID="gateway-background">
+                  {unrestricted ? background : t('Your phone pauses Off Grid AI when the screen turns off. Allow it to keep running, and the Gateway keeps answering.')}
+                </Text>
+                {!unrestricted && (
+                  <Button
+                    title={t('Allow')}
+                    variant="secondary"
+                    size="small"
+                    onPress={() => backgroundDownloadService.requestBatteryOptimizationIgnore()}
+                    testID="gateway-allow-background"
+                  />
+                )}
               </View>
             </View>
             <Text style={styles.hint}>{t('Works with any app that speaks the OpenAI API: give it the base URL and the key. Text chat only; one answer at a time.')}</Text>
