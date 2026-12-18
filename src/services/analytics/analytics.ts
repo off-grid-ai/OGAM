@@ -88,6 +88,11 @@ const CRASH_EVENTS = new Set(['$exception', 'unclean_exit']);
 const SNAPSHOT_DAY_KEY = 'offgrid.analytics.snapshotDay';
 const PENDING_SESSION_KEY = 'offgrid.analytics.pendingSession';
 const FIRST_MESSAGE_KEY = 'offgrid.analytics.firstMessageSent';
+/**
+ * A session ends after this long in the background: PostHog's own session rule. A shorter trip (switching
+ * apps for a moment) carries on the same session, so it sends no `app_backgrounded` or `session_summary`.
+ */
+export const SESSION_GAP_MS = 30 * 60 * 1000;
 /** The open session's counters reach the disk this long after a change, so a crash loses at most this much. */
 const PERSIST_DELAY_MS = 1_000;
 const GB = 1024 * 1024 * 1024;
@@ -176,13 +181,13 @@ function syncClient(): Promise<void> {
   return consentChain;
 }
 
-function capture(event: string, properties: Properties = {}): void {
+function capture(event: string, properties: Properties = {}, at?: number): void {
   if (!client) return;
   const clean: Properties = {};
   for (const [key, value] of Object.entries(properties)) {
     if (value !== undefined) clean[key] = value;
   }
-  client.capture(event, clean);
+  client.capture(event, clean, at);
 }
 
 /**
@@ -292,6 +297,8 @@ let screenElapsed = 0;
 
 let stopAppState: (() => void) | null = null;
 let inBackground = false;
+/** When the app last went to the background, while that trip lasts. */
+let backgroundedAt: number | null = null;
 
 /**
  * Only a real trip to the background counts. iOS also passes through `inactive` at a cold launch and
@@ -309,8 +316,17 @@ function onAppStateChange(next: AppStateStatus): void {
 
 function appForegrounded(): void {
   foregroundAt = Date.now();
-  session = SessionTally.start(foregroundAt);
-  if (currentScreen) session.screenViewed(currentScreen, foregroundAt);
+  const away = backgroundedAt;
+  backgroundedAt = null;
+  if (session && away !== null && foregroundAt - away < SESSION_GAP_MS) {
+    // A short trip: the same session carries on, its foreground time adding up across the trips.
+    session.foreground(foregroundAt);
+    persistSoon();
+  } else {
+    if (away !== null) endSession(away);
+    session = SessionTally.start(foregroundAt);
+    if (currentScreen) session.screenViewed(currentScreen, foregroundAt);
+  }
   markForeground(true);
   if (currentScreen) screenShownAt = Date.now();
   capture('app_opened');
@@ -321,8 +337,13 @@ function appBackgrounded(): void {
   markForeground(false);
   if (screenShownAt !== null) screenElapsed += Date.now() - screenShownAt;
   screenShownAt = null;
-  capture('app_backgrounded', { session_ms: ms(Date.now() - foregroundAt) });
-  endSession();
+  // Nothing is sent yet: the session ends only if the app stays away SESSION_GAP_MS. It is kept on
+  // disk, so a kill in the background still sends it on the next launch.
+  const now = Date.now();
+  backgroundedAt = now;
+  session?.background(now);
+  cancelPersist();
+  persist();
 }
 
 /** Show a view: the route, a tab inside it (`models:text`) or a sheet over it (`chat:model-selector`). */
@@ -397,13 +418,14 @@ const SCREEN_SCOPED = new Set<SummaryCounter>(['actions', 'long_press', 'errors_
 
 const sink = {
   count(counter: SummaryCounter, key: string): void {
-    if (!session) return;
+    // The session stays open through a short trip away, but nothing done in the background counts.
+    if (!session || inBackground) return;
     const scoped = SCREEN_SCOPED.has(counter) ? `${routeScreen ?? 'app'}:${key}` : key;
     session.count(counter, scoped, Date.now());
     persistSoon();
   },
   scrolled(pct: ScrollBucket): void {
-    if (session && currentScreen && session.scrolled(currentScreen, pct, Date.now())) persistSoon();
+    if (session && !inBackground && currentScreen && session.scrolled(currentScreen, pct, Date.now())) persistSoon();
   },
 };
 
@@ -421,7 +443,8 @@ function refreshSession(): void {
 function persist(): void {
   persistTimer = null;
   if (!session || !usageOn()) return;
-  AsyncStorage.setItem(PENDING_SESSION_KEY, JSON.stringify(session.toJSON())).catch(ignore);
+  const pending = { ...session.toJSON(), backgroundedAt };
+  AsyncStorage.setItem(PENDING_SESSION_KEY, JSON.stringify(pending)).catch(ignore);
 }
 
 /** One disk write per burst of interactions, not one per tap. */
@@ -435,13 +458,20 @@ function cancelPersist(): void {
   persistTimer = null;
 }
 
-/** The trip to the background closes the session: one `session_summary`, then its counters go. */
-function endSession(): void {
+/**
+ * A trip to the background longer than SESSION_GAP_MS closes the session, as of when it went to the
+ * background: one `app_backgrounded` and one `session_summary`, then its counters go.
+ */
+function endSession(at: number): void {
   const ended = session;
   session = null;
   usedThisSession.clear();
   promoShownThisSession.clear();
-  if (ended && usageOn()) capture('session_summary', ended.summary(Date.now()));
+  if (ended) {
+    const sessionMs = ended.sessionMs(at);
+    capture('app_backgrounded', { session_ms: sessionMs }, at);
+    if (usageOn()) capture('session_summary', ended.summary(at), at);
+  }
   AsyncStorage.removeItem(PENDING_SESSION_KEY).catch(ignore);
 }
 
@@ -457,8 +487,15 @@ async function reportPreviousSession(): Promise<void> {
     return;
   }
   const previous = SessionTally.restore(parsed);
-  if (previous && usageOn()) {
-    capture('session_summary', { ...previous.summary(previous.state.lastAt), recovered: true });
+  if (!previous) return;
+  const away = (parsed as { backgroundedAt?: unknown }).backgroundedAt;
+  if (typeof away === 'number' && away > 0) {
+    // Closed in the background and never reopened in time: the session ended when it went away.
+    capture('app_backgrounded', { session_ms: previous.sessionMs(away) }, away);
+    if (usageOn()) capture('session_summary', previous.summary(away), away);
+  } else if (usageOn()) {
+    // Killed or crashed in the foreground.
+    capture('session_summary', { ...previous.summary(previous.state.lastAt), recovered: true }, previous.state.lastAt);
   }
 }
 

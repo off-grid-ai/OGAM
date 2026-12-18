@@ -56,11 +56,14 @@ Off Grid AI Mobile (OGAM) and Off Grid AI Desktop (OGAD) send anonymous stats (c
 
 OGAD: a view's own page is `<view>:<page>`: a Settings section (`settings:analytics`), a tab (`models:image`, `entities:people`) or a Video Studio page (`video:watch`, `video:making`). A dialog is `dialog:<id>`, a side panel `panel:<id>` and the command palette `command_palette`; `<id>` is the overlay's fixed `data-testid` or `aria-label`, else the name is `dialog` / `panel` alone. `prev_ms` counts only time while the window is visible and focused.
 
-OGAD sessions: a session starts when one of the app's windows takes focus and ends after five minutes with no window focused, or at quit. Switching to another app for a moment does not split it.
+Sessions follow PostHog's own rule: a session ends after 30 minutes away. A shorter trip (switching to another app for a moment) carries on the same session and sends nothing; `session_ms` adds up the time in the foreground across those trips.
+
+- OGAM: a session starts at launch. Going to the background sends nothing. Coming back after 30 minutes or more sends that session's `app_backgrounded` and `session_summary`, dated when it went to the background, then starts a new one. A session the app was killed in, in the background, is sent the same way on the next launch. `app_opened` is still sent each time the app comes back.
+- OGAD: a session starts when one of the app's windows takes focus and ends after 30 minutes with no window focused, or at quit.
 
 ### Session summary
 
-Taps, long-presses, scrolling, errors shown and settings changed are counted on the device, never sent one by one. One `session_summary` goes when the session ends: on `app_backgrounded`, or on the next launch with `recovered: true` when the app was killed or crashed (the counters are kept on disk while the session runs, and only while Anonymous stats is on).
+Taps, long-presses, scrolling, errors shown and settings changed are counted on the device, never sent one by one. One `session_summary` goes when the session ends, with its `app_backgrounded`, or on the next launch with `recovered: true` when the app was killed or crashed in the foreground (the counters are kept on disk while the session runs, and only while Anonymous stats is on).
 
 | Property | Values |
 |---|---|
