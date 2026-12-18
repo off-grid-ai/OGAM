@@ -121,11 +121,11 @@ export const GatewayScreen: React.FC = () => {
             testID="gateway-row"
             accessibilityRole="switch"
             accessibilityState={{ checked: on }}
-            accessibilityLabel={t('Share this phone\'s model')}
+            accessibilityLabel={t("Share this phone's model")}
           >
             <Icon name="radio" size={18} color={running ? colors.primary : colors.textSecondary} />
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{t('Share this phone\'s model')}</Text>
+              <Text style={styles.rowTitle}>{t("Share this phone's model")}</Text>
               <Text style={[styles.rowSubtitle, gateway.status === 'failed' && { color: colors.error }]} testID="gateway-status" accessibilityLiveRegion="polite">{status}</Text>
             </View>
             <AppSwitch value={on} onValueChange={toggle} testID="gateway-switch" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
