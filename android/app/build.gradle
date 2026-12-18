@@ -195,7 +195,11 @@ if (project.hasProperty("modelInApk")) {
         }
     }
     android.sourceSets.main.assets.srcDir(modelAssets)
-    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    // Every task that reads the app's assets waits for the model's files: the asset merge, and the
+    // release lint, which reads the same folder (Gradle stops a build that reads it undeclared).
+    tasks.matching {
+        (it.name.startsWith("merge") && it.name.endsWith("Assets")) || it.name.startsWith("lint") || it.name.contains("Lint")
+    }.configureEach {
         dependsOn(linkModelIntoApk)
     }
 }
