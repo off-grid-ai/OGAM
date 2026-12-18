@@ -16,6 +16,15 @@ import { cardSurface } from '../../theme/surface';
 import { SearchField } from '../../components/SearchField';
 import { GROUPED_CARD_ROW } from '../../components/ListGroup';
 import { ModelGrid } from '../../components/ModelGrid';
+import { useRemoteServerStore } from '../../stores';
+
+/** A search model one of your servers offers: vectors come from it, nothing is downloaded. */
+interface ServerSearchModel {
+  id: string;
+  name: string;
+  serverName: string;
+  remote: { serverId: string; model: string };
+}
 
 type Candidate = Awaited<ReturnType<typeof searchEmbeddingModels>>[number];
 
@@ -88,6 +97,15 @@ export const EmbeddingModelsTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [alert, setAlert] = useState(initialAlertState);
+  const servers = useRemoteServerStore(s => s.servers);
+  const serverModels: ServerSearchModel[] = servers.flatMap(server =>
+    (server.modelCatalog?.embedding ?? []).map(option => ({
+      id: `remote:${server.id}:${option.id}`,
+      name: option.name || option.id,
+      serverName: server.name,
+      remote: { serverId: server.id, model: option.id },
+    })),
+  );
   const [downloaded, setDownloaded] = useState<Set<string>>(new Set());
   // The failed row whose file is being removed: it shows that it is working, and offers neither Retry
   // (an install could start while the file is deleted) nor a second Remove until it is done.
@@ -137,6 +155,17 @@ export const EmbeddingModelsTab: React.FC = () => {
       } },
     ]));
   };
+  const selectServerModel = (model: ServerSearchModel) => {
+    setAlert(showAlert('Switch search model?', `Use ${model.name} on ${model.serverName} for search? Searching then needs ${model.serverName} in reach; when it is not, chat finds passages by their words. Your documents update as you use them.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Switch', onPress: () => {
+        setError('');
+        embeddingModelChanger
+          .install({ id: model.id, name: model.name, size: 0, downloadUrl: '', remote: model.remote })
+          .catch(() => undefined);
+      } },
+    ]));
+  };
   const candidates = query.trim() ? results : RECOMMENDED_EMBEDDING_MODELS;
   // Which of these are already on the phone, so they can be deleted when not in use.
   useEffect(() => {
@@ -173,7 +202,8 @@ export const EmbeddingModelsTab: React.FC = () => {
       .catch(e => setError(String(e.message)))
       .finally(() => removing(candidate.id, false));
   };
-  const activeInCandidates = active && candidates.some(candidate => candidate.id === active.id);
+  const activeInCandidates = active && (candidates.some(candidate => candidate.id === active.id) ||
+    serverModels.some(model => model.id === active.id));
   // A change in progress shows once: on the row of the model being fetched, with its own cancel, as in
   // every model list. The line under the search field is only for a change with no row on screen
   // (Mac, 2026-11-08: a second loader sat under the search bar, out of line with the list).
@@ -195,7 +225,7 @@ export const EmbeddingModelsTab: React.FC = () => {
       <View style={embeddingStyles.introCard}>
         <Text style={embeddingStyles.intro}>
           When you add documents to a project, chat finds the passages that answer you. This model does
-          the finding, on this phone. The built-in one needs no download.
+          the finding, on this phone or on one of your servers. The built-in one needs no download.
         </Text>
       </View>
       <SearchField
@@ -231,7 +261,7 @@ export const EmbeddingModelsTab: React.FC = () => {
       />
       {active && !activeInCandidates && <ModelCard compact style={GROUPED_CARD_ROW}
         model={{ id: active.id, name: active.name, author: '' }}
-        facts={[`${Math.round(active.size / 1024 / 1024)} MB`]}
+        facts={[active.remote ? 'On a server' : `${Math.round(active.size / 1024 / 1024)} MB`]}
         isDownloaded isActive
       />}
       {candidates.map(candidate => (
@@ -262,6 +292,26 @@ export const EmbeddingModelsTab: React.FC = () => {
         />
       ))}
       </ModelGrid>
+      {serverModels.length > 0 && !query.trim() && (
+        <>
+          <Text style={embeddingStyles.sectionLabel}>On your servers</Text>
+          <ModelGrid>
+            {serverModels.map(model => (
+              <ModelCard key={model.id} compact style={GROUPED_CARD_ROW}
+                model={{ id: model.id, name: model.name, author: '' }}
+                facts={[model.serverName]}
+                isDownloaded
+                isActive={active?.id === model.id}
+                isDownloading={status.busy && status.candidateId === model.id}
+                disabled={status.busy || !ready || active?.id === model.id}
+                onPress={() => selectServerModel(model)}
+                trailing={active?.id === model.id ? undefined : <View style={embeddingStyles.rowAction}><Icon name="circle" size={16} color={colors.textMuted} /></View>}
+                testID={`embedding-server-model-${model.remote.model}`}
+              />
+            ))}
+          </ModelGrid>
+        </>
+      )}
       <CustomAlert {...alert} onClose={() => setAlert(hideAlert())} />
     </ScrollView>
   );
