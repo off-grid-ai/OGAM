@@ -171,7 +171,7 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   useEffect(() => {
     let cancelled = false;
     // The phone's real memory first: until it is read, the total is a 4 GB guess that would hide models.
-    hardwareService.getDeviceInfo().then(() => hardwareService.getImageModelRecommendation()).then(rec => {
+    hardwareService.getDeviceInfo().catch(() => undefined).then(() => hardwareService.getImageModelRecommendation()).then(rec => {
       if (cancelled) return;
       setImageRec(rec);
       if (!userChangedBackendFilterRef.current && Platform.OS !== 'ios') {
