@@ -128,27 +128,27 @@ jobs:
           ORG_GRADLE_PROJECT_OFFGRID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
+          # Each file moves to release-out/ as soon as it is built: a later Gradle build clears
+          # app/build/outputs/apk/release/, so anything left there is gone by the end.
+          mkdir -p release-out
           ./gradlew assembleRelease
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}.apk
+          mv app/build/outputs/apk/release/app-release.apk release-out/OffgridMobile-v${{ env.NEW_VERSION }}.apk
           # The AAB (what Play takes) rides every release too, whether or not Play accepts it.
           ./gradlew bundleRelease
-          mv app/build/outputs/bundle/release/app-release.aab \
-             app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}.aab
+          mv app/build/outputs/bundle/release/app-release.aab release-out/OffgridMobile-v${{ env.NEW_VERSION }}.aab
           # The same app with the chat model inside (about 1.5 GB more): it chats with no network at all.
           # The plain APK fetches the same model at first open.
           ./gradlew assembleRelease -PmodelInApk
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk
+          mv app/build/outputs/apk/release/app-release.apk release-out/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create v${{ env.NEW_VERSION }} \
-            android/app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}.apk \
-            android/app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk \
-            android/app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}.aab \
+            android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}.apk \
+            android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk \
+            android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}.aab \
             --title "Off Grid v${{ env.NEW_VERSION }}" \
             --notes-file release-notes.md
 
@@ -156,8 +156,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OffgridMobile-v${{ env.NEW_VERSION }}
-          # No product flavors, so the APK lives under apk/release/ (not apk/standard/release/).
-          path: android/app/build/outputs/apk/release/OffgridMobile-v${{ env.NEW_VERSION }}.apk
+          path: android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}.apk
           if-no-files-found: error
 
       # ── Play Store upload (in addition to the GitHub Release above) ──────────
