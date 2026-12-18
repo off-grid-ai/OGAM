@@ -297,8 +297,8 @@ let screenElapsed = 0;
 
 let stopAppState: (() => void) | null = null;
 let inBackground = false;
-/** When the app last went to the background, while that trip lasts. */
-let backgroundedAt: number | null = null;
+/** When the app last went to the background, while that trip lasts; 0 in the foreground. */
+let backgroundedAt = 0;
 
 /**
  * Only a real trip to the background counts. iOS also passes through `inactive` at a cold launch and
@@ -316,14 +316,16 @@ function onAppStateChange(next: AppStateStatus): void {
 
 function appForegrounded(): void {
   foregroundAt = Date.now();
+  // The app-state listener starts with the session, and a return always follows a trip away.
+  const current = session as SessionTally;
   const away = backgroundedAt;
-  backgroundedAt = null;
-  if (session && away !== null && foregroundAt - away < SESSION_GAP_MS) {
+  backgroundedAt = 0;
+  if (foregroundAt - away < SESSION_GAP_MS) {
     // A short trip: the same session carries on, its foreground time adding up across the trips.
-    session.foreground(foregroundAt);
+    current.foreground(foregroundAt);
     persistSoon();
   } else {
-    if (away !== null) endSession(away);
+    endSession(current, away);
     session = SessionTally.start(foregroundAt);
     if (currentScreen) session.screenViewed(currentScreen, foregroundAt);
   }
@@ -462,16 +464,13 @@ function cancelPersist(): void {
  * A trip to the background longer than SESSION_GAP_MS closes the session, as of when it went to the
  * background: one `app_backgrounded` and one `session_summary`, then its counters go.
  */
-function endSession(at: number): void {
-  const ended = session;
+function endSession(ended: SessionTally, at: number): void {
   session = null;
   usedThisSession.clear();
   promoShownThisSession.clear();
-  if (ended) {
-    const sessionMs = ended.sessionMs(at);
-    capture('app_backgrounded', { session_ms: sessionMs }, at);
-    if (usageOn()) capture('session_summary', ended.summary(at), at);
-  }
+  // Both are usage events: with Anonymous stats off, beforeSend drops them.
+  capture('app_backgrounded', { session_ms: ended.sessionMs(at) }, at);
+  capture('session_summary', ended.summary(at), at);
   AsyncStorage.removeItem(PENDING_SESSION_KEY).catch(ignore);
 }
 
@@ -488,12 +487,13 @@ async function reportPreviousSession(): Promise<void> {
   }
   const previous = SessionTally.restore(parsed);
   if (!previous) return;
+  // Only reached with Anonymous stats on: refreshSession, which runs first, drops it otherwise.
   const away = (parsed as { backgroundedAt?: unknown }).backgroundedAt;
   if (typeof away === 'number' && away > 0) {
     // Closed in the background and never reopened in time: the session ended when it went away.
     capture('app_backgrounded', { session_ms: previous.sessionMs(away) }, away);
-    if (usageOn()) capture('session_summary', previous.summary(away), away);
-  } else if (usageOn()) {
+    capture('session_summary', previous.summary(away), away);
+  } else {
     // Killed or crashed in the foreground.
     capture('session_summary', { ...previous.summary(previous.state.lastAt), recovered: true }, previous.state.lastAt);
   }

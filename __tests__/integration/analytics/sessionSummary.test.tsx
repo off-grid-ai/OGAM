@@ -50,6 +50,8 @@ async function launch(
   consent: { usage?: boolean; crashes?: boolean } | null,
   relaunch = false,
   usage?: () => Promise<Record<string, unknown>>,
+  /** Set the consent before analytics starts, as a choice made in an earlier step of the launch. */
+  consentFirst = false,
 ): Promise<Rig> {
   (global as unknown as { __DEV__: boolean }).__DEV__ = false;
   const AsyncStorageBefore = require('@react-native-async-storage/async-storage');
@@ -63,8 +65,9 @@ async function launch(
   const analytics: Analytics = require('../../../src/services/analytics/analytics');
   const { featureSnapshot } = require('../../../src/services/analytics/featureSnapshot');
   const { usageSnapshot } = require('../../../src/services/analytics/usageSnapshot');
+  if (consent && consentFirst) await analytics.setAnalyticsConsent(consent, 'settings');
   const stop = analytics.startAnalytics(featureSnapshot, usage ?? usageSnapshot);
-  if (consent) await analytics.setAnalyticsConsent(consent, 'settings');
+  if (consent && !consentFirst) await analytics.setAnalyticsConsent(consent, 'settings');
   await new Promise(resolve => setTimeout(resolve, 20));
   const background = async () => {
     boundary.emitAppStateChange('background');
@@ -350,6 +353,28 @@ it('a session left in the background and killed there is sent on the next launch
   const summary = second.endpoint.named('session_summary')[0].properties;
   expect(summary).toMatchObject({ actions: { 'chat:stop-button': 1 } });
   expect(summary.recovered).toBeUndefined();
+});
+
+it('with only crash reports on, a session and a left-over one send nothing about the session', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  const sessionEvents = (rig: Rig) =>
+    rig.endpoint.events.filter(e => e.event === 'session_summary' || e.event === 'app_backgrounded');
+  const rig = await launch({ usage: false, crashes: true }, false, undefined, true);
+  rig.analytics.trackScreen('Chat');
+  await rig.leave();
+  await pause(50);
+  expect(sessionEvents(rig)).toEqual([]);
+
+  // A session left on disk by an earlier opted-in launch, ended in the background or in the foreground.
+  const left = { startedAt: 1_000, lastAt: 2_000, foregroundMs: 1_000, foregroundSince: null, screens: ['chat'], screenViews: 1, maxScroll: {}, counters: { actions: { 'chat:send-button': 1 } } };
+  for (const backgroundedAt of [2_000, 0]) {
+    await AsyncStorage.setItem('offgrid.analytics.pendingSession', JSON.stringify({ ...left, backgroundedAt }));
+    const next = await launch(null, true);
+    await next.background();
+    await pause(50);
+    expect(sessionEvents(next)).toEqual([]);
+    expect(await AsyncStorage.getItem('offgrid.analytics.pendingSession')).toBeNull();
+  }
 });
 
 it('turning Anonymous stats off forgets the open session: nothing reaches the disk or PostHog', async () => {
