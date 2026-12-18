@@ -45,6 +45,9 @@ type Props = {
   /** Rows whose active selection lives on a REMOTE server (gateway) — shown with a cloud marker,
    *  matching the chat header's remote indicator, so a remote model is never mistaken for local. */
   remote?: Partial<Record<ModelRowType, boolean>>;
+  /** Downloaded models per kind. A kind with none chosen says how many wait on the device
+   *  (moved here from Home's chips, which mixed a link, a selector and counts). */
+  counts?: Partial<Record<ModelRowType, number>>;
   loadingState: LoadingState;
   isEjecting: boolean;
   hasActiveModel: boolean;
@@ -63,6 +66,7 @@ export const ModelsManagerSheet: React.FC<Props> = ({
   onClosed,
   labels,
   remote,
+  counts,
   loadingState,
   isEjecting,
   hasActiveModel,
@@ -155,8 +159,10 @@ export const ModelsManagerSheet: React.FC<Props> = ({
         {ROWS.map(row => {
           const isLoading =
             loadingState.isLoading && loadingState.type === row.type;
-          const value = (labels[row.type] ?? '—');
-          const isSet = value && value !== '—';
+          const chosen = labels[row.type] ?? '—';
+          const isSet = chosen && chosen !== '—';
+          const waiting = counts?.[row.type] ?? 0;
+          const value = isSet || waiting === 0 ? chosen : `${waiting} downloaded`;
           const resident = residentByRow[row.type];
           return (
             <AnimatedPressable

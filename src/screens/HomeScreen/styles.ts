@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { listRowStyle } from '../../components/ListGroup';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
@@ -188,8 +189,9 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    // A hairline, not an emerald frame: New chat is Home's one accent (ui-balance §3).
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderLight,
     gap: SPACING.sm,
     ...shadows.small,
   },
@@ -204,16 +206,11 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.text,
     flex: 1,
   },
-  desktopBadge: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 1,
-  },
+  // A quiet label, like PRO on the feature cards.
+  desktopBadge: {},
   desktopBadgeText: {
     ...TYPOGRAPHY.metaSmall,
-    color: colors.primary,
+    color: colors.textMuted,
     textTransform: 'uppercase' as const,
     letterSpacing: TRACKING.wide,
   },

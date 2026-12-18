@@ -297,7 +297,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           <AnimatedEntry index={0} staggerMs={50} trigger={focusTrigger}>
             <ModelsSummaryRow
               labels={modelLabels}
-              counts={modelCounts}
               isLoading={loadingState.isLoading}
               onPress={() => setModelsManagerOpen(true)}
               onPressType={presentModelSheet}
@@ -624,6 +623,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         onClose={() => setModelsManagerOpen(false)}
         onClosed={runPendingAfterClose}
         labels={modelLabels}
+        counts={modelCounts}
         remote={{
           text: !!activeRemoteTextModelId,
           image: !!activeRemoteImageModelId,
