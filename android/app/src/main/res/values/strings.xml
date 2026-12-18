@@ -14,6 +14,7 @@
     <string name="dictation_stop">Stop and write</string>
     <string name="dictation_backspace">Delete</string>
     <string name="dictation_return">Return</string>
+    <string name="dictation_space">Space</string>
     <string name="dictation_switch_keyboard">Next keyboard</string>
     <string name="process_text_action_label">Copy to Off Grid AI</string>
     <string name="improve_text_action_label">Improve with Off Grid AI</string>
