@@ -6,7 +6,7 @@
  * Android keeps it running with the screen off through the same foreground service Sync uses. iOS
  * stops apps from serving in the background, so there it answers while Off Grid AI is open.
  */
-import TcpSocket from 'react-native-tcp-socket';
+import type TcpSocketModule from 'react-native-tcp-socket';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 import { getIpAddress } from 'react-native-device-info';
@@ -36,8 +36,11 @@ import type { Message } from '../types';
 import { parseModelOutput } from '../utils/messageContent';
 import logger from '../utils/logger';
 
-type Server = ReturnType<typeof TcpSocket.createServer>;
-type Socket = Parameters<NonNullable<Parameters<typeof TcpSocket.createServer>[1]>>[0];
+type Server = ReturnType<typeof TcpSocketModule.createServer>;
+type Socket = Parameters<NonNullable<Parameters<typeof TcpSocketModule.createServer>[1]>>[0];
+
+/** Loaded when the Gateway starts, so screens that only show it never load the socket module. */
+const tcp = (): typeof TcpSocketModule => require('react-native-tcp-socket').default;
 
 const ENABLED_KEY = 'phoneGateway.enabled';
 const KEY_SERVICE = 'offgrid-phone-gateway';
@@ -244,7 +247,7 @@ function onConnection(socket: Socket): void {
 
 function listen(port: number): Promise<Server> {
   return new Promise((resolve, reject) => {
-    const s = TcpSocket.createServer({}, onConnection);
+    const s = tcp().createServer({}, onConnection);
     s.on('error', error => reject(error));
     s.listen({ port, host: '0.0.0.0' }, () => resolve(s));
   });
