@@ -26,6 +26,8 @@ const MAX_SEARCHED = 200;
 const MAX_TEXT_BYTES = 2_000_000;
 /** What one read gives a phone's model; the rest is asked for by line. */
 const READ_CHARS = 8_000;
+/** A regex is tried on this much of a line at most, so one huge line cannot stall a search. */
+const MAX_REGEX_LINE = 2_000;
 
 /** The same schemas, with paths explained for a phone. */
 const SCHEMAS = JSON.parse(
@@ -132,8 +134,12 @@ async function searchText(args: Args): Promise<string> {
   if (!query) throw new Error('Give the text to find.');
   let matches: (line: string) => boolean;
   if (args.regex === true) {
+    // A repeat inside a repeat, or a back-reference, can take ages on one long line and freeze the app.
+    if (/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]|\\\d/.test(query)) {
+      throw new Error('That pattern repeats inside a repeat, which can freeze the phone. Use a simpler pattern or plain text.');
+    }
     const pattern = new RegExp(query, 'i');
-    matches = line => pattern.test(line);
+    matches = line => pattern.test(line.slice(0, MAX_REGEX_LINE));
   } else {
     const needle = query.toLowerCase();
     matches = line => line.toLowerCase().includes(needle);
@@ -168,6 +174,11 @@ async function readFile(args: Args): Promise<string> {
 async function writeFile(args: Args): Promise<string> {
   const { folder, inside } = locate(args.path);
   if (!inside) throw new Error('Give the name of the file to write.');
+  // Hidden files and skipped folders are not listed, so a write there could replace a file the card never showed.
+  const parts = inside.split('/');
+  if (parts.some(part => part.startsWith('.')) || parts.slice(0, -1).some(part => SKIPPED_FOLDERS.includes(part))) {
+    throw new Error('Hidden files and folders like that cannot be written here. Pick another name.');
+  }
   const current = async (): Promise<string | null> => {
     const entry = (await filesIn(folder)).find(e => e.path === inside);
     return entry ? readText(folder, entry) : null;
@@ -195,6 +206,10 @@ async function writeFile(args: Args): Promise<string> {
     icon: 'file-text',
   });
   if (!yes) return 'The person said no. Nothing changed. Do not try another way to do the same thing.';
+  // Stop using a folder covers a card that was already waiting.
+  if (!useFolderStore.getState().folders.some(f => f.grant === folder.grant)) {
+    return `${folder.name} was removed while the person was deciding. Nothing changed.`;
+  }
   // The card can wait a long time: what changed in between is never written over unseen.
   if ((await current()) !== before) throw new Error('The file changed while the person was deciding. Read it again first.');
   await writeTextInFolder(folder.grant, inside, after);
