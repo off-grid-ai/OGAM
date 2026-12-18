@@ -66,7 +66,8 @@ export function transcriptionResidentSizeMB(modelId: string): number {
 /**
  * Normalize a raw Whisper transcription: strip the non-speech markers Whisper
  * emits for silence/noise — [BLANK_AUDIO], [ Silence ], [MUSIC], (inaudible),
- * (speaking foreign language), etc. — and return '' when nothing but markers
+ * (speaking foreign language), *Crowd noise*, etc. — fold a sentence Whisper loops on
+ * ("I'm out of here. I'm out of here.") into one, and return '' when nothing but markers
  * (or punctuation) remains. Without this, a silent/too-short clip returned the
  * literal "[BLANK_AUDIO]" token, which then got SENT as the message text instead
  * of being treated as "couldn't hear that". The single place this rule lives, so
@@ -77,6 +78,8 @@ export function cleanTranscription(raw: string): string {
   const stripped = raw
     .replace(/\[[^\]]*\]/g, ' ') // [BLANK_AUDIO], [ Silence ], [MUSIC]
     .replace(/\([^)]*\)/g, ' ')  // (silence), (speaking foreign language)
+    .replace(/\*[^*\n]{1,40}\*/g, ' ') // *Crowd noise*, *music*
+    .replace(/([^.!?\n]{3,}[.!?])(?:\s+\1)+/g, '$1') // the same sentence, looped back to back
     .split(/\r?\n/)
     .map(line => line.replace(/[^\S\r\n]+/g, ' ').trim())
     .filter(Boolean)

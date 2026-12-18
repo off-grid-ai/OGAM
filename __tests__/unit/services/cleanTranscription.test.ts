@@ -29,4 +29,15 @@ describe('cleanTranscription', () => {
     expect(cleanTranscription('[BLANK_AUDIO] draw a horse')).toBe('draw a horse');
     expect(cleanTranscription('hello [ Silence ] world')).toBe('hello world');
   });
+
+  it('strips asterisk noise tags like *Crowd noise*', () => {
+    expect(cleanTranscription('*Crowd noise* Meet me at the station at six.')).toBe('Meet me at the station at six.');
+    expect(cleanTranscription('*music*')).toBe('');
+  });
+
+  it('folds a sentence Whisper loops on into one', () => {
+    expect(cleanTranscription("I'm out of here. I'm out of here. I'm out of here.")).toBe("I'm out of here.");
+    expect(cleanTranscription('Hello there. Meet me at six. Meet me at six.')).toBe('Hello there. Meet me at six.');
+    expect(cleanTranscription('Yes. No. Yes.')).toBe('Yes. No. Yes.');
+  });
 });
