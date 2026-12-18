@@ -30,6 +30,13 @@ import {
 } from '../services/remoteTransportPolicy';
 import { readOffGridDesktopModelState } from '../services/offGridDesktopModels';
 import { displayModelName } from '../utils/displayModelName';
+import {
+  currentMiniMaxTextModels,
+  isMiniMaxEndpoint,
+  MINIMAX_MODELS,
+  MINIMAX_OPENROUTER_MODELS,
+  requiresMiniMaxAdaptiveThinking,
+} from '../services/providers/minimax';
 
 /** Timeout for model discovery fetches (non-critical, background operation) */
 const DISCOVERY_FETCH_TIMEOUT_MS = 5000;
@@ -192,6 +199,7 @@ async function fetchGatewayModelCatalog(
         result[category] = options;
       }
     }
+    if (result.text) result.text = currentMiniMaxTextModels(url, result.text);
     return result;
   } catch {
     return {};
@@ -409,6 +417,7 @@ async function mapOllamaModels(
 
 export async function fetchModelsFromServer(
   server: RemoteServer,
+  selectedModelId?: string,
 ): Promise<RemoteModel[]> {
   const url = trimTrailingSlashes(server.endpoint);
   const isOpenRouter = new URL(url).hostname === 'openrouter.ai';
@@ -452,8 +461,11 @@ export async function fetchModelsFromServer(
         (data?.object === 'list' || isOpenRouter) &&
         Array.isArray(data.data)
       ) {
-        const generativeModels = data.data.filter(
-          (model: { id: string; kind?: unknown }) => isTextModel(model),
+        const generativeModels = currentMiniMaxTextModels(
+          url,
+          data.data.filter((model: { id: string; kind?: unknown }) => isTextModel(model)),
+          server.mediaModels?.text,
+          selectedModelId,
         );
         const modelInfos = await Promise.all(
           generativeModels.map(
@@ -467,7 +479,16 @@ export async function fetchModelsFromServer(
               // A server that declares what each model takes (OpenRouter's fields, which other
               // gateways copy) is believed for what it declares; anything it leaves out is probed,
               // so a gateway that lists only input modalities still gets its tools found.
-              isOpenRouter || declaresAllCapabilities(model)
+              isMiniMaxEndpoint(url) && MINIMAX_MODELS.some(preset => preset.id === model.id)
+                ? {
+                    contextLength: 1_000_000,
+                    supportsVision: true,
+                    supportsToolCalling: true,
+                    supportsThinking: true,
+                    thinkingLevelsOnly: requiresMiniMaxAdaptiveThinking(model.id),
+                    acceptsThinkingKwarg: false,
+                  }
+                : isOpenRouter || declaresAllCapabilities(model)
                 ? {
                     contextLength: model.context_length ?? 4096,
                     supportsVision:
@@ -476,8 +497,13 @@ export async function fetchModelsFromServer(
                       ) === true,
                     supportsToolCalling:
                       model.supported_parameters?.includes('tools') === true,
-                    supportsThinking: !!model.reasoning,
-                    thinkingLevelsOnly: model.reasoning?.mandatory === true,
+                    supportsThinking: !!model.reasoning ||
+                      (isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)),
+                    thinkingLevelsOnly: (isOpenRouter && requiresMiniMaxAdaptiveThinking(model.id)) ||
+                      model.reasoning?.mandatory === true,
+                    acceptsThinkingKwarg: isOpenRouter && MINIMAX_OPENROUTER_MODELS.some(id => id === model.id)
+                      ? false
+                      : undefined,
                   }
                 : fetchModelCapabilities(
                     probeBase,

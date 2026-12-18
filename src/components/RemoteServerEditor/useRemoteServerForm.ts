@@ -10,6 +10,10 @@ import {
 } from '../../types';
 import { isPrivateNetworkEndpoint } from '../../services/httpClient';
 import { AlertState, initialAlertState, showAlert } from '../CustomAlert';
+import {
+  isMiniMaxEndpoint,
+  MINIMAX_DEFAULT_MODEL,
+} from '../../services/providers/minimax';
 import { flowStarted, flowStep } from '../../services/analytics/analytics';
 
 interface FormOptions {
@@ -27,6 +31,14 @@ interface ModelIdSetters {
   image: React.Dispatch<React.SetStateAction<string>>;
   transcription: React.Dispatch<React.SetStateAction<string>>;
   voice: React.Dispatch<React.SetStateAction<string>>;
+}
+
+function providerTypeForEndpoint(
+  endpoint: string,
+  current: RemoteServer['providerType'],
+): RemoteServer['providerType'] {
+  if (isMiniMaxEndpoint(endpoint)) return 'minimax';
+  return current === 'minimax' ? 'openai-compatible' : current;
 }
 
 function applyDiscoveredModelIds(
@@ -62,6 +74,7 @@ export function useRemoteServerForm({
 }: FormOptions) {
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState('');
+  const [providerType, setProviderType] = useState<RemoteServer['providerType']>('openai-compatible');
   const [apiKey, setApiKey] = useState('');
   const [notes, setNotes] = useState('');
   const [textModelId, setTextModelId] = useState('');
@@ -90,6 +103,7 @@ export function useRemoteServerForm({
     if (server) {
       setName(server.name);
       setEndpoint(server.endpoint);
+      setProviderType(server.providerType);
       setNotes(server.notes || '');
       setTextModelId(server.mediaModels?.text || '');
       setImageModelId(server.mediaModels?.image || '');
@@ -110,6 +124,7 @@ export function useRemoteServerForm({
       if (visible) flowStarted('remote_server', 'opened');
       setName(preset?.name ?? '');
       setEndpoint(preset?.endpoint ?? '');
+      setProviderType(preset?.endpoint && isMiniMaxEndpoint(preset.endpoint) ? 'minimax' : 'openai-compatible');
       setApiKey('');
       setNotes('');
       setTextModelId('');
@@ -214,6 +229,8 @@ export function useRemoteServerForm({
     if (!validateForm()) return;
     flowStep('remote_server', 'address_entered');
     setIsTesting(true);
+    const minimax = isMiniMaxEndpoint(endpoint);
+    setProviderType(current => providerTypeForEndpoint(endpoint, current));
     setTestResult(null);
     setDiscoveredModels([]);
     setModelCatalog({});
@@ -225,7 +242,13 @@ export function useRemoteServerForm({
         apiKey || undefined,
       );
       if (result.success) {
-        applySuccessfulConnection(result);
+        applySuccessfulConnection(minimax
+          ? {
+              ...result,
+              mediaModels: { ...result.mediaModels, text: MINIMAX_DEFAULT_MODEL },
+            }
+          : result,
+        );
       } else {
         const triedUrl = `${endpoint.replace(/\/+$/, '')}/v1/models`;
         setTestResult({
@@ -286,6 +309,7 @@ export function useRemoteServerForm({
         await remoteServerManager.updateServer(server.id, {
           name,
           endpoint,
+          providerType: providerTypeForEndpoint(endpoint, providerType),
           notes,
           apiKey,
           mediaModels: desktopManaged ? server.mediaModels : mediaModels,
@@ -321,7 +345,7 @@ export function useRemoteServerForm({
         const newServer = await remoteServerManager.addServer({
           name,
           endpoint,
-          providerType: 'openai-compatible',
+          providerType: providerTypeForEndpoint(endpoint, providerType),
           notes: notes || undefined,
           apiKey: apiKey || undefined,
           mediaModels: desktopManaged ? confirmedMediaModels : mediaModels,
@@ -365,6 +389,7 @@ export function useRemoteServerForm({
     apiKey,
     notes,
     textModelId,
+    providerType,
     imageModelId,
     videoModelId,
     transcriptionModelId,
@@ -400,6 +425,7 @@ export function useRemoteServerForm({
     name,
     setName: editName,
     endpoint,
+    providerType,
     setEndpoint: editEndpoint,
     apiKey,
     setApiKey,
