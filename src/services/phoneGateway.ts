@@ -33,6 +33,7 @@ import { holdBackgroundResidency, releaseBackgroundResidency } from './backgroun
 import { useAppStore } from '../stores';
 import { usePhoneGatewayStore } from '../stores/phoneGatewayStore';
 import type { Message } from '../types';
+import { parseModelOutput } from '../utils/messageContent';
 import logger from '../utils/logger';
 
 type Server = ReturnType<typeof TcpSocket.createServer>;
@@ -90,9 +91,17 @@ function send(socket: Socket, text: string): void {
   }
 }
 
+/** Write and close in one call: a write followed at once by end() can close before the bytes leave. */
+function finish(socket: Socket, text: string): void {
+  try {
+    socket.end(text);
+  } catch {
+    /* The client left; nothing to tell it. */
+  }
+}
+
 function reply(socket: Socket, status: number, body?: unknown): void {
-  send(socket, gatewayResponse(status, body));
-  socket.end();
+  finish(socket, gatewayResponse(status, body));
 }
 
 function counted(): void {
@@ -126,15 +135,24 @@ async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: (
   const meta = { id: `chatcmpl-${now.toString(36)}`, model: servedModelName() ?? 'off-grid-ai', created: Math.floor(now / 1000) };
   counted();
   if (!chat.stream) {
-    let reasoning = '';
-    const content = await llmService.generateResponse(messages, {
+    let reasoningRaw = '';
+    const raw = await llmService.generateResponse(messages, {
       maxTokens: chat.maxTokens,
-      onComplete: result => { reasoning = result.reasoningContent ?? ''; },
+      onComplete: result => { reasoningRaw = result.reasoningContent ?? ''; },
     });
-    return reply(socket, 200, gatewayChatCompletion({ ...meta, content, reasoning, finishReason: 'stop' }));
+    // The same split the chat screen makes: no raw <think> tags or control tokens leave the phone.
+    const out = parseModelOutput(raw, reasoningRaw);
+    return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop' }));
   }
   send(socket, GATEWAY_SSE_HEAD);
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: { role: 'assistant' } })));
+  // Parse what has streamed so far each time and send only what is new, so tags split over
+  // tokens never leak and the answer matches what the chat screen would show.
+  let rawContent = '';
+  let rawReasoning = '';
+  let sentAnswer = '';
+  let sentReasoning = '';
+  const newPart = (full: string, sent: string): string => (full.startsWith(sent) ? full.slice(sent.length) : '');
   await llmService.generateResponse(messages, {
     maxTokens: chat.maxTokens,
     onStream: token => {
@@ -142,16 +160,23 @@ async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: (
         llmService.stopGeneration().catch(() => undefined);
         return;
       }
+      rawContent += token.content ?? '';
+      rawReasoning += token.reasoningContent ?? '';
+      const out = parseModelOutput(rawContent, rawReasoning || null);
+      const newAnswer = newPart(out.answer, sentAnswer);
+      const newReasoning = newPart(out.reasoning ?? '', sentReasoning);
+      if (!newAnswer && !newReasoning) return;
+      sentAnswer += newAnswer;
+      sentReasoning += newReasoning;
       const delta = {
-        ...(token.content ? { content: token.content } : {}),
-        ...(token.reasoningContent ? { reasoning_content: token.reasoningContent } : {}),
+        ...(newAnswer ? { content: newAnswer } : {}),
+        ...(newReasoning ? { reasoning_content: newReasoning } : {}),
       };
-      if (delta.content || delta.reasoning_content) send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta })));
+      send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta })));
     },
   });
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop' })));
-  send(socket, GATEWAY_SSE_DONE);
-  socket.end();
+  finish(socket, GATEWAY_SSE_DONE);
 }
 
 async function answer(socket: Socket, request: GatewayHttpRequest, isOpen: () => boolean): Promise<void> {
@@ -186,6 +211,15 @@ function onConnection(socket: Socket): void {
   let open = true;
   socket.on('data', chunk => {
     if (handled) return;
+    try {
+      read(chunk);
+    } catch (error) {
+      logger.warn(`[GATEWAY] could not read a request: ${String(error)}`);
+      handled = true;
+      socket.destroy();
+    }
+  });
+  const read = (chunk: string | Uint8Array): void => {
     const bytes = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
     const next = new Uint8Array(received.length + bytes.length);
     next.set(received);
@@ -196,8 +230,11 @@ function onConnection(socket: Socket): void {
     handled = true;
     if (parsed.state === 'too-large') return reply(socket, 413, gatewayError(t('The request is too large.')));
     if (parsed.state === 'bad') return reply(socket, 400, gatewayError(parsed.reason));
-    answer(socket, parsed.request, () => open).catch(() => socket.destroy());
-  });
+    answer(socket, parsed.request, () => open).catch(error => {
+      logger.warn(`[GATEWAY] request failed: ${String(error)}`);
+      socket.destroy();
+    });
+  };
   socket.on('error', () => socket.destroy());
   socket.on('close', () => {
     open = false;
