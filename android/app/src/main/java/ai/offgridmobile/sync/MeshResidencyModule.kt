@@ -45,6 +45,12 @@ class MeshResidencyModule(
     }
 
     @ReactMethod
+    fun describe(title: String, text: String, promise: Promise) {
+        MeshResidencyService.describe(reactContext, title, text)
+        promise.resolve(null)
+    }
+
+    @ReactMethod
     fun state(promise: Promise) {
         promise.resolve(
             MeshResidencyService.currentSnapshot().toWritableMap(snapshotMapFactory()),

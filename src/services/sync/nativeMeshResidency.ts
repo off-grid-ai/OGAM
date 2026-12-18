@@ -44,6 +44,8 @@ export interface MeshResidencyBoundary {
   end(): Promise<void>;
   /** Read the latest native truth after Android may have stopped the service. */
   state(): Promise<MeshResidencySnapshot>;
+  /** Set what the ongoing notification says. A build without it keeps its own wording. */
+  describe(title: string, text: string): Promise<void>;
   capabilities(): MeshResidencyCapabilities;
 }
 
@@ -51,6 +53,7 @@ interface MeshResidencyNativeModule {
   begin(): Promise<unknown>;
   end(): Promise<void>;
   state?(): Promise<unknown>;
+  describe?(title: string, text: string): Promise<void>;
   /** Constants, so capabilities are readable synchronously during a render. */
   getConstants(): {
     survivesBackground: boolean;
@@ -165,6 +168,14 @@ export const nativeMeshResidencyBoundary: MeshResidencyBoundary = {
       // A failed observation does not erase the last native truth.
     }
     return lastSnapshot;
+  },
+
+  async describe(title: string, text: string): Promise<void> {
+    try {
+      await nativeModule()?.describe?.(title, text);
+    } catch {
+      /* The wording is a nicety; residency itself is unaffected. */
+    }
   },
 
   capabilities(): MeshResidencyCapabilities {
