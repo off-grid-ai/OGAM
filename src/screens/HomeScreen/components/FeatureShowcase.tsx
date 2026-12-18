@@ -345,7 +345,8 @@ export const FeatureShowcase: React.FC<{
                 color={colors.textSecondary}
                 style={styles.icon}
               />
-              <Text style={styles.title} numberOfLines={2}>
+              {/* Three lines: on a phone the grid card is narrow, and a title cut mid-word says less than one that wraps. */}
+              <Text style={styles.title} numberOfLines={3}>
                 {feature.title}
               </Text>
               {/* Pro is said once, quietly, inside the card's padding (ui-balance: optical alignment). */}

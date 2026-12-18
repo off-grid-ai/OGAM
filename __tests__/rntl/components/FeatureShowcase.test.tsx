@@ -147,8 +147,8 @@ describe('FeatureShowcase', () => {
     expect(card('mac-models').props.accessibilityLabel).toBe(`${of('mac-models').title} ${of('mac-models').line} On your computer.`);
     expect(badge('mac-recall')).toBeTruthy();
     expect(card('mac-recall').props.accessibilityLabel).toMatch(/ On your computer\. Pro\.$/);
-    // A title may run to two lines, not be cut at one.
-    expect(view.getByText(of('mac-dictation').title).props.numberOfLines).toBe(2);
+    // A title may run to three lines: the phone's grid card is narrow, and a title cut mid-word says less.
+    expect(view.getByText(of('mac-dictation').title).props.numberOfLines).toBe(3);
     // No pips: the grid is the whole list.
     expect(view.queryAllByRole('tab')).toHaveLength(0);
   });
