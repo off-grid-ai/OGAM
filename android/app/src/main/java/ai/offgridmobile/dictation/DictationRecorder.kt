@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.facebook.react.HeadlessJsTaskService
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.math.sqrt
 
@@ -36,6 +37,8 @@ class DictationRecorder(private val context: Context, private val target: Dictat
     private var recorder: AudioRecord? = null
     private var thread: Thread? = null
     private var file: File? = null
+    /** Set when the recording could not be written (storage full): the take is failed, never sent. */
+    @Volatile private var writeFailed = false
 
     val isRecording: Boolean get() = recorder != null
 
@@ -62,31 +65,37 @@ class DictationRecorder(private val context: Context, private val target: Dictat
         file = out
         recorder = audio
         audio.startRecording()
+        writeFailed = false
         thread = Thread {
-            FileOutputStream(out).use { stream ->
-                stream.write(ByteArray(WAV_HEADER_BYTES))
-                val buffer = ByteArray(minBuffer)
-                var written = 0L
-                var voiceAt = -1L
-                var lastLive = System.currentTimeMillis()
-                while (recorder === audio && audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    val read = audio.read(buffer, 0, buffer.size)
-                    if (read > 0) {
-                        stream.write(buffer, 0, read)
-                        written += read
-                        val heard = level(buffer, read)
-                        onLevel(heard)
-                        // Previews start at the first sound of a voice: silence alone makes the model guess words.
-                        if (voiceAt < 0 && heard >= VOICE_LEVEL) voiceAt = (written - LEAD_BYTES).coerceAtLeast(0) and 1L.inv()
-                        val now = System.currentTimeMillis()
-                        if (live && voiceAt >= 0 && now - lastLive >= LIVE_EVERY_MS && written - voiceAt in LIVE_MIN_BYTES..LIVE_MAX_BYTES && !DictationRouter.liveBusy) {
-                            lastLive = now
-                            stream.flush()
-                            // Only the last few seconds: quick to write down, and it is what you are saying now.
-                            sendLive(out, maxOf(voiceAt, (written - LIVE_WINDOW_BYTES) and 1L.inv()), written)
+            try {
+                FileOutputStream(out).use { stream ->
+                    stream.write(ByteArray(WAV_HEADER_BYTES))
+                    val buffer = ByteArray(minBuffer)
+                    var written = 0L
+                    var voiceAt = -1L
+                    var lastLive = System.currentTimeMillis()
+                    while (recorder === audio && audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        val read = audio.read(buffer, 0, buffer.size)
+                        if (read > 0) {
+                            stream.write(buffer, 0, read)
+                            written += read
+                            val heard = level(buffer, read)
+                            onLevel(heard)
+                            // Previews start at the first sound of a voice: silence alone makes the model guess words.
+                            if (voiceAt < 0 && heard >= VOICE_LEVEL) voiceAt = (written - LEAD_BYTES).coerceAtLeast(0) and 1L.inv()
+                            val now = System.currentTimeMillis()
+                            if (live && voiceAt >= 0 && now - lastLive >= LIVE_EVERY_MS && written - voiceAt in LIVE_MIN_BYTES..LIVE_MAX_BYTES && !DictationRouter.liveBusy) {
+                                lastLive = now
+                                stream.flush()
+                                // Only the last few seconds: quick to write down, and it is what you are saying now.
+                                sendLive(out, maxOf(voiceAt, (written - LIVE_WINDOW_BYTES) and 1L.inv()), written)
+                            }
                         }
                     }
                 }
+            } catch (error: IOException) {
+                // Storage full or the file went away: stop writing; finish() reports the take as failed.
+                writeFailed = true
             }
         }.apply { start() }
         return Start.STARTED
@@ -100,7 +109,16 @@ class DictationRecorder(private val context: Context, private val target: Dictat
     /** Stop and send the recording to be written down; its words arrive at the target. */
     fun finish(): Finish {
         val recorded = stop() ?: return Finish.NOT_RECORDING
-        writeWavHeader(recorded)
+        val written = !writeFailed && try {
+            writeWavHeader(recorded)
+            true
+        } catch (error: IOException) {
+            false
+        }
+        if (!written) {
+            recorded.delete()
+            return Finish.FAILED
+        }
         if (recorded.length() < WAV_HEADER_BYTES + SAMPLE_RATE / 4) {
             recorded.delete()
             return Finish.TOO_SHORT
