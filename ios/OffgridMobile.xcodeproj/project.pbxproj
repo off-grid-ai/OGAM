@@ -61,6 +61,9 @@
 		71AE794E80290DBDA7651CCB /* SiteMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8E0A6151D28CE0E80A8BA5 /* SiteMatch.swift */; };
 		76008E79C0C47EAE442AA95B /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 89A9465C6CE2C9FA4CF5E01B /* Foundation.framework */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		7A11C0DE0000000000000101 /* VaultHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000001 /* VaultHold.swift */; };
+		7A11C0DE0000000000000102 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000002 /* OneTimeCode.swift */; };
+		7A11C0DE0000000000000103 /* SavedLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000003 /* SavedLogin.swift */; };
 		80EE15520A374D84DFA0E523 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		8391896C6F5B237EA8CF10E5 /* SealedVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4AB17428B51D1BDF0F5237C /* SealedVault.swift */; };
@@ -82,9 +85,6 @@
 		EB41087B1C40046EAC95BB6F /* BundledModelModule.m in Sources */ = {isa = PBXBuildFile; fileRef = B8E8AC374FAA1BD8E46EE112 /* BundledModelModule.m */; };
 		F74E27F257BAB3006FC9D739 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 89A9465C6CE2C9FA4CF5E01B /* Foundation.framework */; };
 		FBCDAAF69C9B11676C4A9313 /* AutofillIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F477FC6842F27CCF68F95F /* AutofillIdentity.swift */; };
-		7A11C0DE0000000000000101 /* VaultHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000001 /* VaultHold.swift */; };
-		7A11C0DE0000000000000102 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000002 /* OneTimeCode.swift */; };
-		7A11C0DE0000000000000103 /* SavedLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000003 /* SavedLogin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -207,6 +207,9 @@
 		75433DF1CD3412551868F40C /* BundledModelDownloader.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BundledModelDownloader.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = OffgridMobile/AppDelegate.swift; sourceTree = "<group>"; };
 		78339A91E64FCE129352B94F /* BackgroundAssets.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = BackgroundAssets.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/BackgroundAssets.framework; sourceTree = DEVELOPER_DIR; };
+		7A11C0DE0000000000000001 /* VaultHold.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultHold.swift; sourceTree = "<group>"; };
+		7A11C0DE0000000000000002 /* OneTimeCode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OneTimeCode.swift; sourceTree = "<group>"; };
+		7A11C0DE0000000000000003 /* SavedLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SavedLogin.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = OffgridMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		85E460D252D8A1798E442C09 /* CredentialIdentitySync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CredentialIdentitySync.swift; sourceTree = "<group>"; };
 		89A9465C6CE2C9FA4CF5E01B /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -224,9 +227,6 @@
 		E128E389D88A6DBE6DC9C690 /* VaultAutofillModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = VaultAutofillModule.m; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F4AB17428B51D1BDF0F5237C /* SealedVault.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SealedVault.swift; sourceTree = "<group>"; };
-		7A11C0DE0000000000000001 /* VaultHold.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultHold.swift; sourceTree = "<group>"; };
-		7A11C0DE0000000000000002 /* OneTimeCode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OneTimeCode.swift; sourceTree = "<group>"; };
-		7A11C0DE0000000000000003 /* SavedLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SavedLogin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
