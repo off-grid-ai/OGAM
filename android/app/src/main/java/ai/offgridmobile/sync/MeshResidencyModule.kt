@@ -1,5 +1,7 @@
 package ai.offgridmobile.sync
 
+import android.content.Context
+import android.os.PowerManager
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
@@ -50,6 +52,28 @@ class MeshResidencyModule(
         promise.resolve(null)
     }
 
+    /**
+     * Keep the CPU running with the screen off. Only the Gateway asks for it, and only while the
+     * person has it switched on: a request can arrive at any moment and must be answered. Sync never
+     * holds it (Play's battery vitals flag hours of CPU wake locks; Sync catches up on reconnect).
+     */
+    @ReactMethod
+    fun keepAwake(on: Boolean, promise: Promise) {
+        synchronized(MeshResidencyModule) {
+            if (on && wakeLock?.isHeld != true) {
+                val power = reactContext.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = power?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "offgrid:gateway")?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } else if (!on) {
+                runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+                wakeLock = null
+            }
+        }
+        promise.resolve(null)
+    }
+
     @ReactMethod
     fun state(promise: Promise) {
         promise.resolve(
@@ -67,7 +91,15 @@ class MeshResidencyModule(
         }
     }
 
+    companion object {
+        private var wakeLock: PowerManager.WakeLock? = null
+    }
+
     override fun invalidate() {
+        synchronized(MeshResidencyModule) {
+            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+            wakeLock = null
+        }
         // A reload or teardown must not leave an orphan notification promising reachability the
         // JS engine can no longer provide.
         MeshResidencyService.stop(reactContext)

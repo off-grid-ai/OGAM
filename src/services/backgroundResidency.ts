@@ -39,6 +39,7 @@ export function holdBackgroundResidency(reason: ResidencyReason): Promise<MeshRe
   return serial(async () => {
     holders.add(reason);
     await describeHolders();
+    if (reason === 'gateway') await nativeMeshResidencyBoundary.keepAwake(true);
     if (!started) {
       started = nativeMeshResidencyBoundary.begin();
       started.catch(() => { started = null; });
@@ -51,6 +52,7 @@ export function holdBackgroundResidency(reason: ResidencyReason): Promise<MeshRe
 export function releaseBackgroundResidency(reason: ResidencyReason): Promise<void> {
   return serial(async () => {
     holders.delete(reason);
+    if (reason === 'gateway') await nativeMeshResidencyBoundary.keepAwake(false);
     if (holders.size > 0) {
       await describeHolders();
       return;

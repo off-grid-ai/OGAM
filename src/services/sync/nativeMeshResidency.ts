@@ -46,6 +46,8 @@ export interface MeshResidencyBoundary {
   state(): Promise<MeshResidencySnapshot>;
   /** Set what the ongoing notification says. A build without it keeps its own wording. */
   describe(title: string, text: string): Promise<void>;
+  /** Keep the CPU running with the screen off (Android). Only the Gateway asks for it. */
+  keepAwake(on: boolean): Promise<void>;
   capabilities(): MeshResidencyCapabilities;
 }
 
@@ -54,6 +56,7 @@ interface MeshResidencyNativeModule {
   end(): Promise<void>;
   state?(): Promise<unknown>;
   describe?(title: string, text: string): Promise<void>;
+  keepAwake?(on: boolean): Promise<void>;
   /** Constants, so capabilities are readable synchronously during a render. */
   getConstants(): {
     survivesBackground: boolean;
@@ -175,6 +178,14 @@ export const nativeMeshResidencyBoundary: MeshResidencyBoundary = {
       await nativeModule()?.describe?.(title, text);
     } catch {
       /* The wording is a nicety; residency itself is unaffected. */
+    }
+  },
+
+  async keepAwake(on: boolean): Promise<void> {
+    try {
+      await nativeModule()?.keepAwake?.(on);
+    } catch {
+      /* iOS and older builds have no CPU lock; the Gateway then answers while the screen is on. */
     }
   },
 
