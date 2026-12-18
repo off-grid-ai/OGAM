@@ -9,6 +9,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Region
+import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -130,7 +132,8 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.END }
         mic?.setOnTouchListener(Touch())
@@ -221,9 +224,18 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
     private fun aboveKeyboard(): Int {
         val bounds = Rect()
         val keyboard = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        keyboard?.getBoundsInScreen(bounds)
-        val top = if (keyboard != null && bounds.height() > 0) bounds.top else (resources.displayMetrics.heightPixels * 0.62f).toInt()
-        return (top - dp(80) - dp(8)).coerceAtLeast(0)
+        if (keyboard != null) {
+            // Many keyboards draw in a full-screen window; the part you can touch is the keyboard itself.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val region = Region()
+                keyboard.getRegionInScreen(region)
+                bounds.set(region.bounds)
+            } else {
+                keyboard.getBoundsInScreen(bounds)
+            }
+        }
+        val top = if (bounds.height() > 0) bounds.top else (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        return (top - dp(80) - dp(4)).coerceAtLeast(0)
     }
 
     // ── Speaking ──────────────────────────────────────────────────────────────────────────────────
@@ -341,6 +353,7 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
             }
             State.WRITING -> {
                 ring.animate().alpha(0f).setDuration(200).start()
+                mic.setImageResource(R.drawable.ic_dictation_mic)
                 mic.alpha = 0.6f
                 status(getString(R.string.dictation_writing))
             }
