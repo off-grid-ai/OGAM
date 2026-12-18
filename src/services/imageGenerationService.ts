@@ -285,7 +285,7 @@ class ImageGenerationService {
         error instanceof ModelTooBigForPhoneError
           ? error.message
           : opts.freeMemoryFirst && isOverridableMemoryError(error)
-            ? `Still not enough memory for ${activeImageModel.name}, even with this app's other models unloaded. Close other apps and try again, or choose a smaller model.`
+            ? `Still not enough memory for ${activeImageModel.name}, even after trying to unload this app's other models. Close other apps and try again, or choose a smaller model.`
             : `Failed to load image model: ${error?.message || 'Unknown error'}`,
         { cause: error },
       );
