@@ -47,7 +47,8 @@ it('lists OpenRouter video models in the Video model picker, and the one I tap m
   });
 
   // Home's model sheet, Video: where a remote video model is picked (the paired computer's is there too).
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   const row = await view.findByTestId(`remote-video-model-${server.id}:${OPENROUTER_VIDEO_MODEL.id}`, {}, { timeout: 10_000 });
   rtl.fireEvent.press(row);
   await rtl.waitFor(() =>

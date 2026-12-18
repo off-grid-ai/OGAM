@@ -58,6 +58,12 @@ async function openFeatures(view: any, rtl: any) {
   await rtl.waitFor(() => expect(view.getByTestId('settings-feature-switches')).toBeTruthy());
 }
 
+/** Home shows six feature cards; open the rest as a person would, so a missing card is really missing. */
+async function seeAllCards(view: any, rtl: any) {
+  await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
+  if (view.queryByText(/^See all \d+$/)) rtl.fireEvent.press(view.getByTestId('feature-showcase-see-all'));
+}
+
 /** Back to Settings, then Home. */
 async function goHome(view: any, rtl: any) {
   rtl.fireEvent.press(view.getByTestId('features-settings-back'));
@@ -71,6 +77,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
     // On by default: Home has the Vault row and the Scribe card.
     await rtl.waitFor(() => expect(view.getByTestId('home-vault-card')).toBeTruthy());
+    await seeAllCards(view, rtl);
     expect(view.getByTestId('feature-showcase-improve')).toBeTruthy();
     expect(view.getByTestId('feature-showcase-vault')).toBeTruthy();
 
@@ -83,6 +90,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     rtl.fireEvent(vault, 'valueChange', false);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-vault'))).toBe(false));
     await goHome(view, rtl);
+    await seeAllCards(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-improve')).toBeTruthy());
     expect(view.queryByTestId('home-vault-card')).toBeNull();
     expect(view.queryByTestId('feature-showcase-vault')).toBeNull();
@@ -91,6 +99,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     rtl.fireEvent(await rtl.waitFor(() => view.getByTestId('feature-switch-scribe')), 'valueChange', false);
     await rtl.waitFor(() => expect(isOn(view.getByTestId('feature-switch-scribe'))).toBe(false));
     await goHome(view, rtl);
+    await seeAllCards(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
     expect(view.queryByTestId('feature-showcase-improve')).toBeNull();
 
@@ -112,6 +121,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
   it('a launch keeps what was turned off, and reads anything but an explicit off as on', async () => {
     const { view, rtl } = await launchReturningUser({ featureSwitches: { vault: false, scribe: 'yes' } });
+    await seeAllCards(view, rtl);
 
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-improve')).toBeTruthy());
     expect(view.queryByTestId('home-vault-card')).toBeNull();
@@ -125,6 +135,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
   it('every feature this phone has gets a switch; Dictation off takes its Home card away', async () => {
     const { view, rtl } = await launchReturningUser();
+    await seeAllCards(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase-speech')).toBeTruthy());
 
     await openFeatures(view, rtl);
@@ -136,6 +147,7 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
 
     rtl.fireEvent(view.getByTestId('feature-switch-dictation'), 'valueChange', false);
     await goHome(view, rtl);
+    await seeAllCards(view, rtl);
     await rtl.waitFor(() => expect(view.getByTestId('feature-showcase')).toBeTruthy());
     expect(view.queryByTestId('feature-showcase-speech')).toBeNull();
     view.unmount();
@@ -155,8 +167,16 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     const { view, rtl } = await launchReturningUser();
     await rtl.waitFor(() => expect(view.getByTestId('home-notes-card')).toBeTruthy());
     expect(view.getByTestId('home-gallery-card')).toBeTruthy();
-    expect(view.getByTestId('model-summary-image')).toBeTruthy();
-    expect(view.getByTestId('model-summary-video')).toBeTruthy();
+    // Each kind's picker lives in the Models manager: open it, read which kinds it offers, close it.
+    const kindsOffered = async () => {
+      rtl.fireEvent.press(view.getByTestId('models-summary'));
+      await rtl.waitFor(() => expect(view.getByTestId('models-row-text')).toBeTruthy());
+      const kinds = ['image', 'video'].filter(kind => view.queryByTestId(`models-row-${kind}`));
+      rtl.fireEvent.press(view.getByTestId('app-sheet-close'));
+      await rtl.waitFor(() => expect(view.queryByTestId('models-row-text')).toBeNull());
+      return kinds;
+    };
+    expect(await kindsOffered()).toEqual(['image', 'video']);
 
     const flip = async (ids: string[], on: boolean) => {
       await openFeatures(view, rtl);
@@ -173,12 +193,11 @@ describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => 
     expect(view.queryByTestId('home-notes-card')).toBeNull();
     expect(view.getByTestId('home-gallery-card')).toBeTruthy();
 
-    expect(view.queryByTestId('model-summary-image')).toBeNull();
-    expect(view.getByTestId('model-summary-video')).toBeTruthy();
+    expect(await kindsOffered()).toEqual(['video']);
 
     await flip(['video'], false);
     expect(view.queryByTestId('home-gallery-card')).toBeNull();
-    expect(view.queryByTestId('model-summary-video')).toBeNull();
+    expect(await kindsOffered()).toEqual([]);
 
     await flip(['notes', 'images', 'video'], true);
     expect(view.getByTestId('home-notes-card')).toBeTruthy();

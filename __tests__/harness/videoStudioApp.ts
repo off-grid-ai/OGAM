@@ -116,7 +116,8 @@ export async function launchStudioApp(
     modelManagement: 'offgrid-desktop-v1',
     modelCatalog: { video: [DESKTOP_VIDEO_MODEL] },
   });
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(
     await view.findByTestId(`remote-video-model-${server.id}:${DESKTOP_VIDEO_MODEL.id}`, {}, { timeout: 5000 }),
   );

@@ -124,14 +124,14 @@ const createFilterStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   filterChipText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   filterChipTextActive: { color: colors.primary },
   // Toolbar actions are bare glyphs with a 44px target; the chosen one shows by its emerald glyph.
-  filterToggle: { width: 44, height: 44, margin: -3, alignItems: 'center' as const, justifyContent: 'center' as const },
+  filterToggle: { width: 44, height: 44, margin: -3, alignItems: 'center' as const, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
   filterToggleActive: {},
   // Bars of three lengths turned on their side: the usual sort mark.
   sortGlyph: { transform: [{ rotate: '90deg' }, { scaleX: -1 }] },
   filterDot: {
     position: 'absolute' as const,
-    top: 6,
-    right: 6,
+    top: 6, // balance-ok: optical dot offset
+    right: 6, // balance-ok: optical dot offset
     width: 6,
     height: 6,
     borderRadius: RADIUS.full,

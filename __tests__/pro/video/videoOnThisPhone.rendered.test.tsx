@@ -115,7 +115,8 @@ async function downloadVideoModel(current: PhoneVideoApp): Promise<void> {
 async function describeClipOnPhone(current: PhoneVideoApp, prompt: string): Promise<void> {
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`video-model-row-${MODEL.id}`, {}, { timeout: 5000 }));
   rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
   await view.findByTestId('chat-input');
@@ -619,7 +620,8 @@ it('a phone judged too small can still ask for the full size in settings, and th
   const { view, rtl } = current;
   await downloadVideoModel(current);
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`video-model-row-${MODEL.id}`, {}, { timeout: 5000 }));
   rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
   await view.findByTestId('chat-input');

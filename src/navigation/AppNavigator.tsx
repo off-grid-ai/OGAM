@@ -112,7 +112,7 @@ const createTabBarStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   focusDot: {
     position: 'absolute' as const,
-    top: -6,
+    top: -6, // balance-ok: optical dot offset
     width: 4,
     height: 4,
     borderRadius: RADIUS.full,

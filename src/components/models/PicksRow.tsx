@@ -84,7 +84,7 @@ const PickCard: React.FC<{ item: PickItem }> = ({ item }) => {
   );
 };
 
-const ICON_ACTION_FRAME = { width: 44, height: 44, margin: -14, alignItems: 'center' as const, justifyContent: 'center' as const };
+const ICON_ACTION_FRAME = { width: 44, height: 44, margin: -14, alignItems: 'center' as const, justifyContent: 'center' as const }; // balance-ok: 44pt touch frame pulled back
 
 const IconAction: React.FC<{ icon: string; label: string; onPress: () => void; testID: string }> = ({ icon, label, onPress, testID }) => {
   const { colors } = useTheme();

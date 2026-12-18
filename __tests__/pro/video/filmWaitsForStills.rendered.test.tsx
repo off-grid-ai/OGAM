@@ -68,11 +68,13 @@ it('Make it real while the stills are drawn waits for them, then makes the film'
 
   // Home: pick the image model and the video model.
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-image-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-image'));
   rtl.fireEvent.press(await view.findByTestId(`image-model-row-${IMAGE_ID}`, {}, { timeout: 5000 }));
   await rtl.waitFor(() => expect(require('../../../src/stores').useAppStore.getState().activeImageModelId).toBe(IMAGE_ID));
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`video-model-row-${VIDEO.id}`, {}, { timeout: 5000 }));
 
   // A clip in a chat in video mode, then Make it a story.

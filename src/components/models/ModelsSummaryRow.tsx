@@ -1,6 +1,5 @@
 import React from 'react';
 import { StyleSheet, View, Text } from 'react-native';
-import { ScrollView } from '../ScrollView';
 import { LoadingDots } from '../LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
@@ -9,143 +8,85 @@ import type { ThemeColors } from '../../theme';
 import { cardFill } from '../../theme/surface';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import type { ModelRowLabels, ModelRowType } from './ModelsManagerSheet';
-import { useFeatureOn } from '../../hooks/useFeatureSwitch';
-import { useWideLayout } from '../../hooks/useWideLayout';
 
 type Props = {
   labels: ModelRowLabels;
-  /** Count of downloaded models per type — shown under each caption so the card
-   *  carries information at a glance (replaces the separate stats row). */
-  counts?: Partial<Record<ModelRowType, number>>;
   isLoading: boolean;
   onPress: () => void;
   onPressType?: (type: ModelRowType) => void;
 };
 
-/** Chips are 34 px tall to sit like desktop's; the slop makes each a 44 px touch target. */
+/** The selector is 34 px tall to sit like desktop's chip; the slop makes it a 44 px touch target. */
 const CHIP_SLOP = { top: 5, bottom: 5, left: 2, right: 2 };
 
-const TYPE_ICONS: { type: ModelRowType; icon: string; caption: string }[] = [
-  { type: 'text', icon: 'message-square', caption: 'Text' },
-  { type: 'image', icon: 'image', caption: 'Image' },
-  { type: 'video', icon: 'video', caption: 'Video' },
-  { type: 'voice', icon: 'volume-2', caption: 'Voice' },
-  { type: 'speech', icon: 'mic', caption: 'Transcription' },
-  { type: 'search', icon: 'search', caption: 'Search' },
-];
-
 /**
- * The models as desktop's composer chips: no box. The first chip names the text model you talk to
- * (emerald, the one thing in use); every other kind is a chip with its count that opens that kind's
- * picker; the last chip opens the model manager. Active kinds read bright, the rest muted.
+ * Two things with two jobs (ui-balance: a row mixed a link, a selector and counts). On the left, the
+ * text model you talk to as desktop's selected chip: tap to pick another. On the right, "Models"
+ * opens the manager, where every kind (image, video, voice, transcription, search) has its row,
+ * its picker and its count of downloaded models.
  */
-export const ModelsSummaryRow: React.FC<Props> = ({
-  labels,
-  counts,
-  isLoading,
-  onPress,
-  onPressType,
-}) => {
+export const ModelsSummaryRow: React.FC<Props> = ({ labels, isLoading, onPress, onPressType }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  // A wide window has room for every chip: they wrap onto a second line instead of scrolling off.
-  const { wide } = useWideLayout();
-  // Images or Video switched off in Settings › Features: its chip goes with it.
-  const imagesOn = useFeatureOn('images');
-  const videoOn = useFeatureOn('video');
-  const kinds = TYPE_ICONS.filter(({ type }) => (type !== 'image' || imagesOn) && (type !== 'video' || videoOn));
+  const inUse = !!labels.text && labels.text !== '—';
 
   return (
-    <ScrollView
-      horizontal={!wide}
-      scrollEnabled={!wide}
-      showsHorizontalScrollIndicator={false}
-      style={wide ? styles.stripWide : styles.strip}
-      contentContainerStyle={wide ? styles.chipsWide : styles.chips}
-      testID="models-chips"
-    >
+    <View style={styles.row} testID="models-chips">
+      <AnimatedPressable
+        testID="model-summary-text-open"
+        hapticType="selection"
+        accessibilityRole="button"
+        accessibilityLabel={inUse ? `Text model: ${labels.text}` : 'Pick a text model'}
+        onPress={() => (onPressType ?? onPress)('text')}
+        hitSlop={CHIP_SLOP}
+        style={styles.selectorPress}
+      >
+        <View
+          testID="model-summary-text"
+          // `selected`: a text model is active (tests read it rather than colours).
+          accessibilityState={{ selected: inUse }}
+          style={[styles.chip, inUse && styles.chipInUse]}
+        >
+          {inUse ? <View style={styles.liveDot} /> : <Icon name="message-square" size={14} color={colors.text} />}
+          <Text numberOfLines={1} style={[styles.chipText, styles.chipTextActive, inUse && styles.chipTextInUse]}>
+            {inUse ? labels.text : 'Pick a text model'}
+          </Text>
+          {isLoading ? <LoadingDots size={4} color={colors.primary} /> : null}
+          <Icon name="chevron-down" size={14} color={inUse ? colors.primary : colors.textSecondary} />
+        </View>
+      </AnimatedPressable>
       <AnimatedPressable
         testID="models-summary"
         hapticType="selection"
         accessibilityRole="button"
         accessibilityLabel="All models"
         onPress={onPress}
-        hitSlop={CHIP_SLOP}
+        style={styles.link}
       >
-        <View style={styles.chip}>
-          <Icon name="sliders" size={14} color={colors.textSecondary} />
-          <Text style={styles.chipText}>Models</Text>
-        </View>
+        <Icon name="sliders" size={14} color={colors.textSecondary} />
+        <Text style={styles.chipText}>Models</Text>
       </AnimatedPressable>
-      {kinds.map(({ type, icon, caption }) => {
-        const active = !!labels[type] && labels[type] !== '—';
-        const count = counts?.[type];
-        const isText = type === 'text';
-        const inUse = isText && active;
-        // With no text model there is nothing to chat with: the first chip asks for one.
-        const needsText = isText && !active;
-        return (
-          <AnimatedPressable
-            key={type}
-            testID={`model-summary-${type}-open`}
-            hapticType="selection"
-            accessibilityRole="button"
-            accessibilityLabel={inUse ? `Text model: ${labels.text}` : needsText ? 'Pick a text model' : `${caption} models`}
-            onPress={() => (onPressType ?? onPress)(type)}
-            hitSlop={CHIP_SLOP}
-          >
-            <View
-              testID={`model-summary-${type}`}
-              // `selected`: this kind has an active model (tests read it rather than colours).
-              accessibilityState={{ selected: active }}
-              style={[styles.chip, inUse && styles.chipInUse]}
-            >
-              {inUse ? (
-                <View style={styles.liveDot} />
-              ) : (
-                <Icon name={icon} size={14} color={active || needsText ? colors.text : colors.textMuted} />
-              )}
-              <Text
-                numberOfLines={1}
-                style={[styles.chipText, (active || needsText) && styles.chipTextActive, inUse && styles.chipTextInUse]}
-              >
-                {inUse ? labels.text : needsText ? 'Pick a text model' : caption}
-              </Text>
-              {isText && isLoading ? <LoadingDots size={4} color={colors.primary} /> : null}
-              {!inUse && !needsText && typeof count === 'number' && (
-                <Text testID={`model-summary-count-${type}`} style={styles.count}>
-                  {count}
-                </Text>
-              )}
-            </View>
-          </AnimatedPressable>
-        );
-      })}
-    </ScrollView>
+    </View>
   );
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  strip: {
-    flexGrow: 0,
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.lg,
-    // Bleed to the screen edges so chips scroll out of view rather than clip at the padding.
-    marginHorizontal: -SPACING.xl,
-  },
-  chips: {
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.xl,
-  },
-  stripWide: {
-    flexGrow: 0,
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.lg,
-  },
-  chipsWide: {
+  row: {
     flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    gap: SPACING.sm,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: SPACING.md,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.lg,
+  },
+  // The selector may shrink (a long model name ellipsizes) so the Models link always fits.
+  selectorPress: { flexShrink: 1 },
+  // A quiet link: no box, a 44 pt tall target.
+  link: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: SPACING.xs,
+    minHeight: 44,
   },
   chip: {
     flexDirection: 'row' as const,
@@ -170,8 +111,7 @@ const createStyles = (colors: ThemeColors) => ({
     borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
-  chipText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
+  chipText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, flexShrink: 1 },
   chipTextActive: { color: colors.text },
   chipTextInUse: { color: colors.primary, fontWeight: '500' as const },
-  count: { ...TYPOGRAPHY.code,color: colors.textMuted },
 });

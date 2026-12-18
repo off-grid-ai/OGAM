@@ -7,6 +7,7 @@ import { AppSheet } from '../../components/AppSheet';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { ListGroup } from '../ListGroup';
 import { useTheme, useThemedStyles } from '../../theme';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import type { ThemeColors } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { useResidentRows, ejectResident, type ModelRowLabels, type ModelRowType } from './useResidentRows';
@@ -45,6 +46,9 @@ type Props = {
   /** Rows whose active selection lives on a REMOTE server (gateway) — shown with a cloud marker,
    *  matching the chat header's remote indicator, so a remote model is never mistaken for local. */
   remote?: Partial<Record<ModelRowType, boolean>>;
+  /** Downloaded models per kind. A kind with none chosen says how many wait on the device
+   *  (moved here from Home's chips, which mixed a link, a selector and counts). */
+  counts?: Partial<Record<ModelRowType, number>>;
   loadingState: LoadingState;
   isEjecting: boolean;
   hasActiveModel: boolean;
@@ -63,6 +67,7 @@ export const ModelsManagerSheet: React.FC<Props> = ({
   onClosed,
   labels,
   remote,
+  counts,
   loadingState,
   isEjecting,
   hasActiveModel,
@@ -71,6 +76,10 @@ export const ModelsManagerSheet: React.FC<Props> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  // Images or Video switched off in Settings › Features: its row goes with it, as its Home chip did.
+  const imagesOn = useFeatureOn('images');
+  const videoOn = useFeatureOn('video');
+  const rows = ROWS.filter(({ type }) => (type !== 'image' || imagesOn) && (type !== 'video' || videoOn));
   // Residency projection from the owning service (what is ACTUALLY in RAM) — the sheet is the
   // residency surface: a RAM chip + per-row eject on resident rows (agreed design 2026-07-14).
   const residentByRow = useResidentRows(visible);
@@ -152,11 +161,13 @@ export const ModelsManagerSheet: React.FC<Props> = ({
       <View style={styles.content}>
         <ReadinessLine readiness={text.readiness} onAction={onReadinessAction} testID="models-text-readiness" />
         <ListGroup>
-        {ROWS.map(row => {
+        {rows.map(row => {
           const isLoading =
             loadingState.isLoading && loadingState.type === row.type;
-          const value = (labels[row.type] ?? '—');
-          const isSet = value && value !== '—';
+          const chosen = labels[row.type] ?? '—';
+          const isSet = chosen && chosen !== '—';
+          const waiting = counts?.[row.type] ?? 0;
+          const value = isSet || waiting === 0 ? chosen : `${waiting} downloaded`;
           const resident = residentByRow[row.type];
           return (
             <AnimatedPressable
@@ -276,7 +287,7 @@ const createStyles = (colors: ThemeColors) => ({
   },
   // Fixed-width control column right of the label — all four rows align whether or not resident.
   // A 44 pt frame in the fixed column, pulled back so the rows keep their height.
-  ejectButton: { width: 44, height: 44, marginHorizontal: -11, marginVertical: -15, alignItems: 'center' as const, justifyContent: 'center' as const },
+  ejectButton: { width: 44, height: 44, marginHorizontal: -11, marginVertical: -15, alignItems: 'center' as const, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
   ejectSlot: {
     width: 22,
     alignItems: 'center' as const,

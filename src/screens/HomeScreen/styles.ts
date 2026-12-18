@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { listRowStyle } from '../../components/ListGroup';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
@@ -48,7 +49,7 @@ const createLayoutStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     alignSelf: 'center' as const,
     gap: SPACING.xs,
-    marginRight: -9,
+    marginRight: -9, // balance-ok: 44pt touch frame pulled back
   },
   // A compact pill that sits level with the title, not a slab that outweighs it (Mac, 2026-11-06).
   newChatButton: { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md },
@@ -188,8 +189,9 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    // A hairline, not an emerald frame: New chat is Home's one accent (ui-balance §3).
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderLight,
     gap: SPACING.sm,
     ...shadows.small,
   },
@@ -204,16 +206,11 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.text,
     flex: 1,
   },
-  desktopBadge: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 1,
-  },
+  // A quiet label, like PRO on the feature cards.
+  desktopBadge: {},
   desktopBadgeText: {
     ...TYPOGRAPHY.metaSmall,
-    color: colors.primary,
+    color: colors.textMuted,
     textTransform: 'uppercase' as const,
     letterSpacing: TRACKING.wide,
   },

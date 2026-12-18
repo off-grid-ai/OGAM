@@ -1,5 +1,5 @@
 /**
- * Home's order: "What you can do" (the carousel) always leads Home, and "Your picks" comes right
+ * Home's order: "What you can do" (the feature grid) always leads Home, and "Your picks" comes right
  * under it (Mac, 2026-11-18). The real App on Home with picks made in onboarding.
  */
 import { launchApp, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
@@ -14,7 +14,7 @@ afterEach(async () => {
   restoreBuildFlavor();
 });
 
-it('the carousel leads Home, with your picks right under it', async () => {
+it('the feature grid leads Home, with your picks right under it', async () => {
   app = await launchApp({
     release: false,
     returningUser: true,

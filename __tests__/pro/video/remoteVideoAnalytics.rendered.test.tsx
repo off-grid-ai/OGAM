@@ -54,7 +54,8 @@ async function chooseDesktopVideoModel(current: AnalyticsApp): Promise<void> {
     modelCatalog: { video: [DESKTOP_VIDEO_MODEL] },
   });
   expect(view.queryByTestId('new-chat-button')).toBeNull();
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`remote-video-model-${server.id}:${DESKTOP_VIDEO_MODEL.id}`, {}, { timeout: 5000 }));
   await view.findByTestId('new-chat-button', {}, { timeout: 5000 });
 }

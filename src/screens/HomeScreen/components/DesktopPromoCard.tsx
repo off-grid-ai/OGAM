@@ -41,7 +41,7 @@ export const DesktopPromoCard: React.FC = () => {
       testID="desktop-promo-card"
     >
       <View style={styles.desktopCardHeader}>
-        <Icon name="monitor" size={18} color={colors.primary} />
+        <Icon name="monitor" size={18} color={colors.textSecondary} />
         <Text style={styles.desktopCardTitle}>Off Grid AI Desktop</Text>
         <View style={styles.desktopBadge}>
           <Text style={styles.desktopBadgeText}>Live</Text>

@@ -31,7 +31,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   addButton: {
     width: 44,
     height: 44,
-    margin: -6,
+    margin: -6, // balance-ok: 44pt touch frame pulled back
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },

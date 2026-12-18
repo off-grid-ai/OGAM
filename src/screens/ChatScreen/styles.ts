@@ -51,8 +51,8 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   headerProjectRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.xs, flexShrink: 1, minWidth: 0 },
   headerSubtitle: { ...TYPOGRAPHY.h3, color: colors.textMuted, flexShrink: 1 },
   // A 44 pt tall frame around a 16 pt line, pulled back so the subtitle row keeps its height.
-  modelSelector: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, overflow: 'hidden' as const, minHeight: 44, marginVertical: -14 },
-  headerProjectTarget: { minHeight: 44, marginVertical: -14, justifyContent: 'center' as const },
+  modelSelector: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, overflow: 'hidden' as const, minHeight: 44, marginVertical: -14 }, // balance-ok: 44pt touch frame pulled back
+  headerProjectTarget: { minHeight: 44, marginVertical: -14, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
   remoteIcon: { marginRight: SPACING.xs },
   modelSelectorArrow: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginLeft: SPACING.xs },
   headerImageBadge: {
@@ -76,7 +76,7 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   iconButton: {
     width: 44,
     height: 44,
-    margin: -7,
+    margin: -7, // balance-ok: 44pt touch frame pulled back
     borderRadius: RADIUS.md,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

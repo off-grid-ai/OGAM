@@ -1,5 +1,5 @@
 /**
- * Home's carousel: a card for something that lives on the Mac opens the Off Grid AI Desktop page,
+ * Home's feature grid: a card for something that lives on the Mac opens the Off Grid AI Desktop page,
  * tagged so the visit is counted as coming from this card (utm_medium home-showcase). A phone Pro
  * card, for someone without Pro, opens that feature's page in the info guide, which has Get Pro.
  *
@@ -21,7 +21,7 @@ afterEach(async () => {
   restoreBuildFlavor();
 });
 
-it('a Mac card opens the Desktop page with the carousel\'s utm; a phone Pro card explains itself in the guide', async () => {
+it('a Mac card opens the Desktop page with the showcase\'s utm; a phone Pro card explains itself in the guide', async () => {
   // A store build without a licence: Pro is off (a dev build unlocks Pro, so the Pro card would open video).
   app = await launchApp({ release: true, returningUser: true });
   // Our site answers, so the sheets open.
@@ -32,6 +32,8 @@ it('a Mac card opens the Desktop page with the carousel\'s utm; a phone Pro card
   const opened: string[] = [];
   Linking.openURL = async (url: string) => { opened.push(url); };
 
+  // Home shows six cards; See all opens the rest in place, as a person would.
+  rtl.fireEvent.press(await view.findByTestId('feature-showcase-see-all'));
   rtl.fireEvent.press(await view.findByTestId('feature-showcase-mac-models'));
   await rtl.waitFor(() => expect(opened).toHaveLength(1));
   expect(opened[0]).toBe(
