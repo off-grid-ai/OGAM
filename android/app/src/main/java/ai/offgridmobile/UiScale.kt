@@ -3,6 +3,7 @@ package ai.offgridmobile
 import android.content.Context
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
+import android.util.DisplayMetrics
 import android.view.Display
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -25,11 +26,16 @@ object UiScale {
         .getDisplay(Display.DEFAULT_DISPLAY) ?: return base
       val mode = display.mode
       val physicalShort = min(mode.physicalWidth, mode.physicalHeight).toFloat()
-      val shownShort = min(dm.widthPixels, dm.heightPixels).toFloat()
+      // The whole display at the resolution in use: a split-screen window must not change the density.
+      val real = DisplayMetrics()
+      @Suppress("DEPRECATION")
+      display.getRealMetrics(real)
+      val shownShort = min(real.widthPixels, real.heightPixels).toFloat()
       if (physicalShort <= 0f || shownShort <= 0f || dm.xdpi <= 0f || dm.ydpi <= 0f) return base
       val realPpi = ((dm.xdpi + dm.ydpi) / 2f * (shownShort / physicalShort)).roundToInt()
       if (realPpi == dm.densityDpi) return base
-      val config = Configuration(res.configuration)
+      // Only density: a full copy would pin font scale and locale so later system changes never arrive.
+      val config = Configuration()
       config.densityDpi = realPpi
       base.createConfigurationContext(config)
     } catch (_: Throwable) {
