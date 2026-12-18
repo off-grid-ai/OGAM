@@ -49,6 +49,9 @@ function useCopied(): [string | null, (what: string, text: string) => void] {
  * Settings → Gateway. Lets the computer and other apps on the same Wi-Fi use this phone's model,
  * through the API they already speak, with a key. Off until the person turns it on.
  */
+/** How often the open screen re-reads the phone's Wi-Fi address. */
+const ADDRESS_REFRESH_MS = 5000;
+
 export const GatewayScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
@@ -77,10 +80,15 @@ export const GatewayScreen: React.FC = () => {
   }, [running]);
 
   useEffect(() => {
-    if (running) {
-      phoneGatewayKey().then(setKey).catch(() => setKey(null));
-      refreshPhoneGatewayAddress().catch(() => undefined);
-    }
+    if (!running) return undefined;
+    phoneGatewayKey().then(setKey).catch(() => setKey(null));
+    // The address follows the Wi-Fi: read it again when the app comes back and every few seconds
+    // while this screen is open, so joining or changing a network shows the new address.
+    const refresh = () => { refreshPhoneGatewayAddress().catch(() => undefined); };
+    refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    const timer = setInterval(refresh, ADDRESS_REFRESH_MS);
+    return () => { sub.remove(); clearInterval(timer); };
   }, [running]);
 
   const toggle = async (next: boolean) => {
@@ -106,7 +114,9 @@ export const GatewayScreen: React.FC = () => {
   const masked = key ? `${key.slice(0, 4)}…${key.slice(-4)}` : '…';
   const background = Platform.OS === 'ios'
     ? t('Answers while Off Grid AI is open. iPhone stops apps serving in the background.')
-    : t('Keeps answering with the screen off, so it uses more battery. A notification shows while it is on.');
+    : gateway.background === 'foreground_only'
+      ? t('Android did not let the Gateway run in the background, so it answers while Off Grid AI is open.')
+      : t('Keeps answering with the screen off, so it uses more battery. A notification shows while it is on.');
 
   return (
     <AliveScreen style={styles.container} edges={['top', 'bottom']} testID="gateway-screen">
@@ -171,7 +181,7 @@ export const GatewayScreen: React.FC = () => {
                 {!modelName && <Button title={t('Choose')} variant="secondary" size="small" onPress={() => navigation.navigate('Main', { screen: 'ModelsTab' } as never)} testID="gateway-choose-model" />}
               </View>
               <View style={[styles.row, styles.rowDivided]}>
-                <Icon name={Platform.OS === 'ios' ? 'smartphone' : 'moon'} size={16} color={unrestricted ? colors.textSecondary : colors.warning} />
+                <Icon name={Platform.OS === 'ios' ? 'smartphone' : 'moon'} size={16} color={unrestricted && gateway.background !== 'foreground_only' ? colors.textSecondary : colors.warning} />
                 <Text style={[styles.rowSubtitle, styles.rowText]} testID="gateway-background">
                   {unrestricted ? background : t('Your phone pauses Off Grid AI when the screen turns off. Allow it to keep running, and the Gateway keeps answering.')}
                 </Text>
