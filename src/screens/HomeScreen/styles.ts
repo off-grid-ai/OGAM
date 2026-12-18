@@ -48,7 +48,7 @@ const createLayoutStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     alignSelf: 'center' as const,
     gap: SPACING.xs,
-    marginRight: -9,
+    marginRight: -9, // balance-ok: 44pt touch frame pulled back
   },
   // A compact pill that sits level with the title, not a slab that outweighs it (Mac, 2026-11-06).
   newChatButton: { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md },

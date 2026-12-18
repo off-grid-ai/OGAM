@@ -438,7 +438,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  pillarText: { flex: 1, gap: 3 as number },
+  pillarText: { flex: 1, gap: SPACING.xs },
   pillarTitle: { ...TYPOGRAPHY.body, color: colors.text },
   pillarDesc: {
     ...TYPOGRAPHY.bodySmall,
@@ -478,7 +478,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  desktopText: { flex: 1, gap: 3 as number },
+  desktopText: { flex: 1, gap: SPACING.xs },
   desktopTitle: { ...TYPOGRAPHY.body, color: colors.primary, textDecorationLine: 'underline' as const },
   desktopDesc: {
     ...TYPOGRAPHY.bodySmall,

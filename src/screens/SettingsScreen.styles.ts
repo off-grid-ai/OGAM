@@ -41,7 +41,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     gap: SPACING.xxs,
     marginVertical: -8,
     // The last glyph lands on the chevron column of the rows below (its 44 pt frame centres it 14 pt in).
-    marginRight: -14,
+    marginRight: -14, // balance-ok: 44pt touch frame pulled back
   },
   // 44 pt choices (they were 34 x 30): each is a target on its own.
   themeSelectorOption: {

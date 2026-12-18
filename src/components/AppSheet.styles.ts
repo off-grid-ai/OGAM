@@ -62,5 +62,5 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.text,
   },
-  headerCloseButton: { minWidth: 44, minHeight: 44, marginVertical: -14, alignItems: 'flex-end' as const, justifyContent: 'center' as const },
+  headerCloseButton: { minWidth: 44, minHeight: 44, marginVertical: -14, alignItems: 'flex-end' as const, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
 });

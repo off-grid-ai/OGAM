@@ -202,8 +202,8 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   image: { width: '100%' as const, height: '100%' as const },
   check: {
     position: 'absolute' as const,
-    top: 3,
-    right: 3,
+    top: 4,
+    right: 4,
     width: 16,
     height: 16,
     borderRadius: RADIUS.full,

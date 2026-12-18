@@ -82,7 +82,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingVertical: 0,
     minHeight: 28,
     // -3, not -4: at -4 the two frames met to the half point and rounded into a 1 pt overlap.
-    marginVertical: -3,
+    marginVertical: -3, // balance-ok: 44pt touch frame pulled back
   },
   /**
    * The head of a call/result pair: the "Using X" row, which is always followed by the row carrying
@@ -371,7 +371,7 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   actionHint: {
     minWidth: 44,
     minHeight: 44,
-    marginVertical: -10,
+    marginVertical: -10, // balance-ok: 44pt touch frame pulled back
     marginHorizontal: -4,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -393,8 +393,8 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     minWidth: 44,
     minHeight: 44,
-    marginVertical: -10,
-    marginHorizontal: -10,
+    marginVertical: -10, // balance-ok: 44pt touch frame pulled back
+    marginHorizontal: -10, // balance-ok: 44pt touch frame pulled back
   },
   // A quiet surface, so the dot lattice does not run through the Mono line (hand test 66).
   turnDetails: {

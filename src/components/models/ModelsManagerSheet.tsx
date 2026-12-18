@@ -276,7 +276,7 @@ const createStyles = (colors: ThemeColors) => ({
   },
   // Fixed-width control column right of the label — all four rows align whether or not resident.
   // A 44 pt frame in the fixed column, pulled back so the rows keep their height.
-  ejectButton: { width: 44, height: 44, marginHorizontal: -11, marginVertical: -15, alignItems: 'center' as const, justifyContent: 'center' as const },
+  ejectButton: { width: 44, height: 44, marginHorizontal: -11, marginVertical: -15, alignItems: 'center' as const, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
   ejectSlot: {
     width: 22,
     alignItems: 'center' as const,

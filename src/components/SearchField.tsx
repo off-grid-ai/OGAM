@@ -24,7 +24,7 @@ export interface SearchFieldProps {
  * hairline edge and a magnifier, the edge turning emerald while you type.
  */
 // A 44 pt frame around the 16 pt clear glyph, pulled back so the field keeps its height.
-const CLEAR_FRAME = { width: 44, height: 44, margin: -14, alignItems: 'center' as const, justifyContent: 'center' as const };
+const CLEAR_FRAME = { width: 44, height: 44, margin: -14, alignItems: 'center' as const, justifyContent: 'center' as const }; // balance-ok: 44pt touch frame pulled back
 
 export const SearchField: React.FC<SearchFieldProps> = ({ value, onChangeText, placeholder, clearLabel = 'Clear search', onSubmitEditing, autoFocus, testID, style }) => {
   const { colors } = useTheme();

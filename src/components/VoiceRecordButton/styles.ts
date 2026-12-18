@@ -169,7 +169,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   partialResultContainer: {
     position: 'absolute' as const,
-    right: 50,
+    right: 48,
     maxWidth: 240,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
