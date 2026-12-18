@@ -84,8 +84,8 @@ export function installRemoteMediaServer(opts: RemoteMediaServerOptions): Remote
       return json(opts.transcript === undefined ? {} : { text: opts.transcript });
     }
     if (method === 'POST' && url.pathname === '/v1/embeddings' && opts.embed) {
-      const input = (body as { input?: unknown }).input;
-      const texts = Array.isArray(input) ? input.map(String) : [String(input)];
+      const embedInput = (body as { input?: unknown }).input;
+      const texts = Array.isArray(embedInput) ? embedInput.map(String) : [String(embedInput)];
       return json({ object: 'list', data: texts.map((text, index) => ({ object: 'embedding', index, embedding: opts.embed!(text) })) });
     }
     if (method === 'POST' && url.pathname === '/v1/audio/speech' && opts.speech) {
