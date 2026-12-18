@@ -68,7 +68,3 @@ export function releaseBackgroundResidency(reason: ResidencyReason): Promise<voi
 export function backgroundResidencyState(): Promise<MeshResidencySnapshot> {
   return nativeMeshResidencyBoundary.state();
 }
-
-export function backgroundResidencyHolders(): ResidencyReason[] {
-  return [...holders];
-}

@@ -92,7 +92,7 @@ const FIRST_MESSAGE_KEY = 'offgrid.analytics.firstMessageSent';
  * A session ends after this long in the background: PostHog's own session rule. A shorter trip (switching
  * apps for a moment) carries on the same session, so it sends no `app_backgrounded` or `session_summary`.
  */
-export const SESSION_GAP_MS = 30 * 60 * 1000;
+const SESSION_GAP_MS = 30 * 60 * 1000;
 /** The open session's counters reach the disk this long after a change, so a crash loses at most this much. */
 const PERSIST_DELAY_MS = 1_000;
 const GB = 1024 * 1024 * 1024;
