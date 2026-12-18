@@ -57,7 +57,8 @@ export function releaseBackgroundResidency(reason: ResidencyReason): Promise<voi
       await describeHolders();
       return;
     }
-    if (!started) return;
+    // Always ask, even when this run never started it: ending is idempotent, and it clears a
+    // notification a crashed run left behind.
     started = null;
     await nativeMeshResidencyBoundary.end();
   });
