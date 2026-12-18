@@ -1,26 +1,13 @@
 package ai.offgridmobile.dictation
 
 import ai.offgridmobile.R
-import android.Manifest
-import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
-import android.content.res.ColorStateList
-import android.content.res.Configuration
-import android.graphics.drawable.RippleDrawable
-import android.provider.Settings
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.core.content.res.ResourcesCompat
 import android.content.Intent
 import android.net.Uri
-import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
@@ -32,13 +19,8 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.facebook.react.HeadlessJsTaskService
-import java.io.File
-import java.io.FileOutputStream
-import java.io.RandomAccessFile
 
 /**
  * Off Grid AI dictation as an Android keyboard. Tap the mic, speak, tap again: the words are written
@@ -46,21 +28,20 @@ import java.io.RandomAccessFile
  * on this phone, or on your computer when you chose that), in a headless JS task; this class only
  * records and writes the result. The recording is deleted once it is transcribed.
  */
-class DictationInputMethodService : InputMethodService() {
+class DictationInputMethodService : InputMethodService(), DictationTarget {
 
     private enum class State { IDLE, LISTENING, WRITING }
 
     private var state = State.IDLE
-    private var recorder: AudioRecord? = null
-    private var recordingThread: Thread? = null
-    private var recordingFile: File? = null
+    private val recording by lazy { DictationRecorder(this, this) }
+    /** How loud you are, smoothed, for the ring round the mic. */
+    private var level = 0f
     private var status: TextView? = null
     /** A setup step the status line opens on a tap (offgrid://dictation/…), while it names one. */
     private var setupLink: String? = null
     private var mic: ImageButton? = null
     private var halo: View? = null
-    private var breathing: ValueAnimator? = null
-    private var palette = LIGHT
+    private var palette = DictationPalette.LIGHT
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
@@ -69,16 +50,14 @@ class DictationInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
-        stopRecording(discard = true)
+        recording.discard()
         if (current === this) current = null
         super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
-        val dp = { value: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt() }
         // The app's own design (@offgrid/design): light or dark as the phone is, Geist for words.
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val c = if (night) DARK else LIGHT
+        val c = DictationPalette.of(this)
         palette = c
         // The strip under the keys (the navigation bar) takes the panel's colour, so nothing shows below it.
         @Suppress("DEPRECATION")
@@ -119,7 +98,7 @@ class DictationInputMethodService : InputMethodService() {
             setColorFilter(c.textSecondary)
             contentDescription = getString(label)
             tooltipText = getString(label)
-            background = pressable(c.key, c.borderLight, c.press, dp(16).toFloat(), dp)
+            background = pressable(c.key, c.borderLight, c.press, dp(16).toFloat())
             elevation = dp(2).toFloat()
             setOnClickListener { onPress() }
         }
@@ -135,7 +114,7 @@ class DictationInputMethodService : InputMethodService() {
             setImageResource(R.drawable.ic_dictation_mic)
             setColorFilter(c.onHero)
             contentDescription = getString(R.string.dictation_speak)
-            background = pressable(c.hero, c.heroBorder, c.press, dp(36).toFloat(), dp)
+            background = pressable(c.hero, c.heroBorder, c.press, dp(36).toFloat())
             elevation = dp(6).toFloat()
             setOnClickListener { toggle() }
         }
@@ -175,49 +154,32 @@ class DictationInputMethodService : InputMethodService() {
         return root
     }
 
-    /** A rounded fill with a hairline edge that ripples where it is pressed. */
-    private fun pressable(fill: Int, edge: Int, press: Int, radius: Float, dp: (Int) -> Int): RippleDrawable {
-        val shape = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(fill)
-            setStroke(1.coerceAtLeast(dp(1) / 2), edge)
+    /** The ring round the mic: shown while it listens, and it swells with your voice. */
+    private fun ring(on: Boolean) {
+        val ring = halo ?: return
+        level = 0f
+        if (on) {
+            ring.alpha = 0.18f; ring.scaleX = 1.08f; ring.scaleY = 1.08f
+        } else {
+            ring.animate().alpha(0f).scaleX(1f).scaleY(1f).setDuration(200).start()
         }
-        val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
-        return RippleDrawable(ColorStateList.valueOf(press), shape, mask)
     }
 
-    /** The ring round the mic breathes while it listens; still when animations are off. */
-    private fun breathe(on: Boolean) {
-        breathing?.cancel()
-        breathing = null
-        val ring = halo ?: return
-        val animationsOff = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        if (!on) {
-            ring.animate().alpha(0f).scaleX(1f).scaleY(1f).setDuration(200).start()
-            return
-        }
-        if (animationsOff) {
-            ring.alpha = 0.2f; ring.scaleX = 1.2f; ring.scaleY = 1.2f
-            return
-        }
-        breathing = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1100
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                ring.scaleX = 1.08f + 0.22f * t
-                ring.scaleY = 1.08f + 0.22f * t
-                ring.alpha = 0.28f - 0.16f * t
-            }
-            start()
-        }
+    private fun onLevel(heard: Float) = main.post {
+        val ring = halo ?: return@post
+        if (state != State.LISTENING || animationsOff()) return@post
+        level = level * 0.6f + heard * 0.4f
+        ring.scaleX = 1.08f + 0.4f * level
+        ring.scaleY = ring.scaleX
+        ring.alpha = 0.16f + 0.22f * level
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         // Leaving the field ends listening: nothing is recorded behind the person's back.
-        if (state == State.LISTENING) stopRecording(discard = true)
+        if (state == State.LISTENING) {
+            recording.discard()
+            setState(State.IDLE)
+        }
         super.onFinishInputView(finishingInput)
     }
 
@@ -230,81 +192,27 @@ class DictationInputMethodService : InputMethodService() {
     }
 
     private fun startRecording() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
-            openSetup("offgrid://dictation/mic")
-            return
-        }
-        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val audio = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 4)
-        } catch (error: SecurityException) {
-            offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
-            return
-        }
-        if (audio.state != AudioRecord.STATE_INITIALIZED) {
-            audio.release()
-            show(getString(R.string.dictation_mic_busy))
-            return
-        }
-        val file = File(cacheDir, "dictation-${System.currentTimeMillis()}.wav")
-        recordingFile = file
-        recorder = audio
-        audio.startRecording()
-        setState(State.LISTENING)
-        recordingThread = Thread {
-            FileOutputStream(file).use { out ->
-                out.write(ByteArray(WAV_HEADER_BYTES))
-                val buffer = ByteArray(minBuffer)
-                while (recorder === audio && audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    val read = audio.read(buffer, 0, buffer.size)
-                    if (read > 0) out.write(buffer, 0, read)
-                }
+        when (recording.start(::onLevel)) {
+            DictationRecorder.Start.STARTED -> setState(State.LISTENING)
+            DictationRecorder.Start.NO_MIC -> {
+                offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
+                openSetup("offgrid://dictation/mic")
             }
-        }.apply { start() }
-    }
-
-    /** Stop and keep the recording, or throw it away. */
-    private fun stopRecording(discard: Boolean): File? {
-        val audio = recorder ?: return null
-        recorder = null
-        try { audio.stop() } catch (_: IllegalStateException) {}
-        recordingThread?.join(2000)
-        recordingThread = null
-        audio.release()
-        val file = recordingFile
-        recordingFile = null
-        if (discard) {
-            file?.delete()
-            setState(State.IDLE)
-            return null
+            DictationRecorder.Start.BUSY -> show(getString(R.string.dictation_mic_busy))
         }
-        return file
     }
 
     private fun finishRecording() {
-        val file = stopRecording(discard = false) ?: return
-        writeWavHeader(file)
-        if (file.length() < WAV_HEADER_BYTES + SAMPLE_RATE / 4) {
-            file.delete()
-            setState(State.IDLE)
-            show(getString(R.string.dictation_too_short))
-            return
-        }
-        setState(State.WRITING)
-        val intent = Intent(this, DictationTaskService::class.java).putExtra("path", file.absolutePath)
-        try {
-            startService(intent)
-            HeadlessJsTaskService.acquireWakeLockNow(this)
-        } catch (error: IllegalStateException) {
-            file.delete()
-            setState(State.IDLE)
-            show(getString(R.string.dictation_failed))
+        when (recording.finish()) {
+            DictationRecorder.Finish.SENT -> setState(State.WRITING)
+            DictationRecorder.Finish.TOO_SHORT -> { setState(State.IDLE); show(getString(R.string.dictation_too_short)) }
+            DictationRecorder.Finish.FAILED -> { setState(State.IDLE); show(getString(R.string.dictation_failed)) }
+            DictationRecorder.Finish.NOT_RECORDING -> setState(State.IDLE)
         }
     }
 
     /** The transcript, from the JS task: write it where the person is typing. */
-    fun onTranscript(text: String) = main.post {
+    override fun onTranscript(text: String) { main.post {
         val words = text.trim()
         if (words.isNotEmpty()) {
             val before = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
@@ -313,17 +221,17 @@ class DictationInputMethodService : InputMethodService() {
         }
         setState(State.IDLE)
         if (words.isEmpty()) show(getString(R.string.dictation_heard_nothing))
-    }
+    } }
 
     /** No transcription model chosen, from the JS task. */
-    fun onNeedsModel() = main.post {
-        setState(State.IDLE)
+    override fun onNeedsModel() {
+        main.post { setState(State.IDLE) }
         offerSetup(R.string.dictation_needs_model, "offgrid://dictation/model")
     }
 
     /** Why it could not be written, from the JS task. */
-    fun onFailure(message: String) = main.post {
-        setState(State.IDLE)
+    override fun onFailure(message: String) {
+        main.post { setState(State.IDLE) }
         show(message)
     }
 
@@ -331,7 +239,7 @@ class DictationInputMethodService : InputMethodService() {
         state = next
         setupLink = null
         status?.setTextColor(palette.textSecondary)
-        breathe(next == State.LISTENING)
+        ring(next == State.LISTENING)
         status?.text = getString(
             when (next) {
                 State.IDLE -> R.string.dictation_tap_to_speak
@@ -376,38 +284,5 @@ class DictationInputMethodService : InputMethodService() {
 
     companion object {
         @Volatile var current: DictationInputMethodService? = null
-        private const val SAMPLE_RATE = 16_000
-        private const val WAV_HEADER_BYTES = 44
-
-        /** The app's colours, from @offgrid/design: the panel, a key, the mic and the words on it. */
-        private class Palette(
-            val surface: Int, val key: Int, val borderLight: Int, val textSecondary: Int,
-            val primary: Int, val hero: Int, val heroBorder: Int, val onHero: Int, val link: Int, val press: Int,
-        )
-        private fun rgb(hex: String) = Color.parseColor(hex)
-        private val LIGHT = Palette(
-            surface = rgb("#F5F5F5"), key = rgb("#FFFFFF"), borderLight = rgb("#D4D4D4"), textSecondary = rgb("#525252"),
-            primary = rgb("#059669"), hero = rgb("#047857"), heroBorder = rgb("#065F46"), onHero = rgb("#FFFFFF"),
-            link = rgb("#047857"), press = Color.argb(31, 0, 0, 0),
-        )
-        private val DARK = Palette(
-            surface = rgb("#141414"), key = rgb("#1E1E1E"), borderLight = rgb("#2A2A2A"), textSecondary = rgb("#BDBDBD"),
-            primary = rgb("#34D399"), hero = rgb("#217B5A"), heroBorder = Color.argb(140, 52, 211, 153), onHero = rgb("#F2FFF8"),
-            link = rgb("#34D399"), press = Color.argb(41, 255, 255, 255),
-        )
-
-        /** Fill in the 44-byte RIFF header for 16 kHz mono 16-bit PCM now that the length is known. */
-        fun writeWavHeader(file: File) {
-            val dataBytes = (file.length() - WAV_HEADER_BYTES).coerceAtLeast(0)
-            RandomAccessFile(file, "rw").use { raf ->
-                val header = java.nio.ByteBuffer.allocate(WAV_HEADER_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                header.put("RIFF".toByteArray()).putInt((dataBytes + 36).toInt()).put("WAVE".toByteArray())
-                header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-                header.putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2).putShort(2).putShort(16)
-                header.put("data".toByteArray()).putInt(dataBytes.toInt())
-                raf.seek(0)
-                raf.write(header.array())
-            }
-        }
     }
 }

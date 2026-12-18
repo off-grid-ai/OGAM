@@ -184,6 +184,20 @@
       <service
           android:name="ai.offgridmobile.dictation.DictationTaskService"
           android:exported="false" />
+      <!-- Dictation as a bubble over your own keyboard, in any app: an accessibility service only the
+           system may bind, on only when you turn it on in Accessibility settings. -->
+      <service
+          android:name="ai.offgridmobile.dictation.DictationBubbleService"
+          android:label="@string/dictation_bubble_name"
+          android:exported="true"
+          android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <intent-filter>
+          <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent-filter>
+        <meta-data
+            android:name="android.accessibilityservice"
+            android:resource="@xml/dictation_bubble" />
+      </service>
 
       <!-- Receiver for background download completion events -->
       <receiver

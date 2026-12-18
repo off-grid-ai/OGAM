@@ -15,6 +15,11 @@
     <string name="dictation_backspace">Delete</string>
     <string name="dictation_return">Return</string>
     <string name="dictation_space">Space</string>
+    <string name="dictation_bubble_name">Off Grid AI dictation bubble</string>
+    <string name="dictation_bubble_summary">A mic beside your keyboard in any app. Speak, and your words appear.</string>
+    <string name="dictation_bubble_description">Shows a mic beside your keyboard whenever you are in a text box. Tap it and speak, or hold it while you speak, and Off Grid AI writes your words into that box with its own transcription, on this phone or your computer. It reads only the box you are typing in, never shows on password boxes, and sends nothing anywhere else.</string>
+    <string name="dictation_bubble_listening">Listening… tap to write it</string>
+    <string name="dictation_copied">Copied. Paste it where you want it.</string>
     <string name="dictation_switch_keyboard">Next keyboard</string>
     <string name="process_text_action_label">Copy to Off Grid AI</string>
     <string name="improve_text_action_label">Improve with Off Grid AI</string>
