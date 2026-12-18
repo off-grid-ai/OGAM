@@ -51,6 +51,7 @@ class MainApplication : Application(), ReactApplication {
           add(MediaSharePackage())
           add(SyncClipboardPackage())
           add(ScribeEntryPackage())
+          add(ai.offgridmobile.dictation.DictationKeyboardPackage())
           add(ai.offgridmobile.vault.VaultAutofillPackage())
           add(SyncDirectorySourcePackage())
           add(MeshResidencyPackage())

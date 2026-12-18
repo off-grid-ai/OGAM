@@ -1,5 +1,19 @@
 <resources>
     <string name="app_name">Off Grid AI</string>
+    <string name="dictation_keyboard_name">Off Grid AI dictation</string>
+    <string name="dictation_tap_to_speak">Tap to speak</string>
+    <string name="dictation_listening">Listening… tap to write it down</string>
+    <string name="dictation_writing">Writing…</string>
+    <string name="dictation_heard_nothing">Heard nothing. Tap to try again.</string>
+    <string name="dictation_too_short">Too short. Tap, speak, then tap again.</string>
+    <string name="dictation_needs_mic">Allow the microphone in Off Grid AI, then come back.</string>
+    <string name="dictation_mic_busy">The microphone is in use by another app.</string>
+    <string name="dictation_failed">Could not write that down. Try again.</string>
+    <string name="dictation_speak">Speak</string>
+    <string name="dictation_stop">Stop and write</string>
+    <string name="dictation_backspace">Delete</string>
+    <string name="dictation_return">Return</string>
+    <string name="dictation_switch_keyboard">Next keyboard</string>
     <string name="process_text_action_label">Copy to Off Grid AI</string>
     <string name="improve_text_action_label">Improve with Off Grid AI</string>
     <string name="vault_autofill_open">Off Grid Vault</string>

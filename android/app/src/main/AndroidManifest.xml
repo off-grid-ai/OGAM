@@ -164,7 +164,26 @@
           android:excludeFromRecents="true"
           android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-<!-- Receiver for background download completion events -->
+<!-- Off Grid AI dictation: a keyboard you speak to, in any app. It records; the app's own
+           transcription (this phone's model, or your computer's) writes the words. Only the system
+           may bind it. -->
+      <service
+          android:name="ai.offgridmobile.dictation.DictationInputMethodService"
+          android:label="@string/dictation_keyboard_name"
+          android:exported="true"
+          android:permission="android.permission.BIND_INPUT_METHOD">
+        <intent-filter>
+          <action android:name="android.view.InputMethod" />
+        </intent-filter>
+        <meta-data
+            android:name="android.view.im"
+            android:resource="@xml/dictation_method" />
+      </service>
+      <service
+          android:name="ai.offgridmobile.dictation.DictationTaskService"
+          android:exported="false" />
+
+      <!-- Receiver for background download completion events -->
       <receiver
           android:name=".download.DownloadCompleteBroadcastReceiver"
           android:exported="true">

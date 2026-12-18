@@ -157,6 +157,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "desktop-promo-copy",
   "desktop-promo-dismiss",
   "device-picks",
+  "dictation-keyboard-settings",
   "dismiss-model-transfer",
   "dm-active-downloading-count",
   "dm-active-failed-count",
