@@ -267,7 +267,9 @@ maybe('McpServerModal', () => {
 
     expect(getByDisplayValue('https://mcp.slack.com/mcp')).toBeTruthy();
     expect(getByDisplayValue('Slack')).toBeTruthy();
-    expect(getByText(/api\.slack\.com\/apps, add offgrid:\/\/oauth\/callback as its redirect URL/)).toBeTruthy();
+    expect(getByText(/api\.slack\.com\/apps/)).toBeTruthy();
+    expect(getByText('offgrid://oauth/callback')).toBeTruthy();
+    expect(getByText(/turn on PKCE/)).toBeTruthy();
 
     fireEvent.press(getByText('Add'));
     expect(getByText("Slack needs your app's Client ID.")).toBeTruthy();
