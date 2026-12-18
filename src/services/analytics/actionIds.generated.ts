@@ -1068,7 +1068,6 @@ export const TEMPLATE_ACTION_IDS: ReadonlyArray<readonly [string, string]> = [
   ["^pro-included-.+$", "pro-included"],
   ["^pro-tab-card-.+$", "pro-tab-card"],
   ["^pro-tool-row-.+$", "pro-tool-row"],
-  ["^server-cloud-.+$", "server-cloud"],
   ["^theme-option-.+$", "theme-option"],
   ["^todo-dismiss-.+$", "todo-dismiss"],
   ["^vault-filter-.+$", "vault-filter"],

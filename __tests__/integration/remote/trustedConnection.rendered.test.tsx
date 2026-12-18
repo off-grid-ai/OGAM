@@ -76,11 +76,10 @@ describe('I trust this connection', () => {
 });
 
 describe('A cloud service with your own key', () => {
-  it('fills in the name and address in one tap, so the key is all that is left', async () => {
+  it('recognises a known service typed in by hand and links to its key page', async () => {
     const { rtl, view } = await openEditor();
-    rtl.fireEvent.press(view.getByTestId('server-cloud-openrouter'));
-    expect(view.getByTestId('server-name').props.value).toBe('OpenRouter');
-    expect(view.getByTestId('server-endpoint').props.value).toBe('https://openrouter.ai/api/v1');
+    rtl.fireEvent.changeText(view.getByTestId('server-endpoint'), 'https://openrouter.ai/api/v1');
+    expect(view.getByTestId('server-cloud-line')).toBeTruthy();
     expect(view.getByTestId('server-cloud-get-key')).toBeTruthy();
   });
 });

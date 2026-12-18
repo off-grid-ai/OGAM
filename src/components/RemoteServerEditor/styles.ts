@@ -94,7 +94,6 @@ export function createStyles(colors: ThemeColors, _shadows: ThemeShadows) {
       alignItems: 'baseline' as const,
       gap: SPACING.sm,
     },
-    cloudRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm, marginBottom: SPACING.sm },
     boostKeyLine: { flexShrink: 1 },
     boostKeyLink: {
       ...TYPOGRAPHY.bodySmall,
