@@ -7,6 +7,7 @@ import { AppSheet } from '../../components/AppSheet';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { ListGroup } from '../ListGroup';
 import { useTheme, useThemedStyles } from '../../theme';
+import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import type { ThemeColors } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { useResidentRows, ejectResident, type ModelRowLabels, type ModelRowType } from './useResidentRows';
@@ -75,6 +76,10 @@ export const ModelsManagerSheet: React.FC<Props> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  // Images or Video switched off in Settings › Features: its row goes with it, as its Home chip did.
+  const imagesOn = useFeatureOn('images');
+  const videoOn = useFeatureOn('video');
+  const rows = ROWS.filter(({ type }) => (type !== 'image' || imagesOn) && (type !== 'video' || videoOn));
   // Residency projection from the owning service (what is ACTUALLY in RAM) — the sheet is the
   // residency surface: a RAM chip + per-row eject on resident rows (agreed design 2026-07-14).
   const residentByRow = useResidentRows(visible);
@@ -156,7 +161,7 @@ export const ModelsManagerSheet: React.FC<Props> = ({
       <View style={styles.content}>
         <ReadinessLine readiness={text.readiness} onAction={onReadinessAction} testID="models-text-readiness" />
         <ListGroup>
-        {ROWS.map(row => {
+        {rows.map(row => {
           const isLoading =
             loadingState.isLoading && loadingState.type === row.type;
           const chosen = labels[row.type] ?? '—';
