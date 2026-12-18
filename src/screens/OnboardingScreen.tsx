@@ -157,8 +157,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   const footer = (
     <View style={styles.footer}>
       <Button
-        title="Get Started"
-        variant="hero"
+        title="Get started"
+        variant="filled"
         onPress={getStarted}
         size="large"
         style={styles.nextButton}
@@ -170,9 +170,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       >
         <View style={styles.madeWithLoveRow}>
           <Text style={styles.madeWithLoveText}>
-            {'made with '}
-            <Text style={styles.heart}>{'♥'}</Text>
-            {' by '}
+            {'Made by '}
           </Text>
           <Image
             source={require('../assets/wednesday_logo.png')}
@@ -303,7 +301,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     paddingBottom: SPACING.lg,
   },
   madeWithLoveText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
-  heart: { ...TYPOGRAPHY.body, color: '#FF0000',},
   wednesdayLink: { textDecorationLine: 'underline' as const },
   wednesdayLogo: {
     width: 20,

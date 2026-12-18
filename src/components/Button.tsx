@@ -15,7 +15,7 @@ interface ButtonProps {
   onPress: () => void;
   /** `hero`: the one main action on a screen or sheet: an emerald wash with emerald text (a solid
    *  block of colour was too loud). An icon beside its label takes `colors.primary`. */
-  variant?: 'primary' | 'hero' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  variant?: 'primary' | 'hero' | 'filled' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'small' | 'medium' | 'large';
   /** Highlighted state for toggle buttons */
   active?: boolean;
@@ -82,7 +82,7 @@ export const Button: React.FC<ButtonProps> = ({
         // The dots, not a ring spinner: a rotating ring on a button reads as a retry glyph, so
         // "Pair" and "Share" both looked like they had failed the moment they started working.
         <LoadingDots
-          color={variant === 'hero' || variant === 'primary' ? colors.primary : colors.textSecondary}
+          color={variant === 'filled' ? colors.background : variant === 'hero' || variant === 'primary' ? colors.primary : colors.textSecondary}
           style={styles[`loader_${size}`]}
         />
       ) : (
@@ -119,6 +119,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderWidth: 1,
     borderColor: `${colors.primary}59`,
     boxShadow: '0px 0px 22px rgba(52,211,153,0.12)',
+  },
+  // A still, symmetric screen (onboarding): nothing else competes, so the one action is a solid block
+  // of emerald and wins the squint test over the headline (ui-balance §6). Working screens keep `hero`.
+  button_filled: {
+    backgroundColor: colors.primary,
   },
   button_secondary: {
     backgroundColor: 'transparent',
@@ -167,6 +172,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   text_hero: {
     color: colors.primary,
+    fontWeight: '500' as const,
+  },
+  text_filled: {
+    color: colors.background,
     fontWeight: '500' as const,
   },
   text_secondary: {
