@@ -79,13 +79,14 @@ class EmbeddingService {
   }
 
   /** Caller holds the operation lock; failure leaves the stored model and index intact. */
-  async withRebuildModel<T>(model: EmbeddingModelSelection | null, rebuild: () => Promise<T>): Promise<T> {
+  /** `signal` stops the change, including a test request a server is still answering. */
+  async withRebuildModel<T>(model: EmbeddingModelSelection | null, rebuild: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (this.loading !== null) await this.loading;
     await this.unload();
     this.pendingModel = model;
     try {
       await this.load();
-      await this.embed('Embedding compatibility test.');
+      await this.embed('Embedding compatibility test.', signal);
       return await rebuild();
     } catch (error) {
       await this.unload();
@@ -345,10 +346,10 @@ class EmbeddingService {
     return destPath;
   }
 
-  private async embedRemote(remote: { serverId: string; model: string }, texts: string[]): Promise<number[][]> {
+  private async embedRemote(remote: { serverId: string; model: string }, texts: string[], signal?: AbortSignal): Promise<number[][]> {
     const server = useRemoteServerStore.getState().getServerById(remote.serverId);
     if (!server) throw new Error('The server with this search model was removed. Choose another search model.');
-    const vectors = await remoteMediaRuntime.embed(server, { model: remote.model, inputs: texts });
+    const vectors = await remoteMediaRuntime.embed(server, { model: remote.model, inputs: texts }, { signal });
     for (const vector of vectors) {
       if ((this.remote && vector.length !== this.dimension) ||
           !vector.every(value => typeof value === 'number' && Number.isFinite(value)) ||
@@ -359,8 +360,8 @@ class EmbeddingService {
     return vectors;
   }
 
-  async embed(text: string): Promise<number[]> {
-    if (this.remote) return (await this.embedRemote(this.remote, [text]))[0];
+  async embed(text: string, signal?: AbortSignal): Promise<number[]> {
+    if (this.remote) return (await this.embedRemote(this.remote, [text], signal))[0];
     if (!this.context) throw new Error('Embedding model not loaded. Call load() first.');
     try {
       const result = await (this.context as any).embedding(text);

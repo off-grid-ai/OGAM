@@ -188,8 +188,9 @@ export const EmbeddingModelsTab: React.FC = () => {
       .catch(e => setError(String(e.message)))
       .finally(() => removing(candidate.id, false));
   };
+  // A server model counts as shown only while the server section is: a search hides that section.
   const activeInCandidates = active && (candidates.some(candidate => candidate.id === active.id) ||
-    serverModels.some(model => model.id === active.id));
+    (!query.trim() && serverModels.some(model => model.id === active.id)));
   // A change in progress shows once: on the row of the model being fetched, with its own cancel, as in
   // every model list. The line under the search field is only for a change with no row on screen
   // (Mac, 2026-11-08: a second loader sat under the search bar, out of line with the list).

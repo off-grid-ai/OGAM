@@ -74,6 +74,7 @@ export function SearchTab({ onSelect }: { onSelect: () => void }) {
           key={models[0]!.serverId}
           serverName={models[0]!.serverName}
           disabled={change.busy}
+          onStop={embeddingModelChanger.cancel}
           rows={models.map(model => ({
             id: model.id,
             testID: `search-server-model-${model.serverId}-${model.remote.model}`,

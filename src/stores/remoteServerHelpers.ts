@@ -159,7 +159,7 @@ async function fetchGatewayModelCatalog(
   try {
     const modelListUrl = `${url}${url.endsWith('/v1') ? '' : '/v1'}/models${
       isOpenRouter
-        ? '?output_modalities=text,image,video,transcription,speech'
+        ? '?output_modalities=text,image,video,transcription,speech,embeddings'
         : ''
     }`;
     const response = await fetch(modelListUrl, {

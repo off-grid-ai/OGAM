@@ -267,15 +267,18 @@ export const remoteMediaRuntime = {
       signal: options.signal,
     }, response => response.json() as Promise<{ data?: { index?: unknown; embedding?: unknown }[] }>);
     const rows = Array.isArray(payload.data) ? payload.data : [];
-    const vectors: number[][] = new Array(input.inputs.length);
+    // Every position starts empty, so a row the server left out is a gap the check below sees.
+    const vectors: (number[] | null)[] = input.inputs.map(() => null);
     rows.forEach((row, position) => {
       const index = typeof row.index === 'number' ? row.index : position;
-      if (Array.isArray(row.embedding)) vectors[index] = row.embedding as number[];
+      if (Number.isInteger(index) && index >= 0 && index < vectors.length && Array.isArray(row.embedding)) {
+        vectors[index] = row.embedding as number[];
+      }
     });
-    if (vectors.length !== input.inputs.length || vectors.some(vector => !vector)) {
+    if (vectors.some(vector => !vector)) {
       throw new Error('The server did not return a vector for every text.');
     }
-    return vectors;
+    return vectors as number[][];
   },
 
   async transcribe(
