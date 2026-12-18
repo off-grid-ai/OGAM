@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
@@ -82,7 +82,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   modelTypeIcon: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     backgroundColor: colors.surfaceLight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -140,14 +140,14 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   progressBarBackground: {
     height: 6,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 3,
+    borderRadius: RADIUS.xs,
     marginBottom: SPACING.xs + 2,
     overflow: 'hidden' as const,
   },
   progressBarFill: {
     height: '100%' as const,
     backgroundColor: colors.primary,
-    borderRadius: 3,
+    borderRadius: RADIUS.xs,
   },
   progressText: {
     ...TYPOGRAPHY.meta,
@@ -162,7 +162,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.surfaceLight,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   quantText: {
     ...TYPOGRAPHY.meta,
@@ -207,7 +207,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: `${colors.primary}20`,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.xs,
@@ -227,8 +227,8 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 5,
-    borderRadius: 12,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.background,

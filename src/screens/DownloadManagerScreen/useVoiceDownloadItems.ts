@@ -27,8 +27,8 @@ async function loadItems(): Promise<DownloadItem[]> {
         .catch(() => undefined);
       items.push({
         type: 'completed', modelType: 'stt', modelId: m.modelId, fileName: m.fileName,
-        // "Speech", the Models tab and Downloads chip it sits under.
-        author: 'Speech', quantization: '', fileSize: m.sizeBytes,
+        // "Transcription", the Models tab and Downloads chip it sits under.
+        author: 'Transcription', quantization: '', fileSize: m.sizeBytes,
         bytesDownloaded: m.sizeBytes, progress: 1, status: 'completed',
         filePath: m.filePath, name: transcriptionModelName(m.modelId),
         ...(downloadedAt ? { downloadedAt } : {}),

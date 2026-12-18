@@ -3,7 +3,7 @@ import { View, Text, TextInput } from 'react-native';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { useAppStore } from '../../stores';
-import { APP_CONFIG, TYPOGRAPHY, SPACING } from '../../constants';
+import { APP_CONFIG, TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { useWideLayout } from '../../hooks/useWideLayout';
 
 const createStyles = (colors: ThemeColors) => ({
@@ -21,12 +21,11 @@ const createStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   textArea: {
     ...TYPOGRAPHY.bodySmall,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.md,

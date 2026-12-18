@@ -18,6 +18,7 @@ import 'react-native-get-random-values'; // side-effect: installs global.crypto.
 import { sha256 } from 'js-sha256';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import * as Keychain from 'react-native-keychain';
+import { openOAuthLoopback } from './oauthLoopback';
 
 /** Must match the scheme registered in Info.plist / AndroidManifest. */
 export const MCP_OAUTH_REDIRECT_URI = 'offgrid://oauth/callback';
@@ -68,5 +69,6 @@ export const mcpOAuthNativeAdapters = {
   storage,
   crypto: cryptoAdapter,
   redirectUri: MCP_OAUTH_REDIRECT_URI,
+  openLoopback: () => openOAuthLoopback(MCP_OAUTH_REDIRECT_URI),
   clientName: 'Off Grid AI',
 };

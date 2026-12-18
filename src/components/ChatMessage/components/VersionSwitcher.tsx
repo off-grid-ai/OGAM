@@ -5,6 +5,7 @@ import { useTheme } from '../../../theme';
 import { AnimatedPressable } from '../../AnimatedPressable';
 import type { Message } from '../../../types';
 
+import { SPACING, TYPOGRAPHY } from '../../../constants';
 /** ‹ 2/3 › under a message that has versions (a retried answer, an edited question). Each version
  *  keeps the turns after it, so stepping to one brings its whole thread back. */
 export const VersionSwitcher: React.FC<{
@@ -45,7 +46,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   start: { alignSelf: 'flex-start' },
   end: { alignSelf: 'flex-end' },
-  step: { padding: 6 },
+  step: { padding: SPACING.sm },
   stepDisabled: { opacity: 0.35 },
-  count: { fontSize: 11 },
+  count: { ...TYPOGRAPHY.captionSmall },
 });

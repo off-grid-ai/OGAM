@@ -1,4 +1,5 @@
 jest.mock('react-native-get-random-values', () => ({}), { virtual: true });
+jest.mock('react-native-tcp-socket', () => ({ __esModule: true, default: { createServer: jest.fn() } }));
 jest.mock('react-native-inappbrowser-reborn', () => ({
   __esModule: true,
   default: { isAvailable: jest.fn(), openAuth: jest.fn() },

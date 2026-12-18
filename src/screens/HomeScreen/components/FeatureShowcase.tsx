@@ -20,7 +20,7 @@ import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { useTheme, useThemedStyles } from '../../../theme';
 import type { ThemeColors } from '../../../theme';
 import { cardSurface } from '../../../theme/surface';
-import { SPACING, TYPOGRAPHY } from '../../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../../constants';
 import { useWideLayout } from '../../../hooks/useWideLayout';
 import { boostPromoCopy } from '@offgrid/models';
 
@@ -640,7 +640,7 @@ const createStyles = (colors: ThemeColors) => ({
   pip: {
     width: 6,
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     // Darker than the dot field behind Home, so the row reads as pips (hand test 88).
     backgroundColor: colors.textMuted,
     opacity: 0.5,

@@ -11,6 +11,7 @@ import {
   Asset,
 } from 'react-native-image-picker';
 import {
+  keepLocalCopy,
   pick,
   types,
   isErrorWithCode,
@@ -148,6 +149,13 @@ export function useAttachments(setAlertState: (state: AlertState) => void, onBlo
       const file = result[0];
       if (!file) return;
       const fileName = file.name || 'document';
+      // A picture picked as a file is a photo all the same.
+      if (file.type?.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(fileName)) {
+        const [copy] = await keepLocalCopy({ files: [{ uri: file.uri, fileName }], destination: 'documentDirectory' });
+        const uri = copy.status === 'success' ? copy.localUri : file.uri;
+        addAttachments([{ uri, type: file.type ?? undefined, fileName }]);
+        return;
+      }
       if (!documentService.isSupported(fileName)) {
         setAlertState(
           showAlert(

@@ -505,7 +505,8 @@ class HardwareService {
   async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, opencl] = await Promise.all([this.getSoCInfo(), this.getOpenCLCapability()]);
-    return { hasNpu: HTP_ENABLED && soc.hasNPU, hasGpu: opencl.supported };
+    // The engine ships no kernel for the 8 Gen 1 generation's NPU (v69) or older flagships.
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && soc.qnnVariant !== '8gen1', hasGpu: opencl.supported };
   }
 
   async getOpenCLCapability(): Promise<{ supported: boolean; reason?: string }> {

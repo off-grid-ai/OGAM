@@ -1,6 +1,6 @@
 import { listRowStyle } from '../../components/ListGroup';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
 const createLayoutStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
@@ -72,7 +72,7 @@ const createLayoutStyles = (colors: ThemeColors) => ({
   },
   titleText: {
     flex: 1,
-    gap: 2,
+    gap: SPACING.xxs,
   },
   // Home is the app's front door, so its name is the large title (h1), as desktop's Home page header.
   // h1 (24 pt) at a regular weight: 300 read thin beside the pill (Mac, 2026-11-06), and a hand-sized
@@ -98,7 +98,7 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   modelCard: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     ...shadows.small,
   },
@@ -126,14 +126,14 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   remoteBadge: {
     backgroundColor: colors.surfaceLight,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: SPACING.xs,
-    paddingVertical: 2,
+    paddingVertical: SPACING.xxs,
   },
   modelCardMeta: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 3,
+    marginTop: SPACING.xs,
   },
   modelCardEmpty: {
     ...TYPOGRAPHY.h3,
@@ -142,7 +142,7 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   modelCardLoading: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.primary,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   ejectAllButton: {
     flexDirection: 'row' as const,
@@ -151,7 +151,7 @@ const createModelCardStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     gap: SPACING.sm,
     paddingVertical: SPACING.md,
     marginBottom: SPACING.lg,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -181,11 +181,11 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   galleryCardMeta: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   desktopCard: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginBottom: SPACING.md,
     borderWidth: 1,
@@ -207,7 +207,7 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   desktopBadge: {
     borderWidth: 1,
     borderColor: colors.primary,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: SPACING.sm,
     paddingVertical: 1,
   },
@@ -215,7 +215,7 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.metaSmall,
     color: colors.primary,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
   desktopCardBody: {
     ...TYPOGRAPHY.bodySmall,
@@ -312,7 +312,7 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   statsRow: {
     flexDirection: 'row' as const,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     ...shadows.small,
   },
@@ -343,8 +343,8 @@ const createPickerStyles = (colors: ThemeColors) => ({
   },
   modalContent: {
     backgroundColor: colors.background,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: RADIUS.xxl,
+    borderTopRightRadius: RADIUS.xxl,
     maxHeight: '70%' as const,
   },
   modalHeader: {
@@ -366,7 +366,7 @@ const createPickerStyles = (colors: ThemeColors) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
   },
@@ -383,12 +383,12 @@ const createPickerStyles = (colors: ThemeColors) => ({
   pickerItemMeta: {
     ...TYPOGRAPHY.h3,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   pickerItemMemory: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   pickerItemMemoryWarning: {
     color: colors.warning,
@@ -403,7 +403,7 @@ const createPickerStyles = (colors: ThemeColors) => ({
     justifyContent: 'center' as const,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: colors.border,
     gap: SPACING.sm,

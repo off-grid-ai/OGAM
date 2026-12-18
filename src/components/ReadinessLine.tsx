@@ -80,7 +80,7 @@ const createStyles = (colors: ThemeColors) => ({
     gap: SPACING.xs,
     marginBottom: SPACING.xs,
   },
-  icon: { marginTop: 2 },
+  icon: { marginTop: SPACING.xxs },
   line: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,

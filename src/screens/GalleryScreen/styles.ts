@@ -2,7 +2,7 @@ import { cardSurface } from '../../theme/surface';
 import { headerSurface } from '../../components/ScreenHeader';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 
 /** Light ink for controls over the black image viewer, in either theme. */
 export const VIEWER_INK = 'rgba(255,255,255,0.88)';
@@ -94,15 +94,15 @@ const createGridStyles = (colors: ThemeColors) => ({
   },
   genBannerInfo: { flex: 1 },
   genBannerTitle: { ...TYPOGRAPHY.body, color: colors.text, marginTop: 0 },
-  genBannerPrompt: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginTop: 2 },
+  genBannerPrompt: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginTop: SPACING.xxs },
   genProgressBar: {
     height: 4,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 2,
-    marginTop: 6,
+    borderRadius: RADIUS.xs,
+    marginTop: SPACING.sm,
     overflow: 'hidden' as const,
   },
-  genProgressFill: { height: '100%' as const, backgroundColor: colors.primary, borderRadius: 2 },
+  genProgressFill: { height: '100%' as const, backgroundColor: colors.primary, borderRadius: RADIUS.xs },
   genSteps: { ...TYPOGRAPHY.meta, color: colors.textMuted },
   genCancelButton: { padding: SPACING.sm - 2 },
   gridContainer: { paddingHorizontal: GRID_GUTTER, paddingTop: SPACING.md, paddingBottom: GRID_GUTTER },
@@ -142,7 +142,7 @@ const createGridStyles = (colors: ThemeColors) => ({
   checkbox: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
     borderColor: '#fff',
     backgroundColor: 'rgba(0, 0, 0, 0.3)',
@@ -208,8 +208,8 @@ const createViewerStyles = (colors: ThemeColors) => ({
   imageSheetActionDestructive: { color: colors.error },
   detailsContent: { padding: SPACING.lg },
   detailRow: { marginBottom: SPACING.sm + 2 },
-  detailLabel: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginBottom: 2 },
-  detailValue: { ...TYPOGRAPHY.body, color: colors.text, lineHeight: 20 },
+  detailLabel: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginBottom: SPACING.xxs },
+  detailValue: { ...TYPOGRAPHY.body, color: colors.text },
   detailsMetaRow: {
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,

@@ -9,10 +9,7 @@ import { selectHasProAccess } from '../../stores/proAccessSlice';
 import { useAppStore } from '../../stores';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import {
-  SPACING,
-  TYPOGRAPHY,
-} from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../constants';
 import { useOtherProduct } from '../../hooks/useOtherProduct';
 import { getPricingCopy } from '../../utils/proPricing';
 
@@ -103,7 +100,7 @@ export const ProUpsellBanner: React.FC<Props> = ({ trigger, onGetPro, onEnterKey
 
 const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   card: {
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     marginBottom: SPACING.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -118,10 +115,10 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     paddingBottom: SPACING.md,
   },
   titleRow: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: SPACING.xs },
-  logo: { width: 28, height: 28, borderRadius: 6, marginRight: SPACING.sm },
+  logo: { width: 28, height: 28, borderRadius: RADIUS.md, marginRight: SPACING.sm },
   headerText: { flex: 1, marginRight: SPACING.md },
   title: { ...TYPOGRAPHY.h2, color: colors.text },
-  desc: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, lineHeight: 18 },
+  desc: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   close: { padding: SPACING.xs, minWidth: 44, minHeight: 44, alignItems: 'center' as const },
   cta: { marginHorizontal: SPACING.lg, marginBottom: SPACING.md },
   linkRow: {

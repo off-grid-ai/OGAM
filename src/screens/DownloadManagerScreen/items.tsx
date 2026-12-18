@@ -218,7 +218,7 @@ export const ActiveDownloadCard: React.FC<ActiveDownloadCardProps> = ({
         item.modelType === 'tts'
           ? 'Voice'
           : item.modelType === 'stt'
-            ? 'Speech'
+            ? 'Transcription'
             : item.modelType === 'video'
               ? 'Video'
               : item.modelType === 'image'

@@ -1,17 +1,18 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginBottom: 2,
+    marginBottom: SPACING.xxs,
   },
   rippleRing: {
     position: 'absolute' as const,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
     borderColor: colors.primary,
     backgroundColor: 'transparent',
@@ -21,7 +22,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   button: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surfaceLight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -30,7 +31,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAsSend: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
   },
@@ -39,7 +40,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAudio: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.primary,
@@ -47,7 +48,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAsSendUnavailable: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surfaceLight,
     borderWidth: 1,
     borderColor: colors.border,
@@ -56,7 +57,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAsSendLoading: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -67,7 +68,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAsSendDownloading: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 2,
   },
@@ -82,7 +83,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAudioLoading: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -90,7 +91,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   buttonAudioTranscribing: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.info,
@@ -126,13 +127,13 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadingIndicator: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
   transcribingText: {
-    fontSize: 11,
+    ...TYPOGRAPHY.captionSmall,
     color: colors.info,
-    marginLeft: 6,
+    marginLeft: SPACING.sm,
   },
   micIcon: {
     alignItems: 'center' as const,
@@ -141,7 +142,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     width: 8,
     height: 12,
     backgroundColor: colors.primary,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
   },
   micBodyRecording: {
     backgroundColor: colors.surface,
@@ -156,8 +157,8 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     width: 12,
     height: 3,
     backgroundColor: colors.primary,
-    borderRadius: 1.5,
-    marginTop: 2,
+    borderRadius: RADIUS.full,
+    marginTop: SPACING.xxs,
   },
   unavailableSlash: {
     position: 'absolute' as const,
@@ -170,15 +171,14 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     position: 'absolute' as const,
     right: 50,
     maxWidth: 240,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
   },
   partialResultText: {
+    ...TYPOGRAPHY.caption,
     color: colors.text,
-    fontSize: 12,
-    lineHeight: 16,
   },
   /** Words still a guess: lighter, until their slice settles. */
   partialResultInterim: {

@@ -24,6 +24,28 @@ public enum SealedVault {
   }
 
   public static func open(sealed: Data, key: Data) throws -> [VaultRecord] {
+    try json(sealed: sealed, key: key).compactMap(VaultRecord.init(json:))
+  }
+
+  /// The vault's records in the app's own shape, with the logins waiting in the inbox laid over them:
+  /// for one item, the later copy wins. An inbox file that does not open with this key is left out.
+  public static func records(vault: Data, inbox: [Data], keyBase64: String) throws -> [[String: Any]] {
+    guard let key = Data(base64Encoded: keyBase64) else { throw SealedVaultError.wrongKeyLength }
+    var byId: [String: [String: Any]] = [:]
+    let waiting = inbox.flatMap { (try? json(sealed: $0, key: key)) ?? [] }
+    for case let record as [String: Any] in try json(sealed: vault, key: key) + waiting {
+      guard let id = record["id"] as? String else { continue }
+      if let held = byId[id], modifiedAt(held) >= modifiedAt(record) { continue }
+      byId[id] = record
+    }
+    return Array(byId.values)
+  }
+
+  static func modifiedAt(_ record: [String: Any]) -> Double {
+    (record["modifiedAt"] as? NSNumber)?.doubleValue ?? 0
+  }
+
+  private static func json(sealed: Data, key: Data) throws -> [Any] {
     guard key.count == keyBytes else { throw SealedVaultError.wrongKeyLength }
     guard
       let envelope = try? JSONSerialization.jsonObject(with: sealed) as? [String: Any],
@@ -45,6 +67,23 @@ public enum SealedVault {
       body["v"] as? Int == 1,
       let records = body["records"] as? [Any]
     else { throw SealedVaultError.malformed }
-    return records.compactMap(VaultRecord.init(json:))
+    return records
+  }
+
+  /// The same format the other way: what the extension saved, for the app to take in (VaultInboxEntry).
+  public static func seal(records: [[String: Any]], keyBase64: String) throws -> Data {
+    guard let key = Data(base64Encoded: keyBase64), key.count == keyBytes else {
+      throw SealedVaultError.wrongKeyLength
+    }
+    let body = try JSONSerialization.data(withJSONObject: ["v": 1, "records": records])
+    guard
+      let sealed: (authenticatedCipherText: [UInt8], nonce: [UInt8]) =
+        Sodium().secretBox.seal(message: Array(body), secretKey: Array(key))
+    else { throw SealedVaultError.malformed }
+    return try JSONSerialization.data(withJSONObject: [
+      "v": 1,
+      "nonce": Data(sealed.nonce).base64EncodedString(),
+      "box": Data(sealed.authenticatedCipherText).base64EncodedString(),
+    ])
   }
 }

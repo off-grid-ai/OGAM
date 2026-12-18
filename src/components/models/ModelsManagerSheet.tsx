@@ -8,7 +8,7 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { ListGroup } from '../ListGroup';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { useResidentRows, ejectResident, type ModelRowLabels, type ModelRowType } from './useResidentRows';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
@@ -32,7 +32,7 @@ const ROWS: RowDef[] = [
   { type: 'image', icon: 'image', label: 'Image' },
   { type: 'video', icon: 'video', label: 'Video' },
   { type: 'voice', icon: 'volume-2', label: 'Voice' },
-  { type: 'speech', icon: 'mic', label: 'Speech' },
+  { type: 'speech', icon: 'mic', label: 'Transcription' },
   { type: 'search', icon: 'search', label: 'Search' },
 ];
 
@@ -285,7 +285,7 @@ const createStyles = (colors: ThemeColors) => ({
   ramChip: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: SPACING.xs,
     paddingVertical: 1,
   },

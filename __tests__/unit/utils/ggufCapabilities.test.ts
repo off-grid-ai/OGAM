@@ -30,6 +30,10 @@ describe('predictGgufCapabilities (pure)', () => {
       .toMatchObject({ tools: true, thinking: false });
   });
 
+  it('the model the app picks for a phone (LFM3-VL) predicts tools before it loads', () => {
+    expect(predictGgufCapabilities({ id: 'LiquidAI/LFM3-VL-2B-GGUF', fileName: 'LFM3-VL-2B-Q4_K_M.gguf' }).tools).toBe(true);
+  });
+
   it('an unknown name promises nothing (conservative: affordances appear on load, as today)', () => {
     expect(predictGgufCapabilities({ id: 'm', name: 'Test Model', fileName: 'ggml-small.gguf' }))
       .toEqual({ tools: false, thinking: false, vision: false });

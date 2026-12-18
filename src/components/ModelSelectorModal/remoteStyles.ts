@@ -1,5 +1,5 @@
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY } from '../../constants';
+import { TYPOGRAPHY, RADIUS, SPACING } from '../../constants';
 
 export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // Remote tab styles
@@ -8,11 +8,11 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    marginTop: 16,
-    gap: 8,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    borderRadius: RADIUS.lg,
+    marginTop: SPACING.lg,
+    gap: SPACING.sm,
   },
   addButtonText: {
     ...TYPOGRAPHY.body,
@@ -23,10 +23,10 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    marginTop: 12,
-    gap: 8,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    marginTop: SPACING.md,
+    gap: SPACING.sm,
   },
   addServerButtonText: {
     ...TYPOGRAPHY.body,
@@ -34,9 +34,9 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
     fontWeight: '500' as const,
   },
   remoteModelsContainer: {
-    marginTop: 8,
-    marginLeft: 16,
-    paddingLeft: 12,
+    marginTop: SPACING.sm,
+    marginLeft: SPACING.lg,
+    paddingLeft: SPACING.md,
     borderLeftWidth: 2,
     borderLeftColor: colors.surfaceLight,
   },
@@ -44,7 +44,7 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
   },
   remoteModelName: {
     ...TYPOGRAPHY.bodySmall,
@@ -53,12 +53,12 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
   },
   capabilityBadges: {
     flexDirection: 'row' as const,
-    gap: 4,
+    gap: SPACING.xs,
   },
   capabilityBadge: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.surfaceLight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -66,7 +66,7 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
   moreModelsText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 4,
+    marginTop: SPACING.xs,
   },
   statusText: {
     ...TYPOGRAPHY.bodySmall,
@@ -83,9 +83,9 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
   sectionHeaderRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
-    marginTop: 16,
-    marginBottom: 8,
+    gap: SPACING.sm,
+    marginTop: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   remoteBadge: {
     ...TYPOGRAPHY.bodySmall,
@@ -102,7 +102,7 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
   checkmarkRemote: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.warning,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -111,41 +111,39 @@ export const createRemoteStyles = (colors: ThemeColors, _shadows: ThemeShadows) 
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: `${colors.warning}20`,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    gap: 4,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.sm,
+    gap: SPACING.xs,
   },
   thinkingBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     backgroundColor: '#8B5CF620',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    gap: 4,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.sm,
+    gap: SPACING.xs,
   },
   thinkingBadgeText: {
-    ...TYPOGRAPHY.bodySmall,
-    fontSize: 10,
+    ...TYPOGRAPHY.captionSmall,
     color: '#8B5CF6',
   },
   switchModelRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'space-between' as const,
-    marginBottom: 4,
+    marginBottom: SPACING.xs,
   },
   addServerInline: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 4,
-    paddingVertical: 4,
-    paddingLeft: 8,
+    gap: SPACING.xs,
+    paddingVertical: SPACING.xs,
+    paddingLeft: SPACING.sm,
   },
   addServerInlineText: {
-    ...TYPOGRAPHY.body,
-    fontSize: 13,
+    ...TYPOGRAPHY.bodySmall,
     color: colors.primary,
   },
 });

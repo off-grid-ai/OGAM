@@ -159,6 +159,7 @@ export function keychainModule() {
     ACCESSIBLE: {
       AFTER_FIRST_UNLOCK: 'AfterFirstUnlock',
       WHEN_UNLOCKED: 'AccessibleWhenUnlocked',
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly',
       WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'AccessibleWhenPasscodeSetThisDeviceOnly',
     },
     ACCESS_CONTROL: { BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'BiometryAnyOrDevicePasscode' },

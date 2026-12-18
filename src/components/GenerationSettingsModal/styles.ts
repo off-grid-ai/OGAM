@@ -1,7 +1,7 @@
 import { cardSurface } from '../../theme/surface';
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
 
 const createLayoutStyles = (_colors: ThemeColors) => ({
   flex1: {
@@ -26,9 +26,9 @@ const createStatsStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.surface,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    gap: 6,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.sm,
     flexWrap: 'wrap' as const,
   },
   statsLabel: {
@@ -63,7 +63,7 @@ export const createAccordionStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1,
+    letterSpacing: TRACKING.wider,
   },
   // Glass like every card (Mac, 2026-11-06).
   sectionCard: {
@@ -75,7 +75,7 @@ export const createAccordionStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.label,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 1,
+    letterSpacing: TRACKING.wider,
     marginTop: SPACING.xl,
     marginBottom: SPACING.md,
   },
@@ -104,13 +104,12 @@ const createSliderStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   /** A text field in a settings card: the same filled box the system prompt uses. */
   settingInput: {
     ...TYPOGRAPHY.bodySmall,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: SPACING.md,
@@ -123,7 +122,6 @@ const createSliderStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.warning,
     marginTop: SPACING.xs,
-    lineHeight: 18,
   },
   slider: {
     width: '100%' as const,
@@ -139,10 +137,10 @@ const createSliderStyles = (colors: ThemeColors) => ({
     color: colors.textMuted,
   },
   clearCacheButton: {
-    marginTop: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 6,
+    marginTop: SPACING.sm,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.md,
   },
 });
 
@@ -190,9 +188,9 @@ const createActionStyles = (colors: ThemeColors) => ({
   remoteNotice: {
     flexDirection: 'row' as const,
     alignItems: 'flex-start' as const,
-    gap: 6,
+    gap: SPACING.sm,
     backgroundColor: colors.surface,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: SPACING.sm,
     marginBottom: SPACING.sm,
   },
@@ -210,7 +208,7 @@ const createModelPickerStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
     justifyContent: 'space-between' as const,
     backgroundColor: colors.background,
     padding: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: SPACING.sm,
@@ -221,7 +219,7 @@ const createModelPickerStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
   modelPickerLabel: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginBottom: 2,
+    marginBottom: SPACING.xxs,
   },
   modelPickerValue: {
     ...TYPOGRAPHY.bodySmall,
@@ -230,7 +228,7 @@ const createModelPickerStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
   },
   modelPickerList: {
     backgroundColor: colors.background,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: SPACING.md,
@@ -254,10 +252,10 @@ const createModelPickerStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
   modelPickerItemDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   noModelsText: {
-    padding: 14,
+    padding: SPACING.lg,
     ...TYPOGRAPHY.h3,
     color: colors.textMuted,
     textAlign: 'center' as const,
@@ -286,7 +284,6 @@ const createToggleStyles = (colors: ThemeColors) => ({
   modeToggleDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
   },
   modeToggleButtons: {
     flexDirection: 'row' as const,
@@ -296,7 +293,7 @@ const createToggleStyles = (colors: ThemeColors) => ({
     flex: 1,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent',
     alignItems: 'center' as const,
     borderWidth: 1,
@@ -333,7 +330,7 @@ const createToggleStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
 });
 

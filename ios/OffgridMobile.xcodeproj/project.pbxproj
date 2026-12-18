@@ -82,6 +82,9 @@
 		EB41087B1C40046EAC95BB6F /* BundledModelModule.m in Sources */ = {isa = PBXBuildFile; fileRef = B8E8AC374FAA1BD8E46EE112 /* BundledModelModule.m */; };
 		F74E27F257BAB3006FC9D739 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 89A9465C6CE2C9FA4CF5E01B /* Foundation.framework */; };
 		FBCDAAF69C9B11676C4A9313 /* AutofillIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F477FC6842F27CCF68F95F /* AutofillIdentity.swift */; };
+		7A11C0DE0000000000000101 /* VaultHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000001 /* VaultHold.swift */; };
+		7A11C0DE0000000000000102 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000002 /* OneTimeCode.swift */; };
+		7A11C0DE0000000000000103 /* SavedLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0000000000000003 /* SavedLogin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -221,6 +224,9 @@
 		E128E389D88A6DBE6DC9C690 /* VaultAutofillModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = VaultAutofillModule.m; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F4AB17428B51D1BDF0F5237C /* SealedVault.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SealedVault.swift; sourceTree = "<group>"; };
+		7A11C0DE0000000000000001 /* VaultHold.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultHold.swift; sourceTree = "<group>"; };
+		7A11C0DE0000000000000002 /* OneTimeCode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OneTimeCode.swift; sourceTree = "<group>"; };
+		7A11C0DE0000000000000003 /* SavedLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SavedLogin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -456,6 +462,9 @@
 				DB8E0A6151D28CE0E80A8BA5 /* SiteMatch.swift */,
 				02F477FC6842F27CCF68F95F /* AutofillIdentity.swift */,
 				F4AB17428B51D1BDF0F5237C /* SealedVault.swift */,
+				7A11C0DE0000000000000001 /* VaultHold.swift */,
+				7A11C0DE0000000000000002 /* OneTimeCode.swift */,
+				7A11C0DE0000000000000003 /* SavedLogin.swift */,
 			);
 			name = VaultAutofillCore;
 			path = VaultAutofillCore/Sources/VaultAutofillCore;
@@ -826,6 +835,9 @@
 				AFF970BF907BFBA273707845 /* SiteMatch.swift in Sources */,
 				2C22987D442B3260B12CAD02 /* AutofillIdentity.swift in Sources */,
 				8391896C6F5B237EA8CF10E5 /* SealedVault.swift in Sources */,
+				7A11C0DE0000000000000103 /* SavedLogin.swift in Sources */,
+				7A11C0DE0000000000000102 /* OneTimeCode.swift in Sources */,
+				7A11C0DE0000000000000101 /* VaultHold.swift in Sources */,
 				A1D8F8E9D845B3F5C0A72570 /* CredentialIdentitySync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

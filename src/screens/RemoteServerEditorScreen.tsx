@@ -1,5 +1,6 @@
+import { t } from '@offgrid/i18n';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Text, TextInput, View } from 'react-native';
 import { ScrollView } from '../components/ScrollView';
 import { TouchableOpacity } from '../components/Touchable';
 import { AliveScreen } from '../components/AliveScreen';
@@ -8,6 +9,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { AppSwitch } from '../components/AppSwitch';
 import { Button } from '../components/Button';
 import {
   CustomAlert,
@@ -22,7 +24,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { useRemoteServerForm } from '../components/RemoteServerEditor/useRemoteServerForm';
 import { RemoteModelField } from '../components/RemoteServerEditor/RemoteModelField';
 import { createStyles } from '../components/RemoteServerEditor/styles';
-import { BOOST_SERVER } from '@offgrid/models';
+import { BOOST_SAVING, BOOST_SERVER, CLOUD_MODEL_SERVERS, cloudModelServer } from '@offgrid/models';
 import { useOpenBoost } from '../hooks/useOpenBoost';
 import type { RemoteModel } from '../types';
 
@@ -64,6 +66,7 @@ export const RemoteServerEditorScreen: React.FC = () => {
     visible: true,
     onClose: close,
   });
+  const cloud = cloudModelServer(form.endpoint);
   const needsKey = route.params?.needsKey === true || boost;
   const [boostOffline, setBoostOffline] = useState(false);
   const openBoost = useOpenBoost('remote_servers', () => setBoostOffline(true));
@@ -111,6 +114,37 @@ export const RemoteServerEditorScreen: React.FC = () => {
         style={styles.container}
         contentContainerStyle={styles.content}
       >
+        {!server && !boost && !needsKey ? (
+          <>
+            <Text style={styles.label}>Use a cloud model with your own key</Text>
+            <View style={styles.cloudRow}>
+              {/* Our own cloud leads, with what it saves next to the others. */}
+              <Button
+                title={`${BOOST_SERVER.name} · ${BOOST_SAVING}`}
+                size="small"
+                variant="primary"
+                testID="server-cloud-boost"
+                onPress={() => navigation.replace('RemoteServerEditor', { preset: 'boost' })}
+              />
+              {CLOUD_MODEL_SERVERS.map(option => (
+                <Button
+                  key={option.id}
+                  title={option.name}
+                  size="small"
+                  variant={cloud?.id === option.id ? 'primary' : 'outline'}
+                  accessibilityState={{ selected: cloud?.id === option.id }}
+                  testID={`server-cloud-${option.id}`}
+                  onPress={() => {
+                    form.setName(option.name);
+                    form.setEndpoint(option.endpoint);
+                    apiKeyInput.current?.focus();
+                  }}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
         <Text style={styles.label}>Server name</Text>
         <TextInput
           testID="server-name"
@@ -139,7 +173,15 @@ export const RemoteServerEditorScreen: React.FC = () => {
         {form.errors.endpoint ? (
           <Text style={styles.errorText}>{form.errors.endpoint}</Text>
         ) : null}
-        {form.isPublicNetwork ? (
+        {cloud ? (
+          <Text style={styles.helperText} testID="server-cloud-line">
+            {t('Your prompts, images and audio go to {0}.', cloud.name)}
+          </Text>
+        ) : form.isPublicNetwork && form.trusted ? (
+          <Text style={styles.helperText} testID="server-trusted-line">
+            Trusted connection. Requests go to {form.host} as you set it up.
+          </Text>
+        ) : form.isPublicNetwork ? (
           <View style={styles.warningContainer}>
             <Icon name="alert-triangle" size={13} color={theme.colors.error} />
             <Text style={styles.warningText}>
@@ -152,9 +194,25 @@ export const RemoteServerEditorScreen: React.FC = () => {
             A server on your network keeps requests between your devices.
           </Text>
         )}
+        {form.isPublicNetwork && form.host && !cloud ? (
+          <View style={styles.trustRow}>
+            <View style={styles.trustWords}>
+              <Text style={styles.trustTitle}>I trust this connection</Text>
+              <Text style={styles.trustLine}>
+                For your own VPN or server. Counts for {form.host} only.
+              </Text>
+            </View>
+            <AppSwitch
+              testID="server-trust"
+              accessibilityLabel="I trust this connection"
+              value={form.trusted}
+              onValueChange={form.setTrusted}
+            />
+          </View>
+        ) : null}
 
         <Text style={styles.label}>
-          {needsKey ? 'API key' : 'API key (optional)'}
+          {needsKey || cloud ? 'API key' : 'API key (optional)'}
         </Text>
         {boost ? (
           <View style={styles.boostKeyRow}>
@@ -174,6 +232,19 @@ export const RemoteServerEditorScreen: React.FC = () => {
               }}
               accessibilityRole="link"
               testID="server-boost-get-key"
+            >
+              <Text style={styles.boostKeyLink}>Get a key</Text>
+            </TouchableOpacity>
+          </View>
+        ) : cloud ? (
+          <View style={styles.boostKeyRow}>
+            <Text style={[styles.helperText, styles.boostKeyLine]}>
+              {t('Paste the key from your {0} account.', cloud.name)}
+            </Text>
+            <TouchableOpacity
+              onPress={() => { Linking.openURL(cloud.keyPage).catch(() => undefined); }}
+              accessibilityRole="link"
+              testID="server-cloud-get-key"
             >
               <Text style={styles.boostKeyLink}>Get a key</Text>
             </TouchableOpacity>

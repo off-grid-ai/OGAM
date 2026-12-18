@@ -1,0 +1,67 @@
+diff --git a/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift b/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
+index 05304e1..6e0bd16 100644
+--- a/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
++++ b/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
+@@ -13,11 +13,17 @@ import React
+ 
+ public class PickerBase: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+   let promiseWrapper = PromiseWrapper()
++  private weak var shownPicker: UIDocumentPickerViewController?
+ 
+   @MainActor
+   @objc public func present(optionsDict: NSDictionary,
+                            resolve: @escaping RCTPromiseResolveBlock,
+                            reject: @escaping RCTPromiseRejectBlock) {
++    // A picker that is not on screen can never settle its promise. Left pending, it refused every later
++    // pick until the app was restarted.
++    if promiseWrapper.isPending && shownPicker?.presentingViewController == nil {
++      promiseWrapper.rejectAsUserCancelledOperation()
++    }
+     guard promiseWrapper.trySetPromiseRejectingIncoming(resolve, rejecter: reject) else {
+       return
+     }
+@@ -42,10 +48,28 @@ public class PickerBase: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentat
+     documentPicker.delegate = self
+     documentPicker.presentationController?.delegate = self
+ 
+-    if let viewController = RCTPresentedViewController() {
+-      viewController.present(documentPicker, animated: true, completion: nil)
+-    } else {
++    shownPicker = documentPicker
++    show(documentPicker, attemptsLeft: 20)
++  }
++
++  /// iOS silently drops a present() made while another sheet is still closing (the menu the pick was
++  /// chosen from), so wait for that to finish.
++  @MainActor
++  private func show(_ documentPicker: UIDocumentPickerViewController, attemptsLeft: Int) {
++    guard let viewController = RCTPresentedViewController() else {
+       promiseWrapper.takeCallbacks()?.reject("RCTPresentedViewController was nil", withCode: "NULL_PRESENTER", withError: nil)
++      return
++    }
++    if !viewController.isBeingDismissed && !viewController.isBeingPresented {
++      viewController.present(documentPicker, animated: true, completion: nil)
++      if documentPicker.presentingViewController != nil { return }
++    }
++    guard attemptsLeft > 0 else {
++      promiseWrapper.takeCallbacks()?.reject("The file picker could not be shown", withCode: "NULL_PRESENTER", withError: nil)
++      return
++    }
++    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
++      show(documentPicker, attemptsLeft: attemptsLeft - 1)
+     }
+   }
+ 
+diff --git a/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift b/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift
+index 0e65936..d91981e 100644
+--- a/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift
++++ b/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift
+@@ -64,6 +64,8 @@ final class PromiseWrapper {
+ 
+   private let ASYNC_OP_IN_PROGRESS = "ASYNC_OP_IN_PROGRESS"
+ 
++  var isPending: Bool { callbacks != nil }
++
+   func trySetPromiseRejectingIncoming(_ resolve: @escaping RCTPromiseResolveBlock,
+                                       rejecter reject: @escaping RCTPromiseRejectBlock,
+                                       fromCallSite callsite: String = #function) -> Bool {

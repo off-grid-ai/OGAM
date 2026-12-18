@@ -4,7 +4,14 @@
 import { create } from 'zustand';
 import type { SetupAsk } from '@offgrid/self-setup';
 
-interface PendingSetupAsk extends SetupAsk {
+/** A question on a card in the open chat. A file change carries its lines and its own words. */
+interface PhoneAsk extends SetupAsk {
+  diff?: string;
+  yes?: string;
+  icon?: string;
+}
+
+interface PendingSetupAsk extends PhoneAsk {
   id: string;
 }
 
@@ -17,8 +24,8 @@ export const useSetupAsks = create<SetupAskState>(() => ({ asks: [] }));
 const waiting = new Map<string, (yes: boolean) => void>();
 let nextId = 0;
 
-/** Show the card and wait for the person's answer: true is Set it up. */
-export function askOnPhone(ask: SetupAsk): Promise<boolean> {
+/** Show the card and wait for the person's answer: true is yes. */
+export function askOnPhone(ask: PhoneAsk): Promise<boolean> {
   nextId += 1;
   const id = `setup-${Date.now()}-${nextId}`;
   return new Promise<boolean>(resolve => {

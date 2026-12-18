@@ -8,7 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 import { AnimatedListItem } from '../components/AnimatedListItem';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { GITHUB_URL } from '../utils/sharePrompt';
@@ -83,7 +83,7 @@ export const AboutScreen: React.FC = () => {
 };
 
 const staticStyles = StyleSheet.create({
-  appIcon: { width: 72, height: 72, borderRadius: 16, marginBottom: SPACING.md },
+  appIcon: { width: 72, height: 72, borderRadius: RADIUS.xl, marginBottom: SPACING.md },
 });
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
@@ -125,7 +125,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 22,
     paddingHorizontal: SPACING.md,
   },
   // One surface with hairlines (theme/surface), like every list.
@@ -145,13 +144,13 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   navItemIcon: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     marginRight: SPACING.md,
   },
   navItemContent: { flex: 1 },
   navItemTitle: { ...TYPOGRAPHY.body, color: colors.text },
-  navItemDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: 2 },
+  navItemDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.xxs },
   wednesdayLogo: { width: 24, height: 24, resizeMode: 'contain' as const },
 });

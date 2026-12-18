@@ -215,7 +215,12 @@ class ModelManager {
   }
 
   private async cleanupCancelledTextArtifacts(ctx: Extract<BackgroundDownloadContext, { file: ModelFile }>): Promise<void> {
-    const cleanupTargets = [ctx.localPath, ctx.mmProjLocalPath].filter((path): path is string => !!path);
+    // Another size of the same model on this phone reads the same vision file: it stays.
+    const projector = ctx.mmProjLocalPath;
+    const shared = !!projector && (await this.getDownloadedModels()).some(
+      model => model.engine === 'llama' && model.mmProjPath === projector,
+    );
+    const cleanupTargets = [ctx.localPath, shared ? null : projector].filter((path): path is string => !!path);
 
     await Promise.all(cleanupTargets.map(async targetPath => {
       try {

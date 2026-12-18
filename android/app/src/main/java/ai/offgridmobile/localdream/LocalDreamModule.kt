@@ -480,6 +480,14 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
     }
 
     private fun buildStartFailure(timeoutMs: Long): StartResult {
+        // Some Android versions let people take the Network permission away. The image engine answers this app
+        // over the phone's own loopback address, which Android then refuses too. Nothing leaves the phone.
+        if (reactApplicationContext.checkSelfPermission(android.Manifest.permission.INTERNET) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return StartResult(false,
+                "The image engine needs the Network permission to talk to this app on the phone. " +
+                "Turn it on for Off Grid AI in Android settings. Your pictures stay on the phone.")
+        }
         val alive = serverProcess?.isAlive == true
         if (alive) {
             return StartResult(false,
@@ -696,13 +704,14 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
     private sealed class SseParseResult {
         data class Complete(val data: JSONObject) : SseParseResult()
         object Cancelled : SseParseResult()
-        object NoResult : SseParseResult()
+        data class NoResult(val reason: String) : SseParseResult()
     }
 
     private suspend fun parseSseStream(
         connection: HttpURLConnection, body: JSONObject,
     ): SseParseResult {
         var completeData: JSONObject? = null
+        var errorMessage = ""
         var currentEventType = ""
 
         BufferedReader(InputStreamReader(connection.inputStream)).use { reader ->
@@ -722,6 +731,8 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
                     when (data.optString("type", currentEventType)) {
                         "progress" -> handleProgressEvent(data, body)
                         "complete" -> completeData = data
+                        // The engine's own reason ("out of memory", an unsupported size), not just "it stopped".
+                        "error" -> errorMessage = data.optString("message").ifEmpty { data.optString("error") }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to parse SSE data: ${e.message}")
@@ -731,7 +742,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         }
 
         if (generationCancelled.get()) return SseParseResult.Cancelled
-        return if (completeData != null) SseParseResult.Complete(completeData!!) else SseParseResult.NoResult
+        return if (completeData != null) SseParseResult.Complete(completeData!!) else SseParseResult.NoResult(errorMessage)
     }
 
     private fun buildFinalResult(completeData: JSONObject): WritableMap {
@@ -824,7 +835,8 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
                 when (val result = parseSseStream(connection, body)) {
                     is SseParseResult.Complete -> safeResolve(promise, buildFinalResult(result.data))
                     is SseParseResult.Cancelled -> safeReject(promise, "CANCELLED", "Generation cancelled")
-                    is SseParseResult.NoResult -> safeReject(promise, "NO_RESULT", "Server did not return a complete event")
+                    is SseParseResult.NoResult -> safeReject(promise, "NO_RESULT",
+                        result.reason.ifEmpty { "Server did not return a complete event" })
                 }
             } catch (e: java.io.EOFException) {
                 handleEofException(e, promise)

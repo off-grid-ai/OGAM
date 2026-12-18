@@ -1,6 +1,6 @@
 import { cardSurface } from '../../theme/surface';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../../constants';
 import { createAccordionStyles } from '../../components/GenerationSettingsModal/styles';
 
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
@@ -33,18 +33,17 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
   },
   settingHelp: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   textArea: {
     ...TYPOGRAPHY.bodySmall,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.md,
@@ -65,14 +64,12 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   toggleDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 18,
+    marginTop: SPACING.xxs,
   },
   // An example under its switch, inline: a grey box here read as a card inside the card (hand test 72).
   toggleNote: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    lineHeight: 18,
     marginBottom: SPACING.lg,
   },
   sliderSection: {
@@ -93,13 +90,11 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     marginBottom: SPACING.sm,
-    lineHeight: 18,
   },
   warningText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.warning,
     marginTop: SPACING.xs,
-    lineHeight: 18,
   },
   slider: { width: '100%' as const, height: 40 },
   strategyButtons: {
@@ -110,13 +105,12 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   settingSection: { marginTop: SPACING.lg },
   // Space between two cards on one tab, so they do not stack as one (hand test 72).
   sectionGap: { marginTop: SPACING.md },
-  footnote: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, lineHeight: 18, marginTop: SPACING.sm, marginHorizontal: SPACING.xs },
+  footnote: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.sm, marginHorizontal: SPACING.xs },
   settingLabel: { ...TYPOGRAPHY.body, color: colors.text, marginBottom: SPACING.xs },
   settingDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    lineHeight: 18,
   },
   buttonRow: { flexDirection: 'row' as const, gap: SPACING.sm },
   systemPromptContainer: {
@@ -144,7 +138,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
   resetButton: {
     alignSelf: 'center' as const,
@@ -152,7 +146,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   clearCacheRow: {
     justifyContent: 'center' as const,
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
   },
   clearCacheText: {
     color: colors.primary,

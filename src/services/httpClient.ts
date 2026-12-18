@@ -9,6 +9,7 @@ import logger from '../utils/logger';
 import { createSSELineProcessor } from './httpClientSSE';
 import { isCredentialTransportDowngrade } from './remoteTransportPolicy';
 import { onAbort } from '../utils/abortSignal';
+import { completionAsStreamEvent, RefusedFields } from '@offgrid/models';
 
 export {
   parseOpenAIMessage,
@@ -68,6 +69,48 @@ export function remoteHttpErrorMessage(body: string, status: number): string {
     message = body.trim();
   }
   return (message || `Remote server returned HTTP ${status}`).slice(0, 500);
+}
+
+/** A server's own refusal, kept whole so the request can be adapted to it. */
+class RemoteHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly body: string) {
+    super(message);
+    this.name = 'RemoteHttpError';
+  }
+}
+
+const refusedFields = new RefusedFields();
+
+/** A server that was tested or saved again may take what it refused before. */
+export function forgetRefusedFields(endpoint: string): void {
+  refusedFields.forget(endpoint);
+}
+
+/**
+ * Send a chat request the way this model takes it: when the server refuses one of the fields that tune a
+ * reply (an unknown `top_p`, tools or thinking on a model without them), send the same message without it.
+ * A refusal comes before the first word, so nothing is ever said twice.
+ */
+export async function sendAdapted(
+  target: { endpoint: string; modelId: string },
+  body: Record<string, unknown>,
+  send: (body: Record<string, unknown>) => Promise<void>,
+): Promise<void> {
+  const key = `${target.endpoint}\n${target.modelId}`;
+  let next = refusedFields.prepare(key, body);
+  for (;;) {
+    try {
+      return await send(next);
+    } catch (error) {
+      const adapted = error instanceof RemoteHttpError
+        ? refusedFields.learn(key, next, { status: error.status, text: error.body })
+        : null;
+      if (!adapted) throw error;
+      logger.log(`[HttpClient] The server refused part of the request; sending it again without: ${
+        Object.keys(next).filter(field => !(field in adapted)).join(', ')}`);
+      next = adapted;
+    }
+  }
 }
 
 function rejectCredentialDowngrade(input: {
@@ -216,7 +259,11 @@ export async function createStreamingRequest(
 
     // Track processed length for incremental parsing
     let processedLength = 0;
-    const sseProcessor = createSSELineProcessor(onEvent);
+    let events = 0;
+    const sseProcessor = createSSELineProcessor(event => {
+      events += 1;
+      onEvent(event);
+    });
 
     xhr.onreadystatechange = () => {
       if (xhr.readyState === 4) {
@@ -244,6 +291,9 @@ export async function createStreamingRequest(
               sseProcessor.process(newData);
             }
             sseProcessor.flush();
+            // A server that ignores `stream` sends the whole answer as one JSON document.
+            const whole = events === 0 ? completionAsStreamEvent(responseText) : null;
+            if (whole) onEvent({ data: JSON.stringify(whole) });
             resolve();
           } catch (err) {
             reject(err);
@@ -253,9 +303,7 @@ export async function createStreamingRequest(
           // (e.g. llama.cpp's "failed to parse grammar") is what tells you what to fix.
           const detail = remoteHttpErrorMessage(xhr.responseText, xhr.status);
           logger.error(`[HttpClient] HTTP ${xhr.status}: ${detail}`);
-          reject(
-            new Error(detail),
-          );
+          reject(new RemoteHttpError(detail, xhr.status, xhr.responseText));
         }
       }
     };
@@ -467,7 +515,5 @@ function completeNDJSONRequest({
   }
   const detail = remoteHttpErrorMessage(xhr.responseText, xhr.status);
   logger.error(`[HttpClient] HTTP ${xhr.status}: ${detail}`);
-  reject(
-    new Error(detail),
-  );
+  reject(new RemoteHttpError(detail, xhr.status, xhr.responseText));
 }

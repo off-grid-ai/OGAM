@@ -585,7 +585,7 @@ describe('ChatInput', () => {
       expect(result.queryByTestId('attach-photo')).toBeNull();
     });
 
-    it("a model that can't see photos offers Photo and Document, and Photo says why", () => {
+    it("a model that can't see photos offers Photo, Document and Folder, and Photo says why", () => {
       const result = render(
         <ChatInput {...defaultProps} supportsVision={false} />
       );
@@ -632,7 +632,7 @@ describe('ChatInput', () => {
       const shown = () => sheet.mock.calls[0][0];
       const tapRow = (label: string) => sheet.mock.calls[0][1](shown().options.indexOf(label));
 
-      it('a model that sees photos offers Take photo, Choose photo and Document in one sheet', async () => {
+      it('a model that sees photos offers Take photo, Choose photo, Document and Folder in one sheet', async () => {
         const { launchImageLibrary } = require('react-native-image-picker');
         launchImageLibrary.mockResolvedValue({
           assets: [{ uri: 'file:///chosen.jpg', type: 'image/jpeg', width: 800, height: 600 }],
@@ -640,7 +640,7 @@ describe('ChatInput', () => {
         const result = render(<ChatInput {...defaultProps} supportsVision={true} />);
         fireEvent.press(result.getByTestId('attach-button'));
 
-        expect(shown().options).toEqual(['Take photo', 'Choose photo', 'Document', 'Cancel']);
+        expect(shown().options).toEqual(['Take photo', 'Choose photo', 'Document', 'Folder', 'Cancel']);
         await act(async () => { tapRow('Choose photo'); });
         await waitFor(() => expect(result.queryByTestId('attachments-container')).toBeTruthy());
         expect(sheet).toHaveBeenCalledTimes(1);
@@ -661,12 +661,12 @@ describe('ChatInput', () => {
         expect(mockPick).toHaveBeenCalled();
       });
 
-      it("a model that can't see photos offers Photo and Document, and Photo says why", async () => {
+      it("a model that can't see photos offers Photo, Document and Folder, and Photo says why", async () => {
         const result = render(<ChatInput {...defaultProps} supportsVision={false} />);
         fireEvent.press(result.getByTestId('attach-button'));
 
-        expect(shown().options).toEqual(['Photo', 'Document', 'Cancel']);
-        expect(shown().cancelButtonIndex).toBe(2);
+        expect(shown().options).toEqual(['Photo', 'Document', 'Folder', 'Cancel']);
+        expect(shown().cancelButtonIndex).toBe(3);
         await act(async () => { tapRow('Photo'); });
         expect(result.getByText('Needs a model that can see pictures.')).toBeTruthy();
         expect(result.queryByTestId('attachments-container')).toBeNull();
@@ -677,7 +677,7 @@ describe('ChatInput', () => {
         const result = render(<ChatInput {...defaultProps} supportsVision={true} />);
         fireEvent.press(result.getByTestId('attach-button'));
 
-        expect(shown().cancelButtonIndex).toBe(3);
+        expect(shown().cancelButtonIndex).toBe(4);
         await act(async () => { tapRow('Cancel'); });
         expect(result.queryByTestId('attachments-container')).toBeNull();
         expect(mockPick).not.toHaveBeenCalled();

@@ -7,15 +7,18 @@ public struct AutofillLogin: Equatable {
   public let title: String
   public let username: String
   public let urls: [String]
+  /// It has a one-time code, so a code box on its site can offer it.
+  public let hasCode: Bool
 
-  public init(id: String, title: String, username: String, urls: [String]) {
+  public init(id: String, title: String, username: String, urls: [String], hasCode: Bool = false) {
     self.id = id
     self.title = title
     self.username = username
     self.urls = urls
+    self.hasCode = hasCode
   }
 
-  /// From the bridge: `{ id, title, username, urls }`. Anything else in the object is ignored, so a
+  /// From the bridge: `{ id, title, username, urls, hasCode }`. Anything else in the object is ignored, so a
   /// password could not reach the identity store even if one were sent.
   public init?(bridge value: Any) {
     guard let object = value as? [String: Any], let id = object["id"] as? String, !id.isEmpty else {
@@ -25,11 +28,14 @@ public struct AutofillLogin: Equatable {
       id: id,
       title: object["title"] as? String ?? "",
       username: object["username"] as? String ?? "",
-      urls: (object["urls"] as? [Any])?.compactMap { $0 as? String } ?? [])
+      urls: (object["urls"] as? [Any])?.compactMap { $0 as? String } ?? [],
+      hasCode: object["hasCode"] as? Bool == true)
   }
 
   public init(_ login: VaultLogin) {
-    self.init(id: login.id, title: login.title, username: login.username, urls: login.urls)
+    self.init(
+      id: login.id, title: login.title, username: login.username, urls: login.urls,
+      hasCode: login.totpSecret != nil)
   }
 }
 
@@ -43,10 +49,12 @@ public struct AutofillIdentity: Equatable, Hashable {
   public let user: String
   /// The vault item id, handed back when the person picks it.
   public let recordId: String
+  /// This entry fills the login's one-time code, not its password.
+  public var isCode = false
 }
 
 public enum AutofillIdentities {
-  /// One identity per login per site, in a stable order. Logins with no usable website are left out:
+  /// One identity per login per site (and one for its code, when it has one), in a stable order. Logins with no usable website are left out:
   /// the system can only suggest by site, and the extension's list still shows them on search.
   public static func from(_ logins: [AutofillLogin]) -> [AutofillIdentity] {
     var seen = Set<AutofillIdentity>()
@@ -58,6 +66,9 @@ public enum AutofillIdentities {
         guard let domain = SiteMatch.host(of: url) else { continue }
         let identity = AutofillIdentity(domain: domain, user: user, recordId: login.id)
         if seen.insert(identity).inserted { out.append(identity) }
+        guard login.hasCode else { continue }
+        let code = AutofillIdentity(domain: domain, user: user, recordId: login.id, isCode: true)
+        if seen.insert(code).inserted { out.append(code) }
       }
     }
     return out

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Image, Linking, StyleSheet } from 'react-native';
 import { TouchableOpacity } from './Touchable';
-import { TYPOGRAPHY, WEDNESDAY_URL } from '../constants';
+import { TYPOGRAPHY, WEDNESDAY_URL, SPACING } from '../constants';
 import { useTheme } from '../theme';
 
 /**
@@ -30,8 +30,8 @@ export const MadeWithLove: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', paddingVertical: 16 },
+  container: { alignItems: 'center', paddingVertical: SPACING.lg },
   row: { flexDirection: 'row', alignItems: 'center' },
   text: { ...(TYPOGRAPHY.bodySmall as object) },
-  logo: { width: 16, height: 16, resizeMode: 'contain', marginHorizontal: 4 },
+  logo: { width: 16, height: 16, resizeMode: 'contain', marginHorizontal: SPACING.xs },
 });

@@ -19,7 +19,7 @@ interface Props {
 const KIND: Record<Props['category'], string> = {
   image: 'Image',
   video: 'Video',
-  transcription: 'Speech to text',
+  transcription: 'Transcription',
   voice: 'Voice',
 };
 

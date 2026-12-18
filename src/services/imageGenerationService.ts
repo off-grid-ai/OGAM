@@ -28,7 +28,7 @@ import {
 } from './imageGenerationResult';
 import { reportModelFailure } from './modelFailureHandler';
 import { reasonFromLoadError } from './modelFailureReasons';
-import { isOverridableMemoryError } from './modelLoadErrors';
+import { isOverridableMemoryError, ModelTooBigForPhoneError } from './modelLoadErrors';
 import {
   isInFlight,
   ImageGenerationState,
@@ -46,6 +46,16 @@ export type {
   ImageGenPhase,
   ImageGenerationState,
 } from './imageGenerationTypes';
+
+/** The least time "Freeing memory..." stays up: long enough to read, and for the OS to take the memory back. */
+const FREE_MEMORY_MIN_MS = 800;
+
+interface GenerateImageOptions {
+  /** "Run anyway": load past the memory budget. */
+  override?: boolean;
+  /** "Free memory & retry": unload this app's models first, and say so while it happens. */
+  freeMemoryFirst?: boolean;
+}
 
 /**
  * One generate request. Cancel and the remote request belong to the request, not the service, so
@@ -160,14 +170,17 @@ class ImageGenerationService {
     // re-run into the same wall. Derive memory-pressure from the SAME single source the
     // card's label uses (reasonFromLoadError) so the label and the eject can never
     // disagree — no second regex to drift.
-    const memoryPressure = reasonFromLoadError(error) === 'insufficient-memory';
+    // A model this phone can never hold says so in its cause: no retry can help it.
+    const tooBig = reasonFromLoadError(opts?.cause) === 'too-big-for-phone';
+    const memoryPressure = !tooBig && reasonFromLoadError(error) === 'insufficient-memory';
     // A request the safety check refused would be refused again: no Retry, and the title says so.
     const blocked = opts?.cause instanceof ContentBlockedError;
-    const onRetry = this._lastParams && !blocked
+    const onRetry = this._lastParams && !blocked && !tooBig
       ? async () => {
-          if (memoryPressure && !opts?.remote)
-            await activeModelService.ejectAll().catch(() => {});
-          await this.generateImage(this._lastParams as GenerateImageParams);
+          await this.generateImage(
+            this._lastParams as GenerateImageParams,
+            memoryPressure && !opts?.remote ? { freeMemoryFirst: true } : undefined,
+          );
         }
       : undefined;
     // Load Anyway: only when the cause is the overridable memory gate. Re-run the last
@@ -184,7 +197,7 @@ class ImageGenerationService {
         : undefined;
     // Report with the typed cause (not the wrapped string) so the overridable
     // discriminant survives; `message` keeps the user-facing wrapped text.
-    const drawFailed = failedWhileDrawing && !opts?.remote && !memoryPressure;
+    const drawFailed = failedWhileDrawing && !opts?.remote && !memoryPressure && !tooBig;
     reportModelFailure('image', opts?.cause ?? error, {
       message: error,
       title: blocked
@@ -231,7 +244,7 @@ class ImageGenerationService {
     job: ImageJob,
     activeImageModelId: string | null,
     activeImageModel: ActiveImageModel,
-    opts: { desiredThreads: number; override?: boolean },
+    opts: GenerateImageOptions & { desiredThreads: number },
   ): Promise<boolean> {
     const isImageModelLoaded = await onnxImageGeneratorService.isModelLoaded();
     const loadedPath = await onnxImageGeneratorService.getLoadedModelPath();
@@ -269,7 +282,11 @@ class ImageGenerationService {
       // the failure card offer "Load Anyway". Stringifying it (as before) hid it.
       this.failFor(
         job,
-        `Failed to load image model: ${error?.message || 'Unknown error'}`,
+        error instanceof ModelTooBigForPhoneError
+          ? error.message
+          : opts.freeMemoryFirst && isOverridableMemoryError(error)
+            ? `Still not enough memory for ${activeImageModel.name}, even after trying to unload this app's other models. Close other apps and try again, or choose a smaller model.`
+            : `Failed to load image model: ${error?.message || 'Unknown error'}`,
         { cause: error },
       );
       return false;
@@ -413,7 +430,7 @@ class ImageGenerationService {
    */
   async generateImage(
     params: GenerateImageParams,
-    opts?: { override?: boolean },
+    opts?: GenerateImageOptions,
   ): Promise<GeneratedImage | null> {
     if (isInFlight(this.state.phase) || (this.job && !this.job.cancelled) || onnxImageGeneratorService.isGenerating()) {
       logger.log(
@@ -471,7 +488,7 @@ class ImageGenerationService {
   private async _generate(
     job: ImageJob,
     params: GenerateImageParams,
-    opts?: { override?: boolean },
+    opts?: GenerateImageOptions,
   ): Promise<GeneratedImage | null> {
     if (!this.promptAllowed(params.prompt)) {
       // The refusal belongs to this request: nothing of the previous image stays in the state.
@@ -528,6 +545,15 @@ class ImageGenerationService {
       result: null,
     });
 
+    if (opts?.freeMemoryFirst) {
+      this.updateFor(job, { phase: 'loading', status: 'Freeing memory...' });
+      await Promise.all([
+        activeModelService.ejectAll().catch(() => {}),
+        new Promise<void>(resolve => setTimeout(resolve, FREE_MEMORY_MIN_MS)),
+      ]);
+      if (!this.isLive(job)) return this.resetFor(job);
+    }
+
     const enhancedPrompt = await this._enhancePrompt(job, params);
     logger.log(
       '[ImageGen] enhanceImagePrompts setting:',
@@ -560,7 +586,7 @@ class ImageGenerationService {
       job,
       activeImageModelId,
       activeImageModel,
-      { desiredThreads: settings.imageThreads ?? 4, override: opts?.override },
+      { ...opts, desiredThreads: settings.imageThreads ?? 4 },
     );
     if (!loaded) return null;
     if (!this.isLive(job)) return this.resetFor(job);

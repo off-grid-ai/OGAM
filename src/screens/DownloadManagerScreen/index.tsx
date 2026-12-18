@@ -26,7 +26,7 @@ const FILTERS: { id: FilterType; label: string }[] = [
   { id: 'image',         label: 'Image' },
   { id: 'video',         label: 'Video' },
   { id: 'voice',         label: 'Voice' },
-  { id: 'transcription', label: 'Speech' },
+  { id: 'transcription', label: 'Transcription' },
 ];
 
 const FILTER_TABS: UnderlineTab<FilterType>[] = FILTERS.map(f => ({ key: f.id, label: f.label, testID: `downloads-filter-${f.id}` }));

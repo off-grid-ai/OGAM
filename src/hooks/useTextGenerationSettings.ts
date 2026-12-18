@@ -12,6 +12,9 @@ import {
   normalizeMaxToolCalls,
 } from '@offgrid/models';
 
+/** How far the sliders go while the model's own limit is not known: never the current value, or each lower setting would become the new top. */
+const UNKNOWN_MODEL_LIMIT = 32_768;
+
 export interface NumericSettingModel {
   key: string;
   label: string;
@@ -92,7 +95,7 @@ export function useTextGenerationSettings() {
       ? modelMaxContext
       : headerContext?.path === selectedPath ? headerContext.max : null
     : modelMaxContext;
-  const llamaModelLimit = selectedModelLimit ?? Math.max(maxTokens, contextLength, 512);
+  const llamaModelLimit = selectedModelLimit ?? Math.max(maxTokens, contextLength, UNKNOWN_MODEL_LIMIT);
 
   useEffect(() => {
     if (isLiteRT) return;

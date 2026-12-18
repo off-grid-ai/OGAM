@@ -2,7 +2,6 @@ import { t } from '@offgrid/i18n';
 import { OnboardingGroupsScreen } from '../screens/OnboardingPicks/OnboardingGroupsScreen';
 import { OnboardingFeaturesScreen } from '../screens/OnboardingPicks/OnboardingFeaturesScreen';
 import { OnboardingGuideScreen } from '../screens/OnboardingPicks/OnboardingGuideScreen';
-import { WhatYouUseScreen } from '../screens/OnboardingPicks/WhatYouUseScreen';
 import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -63,6 +62,7 @@ import { withFeatureGate } from './featureRoutes';
 import { ChatRouteScreen, ChatsTabScreen } from './wideChat';
 import { useWideLayout } from '../hooks/useWideLayout';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -114,7 +114,7 @@ const createTabBarStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     top: -6,
     width: 4,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
 });
@@ -173,7 +173,7 @@ const MainTabs: React.FC = () => {
                 borderTopWidth: 1,
                 height: tabBarHeight,
                 paddingBottom: bottomInset,
-                paddingTop: 10,
+                paddingTop: SPACING.md,
                 ...shadows.medium,
               },
             }),
@@ -183,7 +183,7 @@ const MainTabs: React.FC = () => {
             <TabBarIcon name={route.name} focused={focused} />
           ),
           tabBarLabelStyle: {
-            fontSize: 11,
+            ...TYPOGRAPHY.captionSmall,
             fontWeight: '500' as const,
           },
         })}
@@ -275,7 +275,6 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="OnboardingGroups" component={OnboardingGroupsScreen} />
         <RootStack.Screen name="OnboardingFeatures" component={OnboardingFeaturesScreen} />
         <RootStack.Screen name="OnboardingGuide" component={OnboardingGuideScreen} />
-        <RootStack.Screen name="WhatYouUse" component={WhatYouUseScreen} />
         <RootStack.Screen name="AutoSetup" component={AutoSetupScreen} />
         <RootStack.Screen name="AdvancedSetup" component={AdvancedSetupScreen} />
         <RootStack.Screen name="Main" component={MainTabs} />

@@ -11,7 +11,7 @@ import { ImageModeState } from '../../types';
 import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useAppStore } from '../../stores';
 import { triggerHaptic } from '../../utils/haptics';
-import { TYPOGRAPHY } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import Animated, { Easing, withTiming } from 'react-native-reanimated';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { QuickBadge, type QuickBadgeTone } from './QuickBadge';
@@ -39,9 +39,9 @@ export const popoverStyles = StyleSheet.create({
     position: 'absolute',
     // The width the edge clamp assumes; content-sized, a row's flex label shrinks and wraps under its badge.
     width: POPOVER_WIDTH,
-    borderRadius: 14,
+    borderRadius: RADIUS.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
     overflow: 'hidden',
     // Grows out of the settings control it opens from (bottom right), not a fade in mid-air.
     transformOrigin: 'bottom right',
@@ -51,11 +51,11 @@ export const popoverStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 44,
-    paddingHorizontal: 14,
-    gap: 12,
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.md,
   },
   // Modes above, the tool screens below.
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: SPACING.xs },
   // A menu item is words: Geist, sentence case (hand test 60: Title Case in Mono).
   rowLabel: {
     flex: 1,
@@ -332,7 +332,7 @@ export const QuickSettingsPopover: React.FC<QuickSettingsPopoverProps> = ({
 
 /** One thing the + can add. The same list feeds the iOS action sheet and this popover. */
 export interface AttachChoice {
-  key: 'camera' | 'library' | 'photo' | 'document';
+  key: 'camera' | 'library' | 'photo' | 'document' | 'folder';
   label: string;
   icon: string;
   onPress: () => void;

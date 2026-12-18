@@ -6,14 +6,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A login as the autofill service may know it before the vault opens: who and where, no secret. */
-data class AutofillLogin(val id: String, val title: String, val username: String, val urls: List<String>) {
+data class AutofillLogin(
+    val id: String,
+    val title: String,
+    val username: String,
+    val urls: List<String>,
+    /** It has a one-time code, so a screen asking only for one can offer it. */
+    val hasCode: Boolean = false,
+) {
     /** What a suggestion shows: the username, or the title when there is none. */
     val displayUser: String get() = username.ifEmpty { title }
 }
 
+/** A card as the autofill service may know it before the vault opens: its name and last digits only. */
+data class AutofillCard(val id: String, val title: String, val digits: String)
+
 /**
- * What the app hands Android's autofill (src/services/vaultAutofill.ts): the logins' names and sites,
- * and whether Vault autofill may run (Pro). App-private storage; never a password.
+ * What the app hands Android's autofill (src/services/vaultAutofill.ts): the logins' names and sites, the cards' names,
+ * and whether Vault autofill may run (Pro). App-private storage; never a password or a card number.
  */
 class AutofillIndex(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
@@ -21,12 +31,18 @@ class AutofillIndex(private val prefs: SharedPreferences) {
     var enabled: Boolean
         get() = prefs.getBoolean(ENABLED, false)
         set(value) {
-            prefs.edit().putBoolean(ENABLED, value).apply { if (!value) remove(LOGINS) }.apply()
+            prefs.edit().putBoolean(ENABLED, value).apply { if (!value) remove(LOGINS).remove(CARDS) }.apply()
         }
 
     fun replace(logins: List<AutofillLogin>) {
         prefs.edit().putString(LOGINS, encode(logins)).apply()
     }
+
+    fun replaceCards(cards: List<AutofillCard>) {
+        prefs.edit().putString(CARDS, encodeCards(cards)).apply()
+    }
+
+    fun cards(): List<AutofillCard> = decodeCards(prefs.getString(CARDS, null)).sortedBy { it.title.lowercase() }
 
     fun logins(): List<AutofillLogin> = decode(prefs.getString(LOGINS, null))
 
@@ -41,6 +57,7 @@ class AutofillIndex(private val prefs: SharedPreferences) {
         private const val PREFS = "offgrid_vault_autofill"
         private const val ENABLED = "enabled"
         private const val LOGINS = "logins"
+        private const val CARDS = "cards"
 
         fun rank(logins: List<AutofillLogin>, webDomain: String?, packageName: String?): List<AutofillLogin> {
             val sorted = logins.sortedBy { it.title.lowercase() }
@@ -65,7 +82,37 @@ class AutofillIndex(private val prefs: SharedPreferences) {
                 title = item["title"] as? String ?: "",
                 username = item["username"] as? String ?: "",
                 urls = (item["urls"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                hasCode = item["hasCode"] == true,
             )
+        }
+
+        /** Only id, title and the last four digits are kept, whatever the object holds. */
+        fun cardsFromBridge(items: List<Map<String, Any?>>): List<AutofillCard> = items.mapNotNull { item ->
+            val id = (item["id"] as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            AutofillCard(
+                id = id,
+                title = item["title"] as? String ?: "",
+                digits = (item["digits"] as? String).orEmpty().filter { it.isDigit() }.takeLast(4),
+            )
+        }
+
+        internal fun encodeCards(cards: List<AutofillCard>): String = JSONArray().apply {
+            for (card in cards) {
+                put(JSONObject().put("id", card.id).put("title", card.title).put("digits", card.digits))
+            }
+        }.toString()
+
+        internal fun decodeCards(text: String?): List<AutofillCard> {
+            if (text.isNullOrEmpty()) return emptyList()
+            return try {
+                val array = JSONArray(text)
+                (0 until array.length()).map { i ->
+                    val o = array.getJSONObject(i)
+                    AutofillCard(o.getString("id"), o.optString("title"), o.optString("digits"))
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
 
         internal fun encode(logins: List<AutofillLogin>): String = JSONArray().apply {
@@ -75,7 +122,8 @@ class AutofillIndex(private val prefs: SharedPreferences) {
                         .put("id", login.id)
                         .put("title", login.title)
                         .put("username", login.username)
-                        .put("urls", JSONArray(login.urls)),
+                        .put("urls", JSONArray(login.urls))
+                        .put("hasCode", login.hasCode),
                 )
             }
         }.toString()
@@ -92,6 +140,7 @@ class AutofillIndex(private val prefs: SharedPreferences) {
                         title = o.optString("title"),
                         username = o.optString("username"),
                         urls = if (urls == null) emptyList() else (0 until urls.length()).map { urls.getString(it) },
+                        hasCode = o.optBoolean("hasCode"),
                     )
                 }
             } catch (_: Exception) {

@@ -9,7 +9,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Card } from '../components';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { FONTS, TYPOGRAPHY, SPACING } from '../constants';
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { useAppStore } from '../stores';
 import { hardwareService } from '../services';
 
@@ -159,7 +159,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   description: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
     marginBottom: SPACING.lg,
   },
   infoRow: {
@@ -189,7 +188,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textSecondary,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     overflow: 'hidden' as const,
   },
   // Four tiers as hairline rows, not a grid of boxes inside a box (hand tests 61-63). This phone's
@@ -205,7 +204,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     paddingHorizontal: SPACING.sm,
     // Pulled out by its own padding so the names line up with the text above (hand test 65).
     marginHorizontal: -SPACING.sm,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   tierDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,

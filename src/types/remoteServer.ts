@@ -49,6 +49,11 @@ export interface RemoteServer {
   endpoint: string;
   /** API key for authentication (optional, stored securely) */
   apiKey?: string;
+  /**
+   * The host the person said is safe to reach as it is (their VPN carries it). It names the host it was
+   * given for, so a changed address is not trusted by it. Never set by discovery.
+   */
+  trustedHost?: string;
   /** Provider type for message format handling */
   providerType: RemoteProviderType;
   /** When this server was added */

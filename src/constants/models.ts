@@ -1,4 +1,4 @@
-import { CATALOG, type MobileTextCatalogModel, type ModelEntry } from '@offgrid/models';
+import { CATALOG, isSplitGgufPart, type MobileTextCatalogModel, type ModelEntry } from '@offgrid/models';
 import { textModelBudget } from '../services/memoryBudget';
 import { registerBundledCatalog } from '../stores/modelCatalogStore';
 import { engineLoadsCatalogModel } from '../services/llamaEngineSupport';
@@ -29,7 +29,8 @@ function offeredOnPhone(entry: ModelEntry): boolean {
   // or the other build's file, so it is not offered on a phone until the phone downloads the catalog's
   // own files.
   const primary = entry.files.filter(file => (file.role === 'primary' || file.role === undefined) && !!file.sizeBytes);
-  return primary.length > 0 && primary.every(file => !file.url || file.url.includes(`/${entry.id}/resolve/`));
+  // Nor is a model split into parts: the phone downloads one weights file.
+  return primary.length > 0 && !primary.some(file => isSplitGgufPart(file.name)) && primary.every(file => !file.url || file.url.includes(`/${entry.id}/resolve/`));
 }
 
 /** RAM a model needs on a phone when the catalog does not say: its download over the phone's

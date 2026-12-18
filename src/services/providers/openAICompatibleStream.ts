@@ -2,7 +2,8 @@
  * OpenAI-Compatible Provider — streaming utilities
  * ThinkTagParser, processDelta, generateOllamaChatImpl
  */
-import { createNDJSONStreamingRequest } from '../httpClient';
+import { createNDJSONStreamingRequest, sendAdapted } from '../httpClient';
+import { remoteAuthorizationHeaders } from '../remoteTransportPolicy';
 import logger from '../../utils/logger';
 import { REASONING_DELIMITERS, partialTagSuffix, maxPartialTagSuffix } from '../../utils/messageContent';
 import type { StreamCallbacks } from './types';
@@ -355,9 +356,11 @@ export async function generateOllamaChatImpl(
   };
 
   try {
-    await createNDJSONStreamingRequest(url, { body: requestBody, headers: {}, signal }, (line) => {
-      handleOllamaChatLine(line, streamState, { callbacks, signal, abort });
-    });
+    const headers = remoteAuthorizationHeaders(endpoint, req.apiKey);
+    await sendAdapted({ endpoint, modelId }, requestBody, body =>
+      createNDJSONStreamingRequest(url, { body, headers, signal }, (line) => {
+        handleOllamaChatLine(line, streamState, { callbacks, signal, abort });
+      }));
 
     if (!streamState.completeCalled && !streamState.streamErrorOccurred) {
       callbacks.onComplete(buildOllamaCompletion(streamState.fullContent, streamState.fullReasoningContent, streamState.accumulatedToolCalls));

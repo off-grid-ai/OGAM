@@ -3,7 +3,7 @@ import { View, Text, Modal, Animated, Easing } from 'react-native';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { useTheme, useThemedStyles } from '../../../theme';
 import type { ThemeColors, ThemeShadows } from '../../../theme';
-import { TYPOGRAPHY, SPACING } from '../../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../../constants';
 import { LoadingState } from '../hooks/useHomeScreen';
 import { LOADING_TIPS, TIP_ROTATION_MS } from './loadingTips';
 
@@ -26,7 +26,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   loadingCard: {
     backgroundColor: colors.surface,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingVertical: SPACING.xxl,
     paddingHorizontal: SPACING.xxl,
     alignItems: 'center' as const,
@@ -48,7 +48,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   progressTrack: {
     width: PROGRESS_TRACK_WIDTH,
     height: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.xs,
     backgroundColor: colors.border,
     marginTop: SPACING.xl,
     overflow: 'hidden' as const,
@@ -57,7 +57,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   progressBar: {
     width: PROGRESS_TRACK_WIDTH,
     height: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.xs,
     backgroundColor: colors.primary,
     alignSelf: 'flex-start' as const,
   },
@@ -65,7 +65,7 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'flex-start' as const,
     backgroundColor: colors.background,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.lg,
@@ -89,7 +89,6 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   tipText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 19,
   },
 });
 

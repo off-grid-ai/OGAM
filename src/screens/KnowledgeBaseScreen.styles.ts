@@ -1,6 +1,6 @@
 import { cardSurface } from '../theme/surface';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
@@ -55,14 +55,14 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   errorMessage: {
     ...TYPOGRAPHY.labelSmall,
     color: colors.textSecondary,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   errorRetry: {
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs,
     borderWidth: 1,
     borderColor: colors.primary,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   errorRetryText: {
     ...TYPOGRAPHY.bodySmall,
@@ -91,7 +91,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.primary,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   addFirstButtonText: {
     ...TYPOGRAPHY.body,
@@ -128,7 +128,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // On the file name's line, not centred on a status that wraps (design doc principle 6).
   transferIcon: {
     alignSelf: 'flex-start' as const,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
     marginRight: SPACING.sm,
   },
 });

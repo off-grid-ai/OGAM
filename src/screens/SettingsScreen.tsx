@@ -207,15 +207,8 @@ export const SettingsScreen: React.FC = () => {
               },
               {
                 icon: 'star',
-                title: 'What you use',
-                desc: t('What leads Home and model setup'),
-                screen: 'WhatYouUse' as const,
-                testID: 'open-what-you-use',
-              },
-              {
-                icon: 'toggle-right',
                 title: 'Features',
-                desc: t("Switch off what you don't use"),
+                desc: t("Star what you use, switch off what you don't"),
                 screen: 'FeaturesSettings' as const,
                 testID: 'open-features-settings',
               },

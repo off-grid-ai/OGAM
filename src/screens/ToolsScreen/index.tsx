@@ -9,7 +9,7 @@ import { AliveScreen } from '../../components/AliveScreen';
 import { useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { cardSurface } from '../../theme/surface';
 import { offeredTools } from '../../services/tools';
 import { useAppStore } from '../../stores';
@@ -158,8 +158,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginRight: SPACING.md,
   },
   headerTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 18,
+    ...TYPOGRAPHY.title,
     color: colors.text,
     flex: 1,
   },
@@ -187,7 +186,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     height: 28,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   toolRow: {
     flexDirection: 'row' as const,
@@ -205,11 +204,11 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     height: 28,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   toolInfo: {
     flex: 1,
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   toolNameRow: {
     flexDirection: 'row' as const,
@@ -220,7 +219,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     color: colors.text,
   },
   networkIcon: {
-    marginLeft: 6,
+    marginLeft: SPACING.sm,
   },
   toolSetting: {
     ...TYPOGRAPHY.meta,
@@ -231,7 +230,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   toolDescription: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   hint: {
     ...TYPOGRAPHY.bodySmall,
@@ -245,7 +244,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     // A quiet note, not an amber alarm.
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginTop: SPACING.sm,
   },
@@ -258,7 +257,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   hintText: {
     ...TYPOGRAPHY.bodySmall,
-    lineHeight: 18,
   },
   hintDismiss: {
     marginTop: SPACING.sm,

@@ -9,7 +9,7 @@ import {
 } from '@offgrid/sync';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS, TRACKING } from '../../constants';
 import { activateProByKey } from '../../services/proLicenseService';
 import { OfflineError, openProCheckout } from '../../services/proCheckout';
 import { AppSheet } from '../../components/AppSheet';
@@ -226,7 +226,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   subtitle: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 20,
     marginBottom: SPACING.lg,
   },
 
@@ -234,7 +233,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.text,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.md,
     marginBottom: SPACING.xs,
@@ -251,15 +250,13 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginBottom: SPACING.xs,
   },
   errorText: {
-    fontSize: 13,
-    fontWeight: '400' as const,
+    ...TYPOGRAPHY.bodySmall,
     color: '#E05252',
-    lineHeight: 18,
   },
 
   primaryBtn: {
     backgroundColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: RADIUS.xl,
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.lg,
     flexDirection: 'row' as const,
@@ -270,10 +267,10 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginBottom: SPACING.lg,
   },
   primaryBtnText: {
-    fontSize: 16,
+    ...TYPOGRAPHY.h2,
     fontWeight: '500' as const,
     color: '#FFFFFF',
-    letterSpacing: 0.2,
+    letterSpacing: TRACKING.label,
   },
 
   toggleRow: {
@@ -297,7 +294,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   successIconWrap: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: RADIUS.full,
     borderWidth: 1.5,
     borderColor: colors.primary,
     alignItems: 'center' as const,
@@ -312,7 +309,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   successBtn: {
     backgroundColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: RADIUS.xl,
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.lg,
     alignItems: 'center' as const,

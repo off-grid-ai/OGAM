@@ -14,6 +14,7 @@ import { modelManager } from '../modelManager';
 import { recordModelCardReasoning } from '../modelCardReasoning';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
+import { imageModelExceedsPhone, imageModelNeedLabel, imageModelNeedMB } from '../imageModelMemory';
 import logger from '../../utils/logger';
 import RNFS from 'react-native-fs';
 import {
@@ -375,7 +376,7 @@ export async function checkImageModelCanLoad(
   modelId: string,
   model: ONNXImageModel,
   opts?: { override?: boolean },
-): Promise<{ canLoad: boolean; error?: string; overridable?: boolean }> {
+): Promise<{ canLoad: boolean; error?: string; overridable?: boolean; tooBig?: boolean }> {
   if (model.backend === 'qnn') {
     const socInfo = await hardwareService.getSoCInfo();
     if (!socInfo.hasNPU) {
@@ -387,6 +388,16 @@ export async function checkImageModelCanLoad(
       };
     }
   }
+  // Before anything is evicted: a model this phone can never hold is refused for good, so the card
+  // offers no "Free memory & retry" or "Run anyway" that could only fail or get the app killed.
+  if (imageModelExceedsPhone(model)) {
+    return {
+      canLoad: false,
+      tooBig: true,
+      error: `${model.name} needs about ${imageModelNeedLabel(model)} of memory, more than this phone can give it. ` +
+        'Chat and everything else still work.',
+    };
+  }
   // Residency manager is authoritative for memory: evict others to fit the budget
   // before loading. If it can't fit even after eviction, block — unless "Load Anyway".
   const { fits } = await modelResidencyManager.makeRoomFor(
@@ -394,7 +405,7 @@ export async function checkImageModelCanLoad(
       key: 'image',
       type: 'image',
       modelId: model.id,
-      sizeMB: Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024)),
+      sizeMB: imageModelNeedMB(model),
       // CoreML/ONNX image weights are dirty (jetsam-counted) memory → gate on real free RAM.
       dirtyMemory: true,
     },

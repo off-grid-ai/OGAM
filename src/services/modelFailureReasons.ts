@@ -11,6 +11,7 @@ export type ModelNotReadyReason =
   | 'no-model-selected' // no text model is selected/active for this chat
   | 'not-downloaded' // the selected model is not on disk
   | 'insufficient-memory' // could not fit the model in the residency budget
+  | 'too-big-for-phone' // needs more memory than the phone has; freeing memory cannot help
   | 'load-in-progress' // a load is already running; do not start a second
   | 'unloadable-file' // the file is damaged or of a kind the engine cannot read
   | 'load-threw'; // the native load attempt failed
@@ -21,6 +22,7 @@ export function reasonFromLoadError(err: unknown): ModelNotReadyReason {
   const typed = (err as { loadFailure?: string } | null)?.loadFailure;
   if (typed === 'out-of-memory') return 'insufficient-memory';
   if (typed === 'unloadable-file') return 'unloadable-file';
+  if (typed === 'too-big-for-phone') return 'too-big-for-phone';
   const msg = err instanceof Error ? err.message : String(err);
   if (/not found|no such file|missing|does not exist/i.test(msg)) return 'not-downloaded';
   // "Insufficient credits" from a remote server is not memory: only memory or RAM words count.
@@ -48,6 +50,11 @@ export function modelNotReadyAlert(
           `${detail ? `${detail}\n\n` : ''}` +
           // The card's own button frees our models; no button is named here, because its label differs.
           'Close other apps to free up memory, then try again.',
+      };
+    case 'too-big-for-phone':
+      return {
+        title: 'Too big for this phone',
+        message: detail ?? 'This model needs more memory than this phone has. Choose a smaller model.',
       };
     case 'load-in-progress':
       return {

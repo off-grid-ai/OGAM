@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
 import { AnimatedPressable } from './AnimatedPressable';
@@ -48,7 +48,7 @@ const createStyles = (colors: ThemeColors) => ({
     marginHorizontal: SPACING.md,
     marginBottom: SPACING.sm,
     padding: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

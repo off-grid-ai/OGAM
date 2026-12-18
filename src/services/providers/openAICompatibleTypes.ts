@@ -58,6 +58,7 @@ export interface OllamaChatRequest {
   signal: AbortSignal;
   endpoint: string;
   modelId: string;
+  apiKey?: string;
   thinkingLevelsOnly?: boolean;
   abort: () => void;
 }

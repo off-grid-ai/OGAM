@@ -112,7 +112,7 @@ describe('AudioEmptyState', () => {
     const { start } = registerRecorder();
     render(<AudioEmptyState />);
 
-    expect(screen.getByText('Needs a speech model.')).toBeTruthy();
+    expect(screen.getByText('Needs a transcription model.')).toBeTruthy();
     expect(screen.getByTestId('audio-hero-readiness-get-model')).toBeTruthy();
     expect(screen.queryByText('Everything runs on your device')).toBeNull();
 

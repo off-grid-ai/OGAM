@@ -27,6 +27,20 @@ export function isOverridableMemoryError(err: unknown): err is OverridableMemory
 }
 
 /**
+ * The model needs more memory than this phone has. Unlike OverridableMemoryError, neither freeing
+ * memory nor forcing the load can help, so the failure card offers neither.
+ */
+export class ModelTooBigForPhoneError extends Error {
+  readonly loadFailure = 'too-big-for-phone' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ModelTooBigForPhoneError';
+    Object.setPrototypeOf(this, ModelTooBigForPhoneError.prototype);
+  }
+}
+
+/**
  * The downloaded image model is missing required files (a partial/corrupt extraction),
  * so it can't load. This is a DATA-completeness problem, not a hardware/backend one —
  * a typed signal so the failure surface can say "re-download" instead of the misleading

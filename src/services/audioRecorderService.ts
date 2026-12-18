@@ -174,7 +174,22 @@ class AudioRecorderService {
     return true; // iOS: triggered by AVAudioSession on first use
   }
 
-  async startRecording(): Promise<void> {
+  /** The start in progress, if any. */
+  private starting: Promise<void> | null = null;
+
+  /**
+   * Open the microphone. A second start while the first is still opening joins it: a hands-free tap
+   * starts twice (the tap and the session both ask), and two recorders meant the first was never
+   * stopped, so the microphone stayed on after the conversation ended.
+   */
+  startRecording(): Promise<void> {
+    this.starting ??= this.openMicrophone().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  private async openMicrophone(): Promise<void> {
     if (this.isRecording) {
       await this.stopRecording();
     }

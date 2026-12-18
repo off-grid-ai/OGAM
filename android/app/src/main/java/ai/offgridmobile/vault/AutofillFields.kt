@@ -21,6 +21,9 @@ data class LoginFields<Id>(val username: Id?, val password: Id?) {
 object AutofillFields {
     enum class Kind { USERNAME, PASSWORD }
 
+    private val CODE_HINTS = setOf("one-time-code", "smsotpcode", "emailotpcode", "2faappotpcode")
+    private val CODE_WORDS = Regex("\\b(otp|totp|2fa|mfa|one ?time ?(code|password)|verification ?code|auth\\w* ?code)\\b")
+
     private val PASSWORD_HINTS = setOf("password", "newpassword", "current-password", "new-password")
     private val USERNAME_HINTS = setOf("username", "newusername", "emailaddress", "email", "phone", "phonenumber")
     private val USERNAME_WORDS = listOf("user", "login", "email", "e-mail", "account", "phone", "mobile")
@@ -59,6 +62,20 @@ object AutofillFields {
         if (PASSWORD_WORDS.any { words.contains(it) } || "pass" in words.split(WORD_BREAK)) return Kind.PASSWORD
         if (USERNAME_WORDS.any { words.contains(it) }) return Kind.USERNAME
         return null
+    }
+
+    /** The box for an authenticator code. Null when there are several: one box per digit is not filled. */
+    fun <Id> pickCode(fields: List<Pair<Id, FieldInfo>>): Id? =
+        fields.filter { (_, info) -> info.isText && isCode(info) }.singleOrNull()?.first
+
+    private fun isCode(field: FieldInfo): Boolean {
+        val declared = field.autofillHints.map { it.lowercase() } +
+            listOfNotNull(field.html["autocomplete"]?.lowercase()?.split(' ')?.lastOrNull())
+        if (declared.any { it in CODE_HINTS || it.startsWith("smsotpcode") }) return true
+        if (classify(field) != null) return false
+        return listOfNotNull(field.idEntry, field.hint, field.html["name"], field.html["id"]).any {
+            CODE_WORDS.containsMatchIn(it.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase().replace(WORD_BREAK, " "))
+        }
     }
 
     /**

@@ -6,7 +6,7 @@
  * New login saves an item and it is in the list; Lock closes the vault, and Unlock opens the same
  * items from the sealed file. Search finds an item by its title, username or website, and says so
  * when nothing matches. An item hides its password until Show; Copy puts a field on the clipboard
- * and clears it 30 seconds later. Edit changes a login; Delete asks first. Items from a paired device
+ * and clears it 30 seconds later. Edit changes an item; Delete asks first. Items from a paired device
  * show every kind with its own line: a card by its last digits, an identity, a one-time code, a
  * secure note. A cancelled prompt leaves the vault locked and says so. A vault whose key is gone
  * (the app was reinstalled) cannot be opened, and Start over makes a new one. A locked vault takes
@@ -345,8 +345,7 @@ describePro('Vault on the phone', () => {
     expect(view.getByText('03/2030')).toBeTruthy();
     expect(view.getByLabelText('Show number')).toBeTruthy();
     expect(view.getByLabelText('Show security code')).toBeTruthy();
-    // Only a login is edited on the phone.
-    expect(view.queryByTestId('vault-item-edit')).toBeNull();
+    expect(view.getByLabelText('Edit card')).toBeTruthy();
   });
 
   it('every kind opens with its fields', async () => {

@@ -1,11 +1,13 @@
-import React, { useCallback, useMemo } from 'react';
-import { Linking, Text } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clipboard, Linking, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import Icon from 'react-native-vector-icons/Feather';
 import Markdown, { MarkdownIt } from '@ronradtke/react-native-markdown-display';
 import { preprocessChatMarkdown, safeChatExternalUrl } from '@offgrid/sync';
 import { plainMath } from '../utils/visibleMessages';
 import { useTheme } from '../theme';
+import { Pressable } from './Touchable';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING, FONTS } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
 const chatMarkdownParser = MarkdownIt({ typographer: true, linkify: true });
 
@@ -63,6 +65,38 @@ function trimTrailingNewline(content: string): string {
     : content;
 }
 
+/** Code in a reply, with a button that copies just the code. */
+const CodeBlock: React.FC<{ code: string; style: StyleProp<TextStyle> }> = ({ code, style }) => {
+  const { colors } = useTheme();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <View>
+      <Text style={[style, codeBlockStyles.code]} selectable>{code}</Text>
+      <Pressable
+        style={codeBlockStyles.copy}
+        hitSlop={SPACING.sm}
+        onPress={() => { Clipboard.setString(code); setCopied(true); }}
+        accessibilityRole="button"
+        accessibilityLabel={copied ? 'Copied' : 'Copy code'}
+        testID="copy-code"
+      >
+        <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.primary : colors.textSecondary} />
+      </Pressable>
+    </View>
+  );
+};
+
+const codeBlockStyles = StyleSheet.create({
+  // Room for the button, so no line runs under it.
+  code: { paddingRight: SPACING.xxl + SPACING.sm },
+  copy: { position: 'absolute', top: SPACING.sm, right: 0, padding: SPACING.sm },
+});
+
 /**
  * Make rendered text selectable so users can long-press to select and copy
  * partial text (selectable propagates to nested inline Text). `textgroup` wraps
@@ -81,22 +115,14 @@ const selectableRules = {
     _children: any,
     ...[, styles, inheritedStyles = {}]: any[]
   ) => (
-    <Text key={node.key} style={[inheritedStyles, styles.fence]} selectable>
-      {trimTrailingNewline(node.content)}
-    </Text>
+    <CodeBlock key={node.key} code={trimTrailingNewline(node.content)} style={[inheritedStyles, styles.fence]} />
   ),
   code_block: (
     node: any,
     _children: any,
     ...[, styles, inheritedStyles = {}]: any[]
   ) => (
-    <Text
-      key={node.key}
-      style={[inheritedStyles, styles.code_block]}
-      selectable
-    >
-      {trimTrailingNewline(node.content)}
-    </Text>
+    <CodeBlock key={node.key} code={trimTrailingNewline(node.content)} style={[inheritedStyles, styles.code_block]} />
   ),
 };
 
@@ -174,13 +200,13 @@ function createMarkdownStyles(
       fontWeight: '500' as const,
       color: textColor,
       marginTop: SPACING.xs,
-      marginBottom: 2,
+      marginBottom: SPACING.xxs,
     },
     heading4: {
       ...TYPOGRAPHY.h3,
       color: textColor,
       marginTop: SPACING.xs,
-      marginBottom: 2,
+      marginBottom: SPACING.xxs,
     },
     strong: {
       fontWeight: '500' as const,
@@ -192,32 +218,29 @@ function createMarkdownStyles(
       textDecorationLine: 'line-through' as const,
     },
     code_inline: {
-      fontFamily: FONTS.mono,
-      fontSize: 13,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: colors.primary,
-      paddingHorizontal: 4,
+      paddingHorizontal: SPACING.xs,
       paddingVertical: 1,
-      borderRadius: 3,
+      borderRadius: RADIUS.xs,
       // Override default border
       borderWidth: 0,
     },
     fence: {
-      fontFamily: FONTS.mono,
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: textColor,
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
       padding: SPACING.md,
       marginVertical: SPACING.sm,
       borderWidth: 0,
     },
     code_block: {
-      fontFamily: FONTS.mono,
-      fontSize: 12,
+      ...TYPOGRAPHY.code,
       backgroundColor: colors.surfaceLight,
       color: textColor,
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
       padding: SPACING.md,
       marginVertical: SPACING.sm,
       borderWidth: 0,
@@ -239,13 +262,13 @@ function createMarkdownStyles(
       marginVertical: SPACING.xs,
     },
     list_item: {
-      marginVertical: 4,
+      marginVertical: SPACING.xs,
     },
     // Tables
     table: {
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 4,
+      borderRadius: RADIUS.sm,
       marginVertical: SPACING.sm,
     },
     thead: {
@@ -281,7 +304,7 @@ function createMarkdownStyles(
     },
     // Image (unlikely in LLM text but handle gracefully)
     image: {
-      borderRadius: 6,
+      borderRadius: RADIUS.md,
     },
   };
 }

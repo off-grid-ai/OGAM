@@ -10,7 +10,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, TRACKING } from '../constants';
 import { useAppStore } from '../stores/appStore';
 import {
   checkEngineUpdatesNow,
@@ -162,13 +162,13 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
   },
   settingRow: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, gap: SPACING.md },
   settingInfo: { flex: 1 },
   settingLabel: { ...TYPOGRAPHY.body, color: colors.text },
-  settingHint: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
-  status: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, marginTop: SPACING.md, lineHeight: 18 },
+  settingHint: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.xxs },
+  status: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, marginTop: SPACING.md },
   checkButton: { alignSelf: 'flex-start' as const, marginTop: SPACING.lg },
-  infoText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, lineHeight: 18, marginTop: SPACING.sm },
+  infoText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted, marginTop: SPACING.sm },
 });

@@ -14,7 +14,7 @@ describe('ModelsSummaryRow', () => {
   it('names the text model in use, and offers each other kind as a chip', () => {
     const { getByText, getByTestId } = render(<ModelsSummaryRow labels={labels} isLoading={false} onPress={jest.fn()} />);
     expect(getByText('Qwen3.5')).toBeTruthy();
-    ['Image', 'Video', 'Voice', 'Speech', 'Models'].forEach((t) => expect(getByText(t)).toBeTruthy());
+    ['Image', 'Video', 'Voice', 'Transcription', 'Models'].forEach((t) => expect(getByText(t)).toBeTruthy());
     expect(getByTestId('model-summary-text').props.accessibilityState).toEqual({ selected: true });
     expect(getByTestId('model-summary-image').props.accessibilityState).toEqual({ selected: false });
   });

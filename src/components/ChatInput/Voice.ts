@@ -14,6 +14,9 @@ import { resolveTranscription } from './transcriptionOutcome';
 import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import logger from '../../utils/logger';
 
+/** A hands-free wait nobody spoke in: there is nothing to transcribe. */
+const NOBODY_SPOKE = { whisperReady: true, transcript: '' };
+
 interface UseVoiceInputParams {
   conversationId?: string | null;
   interfaceMode: 'chat' | 'audio';
@@ -304,10 +307,12 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
         // for the user to review/edit/send; do NOT build a voice-note attachment (that was the litert-only
         // divergence). The temp recording file is transient there.
         const autoSend = !!onAutoSendRef.current && isInAudioInterfaceMode();
-        const { whisperReady, transcript } = await transcribeRecordedFile(
-          path,
-          autoSend ? '[Voice] transcription error:' : '[Voice] chat-mode dictation transcription error:',
-        );
+        const { whisperReady, transcript } = silence.endedUnheard()
+          ? NOBODY_SPOKE
+          : await transcribeRecordedFile(
+            path,
+            autoSend ? '[Voice] transcription error:' : '[Voice] chat-mode dictation transcription error:',
+          );
         // NEVER dispatch an empty transcript — that misroutes to the text model.
         const outcome = resolveTranscription(whisperReady, transcript);
         if (!stillOwned()) turnResult.drop();
@@ -335,16 +340,18 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
         return;
       }
       const stillOwned = turnResult.claim();
-      setIsTranscribingFile(true);
-      let whisperReady = false;
-      let transcript = '';
-      try {
-        whisperReady = await ensureWhisper();
-        if (whisperReady) transcript = await whisperService.transcribeFile(path, { language: transcriptionLanguage });
-      } catch (transcribeErr) {
-        logger.error('[Voice] File transcription error:', transcribeErr);
+      let { whisperReady, transcript } = NOBODY_SPOKE;
+      if (!silence.endedUnheard()) {
+        whisperReady = false;
+        setIsTranscribingFile(true);
+        try {
+          whisperReady = await ensureWhisper();
+          if (whisperReady) transcript = await whisperService.transcribeFile(path, { language: transcriptionLanguage });
+        } catch (transcribeErr) {
+          logger.error('[Voice] File transcription error:', transcribeErr);
+        }
+        setIsTranscribingFile(false);
       }
-      setIsTranscribingFile(false);
       recordingConversationIdRef.current = null;
       // NEVER dispatch an empty transcript — that misroutes to the text model.
       const outcome = resolveTranscription(whisperReady, transcript);

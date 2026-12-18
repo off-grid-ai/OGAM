@@ -7,7 +7,7 @@
  * faked calendar native module and the OS mailto link handler.
  */
 
-import { Linking } from 'react-native';
+import { Platform, Linking } from 'react-native';
 import type { ToolCall } from '../../../../src/services/tools/types';
 import type { ToolExtension } from '../../../../src/services/tools/extensions';
 
@@ -19,12 +19,16 @@ const enableTools = (enabledTools: string[]) => useAppStore.getState().updateSet
 const mockSaveEvent = jest.fn();
 const mockRequestPermissions = jest.fn();
 const mockFetchAllEvents = jest.fn();
+const mockFindCalendars = jest.fn();
+const mockFindEventById = jest.fn();
 jest.mock('react-native-calendar-events', () => ({
   __esModule: true,
   default: {
     saveEvent: (...args: any[]) => mockSaveEvent(...args),
     requestPermissions: (...args: any[]) => mockRequestPermissions(...args),
     fetchAllEvents: (...args: any[]) => mockFetchAllEvents(...args),
+    findCalendars: () => mockFindCalendars(),
+    findEventById: (id: string) => mockFindEventById(id),
   },
 }));
 
@@ -71,6 +75,8 @@ describeIfPro('EmailCalendarExtension', () => {
     mockSaveEvent.mockReset().mockResolvedValue('evt-1');
     mockRequestPermissions.mockReset().mockResolvedValue('authorized');
     mockFetchAllEvents.mockReset().mockResolvedValue([]);
+    mockFindCalendars.mockReset().mockResolvedValue([]);
+    mockFindEventById.mockReset().mockResolvedValue({ id: 'evt-1' });
   });
 
   afterAll(() => {
@@ -155,6 +161,30 @@ describeIfPro('EmailCalendarExtension', () => {
         'Sync',
         expect.objectContaining({ startDate: '2026-07-01T10:00:00.000Z' }),
       );
+    });
+
+    it('puts an Android event in the main calendar, not in calendar 1', async () => {
+      const os = Platform.OS;
+      (Platform as { OS: string }).OS = 'android';
+      mockFindCalendars.mockResolvedValue([
+        { id: '1', title: 'Holidays', allowsModifications: false, isPrimary: false },
+        { id: '4', title: 'Work', allowsModifications: true, isPrimary: false },
+        { id: '7', title: 'me@example.com', allowsModifications: true, isPrimary: true },
+      ]);
+      const res = await EmailCalendarExtension.execute(
+        call('create_calendar_event', { title: 'Sync', start_date: '2026-07-01T10:00:00.000Z' }),
+      );
+      (Platform as { OS: string }).OS = os;
+      expect(mockSaveEvent.mock.calls[0][1].calendarId).toBe('7');
+      expect(res.content).toContain('me@example.com');
+    });
+
+    it('never says saved for an event the calendar did not keep', async () => {
+      mockFindEventById.mockResolvedValue(null);
+      const res = await EmailCalendarExtension.execute(
+        call('create_calendar_event', { title: 'Sync', start_date: '2026-07-01T10:00:00.000Z' }),
+      );
+      expect(res.error).toContain('did not keep the event');
     });
 
     it('errors when calendar permission is denied', async () => {

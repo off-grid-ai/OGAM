@@ -4,7 +4,7 @@ import { ScrollView } from './ScrollView';
 import { AppSheet } from './AppSheet';
 import { useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING, APP_CONFIG } from '../constants';
+import { TYPOGRAPHY, SPACING, APP_CONFIG, RADIUS, TRACKING } from '../constants';
 import { DebugInfo, Project, Conversation, Message } from '../types';
 import { resolveSystemPrompt } from '../utils/systemPrompt';
 
@@ -164,10 +164,10 @@ const ConversationMessages: React.FC<{
 
 const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   debugContent: {
-    padding: 16,
+    padding: SPACING.lg,
   },
   debugSection: {
-    marginBottom: 20,
+    marginBottom: SPACING.xl,
   },
   debugSectionTitle: {
     ...TYPOGRAPHY.body,
@@ -175,12 +175,12 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     color: colors.primary,
     marginBottom: SPACING.sm,
     textTransform: 'uppercase' as const,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
   debugStats: {
     flexDirection: 'row' as const,
     justifyContent: 'space-around' as const,
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   debugStat: {
     alignItems: 'center' as const,
@@ -193,24 +193,24 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   debugStatLabel: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   contextBar: {
     height: 8,
     backgroundColor: colors.surface,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     overflow: 'hidden' as const,
   },
   contextBarFill: {
     height: '100%' as const,
     backgroundColor: colors.primary,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
   },
   debugRow: {
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'center' as const,
-    paddingVertical: 6,
+    paddingVertical: SPACING.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.surface,
   },
@@ -228,15 +228,14 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   debugCodeBlock: {
     backgroundColor: colors.surface,
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
   debugCode: {
     ...TYPOGRAPHY.meta,
     color: colors.text,
-    lineHeight: 16,
   },
   debugHint: {
     ...TYPOGRAPHY.bodySmall,
@@ -246,22 +245,22 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   debugMessage: {
     backgroundColor: colors.surface,
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 8,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   debugMessageHeader: {
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'center' as const,
-    marginBottom: 6,
+    marginBottom: SPACING.sm,
   },
   debugMessageRole: {
     ...TYPOGRAPHY.meta,
     fontWeight: '500' as const,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.sm,
   },
   debugRoleUser: {
     backgroundColor: `${colors.primary  }30`,
@@ -278,6 +277,5 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   debugMessageContent: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
   },
 });

@@ -4,7 +4,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useThemedStyles } from '../theme/useThemedStyles';
 import { useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
 import { GuideHint } from './GuideHint';
 import {
@@ -115,7 +115,7 @@ export const ModelFailureCard: React.FC = () => {
 
 const createStyles = (colors: ThemeColors) => ({
   card: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,

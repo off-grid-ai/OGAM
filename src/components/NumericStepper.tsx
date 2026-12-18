@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
 interface NumericStepperProps {
   value: number;
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   button: {
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     overflow: 'hidden',
   },

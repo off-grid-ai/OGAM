@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { FONTS, TYPOGRAPHY, SPACING } from '../constants';
+import { FONTS, TYPOGRAPHY, SPACING, RADIUS, TRACKING } from '../constants';
 
 export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
@@ -41,19 +41,19 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
   },
   storageBar: {
     height: 12,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     overflow: 'hidden' as const,
     marginBottom: SPACING.md,
   },
   storageUsed: {
     height: '100%' as const,
     backgroundColor: colors.textSecondary,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   storageLegend: {
     flexDirection: 'row' as const,
@@ -67,7 +67,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   legendDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
   },
   legendText: {
     ...TYPOGRAPHY.meta,
@@ -120,7 +120,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   modelMeta: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   modelSize: {
     ...TYPOGRAPHY.body,
@@ -130,7 +130,6 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
     textAlign: 'center' as const,
-    lineHeight: 18,
   },
   sectionHeader: {
     flexDirection: 'row' as const,
@@ -174,11 +173,11 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   orphanedMeta: {
     ...TYPOGRAPHY.meta,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   // A 44px target around the 16-18px glyph.
   deleteButton: {
-    padding: 13,
+    padding: SPACING.md,
   },
   deleteAllButton: {
     flexDirection: 'row' as const,
@@ -190,7 +189,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: colors.error,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
   },
   deleteAllText: {
     ...TYPOGRAPHY.body,

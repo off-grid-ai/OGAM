@@ -4,7 +4,7 @@ import { AppSheet } from './AppSheet';
 import { Button } from './Button';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../constants';
 
 interface NameSheetProps {
   visible: boolean;
@@ -131,7 +131,7 @@ const createStyles = (colors: ThemeColors) => ({
     color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.md,
     backgroundColor: colors.surfaceLight,

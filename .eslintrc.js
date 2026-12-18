@@ -19,6 +19,41 @@ const SWIPE_ROW = {
   message: 'A row you swipe to delete is SwipeToDelete (src/components/SwipeToDelete): one trash button, aligned to the row and inset from the edge.',
 };
 
+// Every list spreads LIST_CLIPPING_PROPS: Android clipping crashes Fabric. Tests too.
+const LIST_CLIPPING_RULE = {
+  selector:
+    "JSXOpeningElement:matches([name.name=/^(FlatList|SectionList|VirtualizedList)$/], [name.property.name=/^(FlatList|SectionList|VirtualizedList)$/]):not(:has(JSXSpreadAttribute[argument.name='LIST_CLIPPING_PROPS']))",
+  message:
+    'Spread {...LIST_CLIPPING_PROPS} (src/constants/listClipping.ts) on every list: Android clipping crashes Fabric.',
+};
+
+// Product styles only: a test types exact sizes to check what a component returns.
+const DESIGN_TOKEN_RULES = [
+  // The design system owns every gap and corner (@offgrid/design). A number typed into a style
+  // is a value the system never saw, so it drifts between screens and platforms. 0 and 1 (none,
+  // hairline) and negative offsets are not steps, so they stay.
+  {
+    selector:
+      "Property[key.name=/^(margin|padding)(Top|Bottom|Left|Right|Horizontal|Vertical|Start|End)?$|^(gap|rowGap|columnGap)$/][value.type='Literal'][value.value>1]",
+    message: 'Use a SPACING token (src/constants, from @offgrid/design) instead of a typed number.',
+  },
+  {
+    selector:
+      "Property[key.name=/^border(Top|Bottom)?(Left|Right|Start|End)?Radius$/][value.type='Literal'][value.value>1]",
+    message: 'Use a RADIUS token (src/constants, from @offgrid/design) instead of a typed number.',
+  },
+  // Type is a token too: size, line height and tracking come from TYPOGRAPHY / TRACKING, which
+  // derive the line height from the size and the spacing grid.
+  {
+    selector: "Property[key.name=/^(fontSize|lineHeight)$/][value.type='Literal']",
+    message: 'Spread a TYPOGRAPHY token (src/constants, from @offgrid/design): size and line height are derived, not typed.',
+  },
+  {
+    selector: "Property[key.name='letterSpacing'][value.type='Literal'][value.value!=0]",
+    message: 'Use a TRACKING step (src/constants, from @offgrid/design) instead of a typed letter-spacing.',
+  },
+];
+
 module.exports = {
   root: true,
   extends: [
@@ -96,12 +131,8 @@ module.exports = {
     // list must spread the one shared default, src/constants/listClipping.ts.
     'no-restricted-syntax': [
       'error',
-      {
-        selector:
-          "JSXOpeningElement:matches([name.name=/^(FlatList|SectionList|VirtualizedList)$/], [name.property.name=/^(FlatList|SectionList|VirtualizedList)$/]):not(:has(JSXSpreadAttribute[argument.name='LIST_CLIPPING_PROPS']))",
-        message:
-          'Spread {...LIST_CLIPPING_PROPS} (src/constants/listClipping.ts) on every list: Android clipping crashes Fabric.',
-      },
+      LIST_CLIPPING_RULE,
+      ...DESIGN_TOKEN_RULES,
     ],
     // Every tap is counted by testID (docs/ANALYTICS.md, session_summary.actions) through the app's own
     // touchables. Importing react-native's directly would leave that button uncounted.
@@ -164,6 +195,7 @@ module.exports = {
         'sonarjs/no-identical-functions': 'off',
         'sonarjs/cognitive-complexity': 'off',
         'no-restricted-imports': 'off',
+        'no-restricted-syntax': ['error', LIST_CLIPPING_RULE],
       },
     },
   ],

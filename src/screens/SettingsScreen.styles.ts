@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { SPACING, TYPOGRAPHY } from '../constants';
+import { SPACING, TYPOGRAPHY, RADIUS, TRACKING } from '../constants';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { cardSurface } from '../theme/surface';
 
@@ -38,7 +38,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   // Pulled back so the 44 pt choices sit in a normal-height row.
   themeSelector: {
     flexDirection: 'row' as const,
-    gap: 2,
+    gap: SPACING.xxs,
     marginVertical: -8,
     // The last glyph lands on the chevron column of the rows below (its 44 pt frame centres it 14 pt in).
     marginRight: -14,
@@ -47,7 +47,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   themeSelectorOption: {
     width: 44,
     height: 44,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -78,7 +78,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   navItemIcon: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -94,7 +94,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   navItemDesc: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 2,
+    marginTop: SPACING.xxs,
   },
   section: { marginBottom: SPACING.lg },
   aboutRow: {
@@ -112,7 +112,6 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   aboutText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    lineHeight: 18,
   },
   devButton: {
     flexDirection: 'row' as const,
@@ -124,30 +123,30 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderWidth: 1,
     borderColor: colors.border,
     borderStyle: 'dashed' as const,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
-  devButtonGroup: { gap: 12 },
+  devButtonGroup: { gap: SPACING.md },
   devButtonText: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   proCardText: { flex: 1 },
   proTitleRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.sm,
-    marginBottom: 2,
+    marginBottom: SPACING.xxs,
   },
   // "PRO" is a label beside the row's name, not a pill.
   proBadge: {},
   proBadgeText: {
     ...TYPOGRAPHY.labelSmall,
     color: colors.textSecondary,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING.wide,
   },
   proDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   // The same 28 pt icon column and 12 pt gap as every other Settings row, so the Pro row lines up.
   proIconContainer: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     backgroundColor: 'transparent',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

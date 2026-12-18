@@ -2,7 +2,7 @@ import { cardSurface } from '../theme/surface';
 import { headerSurface } from '../components/ScreenHeader';
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
 export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   container: {
@@ -51,7 +51,6 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   projectDescription: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 18,
     marginBottom: SPACING.md,
   },
   projectStats: {
@@ -88,8 +87,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textMuted,
     backgroundColor: colors.surfaceLight,
     paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-    borderRadius: 8,
+    paddingVertical: SPACING.xxs,
+    borderRadius: RADIUS.md,
   },
   sectionActions: {
     flexDirection: 'row' as const,
@@ -194,7 +193,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textSecondary,
     flex: 1,
   },
-  newChatButton: { paddingVertical: 6, paddingHorizontal: SPACING.md },
+  newChatButton: { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md },
   knowsGroup: {
     ...cardSurface(colors),
     overflow: 'hidden' as const,
@@ -210,7 +209,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     minHeight: 56,
   },
   knowsRowDivided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
-  knowsText: { flex: 1, gap: 2 },
+  knowsText: { flex: 1, gap: SPACING.xxs },
   knowsTitle: { ...TYPOGRAPHY.body, color: colors.text },
   knowsDesc: { ...TYPOGRAPHY.bodySmall, color: colors.textMuted },
   chatsLabel: { marginLeft: SPACING.xl + SPACING.xs },
@@ -290,7 +289,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginRight: SPACING.sm,
   },
   kbDocDelete: {
-    padding: 13,
+    padding: SPACING.md,
     marginLeft: SPACING.sm,
   },
   kbTransferIcon: {

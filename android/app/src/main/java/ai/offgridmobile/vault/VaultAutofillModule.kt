@@ -26,11 +26,13 @@ class VaultAutofillModule(private val reactContext: ReactApplicationContext) :
 
     init {
         VaultAutofillRequests.onOffer = {
-            if (reactContext.hasActiveReactInstance()) {
+            val running = reactContext.hasActiveReactInstance()
+            if (running) {
                 reactContext
                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
                     .emit("VaultAutofillRequested", null)
             }
+            running
         }
     }
 
@@ -47,6 +49,14 @@ class VaultAutofillModule(private val reactContext: ReactApplicationContext) :
         val items = logins.toArrayList().mapNotNull { it as? Map<String, Any?> }
         val parsed = AutofillIndex.fromBridge(items)
         if (index.enabled) index.replace(parsed)
+        promise.resolve(if (index.enabled) parsed.size else 0)
+    }
+
+    @ReactMethod
+    fun replaceCards(cards: ReadableArray, promise: Promise) {
+        @Suppress("UNCHECKED_CAST")
+        val parsed = AutofillIndex.cardsFromBridge(cards.toArrayList().mapNotNull { it as? Map<String, Any?> })
+        if (index.enabled) index.replaceCards(parsed)
         promise.resolve(if (index.enabled) parsed.size else 0)
     }
 
@@ -107,21 +117,27 @@ class VaultAutofillModule(private val reactContext: ReactApplicationContext) :
                 putString("app", request.app)
                 putString("appName", request.appName)
                 putArray("matchIds", Arguments.fromList(request.matchIds))
-                request.username?.let { putString("username", it) }
-                request.password?.let { putString("password", it) }
+                putString("kind", request.kind.wire)
+                putMap("typed", Arguments.createMap().apply { request.typed.forEach { (role, text) -> putString(role, text) } })
             },
         )
     }
 
-    /** A login fills the other app; null leaves its fields as they were. Back to that app either way. */
+    /** A login or card, by role, fills the other app; null leaves its fields as they were. Back to that app either way. */
     @ReactMethod
-    fun finish(id: String, credential: ReadableMap?, promise: Promise) {
-        val login = credential?.let {
-            VaultAutofillRequests.Credential(it.getString("username").orEmpty(), it.getString("password").orEmpty())
-        }
-        val delivered = VaultAutofillRequests.finish(id, login)
-        if (delivered) reactContext.currentActivity?.moveTaskToBack(true)
+    fun finish(id: String, values: ReadableMap?, promise: Promise) {
+        val byRole = values?.toHashMap()?.mapNotNull { (role, value) -> (value as? String)?.let { role to it } }?.toMap()
+        val shown = VaultAutofillRequests.current?.caller?.get()?.opened == true
+        val delivered = VaultAutofillRequests.finish(id, byRole)
+        if (delivered && shown) reactContext.currentActivity?.moveTaskToBack(true)
         promise.resolve(delivered)
+    }
+
+    /** The request needs the person: show the app over the other one. */
+    @ReactMethod
+    fun openApp(id: String, promise: Promise) {
+        VaultAutofillRequests.openApp(id)
+        promise.resolve(null)
     }
 
     @ReactMethod

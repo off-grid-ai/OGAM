@@ -43,11 +43,12 @@ function pressByWalkingUp(node: unknown): void {
 }
 
 /** Arrive-via-UI: change the text inference backend on the real BackendSelector (Model Settings control). */
-function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
+async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>, backendId: string) {
    
   const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
   const s = h.renderAside(h.React.createElement(BackendSelector, {}));
-  h.rtl.fireEvent.press(s.getByTestId(`backend-${backendId}-button`));
+  // The phone says what it can run a moment after the control mounts.
+  h.rtl.fireEvent.press(await s.findByTestId(`backend-${backendId}-button`));
   s.unmount();
 }
 
@@ -82,7 +83,7 @@ describe('reload race — a send during the load window keeps thinking (device 2
     });
 
     // GESTURE: pick GPU/OpenCL → the settings-changed reload banner appears.
-    selectBackendViaUI(h, 'opencl');
+    await selectBackendViaUI(h, 'opencl');
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
 
     // Open the device-shaped load window: the reload's post-init capability phase is held, exactly the

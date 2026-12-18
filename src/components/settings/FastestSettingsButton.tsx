@@ -8,7 +8,7 @@ import { applyFastestSettings } from '../../services/fastestSettings';
 import { PLACE_LABEL, type ModalityPlacement } from '../../services/modalityBackends';
 
 const MODALITY_LABEL: Record<ModalityPlacement['modality'], string> = {
-  llm: 'Text', image: 'Image', video: 'Video', stt: 'Speech', tts: 'Voice', embeddings: 'Search',
+  llm: 'Text', image: 'Image', video: 'Video', stt: 'Transcription', tts: 'Voice', embeddings: 'Search',
   // Desktop-only modalities; a phone never places these.
   grounding: 'Grounding', decision: 'Decision',
 };

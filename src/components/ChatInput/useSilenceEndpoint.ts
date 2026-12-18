@@ -37,6 +37,8 @@ export interface SilenceEndpoint {
    *  hangover. When the turn ended on silence this is the person's whole chosen window; on a manual
    *  stop it is however long they had already been quiet. 0 when nothing was watching. */
   silenceAfterSpeech: () => number;
+  /** A hands-free wait ended with nobody having spoken, so the recording holds only the room. */
+  endedUnheard: () => boolean;
 }
 
 export function useSilenceEndpoint(opts: {
@@ -59,6 +61,9 @@ export function useSilenceEndpoint(opts: {
   /** Dead air at the turn's end, captured from the endpoint at the moment watching stops - the
    *  endpoint is gone by the time the recording finalises, so the number must be taken here. */
   const tailRef = useRef(0);
+  /** A hands-free wait that ran out with nobody speaking. Transcribing that silence took seconds in
+   *  which the mic was shut, so a person who spoke right then was not heard. */
+  const unheardRef = useRef(false);
 
   const stop = (): void => {
     awaitingRef.current = false;
@@ -79,6 +84,7 @@ export function useSilenceEndpoint(opts: {
     listenAtRef.current = 0;
     speechAtRef.current = 0;
     tailRef.current = 0;
+    unheardRef.current = false;
     // VOICE MODE ONLY. Chat-mode dictation is someone typing with their voice - they pause to think
     // mid-sentence and expect the recorder to wait. Ending that turn on silence would cut them off.
     if (!opts.isInAudioInterfaceMode()) return;
@@ -100,6 +106,7 @@ export function useSilenceEndpoint(opts: {
 
     const endpoint = new SpeechEndpointTimer(() => {
       logger.log('[VAD] silence detected - ending the turn');
+      unheardRef.current = handsFree && awaitingRef.current;
       opts.onEndedBySilence?.();
       stop();
       // Deferred off the audio callback: stopping the recorder from inside its own buffer callback
@@ -142,5 +149,7 @@ export function useSilenceEndpoint(opts: {
 
   const silenceAfterSpeech = (): number => tailRef.current;
 
-  return { listen, stop, isAwaitingSpeech, silenceBeforeSpeech, silenceAfterSpeech };
+  const endedUnheard = (): boolean => unheardRef.current;
+
+  return { listen, stop, isAwaitingSpeech, silenceBeforeSpeech, silenceAfterSpeech, endedUnheard };
 }

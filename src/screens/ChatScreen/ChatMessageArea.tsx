@@ -76,11 +76,19 @@ const IOS_COMPOSER_LIFT = SPACING.sm;
 // Home-indicator / gesture-nav overlays sit at ~24px or below on the devices we
 // target; a 3-button nav bar is taller. Above this, treat the inset as opaque.
 const OVERLAY_INSET_MAX = 24;
+// Voice mode's round mic is the whole screen's control: a tap low on it must never
+// land on the home bar, which takes the swipe instead.
+const VOICE_HOME_BAR_CLEARANCE = 24;
+// The mic grows by this much while it listens.
+const VOICE_MIC_GROWTH = SPACING.sm;
 export const computeFooterPaddingBottom = (
   keyboardVisible: boolean,
   insetBottom: number,
+  voiceMode = false,
 ): number => {
   if (keyboardVisible) return 0;
+  if (voiceMode && insetBottom > 0 && insetBottom <= OVERLAY_INSET_MAX) return insetBottom + VOICE_MIC_GROWTH;
+  if (voiceMode && Platform.OS === 'ios' && insetBottom > 0) return VOICE_HOME_BAR_CLEARANCE + VOICE_MIC_GROWTH;
   if (Platform.OS === 'ios') return IOS_COMPOSER_LIFT + Math.min(insetBottom, FOOTER_SAFE_CAP);
   // Opaque nav bar (tall inset): pad the full inset so controls clear it.
   if (insetBottom > OVERLAY_INSET_MAX) return insetBottom;
@@ -317,6 +325,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   const footerPaddingBottom = computeFooterPaddingBottom(
     keyboardVisible,
     insets.bottom,
+    interfaceMode === 'audio',
   );
   const isStreaming = chat.isStreaming || chat.isThinking;
   const prevIsStreamingRef = useRef(isStreaming);

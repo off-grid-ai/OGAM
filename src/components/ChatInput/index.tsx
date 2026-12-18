@@ -34,6 +34,7 @@ import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
 import { videoSeam } from '../../bootstrap/videoSeam';
 import { hardwareService } from '../../services/hardware';
 import { bestInstalledVideoModel, videoPacksForPhone } from '../../services/phoneVideoPacks';
+import { FoldersSheet } from '../FoldersSheet';
 import { AppSheet } from '../AppSheet';
 import { Button } from '../Button';
 import { StyleRow } from '../MediaStyles/StyleRow';
@@ -110,8 +111,6 @@ const IMAGE_MODE_CYCLE: ImageModeState[] = ['auto', 'force', 'disabled'];
  */
 // Attach + quick-settings only. The Chat/Voice mode toggle is no longer in this
 // (collapsing) row — it's rendered persistently above the input instead.
-const computePillIconsWidth = (): number => PILL_ICON_SIZE * 2;
-
 type VoiceProcessingState = 'loading' | 'starting' | 'transcribing' | undefined;
 
 /** Project the recorder lifecycle into one display state. */
@@ -295,6 +294,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     (micDenied ? permissionReadiness('microphone', 'blocked') : null);
   const quickSettings = useKeyboardAwarePopover();
   const attachPicker = useKeyboardAwarePopover();
+  const [foldersOpen, setFoldersOpen] = useState(false);
   const voicePicker = useKeyboardAwarePopover();
   const inputRef = useRef<TextInput>(null);
   const assistantTransitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -636,6 +636,13 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         { key: 'document', label: 'Document', icon: 'file', onPress: () => settle(handlePickDocument()) },
       ];
 
+  // Reading a folder is a tool: a model that can't use tools says so and offers another one.
+  const askForToolModel = () => setBlocked(modelReadiness({ need: 'tools', ready: false, canChoose: !!onChooseModel }));
+  attachChoices.push({
+    key: 'folder', label: 'Folder', icon: 'folder',
+    onPress: () => (supportsToolCalling ? setFoldersOpen(true) : askForToolModel()),
+  });
+
   const handleAttachPress = () => {
     logger.log(`[COMPOSER-SM] attach pressed platform=${Platform.OS} supportsVision=${supportsVision}`);
     if (Platform.OS === 'ios') {
@@ -703,6 +710,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         onAssistantPress={handleAssistantPress}
       />
       </View>
+      <FoldersSheet visible={foldersOpen} onClose={() => setFoldersOpen(false)} />
       <AppSheet
         sheet="assistant-gate"
         visible={assistantGateOpen}
@@ -723,8 +731,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }
 
   // Pro-only inline Chat↔Audio toggle (empty slot in free builds → null).
-  const pillIconsExpandedWidth = computePillIconsWidth();
-
   const actionButton = canSend ? (
     <TouchableOpacity
       testID="send-button"
@@ -879,7 +885,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <ComposerIconsRow
                 hasText={hasText}
                 iconsAnim={iconsAnim}
-                pillIconsExpandedWidth={pillIconsExpandedWidth}
+                optionsIconWidth={PILL_ICON_SIZE}
                 attachTriggerRef={attachPicker.triggerRef}
                 onAttachPress={handleAttachPress}
                 quickSettingsTriggerRef={quickSettings.triggerRef}
@@ -918,7 +924,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         supportsToolCalling={supportsToolCalling}
         enabledToolCount={enabledToolCount}
         onToolsPress={onToolsPress}
-        onToolsUnsupported={() => setBlocked(modelReadiness({ need: 'tools', ready: false, canChoose: !!onChooseModel }))}
+        onToolsUnsupported={askForToolModel}
         mcpToolCount={mcpToolCount}
         onMcpPress={onMcpPress}
       />
@@ -929,6 +935,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         buttons={alertState.buttons}
         onClose={() => setAlertState(hideAlert())}
       />
+      <FoldersSheet visible={foldersOpen} onClose={() => setFoldersOpen(false)} />
       <AppSheet
         sheet="assistant-gate"
         visible={assistantGateOpen}

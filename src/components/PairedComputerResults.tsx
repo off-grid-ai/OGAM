@@ -6,7 +6,7 @@ import { withoutChatsOnDevice, type RemoteSearchOutcome, type RemoteSearchResult
 import { Button } from './Button';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { formatWhen } from '../utils/localTime';
 import type { RemoteServer } from '../types';
 
@@ -144,7 +144,7 @@ const createStyles = (colors: ThemeColors) => ({
     backgroundColor: colors.surface,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm + 2,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     marginBottom: SPACING.md,
   },
   title: {

@@ -1,7 +1,44 @@
 import { isTailscaleIPv4 } from '../utils/network';
 
 export const PUBLIC_HTTP_REMOTE_ERROR =
-  'Remote HTTP servers must use a private LAN or Tailscale address.';
+  'This address is not on your local network, so it needs https. If your VPN protects it, turn on "I trust this connection".';
+
+/** Hosts the person vouched for on a saved server, and those a connection test is using right now. */
+let savedTrust: ReadonlySet<string> = new Set();
+const testTrust = new Map<string, number>();
+
+/** The host (with its port) trust is given to, or null when the address is not one. */
+export function endpointHost(endpoint: string): string | null {
+  try {
+    return new URL(endpoint).host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A server's trust counts only for the address it was given for. */
+export function isTrustedServer(server: { endpoint: string; trustedHost?: string }): boolean {
+  return !!server.trustedHost && server.trustedHost === endpointHost(server.endpoint);
+}
+
+/** The server store reports its servers here, so every request sees the same answer. */
+export function setTrustedServers(servers: readonly { endpoint: string; trustedHost?: string }[]): void {
+  savedTrust = new Set(servers.filter(isTrustedServer).map(server => server.trustedHost!));
+}
+
+/** Let one connection test reach an address the person vouched for before it is saved. */
+export async function withTrustedEndpoint<T>(endpoint: string, run: () => Promise<T>): Promise<T> {
+  const host = endpointHost(endpoint);
+  if (!host) return run();
+  testTrust.set(host, (testTrust.get(host) ?? 0) + 1);
+  try {
+    return await run();
+  } finally {
+    const left = (testTrust.get(host) ?? 1) - 1;
+    if (left > 0) testTrust.set(host, left);
+    else testTrust.delete(host);
+  }
+}
 
 function isPrivateHost(hostname: string): boolean {
   if (
@@ -39,12 +76,14 @@ export function validateRemoteEndpoint(endpoint: string): URL {
   const url = new URL(endpoint);
   if (url.protocol === 'https:') return url;
   if (url.protocol === 'http:' && isPrivateHost(url.hostname)) return url;
+  if (url.protocol === 'http:' && (savedTrust.has(url.host) || testTrust.has(url.host))) return url;
   throw new Error(PUBLIC_HTTP_REMOTE_ERROR);
 }
 
 /**
  * A saved key is sent to every endpoint the app accepts: HTTPS anywhere, and HTTP only on a
- * private LAN or Tailscale address (validateRemoteEndpoint rejects public cleartext). Off Grid
+ * private LAN or Tailscale address, or a host the person vouched for (validateRemoteEndpoint rejects
+ * other cleartext). Off Grid
  * Desktop's gateway serves plain HTTP on the LAN, so a phone must send its key there for the
  * gateway's API keys to work.
  */

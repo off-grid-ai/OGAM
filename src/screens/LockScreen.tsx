@@ -18,7 +18,7 @@ import {
 } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { authService } from '../services/authService';
 import { useAuthStore } from '../stores/authStore';
 import logger from '../utils/logger';
@@ -202,7 +202,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   content: {
     flex: 1,
     justifyContent: 'center' as const,
-    padding: 24,
+    padding: SPACING.xl,
   },
   header: {
     alignItems: 'center' as const,
@@ -211,7 +211,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   lockIconContainer: {
     width: 96,
     height: 96,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -235,7 +235,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   input: {
     ...TYPOGRAPHY.body,
     backgroundColor: colors.surface,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.lg,
@@ -262,9 +262,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     marginBottom: SPACING.md,
   },
   lockoutTimer: {
-    ...TYPOGRAPHY.display,
-    fontSize: 48,
-    fontWeight: '200' as const,
+    ...TYPOGRAPHY.displayLarge,
     color: colors.text,
     marginBottom: SPACING.sm,
   },

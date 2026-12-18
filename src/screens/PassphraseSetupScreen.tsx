@@ -8,7 +8,7 @@ import { Button, Card } from '../components';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { authService, PassphraseCheckUnavailable } from '../services/authService';
 import { useAuthStore } from '../stores/authStore';
 import logger from '../utils/logger';
@@ -213,7 +213,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
     alignItems: 'center' as const,
-    padding: 16,
+    padding: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -238,7 +238,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   iconBox: {
     width: 96,
     height: 96,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -249,7 +249,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
     textAlign: 'center' as const,
-    lineHeight: 20,
     marginBottom: SPACING.xl,
   },
   inputCard: {
@@ -266,7 +265,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   input: {
     ...TYPOGRAPHY.body,
     backgroundColor: colors.surfaceLight,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.md,
@@ -283,9 +282,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   tipItem: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    lineHeight: 20,
   },
   submitButton: {
-    marginBottom: 32,
+    marginBottom: SPACING.xxl,
   },
 });

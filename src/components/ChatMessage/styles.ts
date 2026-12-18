@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING, FONTS } from '../../constants';
+import { TYPOGRAPHY, SPACING, FONTS, RADIUS, TRACKING } from '../../constants';
 import { cardSurface } from '../../theme/surface';
 
 /**
@@ -15,7 +15,7 @@ const MESSAGE_MAX_WIDTH = '85%' as const;
 
 const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   container: {
-    marginVertical: 6,
+    marginVertical: SPACING.sm,
     // The screen's 24 pt gutter, so replies line up with the header above them.
     paddingHorizontal: SPACING.xl,
   },
@@ -26,7 +26,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignItems: 'flex-start' as const,
   },
   systemInfoContainer: {
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.xl,
     alignItems: 'center' as const,
   },
@@ -48,7 +48,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   toolCallPreText: {
     alignSelf: 'flex-start' as const,
-    paddingBottom: 6,
+    paddingBottom: SPACING.sm,
     width: '100%' as any,
   },
   /**
@@ -68,10 +68,10 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     // Stretching to the column is what makes the row end exactly where its message ends.
     alignSelf: 'stretch' as const,
     alignItems: 'flex-start' as const,
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
   },
   messageFooterRow: {
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
     width: MESSAGE_MAX_WIDTH,
     alignSelf: 'flex-start' as const,
   },
@@ -93,7 +93,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     // Same column as toolRow, and same reason for not re-applying MESSAGE_MAX_WIDTH.
     alignSelf: 'stretch' as const,
     alignItems: 'flex-start' as const,
-    paddingTop: 4,
+    paddingTop: SPACING.xs,
     paddingBottom: 0,
   },
   /**
@@ -110,25 +110,24 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     alignSelf: 'stretch' as const,
-    gap: 6,
-    paddingVertical: 2,
+    gap: SPACING.sm,
+    paddingVertical: SPACING.xxs,
   },
   toolStatusText: {
-    fontSize: 12,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     color: colors.textMuted,
     flex: 1,
   },
   // On the label's first line, not centred on a label that wraps (design doc principle 6).
-  toolStatusIcon: { alignSelf: 'flex-start' as const, marginTop: 2 },
+  toolStatusIcon: { alignSelf: 'flex-start' as const, marginTop: SPACING.xxs },
   toolStatusTextCompact: {
     flex: 0,
     flexShrink: 1,
   },
   toolDetailContainer: {
-    marginTop: 6,
-    paddingTop: 6,
-    paddingHorizontal: 4,
+    marginTop: SPACING.sm,
+    paddingTop: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     alignSelf: 'stretch' as const,
@@ -136,21 +135,19 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     overflow: 'hidden' as const,
   },
   toolDetailText: {
-    fontSize: 11,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     color: colors.textSecondary,
-    lineHeight: 16,
   },
   bubble: {
     maxWidth: MESSAGE_MAX_WIDTH,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
   },
   bubbleWithAttachments: {
-    paddingHorizontal: 8,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.sm,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.md,
   },
   // Your message is a quiet raised surface with a faint emerald edge; emerald stays the light source,
   // not a block on every message.
@@ -159,7 +156,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.surfaceLight,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
-    borderBottomRightRadius: 4,
+    borderBottomRightRadius: RADIUS.sm,
   },
   // The answer sits on the surface, like text on a page, not in a box.
   // No box, so no inset: a reply's text starts on the 24 pt gutter, level with the header and meta row.
@@ -172,27 +169,27 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     // Stack attachments vertically (voice note on top, image below) instead of side-by-side —
     // a voice-note + image message rendered in a row looked broken (device 2026-07-14).
     flexDirection: 'column' as const,
-    gap: 4,
-    marginBottom: 8,
+    gap: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   attachmentWrapper: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden' as const,
   },
   documentBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
   },
   audioBadge: {
     flexDirection: 'column' as const,
     gap: SPACING.xs,
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     maxWidth: 260,
   },
   audioBadgeHeader: {
@@ -207,8 +204,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.surfaceLight,
   },
   documentBadgeText: {
-    fontSize: 12,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.code,
     fontWeight: '500' as const,
     maxWidth: 140,
   },
@@ -219,8 +215,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     color: colors.text,
   },
   documentBadgeSize: {
-    fontSize: 10,
-    fontFamily: FONTS.mono,
+    ...TYPOGRAPHY.label,
   },
   documentBadgeSizeUser: {
     color: 'rgba(0, 0, 0, 0.4)',
@@ -233,14 +228,13 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     // left a band of empty bubble beside every image, and cropped anything that was not square.
     // The ratio comes from the attachment, because only it knows its shape.
     width: '100%' as const,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
   },
 });
 
 const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   text: {
     ...TYPOGRAPHY.body,
-    lineHeight: 20,
     paddingHorizontal: 0,
   },
   userText: {
@@ -258,18 +252,18 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   thinkingContainer: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
   },
   thinkingDots: {
     flexDirection: 'row' as const,
-    marginRight: 8,
+    marginRight: SPACING.sm,
   },
   thinkingDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
-    marginHorizontal: 2,
+    marginHorizontal: SPACING.xxs,
   },
   thinkingText: {
     ...TYPOGRAPHY.body,
@@ -278,7 +272,7 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   },
   // A plain row, as on Desktop: no card. The reasoning, when open, hangs off a hairline on its left.
   thinkingBlock: {
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
     width: '100%' as const,
   },
   thinkingSpinner: { transform: [{ scale: 0.7 }] },
@@ -291,19 +285,19 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignSelf: 'stretch' as const,
     // The same padding a tool row carries, so a thinking block joins the same rhythm instead of
     // sitting flush against the row above it.
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
   },
   thinkingHeader: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     alignSelf: 'flex-start' as const,
     minHeight: 32,
-    gap: 6,
+    gap: SPACING.sm,
   },
   thinkingHeaderIconBox: {
     width: 20,
     height: 20,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     backgroundColor: `${colors.primary}30`,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -323,7 +317,7 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     fontWeight: '500' as const,
   },
   thinkingPreview: {
-    marginTop: 6,
+    marginTop: SPACING.sm,
     opacity: 0.8,
   },
   thinkingPreviewText: {
@@ -337,7 +331,6 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   thinkingBlockText: {
     ...TYPOGRAPHY.h3,
     color: colors.textSecondary,
-    lineHeight: 18,
     padding: SPACING.sm,
     paddingTop: 0,
     fontStyle: 'italic' as const,
@@ -346,21 +339,21 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.border,
     paddingLeft: SPACING.md,
-    marginLeft: 4,
-    marginTop: 2,
+    marginLeft: SPACING.xs,
+    marginTop: SPACING.xxs,
   },
   streamingThinkingHint: {
-    marginTop: 8,
+    marginTop: SPACING.sm,
   },
   metaRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    marginTop: 6,
+    marginTop: SPACING.sm,
     // Speak and Message actions reach 10 pt below this row (44 pt frames, pulled back); this keeps
     // them clear of the footer toggles under it (hand test 42: 11 pt overlap).
-    marginBottom: 12,
+    marginBottom: SPACING.md,
     // On the message's own edge (the container carries the 24 pt gutter), not 8 pt inside it.
-    gap: 8,
+    gap: SPACING.sm,
   },
   timestamp: {
     ...TYPOGRAPHY.meta,
@@ -386,13 +379,13 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   actionHintText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    letterSpacing: 1,
+    letterSpacing: TRACKING.wider,
   },
   generationMetaRow: {
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,
     alignItems: 'center' as const,
-    gap: 3,
+    gap: SPACING.xs,
   },
   // Details in the time row: a 44 pt target that sits in the row's line height.
   detailsToggle: {
@@ -408,7 +401,7 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...cardSurface(colors),
     width: MESSAGE_MAX_WIDTH,
     alignSelf: 'flex-start' as const,
-    gap: 4,
+    gap: SPACING.xs,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     marginBottom: SPACING.sm,
@@ -417,7 +410,6 @@ const createThinkingStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   turnDetailsText: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    lineHeight: 18,
   },
   generationMetaContainer: {
     alignSelf: 'stretch' as const,
@@ -461,7 +453,7 @@ const createActionStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.body,
     fontFamily: FONTS.mono,
     backgroundColor: colors.surface,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: colors.border,
     padding: SPACING.md,
@@ -478,7 +470,7 @@ const createActionStyles = (colors: ThemeColors) => ({
   editButton: {
     flex: 1,
     paddingVertical: SPACING.md,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     alignItems: 'center' as const,
     borderWidth: 1,
   },
@@ -494,7 +486,7 @@ const createActionStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.label,
     fontFamily: FONTS.mono,
     color: colors.textSecondary,
-    letterSpacing: 1,
+    letterSpacing: TRACKING.wider,
   },
   editButtonTextSave: {
     color: colors.primary,

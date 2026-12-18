@@ -7,6 +7,7 @@
 export {
   OverridableMemoryError,
   isOverridableMemoryError,
+  ModelTooBigForPhoneError,
   ImageModelIncompleteError,
   isImageModelIncompleteError,
 } from '../utils/modelLoadErrors';

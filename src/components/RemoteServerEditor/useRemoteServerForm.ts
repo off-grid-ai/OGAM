@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { cloudModelServer } from '@offgrid/models';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { useRemoteServerStore } from '../../stores';
 import {
@@ -9,6 +10,7 @@ import {
   ServerTestResult,
 } from '../../types';
 import { isPrivateNetworkEndpoint } from '../../services/httpClient';
+import { endpointHost, isTrustedServer } from '../../services/remoteTransportPolicy';
 import { AlertState, initialAlertState, showAlert } from '../CustomAlert';
 import { flowStarted, flowStep } from '../../services/analytics/analytics';
 
@@ -64,6 +66,8 @@ export function useRemoteServerForm({
   const [endpoint, setEndpoint] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [notes, setNotes] = useState('');
+  /** The host the person vouched for in this form. Another address is not covered by it. */
+  const [trustedHost, setTrustedHost] = useState<string | undefined>();
   const [textModelId, setTextModelId] = useState('');
   const [imageModelId, setImageModelId] = useState('');
   const [videoModelId, setVideoModelId] = useState('');
@@ -90,6 +94,7 @@ export function useRemoteServerForm({
     if (server) {
       setName(server.name);
       setEndpoint(server.endpoint);
+      setTrustedHost(isTrustedServer(server) ? server.trustedHost : undefined);
       setNotes(server.notes || '');
       setTextModelId(server.mediaModels?.text || '');
       setImageModelId(server.mediaModels?.image || '');
@@ -110,6 +115,7 @@ export function useRemoteServerForm({
       if (visible) flowStarted('remote_server', 'opened');
       setName(preset?.name ?? '');
       setEndpoint(preset?.endpoint ?? '');
+      setTrustedHost(undefined);
       setApiKey('');
       setNotes('');
       setTextModelId('');
@@ -128,6 +134,9 @@ export function useRemoteServerForm({
       cancelled = true;
     };
   }, [server, preset, visible]);
+
+  const host = endpointHost(endpoint);
+  const trusted = !!host && trustedHost === host;
 
   const validateForm = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
@@ -223,6 +232,7 @@ export function useRemoteServerForm({
       const result = await remoteServerManager.testConnectionByEndpoint(
         endpoint,
         apiKey || undefined,
+        { trusted },
       );
       if (result.success) {
         applySuccessfulConnection(result);
@@ -241,7 +251,7 @@ export function useRemoteServerForm({
     } finally {
       setIsTesting(false);
     }
-  }, [endpoint, apiKey, applySuccessfulConnection, validateForm]);
+  }, [endpoint, apiKey, trusted, applySuccessfulConnection, validateForm]);
 
   const saveServer = useCallback(async () => {
     try {
@@ -286,6 +296,7 @@ export function useRemoteServerForm({
         await remoteServerManager.updateServer(server.id, {
           name,
           endpoint,
+          trustedHost: trusted ? trustedHost : undefined,
           notes,
           apiKey,
           mediaModels: desktopManaged ? server.mediaModels : mediaModels,
@@ -321,6 +332,7 @@ export function useRemoteServerForm({
         const newServer = await remoteServerManager.addServer({
           name,
           endpoint,
+          trustedHost: trusted ? trustedHost : undefined,
           providerType: 'openai-compatible',
           notes: notes || undefined,
           apiKey: apiKey || undefined,
@@ -362,6 +374,8 @@ export function useRemoteServerForm({
     server,
     name,
     endpoint,
+    trusted,
+    trustedHost,
     apiKey,
     notes,
     textModelId,
@@ -379,8 +393,8 @@ export function useRemoteServerForm({
 
   const handleSave = useCallback(async () => {
     if (!validateForm()) return;
-    // Warn if connecting to public internet
-    if (endpoint && !isPrivateNetworkEndpoint(endpoint)) {
+    // Warn if connecting to public internet. A cloud service picked by name says it on the form.
+    if (endpoint && !trusted && !cloudModelServer(endpoint) && !isPrivateNetworkEndpoint(endpoint)) {
       setAlertState(
         showAlert(
           'Public Network Warning',
@@ -394,7 +408,30 @@ export function useRemoteServerForm({
     } else {
       saveServer();
     }
-  }, [validateForm, endpoint, saveServer]);
+  }, [validateForm, endpoint, trusted, saveServer]);
+
+  const setTrusted = useCallback((on: boolean) => {
+    if (!on || !host) {
+      setTrustedHost(undefined);
+      return;
+    }
+    if (endpoint.trim().toLowerCase().startsWith('https:')) {
+      setTrustedHost(host);
+      return;
+    }
+    // Without https nothing but the VPN hides this traffic, so it is said once, where it is chosen.
+    setAlertState(
+      showAlert(
+        'Trust this connection?',
+        `This address has no https. Your prompts, files and key travel to ${host} in plain form unless your VPN protects them.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'I trust it', onPress: () => setTrustedHost(host) },
+        ],
+      ),
+    );
+  }, [host, endpoint]);
+
 
   return {
     name,
@@ -424,6 +461,9 @@ export function useRemoteServerForm({
     handleTestConnection,
     handleSave,
     isPublicNetwork: !!(endpoint && !isPrivateNetworkEndpoint(endpoint)),
+    host,
+    trusted,
+    setTrusted,
     alertState,
     dismissAlert: () => setAlertState(initialAlertState),
   };

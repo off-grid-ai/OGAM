@@ -4,7 +4,7 @@ import { ScrollView } from '../ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from '../AppSheet';
 import { AnimatedPressable } from '../AnimatedPressable';
-import { SPACING, TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY, RADIUS } from '../../constants';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import type { RemoteModelOption } from '../../types';
@@ -144,7 +144,7 @@ const createStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     gap: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -158,7 +158,7 @@ const createStyles = (colors: ThemeColors) => ({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
   },
   options: {
@@ -172,7 +172,7 @@ const createStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     gap: SPACING.md,
     padding: SPACING.md,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

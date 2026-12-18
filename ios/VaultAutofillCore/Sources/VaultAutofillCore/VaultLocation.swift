@@ -28,6 +28,8 @@ public struct VaultLocation: Equatable {
   }
 
   public var keyService: String { "\(Self.legacyKeyService).\(appBundleId)" }
+  /// The kept copy of the key while one unlock lasts (pro/vault/phoneVaultHold.ts).
+  public var holdService: String { "\(keyService)-hold" }
   public var keychainAccessGroup: String { Self.appGroup }
   /// The shared defaults key that says Vault autofill may run (Pro is active on this phone).
   public var enabledDefaultsKey: String { "vaultAutofill.enabled.\(appBundleId)" }
@@ -39,6 +41,12 @@ public struct VaultLocation: Equatable {
 
   public func sealedFile(in container: URL) -> URL {
     directory(in: container).appendingPathComponent("vault.sealed")
+  }
+
+  /// Logins saved from Safari or another app, each sealed with the vault's key, until the app next
+  /// opens the vault and takes them in (pro/vault/vaultInbox.ts).
+  public func inbox(in container: URL) -> URL {
+    directory(in: container).appendingPathComponent("inbox", isDirectory: true)
   }
 
   /// A save that stopped between removing the old file and moving the new one in leaves this.

@@ -10,9 +10,10 @@ import { hardwareService } from '../../services';
 import { ModelCard } from '../ModelCard';
 import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
 import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
-import { fileExceedsBudget } from '../../services/memoryBudget';
+import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { createAllStyles } from './styles';
 
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 export interface ImageTabProps {
   downloadedImageModels: ONNXImageModel[];
   remoteVisionModels: Array<{
@@ -148,7 +149,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
           <ListGroup>
           {downloadedImageModels.map(model => {
             const estimatedMemory = hardwareService.estimateImageModelRam(model);
-            const memoryFits = !fileExceedsBudget(model.size, hardwareService.getTotalMemoryGB());
+            const memoryFits = imageModelFitsPhone(model);
             const isCurrent = !hasRemoteSelection && activeImageModelId === model.id;
             return (
               <ModelCard
@@ -201,14 +202,13 @@ const localStyles = StyleSheet.create({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   actionButtonText: {
-    fontSize: 13,
-    fontWeight: '400',
+    ...TYPOGRAPHY.bodySmall,
   },
 });

@@ -88,6 +88,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   group: { ...cardSurface(colors), overflow: 'hidden' as const },
   row: { flexDirection: 'row' as const, gap: SPACING.sm, alignItems: 'flex-start' as const, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md },
   rowDivided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
-  rowIcon: { marginTop: 3 },
+  rowIcon: { marginTop: SPACING.xs },
   rowText: { ...TYPOGRAPHY.bodySmall, color: colors.text, flex: 1 },
 });

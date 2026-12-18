@@ -29,7 +29,7 @@ import {
 } from '../../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
-import { TYPOGRAPHY, SPACING } from '../../constants';
+import { TYPOGRAPHY, SPACING, TRACKING } from '../../constants';
 import { useWhisperStore, useAppStore } from '../../stores';
 import { useSttDownloadState } from '../../hooks/useSttDownloadState';
 import type { MobileWhisperCatalogModel } from '@offgrid/models';
@@ -368,7 +368,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         value={query}
         onChangeText={setQuery}
         placeholder="Search Hugging Face"
-        clearLabel="Clear speech model search"
+        clearLabel="Clear transcription model search"
         testID="speech-search-input"
       />
       {query.trim() ? (
@@ -424,7 +424,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) =>
     content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xs, paddingBottom: SPACING.xxl },
     sectionLabel: {
       ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted,
-      letterSpacing: 0.3, marginBottom: SPACING.sm, marginTop: SPACING.xs,
+      letterSpacing: TRACKING.label, marginBottom: SPACING.sm, marginTop: SPACING.xs,
     },
     error: { ...TYPOGRAPHY.bodySmall, color: colors.error, textAlign: 'center' as const, marginBottom: SPACING.md },
     status: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, marginBottom: SPACING.sm },

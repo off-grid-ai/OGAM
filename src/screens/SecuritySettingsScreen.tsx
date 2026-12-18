@@ -11,7 +11,7 @@ import { SectionLabel } from '../components/SectionLabel';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY, SPACING, TRACKING } from '../constants';
 import { useAuthStore } from '../stores';
 import { authService } from '../services';
 import { PassphraseSetupScreen } from './PassphraseSetupScreen';
@@ -144,7 +144,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     textTransform: 'uppercase' as const,
     color: colors.textMuted,
     marginBottom: SPACING.md,
-    letterSpacing: 0.3,
+    letterSpacing: TRACKING.label,
   },
   settingRow: {
     flexDirection: 'row' as const,
@@ -161,8 +161,7 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   settingHint: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 18,
+    marginTop: SPACING.xxs,
   },
   footnote: {
     ...TYPOGRAPHY.bodySmall,

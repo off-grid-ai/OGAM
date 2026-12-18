@@ -35,6 +35,7 @@ import { startStartupMemoryProbe } from './src/services/startupMemoryProbe';
 import { loadProFeatures } from './src/bootstrap/loadProFeatures';
 import { registerToolExtension } from './src/services/tools/extensions';
 import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
+import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
@@ -66,6 +67,7 @@ import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
 import { AppUpdateSheet } from './src/components/AppUpdateSheet';
 
+import { SPACING, TYPOGRAPHY } from './src/constants';
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
@@ -344,6 +346,8 @@ function App() {
       initModelCatalog();
       // The assistant can set skills (and, with Pro, connectors) up from chat after a Set it up.
       registerToolExtension(selfSetupExtension);
+      // Files in the folders picked on this phone (+ › Folder in a chat).
+      registerToolExtension(folderExtension);
 
       // Ensure persisted download metadata is loaded before restore logic reads it.
       logger.log('[BOOT] app store hydrate');
@@ -604,12 +608,12 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 1000,
     borderBottomWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
   },
   syncText: {
     fontFamily: 'Menlo',
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.captionSmall.fontSize,
   },
 });
 

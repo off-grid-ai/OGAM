@@ -54,6 +54,7 @@
     "@offgrid/speech": "file:../shared/packages/speech",
     "@offgrid/sync": "file:../shared/packages/sync",
     "@offgrid/ui": "file:../shared/packages/ui",
+    "@offgrid/workspace": "file:../shared/packages/workspace",
     "@offgrid/writing": "file:../shared/packages/writing",
     "@op-engineering/op-sqlite": "^15.2.5",
     "@react-native-async-storage/async-storage": "^2.2.0",

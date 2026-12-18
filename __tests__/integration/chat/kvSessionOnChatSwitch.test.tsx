@@ -120,7 +120,7 @@ describe('chat switch keeps each chat warm', () => {
     const { GeneralGenerationControls } = require('../../../src/components/settings/GeneralGenerationControls');
     const section = h.renderAside(h.React.createElement(h.React.Fragment, null, h.React.createElement(GeneralGenerationControls), h.React.createElement(TextGenerationSection, {})));
     h.rtl.fireEvent.press(section.getByTestId('modal-text-advanced-toggle'));
-    h.rtl.fireEvent.press(section.getByTestId('backend-opencl-button'));
+    h.rtl.fireEvent.press(await section.findByTestId('backend-opencl-button'));
     await h.rtl.waitFor(() => {
       expect(section.queryByText('GPU layers')).not.toBeNull();
     });
