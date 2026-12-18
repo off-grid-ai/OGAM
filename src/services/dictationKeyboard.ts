@@ -8,7 +8,7 @@ import { whisperService } from './whisperService';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { useWhisperStore } from '../stores/whisperStore';
 import { activeModelService } from './activeModelService';
-import { ensureWhisperForTranscription } from '../components/ChatInput/ensureWhisperForTranscription';
+import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import logger from '../utils/logger';
 
 export const DICTATION_TASK = 'OffGridDictation';

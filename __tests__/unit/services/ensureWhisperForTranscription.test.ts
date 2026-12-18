@@ -1,4 +1,4 @@
-import { ensureWhisperForTranscription } from '../../../src/components/ChatInput/ensureWhisperForTranscription';
+import { ensureWhisperForTranscription } from '../../../src/services/ensureWhisperForTranscription';
 
 /**
  * Guards the 🟠 Major fix: transcription must free a blocking generation model ONLY

@@ -1,4 +1,4 @@
-import type { WhisperLoadResult } from '../../stores/whisperStore';
+import type { WhisperLoadResult } from '../stores/whisperStore';
 
 /**
  * Decide how to get whisper resident for a voice-turn transcription — pure so it's

@@ -21,7 +21,7 @@ import RNFS from 'react-native-fs';
 import { useWhisperStore } from '../../stores/whisperStore';
 import { whisperService } from '../../services/whisperService';
 import { activeModelService } from '../../services/activeModelService';
-import { ensureWhisperForTranscription } from '../../components/ChatInput/ensureWhisperForTranscription';
+import { ensureWhisperForTranscription } from '../../services/ensureWhisperForTranscription';
 import { resolveDocumentPath } from '../../utils/resolveDocumentPath';
 import { shownMessages } from '../../utils/chatThread';
 import { videoSeam } from '../../bootstrap/videoSeam';
