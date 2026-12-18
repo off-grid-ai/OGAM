@@ -66,6 +66,7 @@ const gatewayCategory = (kind: unknown): RemoteModelCategory | null => {
   if (kind === 'image') return 'image';
   if (kind === 'transcription') return 'transcription';
   if (kind === 'speech') return 'voice';
+  if (kind === 'embedding') return 'embedding';
   return null;
 };
 
@@ -95,6 +96,7 @@ function modelCategories(
   if (outputs.includes('image')) return ['image'];
   if (outputs.includes('transcription')) return ['transcription'];
   if (outputs.includes('speech')) return ['voice'];
+  if (outputs.includes('embeddings')) return ['embedding'];
   if (isOpenRouter) return outputs.includes('text') ? ['text'] : [];
   if (outputs.includes('audio')) return ['voice'];
   if (inputs.includes('audio') && outputs.includes('text'))

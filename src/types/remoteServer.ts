@@ -15,6 +15,8 @@ export interface RemoteMediaModelIds {
   video?: string;
   transcription?: string;
   voice?: string;
+  /** A search model: turns text into vectors (`/v1/embeddings`) for document and memory search. */
+  embedding?: string;
 }
 
 export type RemoteModelCategory = keyof RemoteMediaModelIds;
@@ -37,6 +39,7 @@ export interface RemoteServerCapabilities {
   videoGeneration: boolean;
   transcription: boolean;
   voice: boolean;
+  embeddings: boolean;
 }
 
 /** Remote server configuration */
@@ -83,6 +86,7 @@ export function remoteServerCapabilities(
     videoGeneration: !!server.mediaModels?.video?.trim(),
     transcription: !!server.mediaModels?.transcription?.trim(),
     voice: !!server.mediaModels?.voice?.trim(),
+    embeddings: !!server.mediaModels?.embedding?.trim(),
   };
 }
 

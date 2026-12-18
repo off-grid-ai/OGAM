@@ -581,6 +581,7 @@ describe('remoteServerDiscovery integration', () => {
                   name: 'Whisper Base',
                   kind: 'transcription',
                 },
+                { id: 'all-MiniLM-L6-v2', name: 'all-MiniLM-L6-v2', kind: 'embedding' },
             ],
             }),
           );
@@ -597,6 +598,7 @@ describe('remoteServerDiscovery integration', () => {
         image: '/models/sdxl.safetensors',
         transcription: '/models/whisper-base.bin',
         voice: '/models/kokoro.pte',
+        embedding: 'all-MiniLM-L6-v2',
       });
       expect(result.modelCatalog).toEqual({
         text: [{ id: 'gemma-3', name: 'gemma-3' }],
@@ -608,6 +610,7 @@ describe('remoteServerDiscovery integration', () => {
         transcription: [
           { id: '/models/whisper-base.bin', name: 'Whisper Base' },
         ],
+        embedding: [{ id: 'all-MiniLM-L6-v2', name: 'all-MiniLM-L6-v2' }],
       });
       expect(
         useRemoteServerStore.getState().getServerById('srv-gw')?.mediaModels,

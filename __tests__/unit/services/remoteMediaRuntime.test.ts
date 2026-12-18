@@ -71,6 +71,7 @@ describe('remoteMediaRuntime', () => {
       transcription: true,
       videoGeneration: false,
       voice: true,
+      embeddings: false,
     });
     expect(
       remoteServerCapabilities({ mediaModels: { video: 'wan2.1' } }).videoGeneration,
@@ -80,7 +81,11 @@ describe('remoteMediaRuntime', () => {
       transcription: false,
       videoGeneration: false,
       voice: false,
+      embeddings: false,
     });
+    expect(
+      remoteServerCapabilities({ mediaModels: { embedding: 'all-MiniLM-L6-v2' } }).embeddings,
+    ).toBe(true);
   });
 
   it('sends the saved key to a private-LAN HTTP gateway and rejects redirects', async () => {
@@ -143,6 +148,28 @@ describe('remoteMediaRuntime', () => {
       whisperService.transcribeFile('file:///recording.wav'),
     ).resolves.toBe('Private meeting notes');
     expect(server.requests.map(r => r.path)).toEqual(['/v1/audio/transcriptions']);
+  });
+
+  it('gets search vectors from the paired computer, one per text and in order', async () => {
+    server = installRemoteMediaServer({ origin: LAN, apiKey: 'device-secret', embed: text => [text.length, 1] });
+    const paired = await addServer({ endpoint: `${LAN}/`, apiKey: 'device-secret' });
+
+    await expect(
+      remoteMediaRuntime.embed(paired, { model: 'all-MiniLM-L6-v2', inputs: ['a', 'abc'] }),
+    ).resolves.toEqual([[1, 1], [3, 1]]);
+    expect(server.requests[0]).toMatchObject({
+      method: 'POST',
+      path: '/v1/embeddings',
+      body: { model: 'all-MiniLM-L6-v2', input: ['a', 'abc'] },
+    });
+  });
+
+  it('refuses a search answer that leaves a text without a vector', async () => {
+    server = installRemoteMediaServer({ origin: LAN });
+    const paired = await addServer({ endpoint: `${LAN}/` });
+    await expect(
+      remoteMediaRuntime.embed(paired, { model: 'm', inputs: ['a'] }),
+    ).rejects.toThrow();
   });
 
   it('cancels an in-flight voice request through AbortSignal', async () => {

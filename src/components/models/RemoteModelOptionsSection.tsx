@@ -21,6 +21,7 @@ const KIND: Record<Props['category'], string> = {
   video: 'Video',
   transcription: 'Transcription',
   voice: 'Voice',
+  embedding: 'Search',
 };
 
 function isTransportFailure(reason: unknown): boolean {
