@@ -28,12 +28,21 @@ import {
 } from '@offgrid/models';
 import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
+import { liteRTService } from './litert';
+import { getActiveEngineService } from './engines';
+import { generationService } from './generationService';
 import { activeModelService } from './activeModelService';
 import { holdBackgroundResidency, releaseBackgroundResidency } from './backgroundResidency';
 import { useAppStore } from '../stores';
 import { usePhoneGatewayStore } from '../stores/phoneGatewayStore';
 import type { Message } from '../types';
-import { parseModelOutput } from '../utils/messageContent';
+import {
+  maxPartialTagSuffix,
+  parseModelOutput,
+  REASONING_DELIMITERS,
+  TOOL_CALL_CLOSERS,
+  TOOL_CALL_OPENERS,
+} from '../utils/messageContent';
 import logger from '../utils/logger';
 
 type Server = ReturnType<typeof TcpSocketModule.createServer>;
@@ -53,6 +62,16 @@ const KEY_SERVICE = 'offgrid-phone-gateway';
 const CONVERSATION = 'phone-gateway';
 /** Ports tried in turn when the usual one is taken by another app. */
 const PORT_TRIES = 5;
+/** A client has this long to send its whole request; a half-sent one is closed after it. */
+const REQUEST_DEADLINE_MS = 30_000;
+/** Open connections at once. More than a household's devices; the rest are turned away. */
+const MAX_SOCKETS = 32;
+/** Every tag the parser hides. A stream holds back a half-written one until it is complete. */
+const STREAM_TAGS = [
+  ...REASONING_DELIMITERS.flatMap(d => [d.open, d.close]),
+  ...TOOL_CALL_OPENERS,
+  ...TOOL_CALL_CLOSERS,
+];
 
 let server: Server | null = null;
 const sockets = new Set<Socket>();
@@ -117,23 +136,74 @@ function counted(): void {
   store().set({ served: store().served + 1, lastUsedAt: Date.now() });
 }
 
+/** Text the parser can judge now: what streamed so far, less a tag that is still half written. */
+function settled(text: string): string {
+  return text.slice(0, text.length - maxPartialTagSuffix(text, STREAM_TAGS));
+}
+
+type EngineRun = {
+  maxTokens?: number;
+  onToken?: (content: string, reasoning: string) => void;
+};
+
+/**
+ * The engine the chosen model runs on. A GGUF model answers through llama.cpp, a LiteRT model
+ * through LiteRT, the same split the chat screen makes.
+ */
+function textEngine() {
+  const lite = getActiveEngineService() === liteRTService;
+  return {
+    loaded: (): boolean => (lite ? liteRTService.isModelLoaded() : llmService.isModelLoaded()),
+    // LiteRT keeps no busy flag of its own; while it is the chat's engine, a chat reply means busy.
+    busy: (): boolean => (lite ? generationService.getState().isGenerating : llmService.isCurrentlyGenerating()),
+    stop: (): Promise<void> => (lite ? liteRTService.stopGeneration() : llmService.stopGeneration()),
+    run: async (messages: Message[], options: EngineRun): Promise<{ content: string; reasoning: string }> => {
+      if (!lite) {
+        await llmService.prepareConversationBoundary(CONVERSATION);
+        let reasoning = '';
+        const content = await llmService.generateResponse(messages, {
+          maxTokens: options.maxTokens,
+          onStream: token => options.onToken?.(token.content ?? '', token.reasoningContent ?? ''),
+          onComplete: result => { reasoning = result.reasoningContent ?? ''; },
+        });
+        return { content, reasoning };
+      }
+      // LiteRT keeps a conversation: each Gateway request is its own, with the earlier turns as history.
+      const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+      const talk = messages.filter(m => m.role === 'user' || m.role === 'assistant');
+      const last = talk[talk.length - 1];
+      const history = talk.slice(0, -1).map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      await liteRTService.prepareConversation(`${CONVERSATION}-${Date.now()}`, system, { history });
+      let reasoning = '';
+      const content = await liteRTService.generateRaw(last?.content ?? '', undefined, {
+        onToken: token => options.onToken?.(token, ''),
+        onReasoning: token => { reasoning += token; options.onToken?.('', token); },
+      });
+      return { content, reasoning };
+    },
+  };
+}
+
 async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: () => boolean): Promise<void> {
+  // A client that left while it waited its turn gets nothing: the phone's model stays free.
+  if (!isOpen()) return;
   const chat = readGatewayChatRequest(request.body);
   if (!chat.ok) return reply(socket, 400, gatewayError(chat.error));
   const modelId = useAppStore.getState().activeModelId;
-  if (!llmService.isModelLoaded() && !modelId) {
+  const engine = textEngine();
+  if (!engine.loaded() && !modelId) {
     return reply(socket, 503, gatewayError(t('No text model is chosen on this phone yet.'), 'model_not_ready'));
   }
-  if (llmService.isCurrentlyGenerating()) {
+  if (engine.busy()) {
     return reply(socket, 503, gatewayError(t('This phone is answering something else. Try again in a moment.'), 'busy'));
   }
   try {
-    if (!llmService.isModelLoaded() && modelId) await activeModelService.loadTextModel(modelId);
-    await llmService.prepareConversationBoundary(CONVERSATION);
+    if (!engine.loaded() && modelId) await activeModelService.loadTextModel(modelId);
   } catch (error) {
     logger.warn(`[GATEWAY] model not ready: ${String(error)}`);
     return reply(socket, 503, gatewayError(t('The model on this phone could not be loaded.'), 'model_not_ready'));
   }
+  if (!isOpen()) return;
   const now = Date.now();
   const messages: Message[] = chat.turns.map((turnItem, i) => ({
     id: `gateway-${now}-${i}`,
@@ -144,46 +214,48 @@ async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: (
   const meta = { id: `chatcmpl-${now.toString(36)}`, model: servedModelName() ?? 'off-grid-ai', created: Math.floor(now / 1000) };
   counted();
   if (!chat.stream) {
-    let reasoningRaw = '';
-    const raw = await llmService.generateResponse(messages, {
-      maxTokens: chat.maxTokens,
-      onComplete: result => { reasoningRaw = result.reasoningContent ?? ''; },
-    });
+    const result = await engine.run(messages, { maxTokens: chat.maxTokens });
     // The same split the chat screen makes: no raw <think> tags or control tokens leave the phone.
-    const out = parseModelOutput(raw, reasoningRaw);
+    const out = parseModelOutput(result.content, result.reasoning);
     return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop' }));
   }
   send(socket, GATEWAY_SSE_HEAD);
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: { role: 'assistant' } })));
   // Parse what has streamed so far each time and send only what is new, so tags split over
-  // tokens never leak and the answer matches what the chat screen would show.
+  // tokens never leak and the answer matches what the chat screen would show. A tag still
+  // half written at the end waits for its next token before anything after it is judged.
   let rawContent = '';
   let rawReasoning = '';
   let sentAnswer = '';
   let sentReasoning = '';
   const newPart = (full: string, sent: string): string => (full.startsWith(sent) ? full.slice(sent.length) : '');
-  await llmService.generateResponse(messages, {
+  const flush = (content: string, reasoning: string): void => {
+    const out = parseModelOutput(content, reasoning || null);
+    const newAnswer = newPart(out.answer, sentAnswer);
+    const newReasoning = newPart(out.reasoning ?? '', sentReasoning);
+    if (!newAnswer && !newReasoning) return;
+    sentAnswer += newAnswer;
+    sentReasoning += newReasoning;
+    const delta = {
+      ...(newAnswer ? { content: newAnswer } : {}),
+      ...(newReasoning ? { reasoning_content: newReasoning } : {}),
+    };
+    send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta })));
+  };
+  await engine.run(messages, {
     maxTokens: chat.maxTokens,
-    onStream: token => {
+    onToken: (content, reasoning) => {
       if (!isOpen()) {
-        llmService.stopGeneration().catch(() => undefined);
+        engine.stop().catch(() => undefined);
         return;
       }
-      rawContent += token.content ?? '';
-      rawReasoning += token.reasoningContent ?? '';
-      const out = parseModelOutput(rawContent, rawReasoning || null);
-      const newAnswer = newPart(out.answer, sentAnswer);
-      const newReasoning = newPart(out.reasoning ?? '', sentReasoning);
-      if (!newAnswer && !newReasoning) return;
-      sentAnswer += newAnswer;
-      sentReasoning += newReasoning;
-      const delta = {
-        ...(newAnswer ? { content: newAnswer } : {}),
-        ...(newReasoning ? { reasoning_content: newReasoning } : {}),
-      };
-      send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta })));
+      rawContent += content;
+      rawReasoning += reasoning;
+      flush(settled(rawContent), settled(rawReasoning));
     },
   });
+  // The model has finished: whatever was held back as a possible tag is plain text after all.
+  if (isOpen()) flush(rawContent, rawReasoning);
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop' })));
   finish(socket, GATEWAY_SSE_DONE);
 }
@@ -214,10 +286,18 @@ async function answer(socket: Socket, request: GatewayHttpRequest, isOpen: () =>
 }
 
 function onConnection(socket: Socket): void {
+  if (sockets.size >= MAX_SOCKETS) {
+    socket.destroy();
+    return;
+  }
   sockets.add(socket);
   let received = new Uint8Array(0);
   let handled = false;
   let open = true;
+  // Only the request has a deadline. Once it is in, an answer takes as long as the model needs.
+  const deadline = setTimeout(() => {
+    if (!handled) socket.destroy();
+  }, REQUEST_DEADLINE_MS);
   socket.on('data', chunk => {
     if (handled) return;
     try {
@@ -237,6 +317,7 @@ function onConnection(socket: Socket): void {
     const parsed = parseGatewayRequest(received);
     if (parsed.state === 'incomplete') return;
     handled = true;
+    clearTimeout(deadline);
     if (parsed.state === 'too-large') return reply(socket, 413, gatewayError(t('The request is too large.')));
     if (parsed.state === 'bad') return reply(socket, 400, gatewayError(parsed.reason));
     answer(socket, parsed.request, () => open).catch(error => {
@@ -247,6 +328,7 @@ function onConnection(socket: Socket): void {
   socket.on('error', () => socket.destroy());
   socket.on('close', () => {
     open = false;
+    clearTimeout(deadline);
     sockets.delete(socket);
   });
 }
@@ -269,25 +351,53 @@ async function lanAddress(port: number): Promise<string | null> {
   }
 }
 
+/** True when the port is taken by another app, the one failure another port can fix. */
+function portTaken(error: unknown): boolean {
+  return /EADDRINUSE|address already in use|bind failed/i.test(String((error as Error)?.message ?? error));
+}
+
 async function start(): Promise<void> {
   if (server) return;
   store().set({ status: 'starting', error: null });
-  let lastError: unknown = null;
-  for (let i = 0; i < PORT_TRIES && !server; i++) {
-    try {
-      server = await listen(GATEWAY_DEFAULT_PORT + i);
-      const port = GATEWAY_DEFAULT_PORT + i;
-      cachedKey = await phoneGatewayKey();
-      store().set({ status: 'on', port, address: await lanAddress(port), served: 0 });
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  if (!server) {
-    logger.warn(`[GATEWAY] could not listen: ${String(lastError)}`);
-    store().set({ status: 'failed', error: t('Another app is using the Gateway\'s network port. Close it, then turn the Gateway on again.') });
+  try {
+    tcp();
+  } catch (error) {
+    logger.warn(`[GATEWAY] socket module missing: ${String(error)}`);
+    store().set({ status: 'failed', error: t('The Gateway could not start on this phone.') });
     return;
   }
+  let bound: Server | null = null;
+  let port = GATEWAY_DEFAULT_PORT;
+  let lastError: unknown = null;
+  for (let i = 0; i < PORT_TRIES && !bound; i++) {
+    try {
+      bound = await listen(GATEWAY_DEFAULT_PORT + i);
+      port = GATEWAY_DEFAULT_PORT + i;
+    } catch (error) {
+      lastError = error;
+      if (!portTaken(error)) break;
+    }
+  }
+  if (!bound) {
+    logger.warn(`[GATEWAY] could not listen: ${String(lastError)}`);
+    store().set({
+      status: 'failed',
+      error: portTaken(lastError)
+        ? t('Another app is using the Gateway\'s network port. Close it, then turn the Gateway on again.')
+        : t('The Gateway could not start on this phone.'),
+    });
+    return;
+  }
+  try {
+    cachedKey = await phoneGatewayKey();
+  } catch (error) {
+    bound.close();
+    logger.warn(`[GATEWAY] key unavailable: ${String(error)}`);
+    store().set({ status: 'failed', error: t('The Gateway key could not be read from this phone\'s keychain.') });
+    return;
+  }
+  server = bound;
+  store().set({ status: 'on', port, address: await lanAddress(port), served: 0 });
   try {
     const snapshot = await holdBackgroundResidency('gateway');
     store().set({ background: snapshot.status === 'background' ? 'background' : 'foreground_only' });
@@ -306,19 +416,27 @@ async function stop(): Promise<void> {
   await releaseBackgroundResidency('gateway').catch(() => undefined);
 }
 
+/** Starts and stops run one after another, so a fast off-on-off never leaves a listener behind. */
+let lifecycle: Promise<void> = Promise.resolve();
+function inOrder(step: () => Promise<void>): Promise<void> {
+  const next = lifecycle.then(step);
+  lifecycle = next.catch(() => undefined);
+  return next;
+}
+
 /** The switch on the Gateway screen. Saved, so the Gateway comes back when the app does. */
 export async function setPhoneGatewayEnabled(on: boolean): Promise<void> {
   store().set({ enabled: on });
   await AsyncStorage.setItem(ENABLED_KEY, on ? '1' : '0');
-  if (on) await start();
-  else await stop();
+  // The last switch wins: a start that runs after the person turned it off again does nothing.
+  await inOrder(() => (store().enabled ? start() : stop()));
 }
 
 /** At app start: bring the Gateway back if the person left it on. */
 export async function restorePhoneGateway(): Promise<void> {
   const on = (await AsyncStorage.getItem(ENABLED_KEY)) === '1';
   store().set({ enabled: on });
-  if (on) await start();
+  if (on) await inOrder(() => (store().enabled ? start() : stop()));
 }
 
 /** Read the Wi-Fi address again, after the phone moved networks. */
