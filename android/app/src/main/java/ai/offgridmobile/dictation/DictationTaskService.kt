@@ -10,6 +10,9 @@ class DictationTaskService : HeadlessJsTaskService() {
     override fun getTaskConfig(intent: Intent?): HeadlessJsTaskConfig? {
         val path = intent?.getStringExtra("path") ?: return null
         // No deadline: a long recording on a slow phone, or a computer far away, takes what it takes.
-        return HeadlessJsTaskConfig("OffGridDictation", Arguments.createMap().apply { putString("path", path) }, 0, true)
+        return HeadlessJsTaskConfig("OffGridDictation", Arguments.createMap().apply {
+            putString("path", path)
+            putBoolean("live", intent.getBooleanExtra("live", false))
+        }, 0, true)
     }
 }

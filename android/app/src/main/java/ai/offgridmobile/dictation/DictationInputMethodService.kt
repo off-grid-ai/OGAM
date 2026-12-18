@@ -192,7 +192,7 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
     }
 
     private fun startRecording() {
-        when (recording.start(::onLevel)) {
+        when (recording.start(live = true, onLevel = ::onLevel)) {
             DictationRecorder.Start.STARTED -> setState(State.LISTENING)
             DictationRecorder.Start.NO_MIC -> {
                 offerSetup(R.string.dictation_needs_mic, "offgrid://dictation/mic")
@@ -222,6 +222,11 @@ class DictationInputMethodService : InputMethodService(), DictationTarget {
         setState(State.IDLE)
         if (words.isEmpty()) show(getString(R.string.dictation_heard_nothing))
     } }
+
+    /** The words so far, in the status line, while the person talks. */
+    override fun onPartial(text: String) {
+        main.post { if (state == State.LISTENING) status?.text = text }
+    }
 
     /** No transcription model chosen, from the JS task. */
     override fun onNeedsModel() {

@@ -17,6 +17,7 @@ interface DictationKeyboardNative {
   deliver(path: string, text: string): void;
   fail(path: string, message: string): void;
   needsModel(path: string): void;
+  partial(path: string, text: string): void;
 }
 
 type Persisted = {
@@ -35,29 +36,50 @@ function hydrated(store: Persisted): Promise<void> {
   });
 }
 
-export async function transcribeDictation({ path }: { path: string }): Promise<void> {
+/**
+ * A recording on its way: what was said so far, shown beside the mic while the person talks. A
+ * preview never reports a missing model or a failure; the full recording does that when it ends.
+ */
+async function transcribeLive(keyboard: DictationKeyboardNative, path: string): Promise<void> {
+  let text = '';
+  try {
+    if (await transcriberReady()) text = await whisperService.transcribeFile(`file://${path}`);
+  } catch (error) {
+    logger.warn('[Dictation] live preview failed', error);
+  }
+  keyboard.partial(path, text);
+}
+
+/** The computer chosen for transcription, or the model on this phone, loaded now if it is not. */
+async function transcriberReady(): Promise<boolean> {
+  const remote = useRemoteServerStore.getState().getActiveRemoteMediaServer('transcription');
+  if (remote?.mediaModels?.transcription) return true;
+  const { downloadedModelId } = useWhisperStore.getState();
+  return ensureWhisperForTranscription({
+    isSelectedModelLoaded: () =>
+      !!downloadedModelId &&
+      whisperService.getLoadedModelPath() === whisperService.getModelPath(downloadedModelId),
+    hasDownloadedModel: () => !!downloadedModelId,
+    loadWhisper: () => useWhisperStore.getState().loadModel(),
+    freeGenerationModels: () => activeModelService.unloadAllModels(true).then(() => {}),
+  });
+}
+
+export async function transcribeDictation({ path, live }: { path: string; live?: boolean }): Promise<void> {
   const keyboard = NativeModules.DictationKeyboard as DictationKeyboardNative | undefined;
   if (!keyboard) return;
+  await Promise.all([
+    hydrated(useRemoteServerStore as unknown as Persisted),
+    hydrated(useWhisperStore as unknown as Persisted),
+  ]);
+  if (live) {
+    await transcribeLive(keyboard, path);
+    return;
+  }
   try {
-    await Promise.all([
-      hydrated(useRemoteServerStore as unknown as Persisted),
-      hydrated(useWhisperStore as unknown as Persisted),
-    ]);
-    const remote = useRemoteServerStore.getState().getActiveRemoteMediaServer('transcription');
-    if (!remote?.mediaModels?.transcription) {
-      const { downloadedModelId } = useWhisperStore.getState();
-      const ready = await ensureWhisperForTranscription({
-        isSelectedModelLoaded: () =>
-          !!downloadedModelId &&
-          whisperService.getLoadedModelPath() === whisperService.getModelPath(downloadedModelId),
-        hasDownloadedModel: () => !!downloadedModelId,
-        loadWhisper: () => useWhisperStore.getState().loadModel(),
-        freeGenerationModels: () => activeModelService.unloadAllModels(true).then(() => {}),
-      });
-      if (!ready) {
-        keyboard.needsModel(path);
-        return;
-      }
+    if (!(await transcriberReady())) {
+      keyboard.needsModel(path);
+      return;
     }
     keyboard.deliver(path, await whisperService.transcribeFile(`file://${path}`));
   } catch (error) {

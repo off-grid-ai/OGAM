@@ -120,6 +120,10 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(c.text)
             setPadding(dp(12), dp(8), dp(12), dp(8))
+            // Live words keep the newest part in view: two lines, cut at the start.
+            maxWidth = resources.displayMetrics.widthPixels - dp(120)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.START
             background = pressable(c.key, c.borderLight, c.press, dp(16).toFloat())
             elevation = dp(2).toFloat()
             visibility = View.GONE
@@ -248,7 +252,7 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
 
     private fun start() {
         field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        when (recording.start(::onLevel)) {
+        when (recording.start(live = true, onLevel = ::onLevel)) {
             DictationRecorder.Start.STARTED -> {
                 tick()
                 setState(State.LISTENING)
@@ -281,6 +285,11 @@ class DictationBubbleService : AccessibilityService(), DictationTarget {
             }
             if (!write(words)) say(getString(R.string.dictation_copied))
         }
+    }
+
+    /** The words so far, beside the bubble, while you talk. */
+    override fun onPartial(text: String) {
+        main.post { if (state == State.LISTENING) status(text) }
     }
 
     override fun onNeedsModel() {

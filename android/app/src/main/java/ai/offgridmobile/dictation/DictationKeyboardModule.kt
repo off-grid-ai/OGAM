@@ -23,6 +23,14 @@ class DictationKeyboardModule(reactContext: ReactApplicationContext) : ReactCont
         (DictationRouter.target ?: DictationInputMethodService.current)?.onTranscript(text)
     }
 
+    /** The words so far, while the person is still talking. */
+    @ReactMethod
+    fun partial(path: String, text: String) {
+        File(path).delete()
+        DictationRouter.liveBusy = false
+        if (text.isNotBlank()) (DictationRouter.target ?: DictationInputMethodService.current)?.onPartial(text.trim())
+    }
+
     /** No transcription model: the keyboard offers to open the model list. */
     @ReactMethod
     fun needsModel(path: String) {
