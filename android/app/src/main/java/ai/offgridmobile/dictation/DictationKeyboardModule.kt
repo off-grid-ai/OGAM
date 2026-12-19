@@ -6,7 +6,9 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.uimanager.ViewManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -36,6 +38,19 @@ class DictationKeyboardModule(reactContext: ReactApplicationContext) : ReactCont
     fun needsModel(path: String) {
         File(path).delete()
         (DictationRouter.target ?: DictationInputMethodService.current)?.onNeedsModel()
+    }
+
+    /** Whether this build has the bubble: the APKs from GitHub leave it out (Play Protect). */
+    @ReactMethod
+    fun hasBubble(promise: Promise) {
+        val has = try {
+            reactApplicationContext.packageManager.getServiceInfo(
+                ComponentName(reactApplicationContext, DictationBubbleService::class.java), 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+        promise.resolve(has)
     }
 
     /** Whether the bubble is on in Accessibility settings. */

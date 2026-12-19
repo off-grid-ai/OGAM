@@ -11,6 +11,7 @@ import type { AlertState } from '../../utils/alertState';
 import { showAlert, hideAlert } from '../../utils/alertState';
 
 interface DictationNative {
+  hasBubble(): Promise<boolean>;
   isBubbleOn(): Promise<boolean>;
   isKeyboardOn(): Promise<boolean>;
   showKeyboardPicker(): void;
@@ -27,12 +28,12 @@ interface RowStyles {
 }
 
 /** On and off, read again each time you come back from Settings. */
-function useDictationState(): { bubble: boolean; keyboard: boolean } {
-  const [on, setOn] = useState({ bubble: false, keyboard: false });
+function useDictationState(): { hasBubble: boolean; bubble: boolean; keyboard: boolean } {
+  const [on, setOn] = useState({ hasBubble: false, bubble: false, keyboard: false });
   const read = useCallback(() => {
     if (!native) return;
-    Promise.all([native.isBubbleOn(), native.isKeyboardOn()])
-      .then(([bubble, keyboard]) => setOn({ bubble, keyboard }))
+    Promise.all([native.hasBubble(), native.isBubbleOn(), native.isKeyboardOn()])
+      .then(([hasBubble, bubble, keyboard]) => setOn({ hasBubble, bubble, keyboard }))
       .catch(() => undefined);
   }, []);
   useEffect(() => {
@@ -76,6 +77,8 @@ export function DictationAnywhere({
 
   return (
     <>
+      {/* The GitHub APKs have no bubble (Play Protect blocks accessibility services outside Play). */}
+      {on.hasBubble && (
       <TouchableOpacity
         style={styles.toggleRow}
         onPress={on.bubble ? native.openBubbleSettings : turnOnBubble}
@@ -93,6 +96,7 @@ export function DictationAnywhere({
         </View>
         <Icon name={on.bubble ? 'check' : 'chevron-right'} size={18} color={on.bubble ? colors.primary : colors.textMuted} />
       </TouchableOpacity>
+      )}
       <TouchableOpacity
         style={styles.toggleRow}
         onPress={() => {
