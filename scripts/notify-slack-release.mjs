@@ -48,7 +48,20 @@ if (notes.length > 2600) { notes = `${notes.slice(0, 2600)}\n…`; }
 const tag = label ? `  \`${label}\`` : '';
 const header = `:package:  *${esc(product)}*  \`${version || 'release'}\`${tag}`;
 const linkLine = releaseUrl ? `<${releaseUrl}|Download / release page>` : '';
-const body = notes ? esc(notes) : '_No release notes generated for this build._';
+// Release notes are GitHub markdown; Slack mrkdwn is not. Convert, so the post reads clean:
+// headings and **bold** become *bold*, version-bump commits go, commit hashes go.
+const toMrkdwn = (md) => md
+  .split('\n')
+  .filter((l) => !/^- chore: bump version/i.test(l))
+  .map((l) => l
+    .replace(/^#{1,6}\s+(.*)$/, '*$1*')
+    .replace(/\*\*(.+?)\*\*/g, '*$1*')
+    .replace(/\s\([0-9a-f]{7,12}\)$/, '')
+    .replace(/^- /, '• '))
+  .join('\n')
+  .replace(/\n{3,}/g, '\n\n')
+  .trim();
+const body = notes ? toMrkdwn(esc(notes)) : '_No release notes generated for this build._';
 
 const blocks = [
   { type: 'section', text: { type: 'mrkdwn', text: header } },
