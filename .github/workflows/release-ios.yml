@@ -98,7 +98,17 @@ jobs:
           sed -i '' "s/CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $VERSION_CODE;/" \
             ios/OffgridMobile.xcodeproj/project.pbxproj
 
+      - name: Write App Store Connect key
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          if printenv ASC_API_KEY_P8 | grep -q "BEGIN PRIVATE KEY"; then printenv ASC_API_KEY_P8 > "$RUNNER_TEMP/asc_key.p8"; else printenv ASC_API_KEY_P8 | base64 --decode > "$RUNNER_TEMP/asc_key.p8"; fi
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/asc_key.p8" >> "$GITHUB_ENV"
+
       - name: Build archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           xcodebuild archive \
             -workspace ios/OffgridMobile.xcworkspace \
@@ -108,14 +118,24 @@ jobs:
             -destination "generic/platform=iOS" \
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM=84V6KCAC49 \
-            -allowProvisioningUpdates
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
       - name: Export IPA
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           xcodebuild -exportArchive \
             -archivePath $RUNNER_TEMP/OffgridMobile.xcarchive \
             -exportOptionsPlist ios/ExportOptions.plist \
-            -exportPath $RUNNER_TEMP/export
+            -exportPath $RUNNER_TEMP/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
           # Rename IPA
           mv $RUNNER_TEMP/export/OffgridMobile.ipa \
@@ -128,6 +148,8 @@ jobs:
           gh release upload v${{ env.VERSION }} \
             "$RUNNER_TEMP/export/OffgridMobile-v${{ env.VERSION }}.ipa" \
             --clobber
+          # Android left the release as a draft. Both phones' files are on it now: publish.
+          gh release edit v${{ env.VERSION }} --draft=false
 
       - name: Update AltStore source JSON
         run: |
@@ -177,7 +199,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          PRODUCT: Off Grid AI Mobile (iOS)
+          PRODUCT: Off Grid AI Mobile (Android + iPhone)
           VERSION: ${{ env.VERSION }}
           NOTES_FILE: release-notes.md
         run: |
@@ -188,3 +210,4 @@ jobs:
         if: always()
         run: |
           security delete-keychain $RUNNER_TEMP/app-signing.keychain-db 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/asc_key.p8"

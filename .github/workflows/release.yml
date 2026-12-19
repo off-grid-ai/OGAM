@@ -150,7 +150,12 @@ jobs:
             android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk \
             android/release-out/OffgridMobile-v${{ env.NEW_VERSION }}.aab \
             --title "Off Grid v${{ env.NEW_VERSION }}" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --prerelease \
+            --draft \
+            --target "$(git rev-parse HEAD)"
+          # A DRAFT: nobody sees it until the iOS release adds the IPA and publishes it.
+          # One release, both phones, or nothing.
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -189,14 +194,4 @@ jobs:
       #       echo "::warning title=Play upload skipped::Play refused the upload (app suspended). The APKs and AAB are on the GitHub release."
       #     fi
 
-      # Announce the release in Slack: the GitHub release link + the notes generated above.
-      # Fail-soft (notify script always exits 0), so a Slack outage never fails a release.
-      # Needs secret SLACK_WEBHOOK_URL (an Incoming Webhook, channel-bound). No secret => no-op.
-      - name: Announce release in Slack
-        if: success()
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          PRODUCT: Off Grid AI Mobile (Android)
-          VERSION: ${{ env.NEW_VERSION }}
-          NOTES_FILE: release-notes.md
-        run: node scripts/notify-slack-release.mjs
+      # No Slack post here: the iOS release announces both phones once it publishes.
