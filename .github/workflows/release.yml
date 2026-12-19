@@ -86,9 +86,9 @@ jobs:
           # Get commits since last tag (or all commits if no tags)
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           if [ -z "$LAST_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges -20)
+            COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="^chore: bump version" -20)
           else
-            COMMITS=$(git log ${LAST_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges)
+            COMMITS=$(git log ${LAST_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="^chore: bump version")
           fi
 
           # Write release notes
