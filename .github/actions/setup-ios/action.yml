@@ -23,6 +23,9 @@ outputs:
   xcconfig:
     description: The xcconfig that routes clang through ccache; set XCODE_XCCONFIG_FILE to it for the build.
     value: ${{ runner.temp }}/xcode-ccache/ccache.xcconfig
+  ruby-bin:
+    description: setup-ruby's Ruby bin folder. Put it first on PATH inside the step that runs fastlane.
+    value: ${{ steps.ruby.outputs.ruby-prefix }}/bin
 
 runs:
   using: composite

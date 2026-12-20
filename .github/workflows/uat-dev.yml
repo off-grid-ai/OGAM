@@ -239,8 +239,12 @@ jobs:
           IOS_SHARE_PROVISION_PROFILE: ${{ secrets.IOS_SHARE_PROVISION_PROFILE }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
-          # Which Ruby and Bundler fastlane will get (a runner image change broke this once).
-          env | grep -E '^(GEM_|RUBY|BUNDLE)' || true
+          # This shell's startup puts Homebrew's Ruby first again, whatever the job's PATH says, and
+          # Homebrew's Ruby cannot load the gems setup-ruby built ("Could not find bigdecimal … in
+          # locally installed gems"). Put setup-ruby's Ruby first here, and stop if another one wins.
+          export PATH="${{ steps.ios.outputs.ruby-bin }}:$PATH"
+          hash -r
+          [ "$(command -v ruby)" = "${{ steps.ios.outputs.ruby-bin }}/ruby" ] || { echo "::error::fastlane would run on $(command -v ruby), not setup-ruby's Ruby"; exit 1; }
           command -v ruby bundle && bundle -v
           bash scripts/uat.sh --build-only --ios
       - name: Save Xcode module cache
@@ -315,6 +319,7 @@ jobs:
         with:
           workspace: 'false'
       - uses: ruby/setup-ruby@v1
+        id: ruby
         with: { ruby-version: '3.3', bundler-cache: true }
       - uses: actions/download-artifact@v4
         with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
@@ -334,7 +339,12 @@ jobs:
           IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
           IOS_SHARE_PROVISION_PROFILE: ${{ secrets.IOS_SHARE_PROVISION_PROFILE }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: bash scripts/uat.sh --upload-only --ios
+        run: |
+          # As in build-ios: this shell's startup puts Homebrew's Ruby first again.
+          export PATH="${{ steps.ruby.outputs.ruby-prefix }}/bin:$PATH"
+          hash -r
+          [ "$(command -v ruby)" = "${{ steps.ruby.outputs.ruby-prefix }}/bin/ruby" ] || { echo "::error::fastlane would run on $(command -v ruby), not setup-ruby's Ruby"; exit 1; }
+          bash scripts/uat.sh --upload-only --ios
 
   finalize:
     # A release carries the APK, the AAB and the IPA, so it waits for both uploads: a run for
