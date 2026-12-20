@@ -26,7 +26,7 @@ export function windowsPathProblems(paths: string[]): string[] {
     for (const part of path.split('/')) {
       if (BAD_CHAR.test(part)) problems.push(`${path}: a character Windows refuses`);
       else if (/[ .]$/.test(part)) problems.push(`${path}: a name ending in a space or a dot`);
-      else if (RESERVED.test(part.split('.')[0].trimEnd())) problems.push(`${path}: a name Windows reserves`);
+      else if (RESERVED.test(part.split('.')[0].replace(/ +$/, ''))) problems.push(`${path}: a name Windows reserves`);
     }
     const lower = path.toLowerCase();
     const other = seen.get(lower);
@@ -42,6 +42,7 @@ describe('tracked paths check out on Windows', () => {
     expect(windowsPathProblems(['docs/a\\b.md'])).toHaveLength(1);
     expect(windowsPathProblems(['docs/CONIN$.txt', 'docs/conout$', 'docs/con .txt', 'docs/COM¹.txt', 'docs/lpt³'])).toHaveLength(5);
     expect(windowsPathProblems(['Foo', 'foo/bar.txt'])).toHaveLength(1);
+    expect(windowsPathProblems(['docs/con\u00A0.txt'])).toEqual([]);
     expect(windowsPathProblems(['docs/console.md', 'docs/com10.txt', 'src/a/b.ts', 'src/a.ts'])).toEqual([]);
   });
 
