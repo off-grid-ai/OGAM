@@ -237,7 +237,7 @@ export function showcaseFeatures(
       pro: true,
       tried: false,
       title: 'Meetings, written up for you.',
-      line: 'With Off Grid AI on your Mac: recorded and written up there.',
+      line: 'With Off Grid AI on your computer: recorded and written up there.',
       onPress: open.desktop,
     },
     {
