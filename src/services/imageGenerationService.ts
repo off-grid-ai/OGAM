@@ -242,8 +242,11 @@ class ImageGenerationService {
       status => this._setEnhancementState(job, params, status),
       () => !this.isLive(job),
     );
+    // A rewrite never blocks a prompt the person's own words pass: the enhancer adds words of its own
+    // ("sensual", "voluptuous") to plain asks like "beautiful tall blonde". Draw from their words instead.
+    const words = this.promptAllowed(prompt) ? prompt : params.prompt;
     // The style goes on last: the enhancer rewrites the person's words, never the style's.
-    return params.styleWords ? `${prompt.trim()}, ${params.styleWords}` : prompt;
+    return params.styleWords ? `${words.trim()}, ${params.styleWords}` : words;
   }
 
   private async _ensureImageModelLoaded(
