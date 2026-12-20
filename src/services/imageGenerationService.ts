@@ -68,6 +68,9 @@ interface ImageJob {
   remoteRequest: AbortController | null;
   /** Settles when the request has fully ended, whatever its outcome. */
   settled: Promise<unknown>;
+  /** Why it failed: the error itself (with the engine's code), so analytics reports the code and not
+   *  the bare "error" a message string gives. Most image failures carried no code until this. */
+  failure?: unknown;
 }
 
 class ImageGenerationService {
@@ -151,7 +154,9 @@ class ImageGenerationService {
     error: string,
     opts?: { cause?: unknown; remote?: boolean },
   ): null {
-    return this.isLive(job) ? this._fail(error, opts) : null;
+    if (!this.isLive(job)) return null;
+    job.failure = opts?.cause ?? error;
+    return this._fail(error, opts);
   }
 
   /** Own the terminal error state and its retry actions. */
@@ -418,7 +423,7 @@ class ImageGenerationService {
           ? 'Image generation failed — the model encountered an error and was unloaded. Please try again.'
           : errorMsg;
 
-        this.failFor(job, userMessage);
+        this.failFor(job, userMessage, { cause: error });
       }
       return null;
     }
@@ -456,7 +461,7 @@ class ImageGenerationService {
       const result = await run;
       if (result) endAnalytics('done');
       else {
-        endAnalytics(job.cancelled ? 'stopped' : 'failed', { error: this.state.error ?? undefined });
+        endAnalytics(job.cancelled ? 'stopped' : 'failed', { error: job.failure ?? this.state.error ?? undefined });
         // A picture that failed or was stopped: the rating ask waits for a new run of good ones.
         noteTurnNotGood();
       }
