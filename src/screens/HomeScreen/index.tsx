@@ -46,7 +46,8 @@ import { useSearchModelLabel } from '../../hooks/useSearchModelLabel';
 import { WhisperPickerSheet } from '../../components/models/WhisperPickerSheet';
 import { VoiceModelsSheet } from '../../components/models/VoiceModelsSheet';
 import { useWhisperStore } from '../../stores/whisperStore';
-import { WHISPER_MODELS } from '../../services';
+import { WHISPER_MODELS, hardwareService } from '../../services';
+import { videoPacksForPhone } from '../../services/phoneVideoPacks';
 import { transcriptionModelName } from '../../services/whisperModels';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useUiModeStore } from '../../stores/uiModeStore';
@@ -226,6 +227,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       hasVoice: (modelCounts.voice ?? 0) > 0,
       hasSpeech: (modelCounts.speech ?? 0) > 0,
       showBoost: homeBoostShown,
+      phoneMakesVideo: videoPacksForPhone(hardwareService.getTotalMemoryGB()).length > 0,
     },
     {
       // A picture or a clip: the chat opens in that mode (it picks the model), as the guide does. A plain

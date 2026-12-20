@@ -38,6 +38,8 @@ export interface FeatureUse {
   hasSpeech: boolean;
   /** The private cloud offer still open (not closed on Models). */
   showBoost: boolean;
+  /** This phone has the memory for a video model; when it doesn't, videos are made on your computer. */
+  phoneMakesVideo?: boolean;
 }
 
 export interface FeatureOpeners {
@@ -144,7 +146,7 @@ export function showcaseFeatures(
       pro: true,
       tried: use.videosMade > 0,
       title: 'Turn a line into a clip.',
-      line: 'Short videos, made on this phone.',
+      line: use.phoneMakesVideo === false ? 'Short videos, made on your computer.' : 'Short videos, made on this phone.',
       onPress: open.video,
     },
     {
