@@ -183,9 +183,12 @@ class ImageGenerationService {
     // mark a clothed person, 2026-12-20).
     const blocked = opts?.cause instanceof ContentBlockedError;
     const pictureBlocked = blocked && error === BLOCKED_IMAGE_MESSAGE;
-    const onRetry = this._lastParams && (!blocked || pictureBlocked) && !tooBig
+    // The request that failed, taken now: a later picture in another chat replaces _lastParams, and its
+    // Retry must still draw this one.
+    const failed = this._lastParams;
+    const onRetry = failed && (!blocked || pictureBlocked) && !tooBig
       ? async () => {
-          const last = this._lastParams as GenerateImageParams;
+          const last = failed;
           await this.generateImage(
             pictureBlocked ? { ...last, seed: undefined } : last,
             memoryPressure && !opts?.remote ? { freeMemoryFirst: true } : undefined,
@@ -197,9 +200,9 @@ class ImageGenerationService {
     // evictable resident, then loads). reportModelFailure ignores onLoadAnyway unless
     // the cause is actually overridable, so passing it here is safe for other errors.
     const onLoadAnyway =
-      isOverridableMemoryError(opts?.cause) && this._lastParams
+      isOverridableMemoryError(opts?.cause) && failed
         ? async () => {
-            await this.generateImage(this._lastParams as GenerateImageParams, {
+            await this.generateImage(failed, {
               override: true,
             });
           }

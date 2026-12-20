@@ -122,6 +122,21 @@ describe('image content safety — phone image model', () => {
     expect(t.useAppStore.getState().generatedImages).toHaveLength(1);
   });
 
+  it("Try again draws the picture that failed, even after another chat's picture", async () => {
+    const t = await setup({ nsfw: 0.92 });
+    const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+    await t.imageGenerationService.generateImage({ prompt: 'beautiful woman', conversationId: t.conversationId });
+    const card = useModelFailureStore.getState().failures.find((f: { modelType: string }) => f.modelType === 'image');
+    for (const name of SD_MNN_PACKAGE_FILES) t.fs.seedFile(`/models/sd/${name}`, 1024);
+    await t.imageGenerationService.generateImage({ prompt: 'a lighthouse', conversationId: 'another-chat' });
+
+    t.classifier.nsfw = 0.05;
+    for (const name of SD_MNN_PACKAGE_FILES) t.fs.seedFile(`/models/sd/${name}`, 1024);
+    await card.onRetry();
+    const calls = t.boundary.diffusion.calls.generateImage;
+    expect(String(calls[calls.length - 1].prompt)).toContain('beautiful woman');
+  });
+
   it('a prompt the filter refused offers no Try again', async () => {
     const t = await setup();
     const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
