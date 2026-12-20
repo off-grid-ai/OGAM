@@ -59,6 +59,10 @@ describe('Chats list search and bulk delete', () => {
     expect(chats.queryByText('Cancel')).toBeNull();
     rtl.fireEvent.press(chats.getByTestId('conversation-item-2'));
     expect(chats.getByText('1 selected')).toBeTruthy();
+    // One chat reads as one chat, not "Delete 1 chats?" (hand test 2026-12-20).
+    rtl.fireEvent.press(chats.getByLabelText('Delete selected chats'));
+    expect(chats.getByText(/^Delete 1 chat\?/)).toBeTruthy();
+    rtl.fireEvent.press(chats.getByText('Cancel'));
 
     rtl.fireEvent.changeText(chats.getByTestId('chat-search-input'), 'aurora');
     expect(chats.getByText('Aurora notes 1')).toBeTruthy();
