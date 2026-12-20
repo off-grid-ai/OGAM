@@ -59,6 +59,8 @@ export interface ReportFailureContext {
   /** Stable id so repeated reports for the same surface replace, not stack.
    *  Defaults to the modelType (one card per subsystem). */
   id?: string;
+  /** The chat it happened in: its card shows there only. */
+  conversationId?: string | null;
 }
 
 /**
@@ -92,6 +94,7 @@ export function reportModelFailure(
     overridable,
     onLoadAnyway: overridable ? ctx.onLoadAnyway : undefined,
     onDismiss: ctx.onDismiss,
+    conversationId: ctx.conversationId ?? null,
   };
 
   // [FAIL-SM] trace (kept forever): every model failure, its derived reason and

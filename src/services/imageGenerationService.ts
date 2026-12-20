@@ -211,6 +211,7 @@ class ImageGenerationService {
       remote: opts?.remote,
       onRetry,
       onLoadAnyway,
+      conversationId: this.state.conversationId,
     });
     return null;
   }

@@ -32,6 +32,9 @@ export interface ModelFailure {
    *  can let go of what the card was about. Without it, an interrupted video kept its job and the
    *  card came back on every launch, in whatever chat was open (hand test 2026-11-07). */
   onDismiss?: () => void;
+  /** The chat it happened in: the card shows there only. None: it shows in every chat. A failed
+   *  picture's card showed in the next image chat and read as if that picture failed (2026-12-20). */
+  conversationId?: string | null;
 }
 
 interface ModelFailureState {

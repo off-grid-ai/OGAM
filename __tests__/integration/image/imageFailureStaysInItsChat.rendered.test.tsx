@@ -1,0 +1,43 @@
+/**
+ * A failed picture's card belongs to the chat it failed in.
+ *
+ * Found on emulator-5560 (2026-12-20): "Image not made" in one chat showed in the next image chat
+ * while it drew, and stayed under its finished picture. The card read as if the new picture failed.
+ *
+ * The REAL ChatScreen, imageGenerationService and failure card; only the native diffusion module is
+ * faked, rejecting as React Native delivers a native reject.
+ */
+import { setupChatScreen } from '../../harness/chatHarness';
+
+jest.unmock('@react-navigation/native');
+
+const nativeReject = (code: string, message: string) => Object.assign(new Error(message), { code });
+
+it('shows the failure in its own chat only', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' });
+  h.render();
+  await h.placeImageModel({ backend: 'mnn' });
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(
+    nativeReject('SERVER_CRASHED', 'The image server stopped while drawing.'),
+  );
+
+  await h.tapSend('a fox in the snow');
+  expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
+
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  const first = useChatStore.getState().activeConversationId;
+  expect(first).toBeTruthy();
+
+  // Another chat: the card is not there.
+  await h.rtl.act(async () => {
+    const other = useChatStore.getState().createConversation('model', 'Another chat');
+    useChatStore.getState().setActiveConversation(other);
+  });
+  await h.rtl.waitFor(() => expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull());
+
+  // Back in the chat it failed in: it is still there.
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(first); });
+  expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
+});

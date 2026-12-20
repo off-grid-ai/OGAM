@@ -517,7 +517,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           clipped. Cards on top, bars at the bottom, and each group keeps its own order. */}
       {/* Single dismissible surface for every model failure (text/image/tts/stt/
           embedding). Reads modelFailureStore itself — no props. */}
-      <ModelFailureCard />
+      <ModelFailureCard conversationId={chat.activeConversationId} />
       {/* GPU-path (no-NPU) image tips — shown in chat (not buried in settings) so a user
           hitting slow/garbled generations sees the fix. Self-hides at good settings. */}
       <ImageGenAdviceCard />
