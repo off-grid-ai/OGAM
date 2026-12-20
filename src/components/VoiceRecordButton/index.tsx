@@ -184,14 +184,21 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   // slide-to-cancel / release-during-load behaviour — when kind flips to 'loading'
   // the hold-to-record view (and its PanResponder) is replaced by a gesture-less
   // spinner, so the finger that is still down loses its cancel affordance.
-  logger.log(
-    '[VoiceButton-SM] render kind=',
-    buttonState.kind,
-    'asSend=',
-    asSendButton,
-    'recording=',
-    isRecording,
-  );
+  // Logged when the face changes, not on every render: per render it filled the 500-line debug log
+  // within seconds, and the log people send for support held nothing else.
+  const loggedFace = useRef('');
+  const face = `${buttonState.kind}|${asSendButton}|${isRecording}`;
+  if (loggedFace.current !== face) {
+    loggedFace.current = face;
+    logger.log(
+      '[VoiceButton-SM] kind=',
+      buttonState.kind,
+      'asSend=',
+      asSendButton,
+      'recording=',
+      isRecording,
+    );
+  }
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const cancelOffsetX = useRef(new Animated.Value(0)).current;
