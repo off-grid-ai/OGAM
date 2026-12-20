@@ -79,6 +79,14 @@ jobs:
       build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER }}
       shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA }}
     steps:
+      - name: The run builds the release branch it names
+        # A named release branch turns off uat.sh's origin/main check, so a run dispatched from any
+        # other branch would build that branch under the release's name.
+        if: ${{ env.RELEASE_BRANCH != '' }}
+        env:
+          DISPATCH_REF: ${{ github.ref_name }}
+        run: |
+          [ "$DISPATCH_REF" = "$RELEASE_BRANCH" ] || { echo "::error::Dispatched from $DISPATCH_REF but release_branch is $RELEASE_BRANCH. Dispatch from $RELEASE_BRANCH."; exit 1; }
       - uses: actions/checkout@v4
         with:
           submodules: false
