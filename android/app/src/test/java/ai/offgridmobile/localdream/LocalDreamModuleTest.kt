@@ -433,4 +433,62 @@ class LocalDreamModuleTest {
         assertEquals(0xFF, alpha)
     }
 
+    // ── Stop ends the engine's drawing ────────────────────────────────────────
+
+    /** A real child process stands in for the engine, which keeps drawing until it ends. */
+    private fun fakeEngine(): Process = ProcessBuilder("sleep", "60").start()
+
+    private fun module() = LocalDreamModule(com.facebook.react.bridge.BridgeReactContext(
+        androidx.test.core.app.ApplicationProvider.getApplicationContext()))
+
+    @Test
+    fun `Stop during a drawing ends the engine process, so it does not keep drawing the stopped picture`() {
+        val module = module()
+        val engine = fakeEngine()
+        ReflectionHelpers.setField(module, "serverProcess", engine)
+        ReflectionHelpers.setField(module, "isServerReady", true)
+        ReflectionHelpers.setField(module, "activeGenerationConnection",
+            java.net.URL("http://127.0.0.1:9/generate").openConnection() as java.net.HttpURLConnection)
+
+        module.stopGeneration()
+
+        assertTrue("the engine is ended", engine.waitFor(6, java.util.concurrent.TimeUnit.SECONDS))
+        assertNull(ReflectionHelpers.getField<Process?>(module, "serverProcess"))
+        assertFalse(ReflectionHelpers.getField<Boolean>(module, "isServerReady"))
+    }
+
+    @Test
+    fun `Stop with nothing drawing leaves the loaded engine alone`() {
+        val module = module()
+        val engine = fakeEngine()
+        try {
+            ReflectionHelpers.setField(module, "serverProcess", engine)
+            ReflectionHelpers.setField(module, "isServerReady", true)
+
+            module.stopGeneration()
+
+            assertTrue(engine.isAlive)
+            assertTrue(ReflectionHelpers.getField<Boolean>(module, "isServerReady"))
+        } finally {
+            engine.destroyForcibly()
+        }
+    }
+
+    @Test
+    fun `a media service that failed to start is not a Stop, and a real Stop still is`() {
+        val module = module()
+        val hook = ReflectionHelpers.getField<() -> Unit>(module, "stopFromNotification")
+        val cancelled = { ReflectionHelpers.getField<java.util.concurrent.atomic.AtomicBoolean>(module, "generationCancelled").get() }
+
+        // The service's error path fails its admission, then calls the hook (and again as it is destroyed).
+        ai.offgridmobile.video.VideoGenerationService.admission =
+            java.util.concurrent.CompletableFuture<Unit>().apply { completeExceptionally(IllegalStateException("no foreground")) }
+        hook()
+        assertFalse("the picture is drawn in the foreground instead", cancelled())
+
+        // Stop from the notification of a running service.
+        ai.offgridmobile.video.VideoGenerationService.admission = java.util.concurrent.CompletableFuture.completedFuture(Unit)
+        hook()
+        assertTrue(cancelled())
+    }
 }

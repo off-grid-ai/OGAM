@@ -164,8 +164,10 @@ export const ChatsListScreen: React.FC<ChatsListScreenProps> = ({ openConversati
     const selected = conversations.filter(conversation => selectedIds.has(conversation.id));
     if (selected.length === 0) return;
     setAlertState(showAlert(
-      'Delete Chats',
-      `Delete ${selected.length} chats? This will also delete all images generated in these chats.`,
+      selected.length === 1 ? 'Delete Chat' : 'Delete Chats',
+      selected.length === 1
+        ? 'Delete 1 chat? This will also delete all images generated in it.'
+        : `Delete ${selected.length} chats? This will also delete all images generated in these chats.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

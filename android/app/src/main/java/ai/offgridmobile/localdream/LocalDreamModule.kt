@@ -19,6 +19,10 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import ai.offgridmobile.SafePromise
+import ai.offgridmobile.video.VideoGenerationService
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -613,12 +617,54 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun cancelGeneration(promise: Promise) {
+        stopGeneration()
+        safeResolve(promise, true)
+    }
+
+    internal fun stopGeneration() {
         generationCancelled.set(true)
-        activeGenerationConnection?.let {
+        val drawing = activeGenerationConnection
+        drawing?.let {
             try { it.disconnect() } catch (_: Exception) {}
         }
         activeGenerationConnection = null
-        safeResolve(promise, true)
+        // The engine has no cancel: dropping the connection left it drawing the stopped picture to the
+        // end, beside the next one, at a third of the speed (emulator-5558, 2026-12-20: 12 min, not 3.5).
+        // End it; the next picture loads it again (isModelLoaded is false).
+        if (drawing != null) stopServer()
+    }
+
+    /**
+     * Hold the media foreground service while the engine draws. The engine is a child process: with the app in
+     * the background, Android 12+ kills it for "excessive cpu" and the app with it (seen on an 8 GB phone two
+     * minutes after leaving the app, 2026-12-20). That was most of the failed pictures: about 1,000 people in
+     * 30 days, nearly all on this engine. sd.cpp images and videos already run under the same service.
+     */
+    private val stopFromNotification: () -> Unit = {
+        // A service that failed to start calls this too (and again as it is destroyed). That is not a Stop: the
+        // picture is then drawn in the foreground only, as the catch below says.
+        if (!VideoGenerationService.admission.isCompletedExceptionally) stopGeneration()
+    }
+
+    private fun holdForegroundService(): Boolean = try {
+        VideoGenerationService.admission = CompletableFuture()
+        VideoGenerationService.cancel = stopFromNotification
+        val context = reactApplicationContext
+        ContextCompat.startForegroundService(context, Intent(context, VideoGenerationService::class.java).putExtra("modality", "image"))
+        VideoGenerationService.admission.get(5, TimeUnit.SECONDS)
+        true
+    } catch (e: Exception) {
+        // No service (a refused start, a denied notification): draw anyway, as before, in the foreground only.
+        Log.w(TAG, "Image generation runs without the foreground service: ${e.message}")
+        false
+    }
+
+    private fun releaseForegroundService() {
+        // Only ours: a video that took the service over keeps it.
+        if (VideoGenerationService.cancel !== stopFromNotification) return
+        VideoGenerationService.cancel = null
+        val context = reactApplicationContext
+        context.stopService(Intent(context, VideoGenerationService::class.java))
     }
 
     // =====================================================================
@@ -813,8 +859,14 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
             generationCancelled.set(false)
             var connection: HttpURLConnection? = null
+            holdForegroundService()
 
             try {
+                // Stop pressed while the service was starting: the picture never begins.
+                if (generationCancelled.get()) {
+                    safeReject(promise, "CANCELLED", "Generation cancelled")
+                    return@launch
+                }
                 val body = buildGenerationBody(params)
                 Log.d(TAG, "Starting generation: ${body.toString().take(200)}...")
 
@@ -845,6 +897,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             } finally {
                 activeGenerationConnection = null
                 connection?.disconnect()
+                releaseForegroundService()
             }
         }
     }

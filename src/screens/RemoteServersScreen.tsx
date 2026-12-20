@@ -307,7 +307,7 @@ export const RemoteServersScreen: React.FC = () => {
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No servers yet</Text>
               <Text style={styles.emptyText}>
-                Off Grid AI Desktop serves your Mac&apos;s models to this phone.
+                Off Grid AI Desktop serves your computer&apos;s models to this phone.
                 Ollama and LM Studio work the same way.
               </Text>
               <TouchableOpacity

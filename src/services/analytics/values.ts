@@ -69,8 +69,29 @@ export function batteryPct(level: number | null | undefined): number | undefined
 const SAFE_CODE = /^[A-Za-z][\w.-]{0,47}$/;
 
 /**
- * A fixed code from our own error classes, never a raw message: the error's `code`, else its
- * class name, else `error`.
+ * What a plain `Error` was about, read from its message into a code from this fixed list. Only the
+ * code is sent, never the message. In 30 days of model loads (Dec 2026) about 470 people failed with
+ * the bare code `error`, so nobody could tell a missing file from a native init failure.
+ * First match wins.
+ */
+const MESSAGE_CODES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/even after freeing/i, 'memory_refused_after_override'],
+  [/^model not found$/i, 'model_not_found'],
+  [/no space|disk (is )?full|ENOSPC/i, 'disk_full'],
+  [/not found at|no such file|ENOENT|does not exist/i, 'file_missing'],
+  [/projector|mmproj/i, 'projector_failed'],
+  [/out of memory|bad_alloc|not enough (free )?memory|insufficient memory/i, 'out_of_memory'],
+  [/timed? ?out/i, 'timeout'],
+  [/could not be unloaded|still in use/i, 'unload_stuck'],
+  [/cannot load model|unsupported|unknown (model )?arch|invalid (model|gguf|file)|bad magic/i, 'invalid_model'],
+  [/failed to (load|init|initiali[sz]e|create)|context (init|creation)|llama_init|load_model/i, 'native_load_failed'],
+  [/network|fetch failed|connection|unreachable|ECONN|ETIMEDOUT|offline/i, 'network'],
+  [/cancel|abort/i, 'cancelled'],
+];
+
+/**
+ * A fixed code, never a raw message: the error's `code`, else its class name, else what its message
+ * was about (MESSAGE_CODES), else `error`.
  */
 export function errorCode(error: unknown): string {
   if (error && typeof error === 'object') {
@@ -78,6 +99,11 @@ export function errorCode(error: unknown): string {
     if (typeof code === 'string' && SAFE_CODE.test(code)) return code;
     const name = (error as { name?: unknown }).name;
     if (typeof name === 'string' && name !== 'Error' && SAFE_CODE.test(name)) return name;
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string') {
+      const match = MESSAGE_CODES.find(([pattern]) => pattern.test(message));
+      if (match) return match[1];
+    }
   }
   return 'error';
 }

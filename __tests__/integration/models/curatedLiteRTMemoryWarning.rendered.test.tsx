@@ -101,35 +101,24 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
     await rtl.waitFor(() => expect(boundary.download!.active().length).toBeGreaterThan(0));
   });
 
-  it('LOW-RAM device (4GB): the over-budget E4B is not offered — no warning fires because the device-aware gate refuses it upstream (see GAP below)', async () => {
-    // E4B 3.4GB > 4 * 0.50 = 2.0GB → exceeds budget
-    const { rtl, utils } = await openModelsOn(4);
-    const { getByText, queryByText } = utils;
+  it('LOW-RAM device (4GB): the LiteRT card is not listed, so it never opens onto "No compatible files found"', async () => {
+    // At 4GB both curated files (E2B 2.4GB, E4B 3.4GB) exceed the text budget. The card used to show
+    // and open onto an empty detail with nothing to do (found on a 4 GB emulator, 2026-12-20).
+    const boundary = installNativeBoundary({
+      download: true, fs: true, ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB },
+    });
+    serveHfModelApi({ repos: {} });
+    const React = require('react');
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 50)); });
 
-    // Device-aware outcome: at 4GB BOTH curated files (E2B 2.4GB, E4B 3.4GB) exceed the
-    // budget (4 * modelBudgetFraction(4)=0.50 → 2.0GB), so the detail list's device-fit
-    // filter excludes them and the screen shows the empty-state instead of a file card.
-    await rtl.waitFor(() => expect(getByText('No compatible files found for this model.')).toBeTruthy());
-    // Therefore the E4B download card never renders on this device...
-    expect(queryByText('Gemma 4 E4B')).toBeNull();
-    // ...and the "may exceed your device's memory" sheet cannot appear.
-    expect(queryByText(WARNING_MESSAGE)).toBeNull();
-
-    /*
-     * FALSIFICATION / DEVICE-AWARENESS: this is the SAME screen + SAME curated E4B as the
-     * 12GB test; ONLY the RAM sensor changed (12 → 4). At 12GB the E4B card renders and its
-     * Download control is present (and pressing it shows no warning); at 4GB the card is gone.
-     * The rendered outcome flips on RAM alone — proving the behavior is device-aware, not the
-     * old static per-model flag that fired identically on every device.
-     *
-     * GAP (surfaced, not hidden — see report + docs/GAPS_BACKLOG.md): the fix's warning branch
-     * (`curatedEntry?.confirmDownload && exceedsBudget`) is currently UNREACHABLE via the UI. The
-     * only file for which `exceedsBudget` is true is exactly the file the detail-list filter
-     * (TextModelsTab FlatList: `f.size/GB < ramGB * modelBudgetFraction(ramGB)`) already excludes,
-     * and the ModelCard Download control is `disabled` when `!isCompatible`. So no device ever
-     * both SHOWS the E4B card AND has `exceedsBudget` true — the confirm sheet never renders.
-     * The spec'd low-RAM "warning + Download anyway" needs the curated card shown-with-warning
-     * even when over budget (a ModelCard/ filter change out of this task's scope).
-     */
+    // Same screen and same curated files as the 12GB case; only the RAM changed, and the card is gone.
+    expect(utils.queryByText('Gemma 4 LiteRT')).toBeNull();
+    expect(utils.queryByText('No compatible files found for this model.')).toBeNull();
+    expect(boundary.download!.active()).toHaveLength(0);
   });
 });

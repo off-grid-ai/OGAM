@@ -469,6 +469,25 @@ describe('OuteTTSEngine — stop / pause / resume phase logic', () => {
     return e;
   }
 
+  it('Stop speaking mid-generation stops the model and does not throw when the native stop returns nothing', async () => {
+    const e = await readyEngine();
+    const ctx = mockRuntime.lastContext as unknown as Record<string, jest.Mock>;
+    // llama.rn's JSI stopCompletion sets the interrupt flag and returns undefined, whatever its type says.
+    ctx.stopCompletion = jest.fn(() => undefined);
+    let finish: (v: unknown) => void = () => {};
+    ctx.completion = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const speaking = e.speak('hello').catch(() => {});
+    await flushMicrotasks();
+    expect(ctx.completion).toHaveBeenCalled();
+
+    expect(() => e.stop()).not.toThrow();
+    await flushMicrotasks();
+    expect(ctx.stopCompletion).toHaveBeenCalledTimes(1);
+
+    finish({ audio_tokens: [] });
+    await speaking;
+  });
+
   it('stop() from ready is a no-op on phase', async () => {
     const e = await readyEngine();
     e.stop();

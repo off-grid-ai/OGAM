@@ -127,6 +127,28 @@ describe('Features and Home picks', () => {
     expect(useAppStore.getState().onboardingPicks).toBeNull();
   });
 
+  it('a feature switched off in Features is gone from Home picks, and back when switched on', () => {
+    useAppStore.setState({
+      onboardingPicks: { groups: ['create', 'chat'], parts: ['images', 'chat'] },
+    });
+    const flip = (on: boolean) => {
+      const settings = mount('FeaturesSettings');
+      fireEvent(settings.view.getByTestId('feature-switch-images'), 'valueChange', on);
+      settings.view.unmount();
+    };
+    const picksOnHome = () => {
+      const home = mount('Home');
+      const ids = home.view.queryAllByTestId(/^home-pick-/).map(node => node.props.testID);
+      home.view.unmount();
+      return ids;
+    };
+    expect(picksOnHome()).toEqual(['home-pick-phone-images', 'home-pick-phone-chat']);
+    flip(false);
+    expect(picksOnHome()).toEqual(['home-pick-phone-chat']);
+    flip(true);
+    expect(picksOnHome()).toEqual(['home-pick-phone-images', 'home-pick-phone-chat']);
+  });
+
   it('Set up their models opens model setup', async () => {
     const { view, route } = mount('FeaturesSettings');
     fireEvent.press(view.getByTestId('features-setup-models'));

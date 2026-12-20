@@ -13,7 +13,7 @@ function Probe({ onPress, loading }: { onPress: () => void; loading?: boolean })
 }
 
 describe('Button, hero', () => {
-  // Pressing one is covered where it is used: onboarding's Get Started (OnboardingScreen.test).
+  // Pressing one is covered where it is used (OnboardingScreen.test presses Get started).
   it('shows emerald text on an emerald wash, not a solid fill', () => {
     const view = render(<Probe onPress={() => undefined} />);
     const { colors } = (() => {
@@ -36,5 +36,20 @@ describe('Button, hero', () => {
   it('while working, shows the dots and no label', () => {
     const view = render(<Probe onPress={() => undefined} loading />);
     expect(view.queryByText('Continue')).toBeNull();
+  });
+});
+
+describe('Button, filled', () => {
+  // Onboarding's Get started: the one solid emerald on the first screen anyone sees.
+  it('is a solid emerald block with background-coloured text', () => {
+    let colors: ReturnType<typeof useTheme>['colors'] | undefined;
+    const Read = () => {
+      colors = useTheme().colors;
+      return null;
+    };
+    render(<Read />);
+    const view = render(<Button title="Get started" variant="filled" onPress={() => undefined} testID="filled" />);
+    expect(StyleSheet.flatten(view.getByTestId('filled').props.style).backgroundColor).toBe(colors!.primary);
+    expect(StyleSheet.flatten(view.getByText('Get started').props.style).color).toBe(colors!.background);
   });
 });

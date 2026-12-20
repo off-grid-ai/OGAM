@@ -91,6 +91,30 @@ describe('analytics value rules', () => {
     expect(errorCode(undefined)).toBe('error');
   });
 
+  it('a plain Error says what it was about with a code from the fixed list, never its words', () => {
+    const cases: Array<[string, string]> = [
+      ['Not enough free memory to load this model, even after freeing other models. Close other apps.', 'memory_refused_after_override'],
+      ['Model not found', 'model_not_found'],
+      ['Model file not found at: /data/user/0/ai.offgridmobile/files/models/x.gguf', 'file_missing'],
+      ['Projector file metadata is unavailable', 'projector_failed'],
+      ['Cannot load model: the file is truncated', 'invalid_model'],
+      ['Failed to load model', 'native_load_failed'],
+      ['Failed to initialize context', 'native_load_failed'],
+      ['The image model is still in use and could not be unloaded.', 'unload_stuck'],
+      ['Model load timed out after 120s', 'timeout'],
+      ['ENOSPC: no space left on device, write', 'disk_full'],
+      ['Network request failed', 'network'],
+      ['std::bad_alloc', 'out_of_memory'],
+      ['Download cancelled', 'cancelled'],
+    ];
+    for (const [message, code] of cases) expect(errorCode(new Error(message))).toBe(code);
+    // Nothing from the message itself ever leaves: unknown text is still the bare code.
+    expect(errorCode(new Error('Failed to load my diary entry about Alice'))).toBe('native_load_failed');
+    expect(errorCode(new Error('my private prompt'))).toBe('error');
+    // A code or class name still wins over the message.
+    expect(errorCode(Object.assign(new Error('Failed to load model'), { code: 'ERR_INVALID_MODEL' }))).toBe('ERR_INVALID_MODEL');
+  });
+
   it('keeps the language only, the channel, the extension and the feature', () => {
     expect(languageOnly('en-GB')).toBe('en');
     expect(languageOnly('pt_BR')).toBe('pt');

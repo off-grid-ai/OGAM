@@ -212,6 +212,16 @@ describe('StorageSettingsScreen', () => {
     expect(getByText('Clear 2 downloads?')).toBeTruthy();
   });
 
+  it('counts your transcription model in All models and Used, as Downloads does', async () => {
+    // Found on an 8 GB emulator (2026-12-20): the total left out Whisper and the voices.
+    disk.seedFile(`${disk.DocumentDirectoryPath}/whisper-models/ggml-tiny.en.bin`, 75 * 1024 * 1024);
+    const { hardwareService } = require('../../../src/services');
+    const view = renderStorage();
+    const expected = hardwareService.formatBytes(75 * 1024 * 1024);
+    await waitFor(() => expect(view.getByText(`Used: ${expected}`)).toBeTruthy());
+    expect(view.getAllByText(expected).length).toBeGreaterThanOrEqual(1);
+  });
+
   // ---- Storage legend tests ----
 
   it('shows Used and Free labels in storage legend', () => {

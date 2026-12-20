@@ -70,7 +70,8 @@ describe('Model choice on the phone', () => {
     const navigation = { navigate: () => {}, goBack: () => {}, setOptions: () => {}, addListener: () => () => {} };
     const home = render(React.createElement(HomeScreen, { navigation }));
 
-    fireEvent.press(await waitFor(() => home.getByTestId('model-summary-image-open')));
+    fireEvent.press(await waitFor(() => home.getByTestId('models-summary')));
+    fireEvent.press(await waitFor(() => home.getByTestId('models-row-image')));
     await waitFor(() => { expect(home.getByText('IMAGE MODEL')).toBeTruthy(); });
     expect(home.queryByText('TEXT MODEL')).toBeNull();
   });

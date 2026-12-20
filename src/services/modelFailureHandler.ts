@@ -59,6 +59,8 @@ export interface ReportFailureContext {
   /** Stable id so repeated reports for the same surface replace, not stack.
    *  Defaults to the modelType (one card per subsystem). */
   id?: string;
+  /** The chat it happened in: its card shows there only. */
+  conversationId?: string | null;
 }
 
 /**
@@ -82,7 +84,8 @@ export function reportModelFailure(
   const overridable = severity === 'error' && isOverridableMemoryError(error);
 
   const failure: ModelFailure = {
-    id: ctx.id ?? modelType,
+    // One card per kind in each chat, each closed on its own (a shared id closed every chat's card).
+    id: ctx.id ?? (ctx.conversationId ? `${modelType}:${ctx.conversationId}` : modelType),
     modelType,
     severity,
     title: ctx.title ?? (copy ? `${TYPE_LABEL[modelType]}: ${copy.title}` : `${TYPE_LABEL[modelType]} notice`),
@@ -92,6 +95,7 @@ export function reportModelFailure(
     overridable,
     onLoadAnyway: overridable ? ctx.onLoadAnyway : undefined,
     onDismiss: ctx.onDismiss,
+    conversationId: ctx.conversationId ?? null,
   };
 
   // [FAIL-SM] trace (kept forever): every model failure, its derived reason and
@@ -104,7 +108,18 @@ export function reportModelFailure(
   return failure;
 }
 
-/** Dismiss a failure card (e.g. once a retry succeeds). */
+/** Dismiss the failure cards of a kind (e.g. once a retry succeeds), in every chat, as before cards had chats. */
 export function clearModelFailure(modelType: ModelFailureType): void {
-  useModelFailureStore.getState().dismiss(modelType);
+  for (const failure of useModelFailureStore.getState().failures) {
+    if (failure.modelType === modelType) useModelFailureStore.getState().dismiss(failure.id);
+  }
+}
+
+/** Dismiss one chat's failure cards of a kind: a new attempt there makes its old card stale. Other chats keep theirs. */
+export function clearModelFailureIn(modelType: ModelFailureType, conversationId: string | null): void {
+  for (const failure of useModelFailureStore.getState().failures) {
+    if (failure.modelType === modelType && (failure.conversationId ?? null) === conversationId) {
+      useModelFailureStore.getState().dismiss(failure.id);
+    }
+  }
 }

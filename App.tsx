@@ -22,6 +22,7 @@ import { startProCheckoutReturn } from './src/services/proCheckout';
 import { AliveProvider } from './src/components/AliveProvider';
 import { AppNavigator } from './src/navigation';
 import { getRegisteredScreens } from './src/navigation/screenRegistry';
+import { stateForRemount } from './src/navigation/keptNavigationState';
 import {
   appNavigationRef,
   useProExpiryRedirect,
@@ -542,7 +543,7 @@ function App() {
         {AppRoot ? <AppRoot /> : null}
         <NavigationContainer
           ref={appNavigationRef}
-          initialState={navigationState.current}
+          initialState={stateForRemount(navigationState.current)}
           onReady={() => {
             applyPendingProRedirect();
             openPendingImprove().catch(() => undefined);

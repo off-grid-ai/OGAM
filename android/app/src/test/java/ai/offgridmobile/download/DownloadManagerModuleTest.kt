@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import kotlin.io.path.createTempFile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -299,6 +300,28 @@ class DownloadManagerModuleTest {
             info.foregroundServiceType,
         )
         assertNotNull(info.notification)
+    }
+
+    @Test
+    fun eachDownloadHasItsOwnNotificationSoAFinishedOneDoesNotLinger() {
+        // Found on a 24 GB emulator (2026-12-20): a video model's files download together. They shared one
+        // notification id, and "Downloading model" stayed 20 min after the last file finished.
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val first = WorkerDownload.buildForegroundInfo(ctx, "a.gguf", "dl-1")
+        val second = WorkerDownload.buildForegroundInfo(ctx, "b.safetensors", "dl-2")
+        assertNotEquals(first.notificationId, second.notificationId)
+        assertEquals(first.notificationId, WorkerDownload.notificationIdFor("dl-1"))
+    }
+
+    @Test
+    fun theNotificationNamesTheFileNotItsEncodedPath() {
+        // The same phone showed "hum-ma%2FWan2.2-TI2V-5B-Turbo-GGUF_taew2_2.safetensors".
+        assertEquals(
+            "Wan2.2-TI2V-5B-Turbo-GGUF_taew2_2.safetensors",
+            WorkerDownload.notificationName("hum-ma%2FWan2.2-TI2V-5B-Turbo-GGUF_taew2_2.safetensors"),
+        )
+        assertEquals("gemma-4-Q8_0.gguf", WorkerDownload.notificationName("gemma-4-Q8_0.gguf"))
+        assertEquals("Preparing download", WorkerDownload.notificationName(null))
     }
 
     @Test

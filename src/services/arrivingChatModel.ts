@@ -28,6 +28,8 @@ export interface ArrivingChatModel {
   progress: number;
   /** The download stopped with an error: it needs Retry before it can arrive. */
   failed: boolean;
+  /** The person paused the download: it arrives once they resume it. */
+  paused: boolean;
 }
 
 /** Statuses after which the model will not arrive on its own. A failed download can still be retried. */
@@ -60,6 +62,7 @@ export function arrivingChatModel(
     name: nameOf(entry),
     progress: Math.min(1, Math.max(0, entry.progress ?? 0)),
     failed: entry.status === 'failed',
+    paused: entry.status === 'paused',
   };
 }
 
@@ -154,16 +157,16 @@ export function retryArrivingChatModel(model: ArrivingChatModel): Promise<void> 
 /**
  * What the chat does with messages that wait for the first chat model:
  *  - 'send' once a chat model is chosen (the download chose it on arrival),
- *  - 'release' when the download is gone with no model (cancelled or removed): they wait for the
- *    model the person picks instead, like any message sent with no model,
+ *  - 'pick' when the download is gone with no model (cancelled or removed): they stay in the queue,
+ *    which asks for a model, and go once the person picks one,
  *  - 'wait' while the model is on its way.
  */
 export function waitingMessagesStep(
   waiting: boolean,
   hasChatModel: boolean,
   arriving: ArrivingChatModel | null,
-): 'send' | 'release' | 'wait' | 'none' {
+): 'send' | 'pick' | 'wait' | 'none' {
   if (!waiting) return 'none';
   if (hasChatModel) return 'send';
-  return arriving ? 'wait' : 'release';
+  return arriving ? 'wait' : 'pick';
 }

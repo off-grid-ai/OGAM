@@ -40,4 +40,14 @@ describe('ModelsManagerSheet', () => {
     rerender(<ModelsManagerSheet {...baseProps} hasActiveModel={false} />);
     expect(queryByText('Eject all models')).toBeNull();
   });
+
+  it('a kind with none chosen says how many are downloaded; a chosen kind names its model', () => {
+    const { getByTestId } = render(
+      <ModelsManagerSheet {...baseProps} counts={{ text: 3, image: 2, video: 0 }} />,
+    );
+    const { within } = require('@testing-library/react-native');
+    expect(within(getByTestId('models-row-text')).getByText('Qwen3.5')).toBeTruthy();
+    expect(within(getByTestId('models-row-image')).getByText('2 downloaded')).toBeTruthy();
+    expect(within(getByTestId('models-row-video')).getByText('—')).toBeTruthy();
+  });
 });

@@ -92,8 +92,10 @@ function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClo
  * Renders all active failure cards. Mount once near the chat composer — it reads
  * the store and shows nothing when there are no failures.
  */
-export const ModelFailureCard: React.FC = () => {
-  const failures = useModelFailureStore((s) => s.failures);
+/** `conversationId`: the open chat. A failure from another chat stays there. */
+export const ModelFailureCard: React.FC<{ conversationId?: string | null }> = ({ conversationId = null }) => {
+  const all = useModelFailureStore((s) => s.failures);
+  const failures = all.filter((f) => !f.conversationId || f.conversationId === conversationId);
   const dismiss = useModelFailureStore((s) => s.dismiss);
   if (failures.length === 0) return null;
   return (

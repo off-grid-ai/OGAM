@@ -201,9 +201,11 @@ export const ChatHeader: React.FC<{
 
 /** What an empty chat says while its first model downloads. */
 function arrivingHint(model: ArrivingChatModel): string {
-  return model.failed
-    ? `${model.name} stopped downloading.`
-    : `${model.name} is downloading: ${Math.round(model.progress * 100)}%. Ask now. It answers when it is ready.`;
+  if (model.failed) return `${model.name} stopped downloading.`;
+  const percent = Math.round(model.progress * 100);
+  return model.paused
+    ? `${model.name} is paused at ${percent}%. Ask now. It answers once the download finishes.`
+    : `${model.name} is downloading: ${percent}%. Ask now. It answers when it is ready.`;
 }
 
 export const EmptyChat: React.FC<{

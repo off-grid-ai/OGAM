@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balance release: now vs after</title>
+<meta name="claude:search" content="A screen review of the Off Grid AI balance release. Each design principle shows a crop of the screen before the change next to the same piece in the real app after it, for desktop and Android. It covers one accent per view, reading width, type and spacing scales, touch targets and a feature grid. A before-and-after design audit.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafafa,#0b0d0c);--card:light-dark(#fff,#141716);--ink:light-dark(#141716,#eef1ef);--mute:light-dark(#5c6662,#9aa59f);--line:light-dark(#e4e7e5,#262b29);--acc:#0d7a55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:40px}
+h1{font-size:44px;line-height:1.05;font-weight:500;margin:0 0 12px;letter-spacing:-.01em}
+.lede{max-width:68ch;color:var(--mute);margin:0 0 20px}
+.figs{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.fig b{display:block;font-size:28px;font-weight:500;line-height:1.1}
+.fig span{color:var(--mute);font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;background:var(--bg);padding:12px 20px;max-width:1240px;margin:0 auto;z-index:2;border-bottom:1px solid var(--line)}
+nav a{color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:8px}
+nav a:hover{background:var(--line)}
+button{font:inherit;font-size:14px;margin-left:auto;padding:8px 16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+h2{font-size:28px;font-weight:500;margin:48px 0 8px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0}
+.f h3{font-size:20px;font-weight:500;margin:0 0 4px}
+.f .p{color:var(--mute);margin:0 0 4px;max-width:68ch}
+.f .rule{margin:0 0 16px;max-width:68ch}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pair.stack{grid-template-columns:minmax(0,1fr)}
+.pane{margin:0}
+.pane figcaption{font-size:12px;color:var(--mute);margin-bottom:4px;font-family:"Geist Mono",monospace}
+.pane img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.squint .pane img{filter:blur(6px)}
+.f dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:16px 0 0;font-size:15px}
+.f dt{color:var(--mute)}.f dd{margin:0}
+.diag{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.diag div{border:1px solid var(--line);background:var(--bg);padding:8px;font-size:12px;color:var(--mute)}
+.ok{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.ok div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.ok b{display:block;font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--mute)}
+footer{padding:40px 20px;color:var(--mute);font-size:14px}
+@media(max-width:700px){.pair{grid-template-columns:minmax(0,1fr)}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<header>
+<h1>Balance release: one accent, one scale, one grid</h1>
+<p class="lede">Every principle from the balance review, shown as the screen was (left) and the real app on <code>release/balance</code> (right). Desktop shots come from the dev app at 1920×1020 in light mode. Mobile shots come from the Android dev app. Nothing the app did before is lost: each change says where the old function lives now.</p>
+<div class="figs">
+<div class="fig"><b>0</b><span>desktop spacing errors (was 393 + 501 in Pro)</span></div>
+<div class="fig"><b>0</b><span>mobile spacing errors (was 57)</span></div>
+<div class="fig"><b>8</b><span>font sizes on desktop (was 17)</span></div>
+<div class="fig"><b>97</b><span>mobile tests touched, all pass</span></div>
+</div>
+</header>
+<nav><a href="#attention">Attention</a><a href="#reading">Reading</a><a href="#choices">Choices and targets</a><a href="#shapes">Shapes and system</a><a href="#later">Not done</a><a href="#right">Already right</a><button id="sq" aria-pressed="false">Squint</button></nav>
+<main id="m"></main>
+<footer>Shots: light mode, test profile with seeded demo data. Branches: <code>release/balance</code> in desktop, desktop/pro, mobile, shared and ui-library.</footer>
+<script>
+{
+const F=[
+{g:'attention',t:'Attention',items:[
+ {h:'Focal point · one filled accent per view',p:'The eye goes first to the strongest colour on the screen.',r:'Each view has one filled emerald: its main action. Everything else is neutral.',now:'now/voice-card.jpg',after:'after/dictation.jpg',stack:1,c:'Dictation: tags, checks, "pasted" and the gear were emerald. Now they are neutral, with a folder icon on projects and an open circle on action items. Start dictation is the one emerald.',w:'You see what to press at once. Tags read as labels, not buttons.'},
+ {h:'Focal point · Video',p:'Two emerald chips competed with Make it.',r:'Chosen options are a neutral highlight; the main action keeps the colour.',now:'now/video.jpg',after:'after/video.jpg',stack:1,c:'Portrait, Clip and the Style chip now select in a neutral fill. The red avatar is gone (a neutral initial when there is no photo). With no videos yet the side panel steps away, so the styles run full width; it comes back with the first video.',w:'Get the video model is the only thing that asks for a click.'},
+ {h:'Focal point · Meetings',p:'The Recorded tab glowed like a second action.',r:'Tabs select in a neutral tone (ui-library Segmented default is now quiet).',now:'now/meet-head.jpg',after:'after/meet-head.jpg',stack:1,c:'Segmented tone default: accent → quiet. accent stays for a segment that is itself the main action. Applies to all 45 Segmented uses.',w:'Record meeting stands alone.'},
+ {h:'Focal point · Home promo',p:'On iPad the Desktop promo had an emerald frame next to New chat.',r:'A promo is a quiet card; New chat is Home\'s one accent.',now:'now/ipad.jpg',after:'after/m-large.jpg',c:'Promo: emerald 1px border → hairline in the border tone; the Live badge is a muted label; the monitor icon is secondary. Shot is the Android large layout; the iPad shot is still to take.',w:'The first thing you see is how to start a chat.'}
+]},
+{g:'reading',t:'Reading',items:[
+ {h:'Measure · 68 characters a line',p:'Long lines are hard to follow back to the next line.',r:'Chat prose stops at 68ch. Code, tables and images keep the full width.',now:'now/chat-answer.jpg',after:'after/chat-answer.jpg',stack:1,c:'.chat-measure p, li, blockquote, h1–h6 { max-width: 68ch } (631px at 14px). Measured live: 602px. Text is Geist sans; mono stays for time stamps and code.',w:'Answers read like a page, not a banner.'},
+ {h:'Hierarchy · thinking is quieter than the answer',p:'The model\'s thinking was the same size and colour as its answer.',r:'Thinking at 13px in the secondary tone, no left stripe.',now:'now/m-reason.jpg',after:null,c:'Mobile ThinkingBlock renders MarkdownText dimmed compact (bodySmall 13, textSecondary). No device shot yet: there is no thinking model loaded on the test phone. Covered by code review only.',w:'The answer is the loudest text on the screen.'},
+ {h:'Type scale · 11 · 12 · 14 · 16 · 20 · 28 (+40)',p:'Seventeen sizes on desktop made every screen a little different.',r:'Six steps and a display size. 13 stays only as the secondary text step on mobile.',diag:'type',c:'751 hand-typed text-[Npx] replaced (plus Pro). Tailwind text-xs…5xl remapped to the scale. Shared TYPOGRAPHY: h3 14/500, bodySmall 13 (secondary), label and meta 11.',w:'Headings, body and labels each have one size everywhere.'}
+]},
+{g:'choices',t:'Choices and targets',items:[
+ {h:'Hick · six choices, the rest one tap away',p:'A carousel of 12 to 16 cards with dots hides most of them and moves on its own.',r:'Show six cards in a grid, "See all" opens the rest in place. Nothing moves by itself.',now:'now/m-home.jpg',after:'after/m-home.jpg',c:'Carousel, 12 dots and the auto-advance timer → 2-column grid of 6, "See all 16" / "Show fewer". No per-card arrows (the whole card is the target). Titles wrap to 3 lines.',w:'You read the options instead of chasing them.'},
+ {h:'Hick · Pro said once, quietly',p:'Crowns sat half off every Pro card corner.',r:'PRO is a small muted label inside the card padding.',now:'now/ipad-crown.jpg',after:'after/m-see-all.jpg',c:'Crown badge → TYPOGRAPHY.label "PRO" in textMuted in the title row. Screen readers still hear "Pro."',w:'The cards stop shouting about price.'},
+ {h:'One job per control · the model row',p:'One row mixed a link (Models), a selector (the model) and counts (Image 2, Video 2).',r:'A selector for the model you talk to, and a Models link for everything else.',now:'now/m-chips.jpg',after:'after/m-chips.jpg',stack:1,c:'Kind chips removed from Home. Each kind keeps its row and picker in the Models sheet (one tap more). A kind with nothing chosen says "2 downloaded" there. Images or Video switched off hide their row, as the chip did.',w:'Tap the model to change it; tap Models to manage all of them.'},
+ {h:'Where the kinds live now',p:'Nothing was lost: every kind is in the Models sheet.',r:'Check: Text, Image, Video, Voice, Transcription, Search all open their picker.',now:null,after:'after/m-models.jpg',c:'Models sheet on Android, release/balance.',w:''},
+ {h:'Fitts · 32px targets, Delete apart',p:'Three 24px buttons sat side by side, with Delete next to Edit.',r:'Icon buttons hit 32px; a destructive action goes into a More menu.',now:'now/replay-btns.jpg',after:'after/replay-btns.jpg',c:'Reprocess and Edit are 32px icon buttons with an 8px gap. Delete moved to ⋯ → "Delete this frame". App-wide: icon-xs/icon-sm buttons get an invisible ::before so the hit area is at least 32px. The app title is no longer green.',w:'No more deleting a frame when you meant to edit it.'},
+ {h:'Focal point · Get started',p:'The first button anyone sees was a pale wash, with a heart emoji under it.',r:'Get started is filled emerald; the footer says "Made by Wednesday".',now:'now/onboard.jpg',after:null,c:'New Button variant "filled" (background primary, text in the background colour). No device shot: the test phone is past onboarding and its data is not mine to wipe. Covered by OnboardingScreen and Button tests.',w:'The way in is obvious.'}
+]},
+{g:'shapes',t:'Shapes and system',items:[
+ {h:'Spacing · one 4px grid',p:'The root font is 15px, so every Tailwind step was 3.75px and half steps landed off the grid.',r:'--spacing: 4px. Padding rounds up, gaps round down.',diag:'space',c:'400 desktop + 501 Pro half-step classes snapped; hand-written values in CSS and main-process HTML too. Mobile: visual offsets snapped; 44pt touch frames pulled back by (44 − glyph)/2 are exact and marked balance-ok.',w:'Edges line up across screens.'},
+ {h:'Radius · 4 · 8 · 12 · 16 · 24 · full',p:'Corners came in 6, 9, 10 and 22 as well.',r:'Six radii; inner = outer − padding.',diag:'radius',c:'ui-library skin: --radius 8, xs/sm 4, md 8, lg 12, xl 16, 2xl 24. Hard-coded 9 and 10 → 8.',w:'Nested shapes sit snugly instead of almost matching.'},
+ {h:'Effects stay behind content',p:'The living field showed through the Try it box.',r:'A text box gets a solid surface.',now:'now/scribe-fog.jpg',after:'after/scribe-fog.jpg',stack:1,c:'Try it textarea: bg-transparent → bg-background. The card was 92% opaque, the box 0%.',w:'What you type is the only thing in the box.'}
+]}
+];
+const img=(s,l)=>s?`<figure class="pane"><figcaption>${l}</figcaption><img src="${s}" alt="${l}" loading="lazy"></figure>`:`<figure class="pane"><figcaption>${l}</figcaption><p class="p">No shot. See what changed.</p></figure>`;
+const D={
+type:[11,12,14,16,20,28,40].map(n=>`<div style="font-size:${n}px;color:var(--ink)">${n} Aa</div>`).join(''),
+space:[4,8,12,16,24,32,48].map(n=>`<div style="width:${n}px;height:${n}px;padding:0"></div>`).join('')+'<span class="p" style="margin-left:8px">4 · 8 · 12 · 16 · 24 · 32 · 48</span>',
+radius:[4,8,12,16,24,999].map(n=>`<div style="width:56px;height:56px;border-radius:${n}px">${n===999?'full':n}</div>`).join('')
+};
+document.getElementById('m').innerHTML=F.map(s=>`<h2 id="${s.g}">${s.t}</h2>`+s.items.map(f=>`<section class="f"><h3>${f.h}</h3><p class="p">${f.p}</p><p class="rule">${f.r}</p>${f.diag?`<div class="diag">${D[f.diag]}</div><p class="p" style="margin-top:8px">Diagram.</p>`:`<div class="pair${f.stack?' stack':''}">${f.now!==null?img(f.now,'now (parity)'):''}${img(f.after,'after (release/balance)')}</div>`}<dl><dt>What changed</dt><dd>${f.c}</dd>${f.w?`<dt>Why</dt><dd>${f.w}</dd>`:''}</dl></section>`).join('')).join('')+`
+<h2 id="later">Not done, and why</h2>
+<section class="f"><table><thead><tr><th>Item</th><th>Status</th><th>Why</th></tr></thead><tbody>
+<tr><td>Scribe switches at the end of their rows</td><td>Your call</td><td>Parity already moved them into their rows, on purpose at the start (ui-library 377c4b6, "SettingRow takes a toggle that leads the row"). Flipping it undoes a recent decision.</td></tr>
+<tr><td>13px as a step</td><td>Kept</td><td>bodySmall 13 stays as the secondary text step on mobile (thinking, captions in chips). Desktop has no 13.</td></tr>
+<tr><td>"Set up your local AI" toast</td><td>Not changed</td><td>A global toast with a filled Configure button is a second filled emerald on every screen until dismissed. Out of this brief; worth a decision.</td></tr>
+<tr><td>iPhone and iPad shots</td><td>Pending</td><td>The parity session owns the phones and Metro 8081. Android shots come from the emulator on a separate Metro.</td></tr>
+</tbody></table></section>
+<h2 id="right">Already right</h2>
+<div class="ok"><div><b>Sidebar</b>One active row, neutral icons: focal point and proximity.</div><div><b>Settings groups</b>Glass groups with inset dividers: common region.</div><div><b>Chat in Geist</b>Calm sans for prose, mono only for time and code.</div></div>`;
+const b=document.getElementById('sq');b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);document.body.classList.toggle('squint',on)});
+}
+</script>
+</body>
+</html>

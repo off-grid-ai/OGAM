@@ -37,6 +37,14 @@ on:
         type: choice
         default: both
         options: [both, ios, android]
+      release_branch:
+        description: Build this release branch instead of main (the branch you dispatch on)
+        type: string
+        default: ''
+      shared_ref:
+        description: The shared branch the release needs (main unless its shared changes are not merged)
+        type: string
+        default: main
 
 concurrency:
   group: uat-${{ github.ref }}
@@ -53,6 +61,9 @@ env:
   # uat.sh refuses a beta with no TestFlight external groups; locally it reads them from
   # fastlane/.env, which CI does not have. Not a secret, so it is a repo variable.
   TESTFLIGHT_EXTERNAL_GROUPS: ${{ vars.TESTFLIGHT_EXTERNAL_GROUPS }}
+  # A release branch (and its shared branch) builds only when the dispatch names it; else main.
+  RELEASE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.release_branch || '' }}
+  SHARED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.shared_ref || 'main' }}
   FASTLANE_SKIP_UPDATE_CHECK: '1'
   FASTLANE_HIDE_CHANGELOG: '1'
 
@@ -68,6 +79,14 @@ jobs:
       build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER }}
       shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA }}
     steps:
+      - name: The run builds the release branch it names
+        # A named release branch turns off uat.sh's origin/main check, so a run dispatched from any
+        # other branch would build that branch under the release's name.
+        if: ${{ env.RELEASE_BRANCH != '' }}
+        env:
+          DISPATCH_REF: ${{ github.ref_name }}
+        run: |
+          [ "$DISPATCH_REF" = "$RELEASE_BRANCH" ] || { echo "::error::Dispatched from $DISPATCH_REF but release_branch is $RELEASE_BRANCH. Dispatch from $RELEASE_BRANCH."; exit 1; }
       - uses: actions/checkout@v4
         with:
           submodules: false
@@ -79,7 +98,7 @@ jobs:
           repository: off-grid-ai/shared
           token: ${{ secrets.PRO_SUBMODULE_PAT }}
           path: _shared
-          ref: main
+          ref: ${{ env.SHARED_BRANCH }}
           fetch-depth: 0
           # uat.sh --plan fetches shared's origin/main to check it is current; shared is private.
           persist-credentials: true
@@ -227,7 +246,15 @@ jobs:
           IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
           IOS_SHARE_PROVISION_PROFILE: ${{ secrets.IOS_SHARE_PROVISION_PROFILE }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: bash scripts/uat.sh --build-only --ios
+        run: |
+          # This shell's startup puts Homebrew's Ruby first again, whatever the job's PATH says, and
+          # Homebrew's Ruby cannot load the gems setup-ruby built ("Could not find bigdecimal … in
+          # locally installed gems"). Put setup-ruby's Ruby first here, and stop if another one wins.
+          export PATH="${{ steps.ios.outputs.ruby-bin }}:$PATH"
+          hash -r
+          [ "$(command -v ruby)" = "${{ steps.ios.outputs.ruby-bin }}/ruby" ] || { echo "::error::fastlane would run on $(command -v ruby), not setup-ruby's Ruby"; exit 1; }
+          command -v ruby bundle && bundle -v
+          bash scripts/uat.sh --build-only --ios
       - name: Save Xcode module cache
         if: ${{ !cancelled() && steps.ios.outputs.modules-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -300,6 +327,7 @@ jobs:
         with:
           workspace: 'false'
       - uses: ruby/setup-ruby@v1
+        id: ruby
         with: { ruby-version: '3.3', bundler-cache: true }
       - uses: actions/download-artifact@v4
         with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
@@ -319,7 +347,12 @@ jobs:
           IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
           IOS_SHARE_PROVISION_PROFILE: ${{ secrets.IOS_SHARE_PROVISION_PROFILE }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: bash scripts/uat.sh --upload-only --ios
+        run: |
+          # As in build-ios: this shell's startup puts Homebrew's Ruby first again.
+          export PATH="${{ steps.ruby.outputs.ruby-prefix }}/bin:$PATH"
+          hash -r
+          [ "$(command -v ruby)" = "${{ steps.ruby.outputs.ruby-prefix }}/bin/ruby" ] || { echo "::error::fastlane would run on $(command -v ruby), not setup-ruby's Ruby"; exit 1; }
+          bash scripts/uat.sh --upload-only --ios
 
   finalize:
     # A release carries the APK, the AAB and the IPA, so it waits for both uploads: a run for

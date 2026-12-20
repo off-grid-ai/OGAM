@@ -66,8 +66,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   // A quiet ×: a small dark disc on the corner, in a 44 pt frame (remove loses nothing; never red).
   removeAttachment: {
     position: 'absolute' as const,
-    top: -14,
-    right: -14,
+    top: -14, // balance-ok: 44pt touch frame pulled back
+    right: -14, // balance-ok: 44pt touch frame pulled back
     width: 44,
     height: 44,
     alignItems: 'center' as const,

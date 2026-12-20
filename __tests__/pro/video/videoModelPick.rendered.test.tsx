@@ -33,7 +33,8 @@ it('the model in use shows a check, another an empty circle, and a tap on the ro
   const { view, rtl } = app;
   const store = installOnPhone(rtl, [LIGHT21, TURBO], LIGHT21);
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   expect(await view.findByTestId(`video-model-row-${LIGHT21}-in-use`)).toBeTruthy();
   expect(view.queryByTestId(`video-model-row-${LIGHT21}-select`)).toBeNull();
   expect(view.getByTestId(`video-model-row-${TURBO}-select`).props.accessibilityLabel).toBe('Use Wan 2.2 (5B), Turbo');
@@ -46,7 +47,8 @@ it('lists the models on this phone first, the one in use on top, with no repeate
   const { view, rtl } = app;
   installOnPhone(rtl, [LIGHT21, TURBO], TURBO);
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   await view.findByTestId(`video-model-row-${TURBO}`);
   const rows = view.UNSAFE_root
     .findAll((node: { props: { testID?: unknown } }) => [LIGHT21, TURBO].some(id => node.props.testID === `video-model-row-${id}`))

@@ -300,6 +300,9 @@ export const useWhisperStore = create<WhisperState>()(
       },
 
       syncTranscriptionLanguage: () => {
+        // Before the saved settings load, "picked" is unknown: writing a guess here would replace the
+        // saved pick. The sync runs again when loading finishes.
+        if (!useWhisperStore.persist.hasHydrated()) return;
         const { transcriptionLanguage, transcriptionLanguagePicked, downloadedModelId } = get();
         const picked = transcriptionLanguagePicked ?? transcriptionLanguage !== 'en';
         const next = transcriptionLanguageFor(
@@ -307,7 +310,11 @@ export const useWhisperStore = create<WhisperState>()(
           modelLanguages(downloadedModelId),
           picked ? transcriptionLanguage : null,
         );
-        if (next !== transcriptionLanguage) set({ transcriptionLanguage: next });
+        // Record whether it was a pick. Left unset, a language that only followed the app (German) read as
+        // a pick by the old-install rule, and speech stayed German after the app went back to English.
+        if (next !== transcriptionLanguage || transcriptionLanguagePicked !== picked) {
+          set({ transcriptionLanguage: next, transcriptionLanguagePicked: picked });
+        }
       },
     }),
     {

@@ -115,7 +115,8 @@ async function downloadVideoModel(current: PhoneVideoApp): Promise<void> {
 async function describeClipOnPhone(current: PhoneVideoApp, prompt: string): Promise<void> {
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`video-model-row-${MODEL.id}`, {}, { timeout: 5000 }));
   rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
   await view.findByTestId('chat-input');
@@ -619,7 +620,8 @@ it('a phone judged too small can still ask for the full size in settings, and th
   const { view, rtl } = current;
   await downloadVideoModel(current);
   rtl.fireEvent.press(await view.findByTestId('home-tab'));
-  rtl.fireEvent.press(await view.findByTestId('model-summary-video-open'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
   rtl.fireEvent.press(await view.findByTestId(`video-model-row-${MODEL.id}`, {}, { timeout: 5000 }));
   rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
   await view.findByTestId('chat-input');
@@ -639,6 +641,23 @@ it('a phone judged too small can still ask for the full size in settings, and th
   rtl.fireEvent.press(view.getByTestId('send-button'));
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
+  expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
+  current.engine.release();
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+}, 90_000);
+
+it('a smaller clip the person chose on a phone that holds the full size says nothing about this phone', async () => {
+  // Found on a 24 GB emulator (2026-12-20): a clip set to 256x192 in settings said "Smaller to fit this
+  // phone… use a 16 GB phone". The phone did not shrink it; the person did.
+  const current = await launch();
+  const { view } = current;
+  await downloadVideoModel(current);
+  const { useAppStore } = require('../../../src/stores/appStore');
+  useAppStore.getState().updateSettings({ videoParams: { default: { width: 320, height: 192 } } });
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a paper boat on a pond');
+  await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });

@@ -158,6 +158,14 @@ export async function startModelDownload(
   // Until the real native start begins, the failure target is the queued placeholder row.
   let currentDownloadId: string | undefined = queuedPlaceholderId(modelKey);
   const fail = (err: Error) => {
+    // You cancelled it (here or in the download manager): the row goes, with no "Download Failed".
+    if ((err as Error & { cancelled?: boolean }).cancelled) {
+      // Only this attempt's row: a late cancel of an earlier attempt must not take a newer download away.
+      if (useDownloadStore.getState().downloads[modelKey]?.downloadId === currentDownloadId) {
+        useDownloadStore.getState().remove(modelKey);
+      }
+      return;
+    }
     if (currentDownloadId) {
       // Keep the error's code (disk_full from the space check): without it every refusal read as
       // a bare "error" in the numbers and in the row's message.

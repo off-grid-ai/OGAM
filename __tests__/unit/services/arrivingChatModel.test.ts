@@ -34,6 +34,7 @@ describe('arrivingChatModel', () => {
       name: 'Qwen 3.5 0.8B',
       progress: 0.25,
       failed: false,
+      paused: false,
     });
   });
 
@@ -72,7 +73,7 @@ describe('waitingMessagesStep', () => {
     expect(waitingMessagesStep(false, false, arriving)).toBe('none');
     expect(waitingMessagesStep(true, true, null)).toBe('send');
     expect(waitingMessagesStep(true, false, arriving)).toBe('wait');
-    expect(waitingMessagesStep(true, false, null)).toBe('release');
+    expect(waitingMessagesStep(true, false, null)).toBe('pick');
   });
 });
 

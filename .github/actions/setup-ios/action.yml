@@ -23,6 +23,9 @@ outputs:
   xcconfig:
     description: The xcconfig that routes clang through ccache; set XCODE_XCCONFIG_FILE to it for the build.
     value: ${{ runner.temp }}/xcode-ccache/ccache.xcconfig
+  ruby-bin:
+    description: setup-ruby's Ruby bin folder. Put it first on PATH inside the step that runs fastlane.
+    value: ${{ steps.ruby.outputs.ruby-prefix }}/bin
 
 runs:
   using: composite
@@ -38,10 +41,28 @@ runs:
         xcodebuild -version
 
     - name: Setup Ruby for iOS dependencies
+      id: ruby
       uses: ruby/setup-ruby@v1
       with:
         ruby-version: '3.3'
         bundler-cache: true
+
+    # The macOS image puts Homebrew's Ruby 3.3 on PATH. setup-ruby takes it off by rewriting PATH,
+    # and inside a composite action that rewrite is gone once the action ends: the job's later
+    # steps (uat.sh's fastlane) then ran Homebrew's bundler against gems this Ruby built, and
+    # failed with "Could not find bigdecimal … in locally installed gems". Keep this Ruby first
+    # for the rest of the job.
+    # The image also points the gem location at Homebrew's Ruby, so pin it to this Ruby's own.
+    - name: Keep this Ruby first for the rest of the job
+      shell: bash
+      run: |
+        ruby_bin="${{ steps.ruby.outputs.ruby-prefix }}/bin"
+        {
+          echo "PATH=$ruby_bin:$PATH"
+          echo "GEM_HOME=$("$ruby_bin/ruby" -e 'print Gem.dir')"
+          echo "GEM_PATH=$("$ruby_bin/ruby" -e 'print Gem.path.join(":")')"
+        } >> "$GITHUB_ENV"
+        env | grep -E '^(GEM_|RUBY|BUNDLE)' || true
 
     # ios/Pods, so pod install does not download every pod again (hermes-engine alone is large).
     # pod install still runs and reconciles the restored tree with Podfile.lock.

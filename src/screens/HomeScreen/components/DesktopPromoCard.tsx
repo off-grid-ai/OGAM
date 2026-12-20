@@ -41,7 +41,7 @@ export const DesktopPromoCard: React.FC = () => {
       testID="desktop-promo-card"
     >
       <View style={styles.desktopCardHeader}>
-        <Icon name="monitor" size={18} color={colors.primary} />
+        <Icon name="monitor" size={18} color={colors.textSecondary} />
         <Text style={styles.desktopCardTitle}>Off Grid AI Desktop</Text>
         <View style={styles.desktopBadge}>
           <Text style={styles.desktopBadgeText}>Live</Text>
@@ -55,11 +55,11 @@ export const DesktopPromoCard: React.FC = () => {
         </TouchableOpacity>
       </View>
       <Text style={styles.desktopCardBody}>
-        Everything here, on your Mac, plus a private memory of your day you can search. Nothing leaves your Mac.
+        Everything here, on your computer, plus a private memory of your day you can search. Nothing leaves your computer.
       </Text>
       <View style={styles.desktopCardCtaRow}>
         <View style={styles.desktopCardCta}>
-          <Text style={styles.desktopCardCtaText}>Get it for macOS</Text>
+          <Text style={styles.desktopCardCtaText}>Get it for your computer</Text>
           <Icon name="arrow-up-right" size={14} color={colors.primary} />
         </View>
         <TouchableOpacity

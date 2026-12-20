@@ -40,7 +40,8 @@ set -euo pipefail
 # UAT_SHARED_SHA (and the notes as UAT_NOTES), so all of them ship the same version and build.
 #
 # By default HEAD must equal origin/main. Set RELEASE_BRANCH explicitly to use another ref.
-# ../shared must be clean and at origin/main; its commit is recorded in the beta tag.
+# ../shared must be clean and at origin/main (or origin/$SHARED_BRANCH when set, for a release branch
+# whose shared changes are not on main yet); its commit is recorded in the beta tag.
 #
 # Build → upload → THEN commit/tag/push, so a failed build never leaves a dangling tag.
 # Credentials come from fastlane/.env (see fastlane/.env.example). On a Mac whose keychain
@@ -118,9 +119,10 @@ if [ -n "${UAT_SHARED_SHA:-}" ] && ! stage all plan; then
 else
 [ -d "$SHARED_DIR/.git" ] || [ -f "$SHARED_DIR/.git" ] || error "Shared repository not found at ../shared"
 [ -z "$(git -C "$SHARED_DIR" status --porcelain)" ] || error "../shared is dirty. Commit or stash its changes first."
-git -C "$SHARED_DIR" fetch --no-recurse-submodules --quiet origin main || error "Could not refresh ../shared origin/main"
+SHARED_BRANCH="${SHARED_BRANCH:-main}"
+git -C "$SHARED_DIR" fetch --no-recurse-submodules --quiet origin "$SHARED_BRANCH" || error "Could not refresh ../shared origin/$SHARED_BRANCH"
 SHARED_SHA=$(git -C "$SHARED_DIR" rev-parse HEAD)
-[ "$SHARED_SHA" = "$(git -C "$SHARED_DIR" rev-parse origin/main)" ] || error "../shared HEAD must equal origin/main. Update ../shared before building."
+[ "$SHARED_SHA" = "$(git -C "$SHARED_DIR" rev-parse "origin/$SHARED_BRANCH")" ] || error "../shared HEAD must equal origin/$SHARED_BRANCH. Update ../shared before building."
 fi
 # A beta should ship the newest engines (on iOS a release is the only way one reaches people; on
 # Android it is the fallback under over-the-air engine packs). Warn, never block: the daily engine
@@ -284,6 +286,12 @@ if stage all build && [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
   APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
   [ -f "$AAB_SRC" ] || error "AAB not found at $AAB_SRC"
   [ -f "$APK_SRC" ] || error "APK not found at $APK_SRC"
+  # Gradle signs a release with the debug key when the release key is not configured. A debug-signed
+  # APK cannot update an installed release ("App not installed", 0.0.136-beta.1), so it never ships.
+  APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+  SIGNER="$("$APKSIGNER" verify --print-certs "$APK_SRC" 2>/dev/null | grep -m1 'certificate DN' || true)"
+  [ -n "$SIGNER" ] || error "Could not read the APK's signer with $APKSIGNER"
+  case "$SIGNER" in *"Android Debug"*) error "The APK is signed with the debug key: set OFFGRID_UPLOAD_STORE_FILE and its passwords (the release key), then build again";; esac
 fi
 if stage all build && [ "$DO_IOS" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
   info "iOS → building signed IPA…"; bundle exec fastlane ios build

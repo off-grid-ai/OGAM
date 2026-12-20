@@ -24,7 +24,7 @@ import {
   type ModelFileVariant,
 } from '@offgrid/models';
 
-const splitPartOf = (part: ModelFile): NonNullable<ModelFile['parts']>[number] => ({
+export const splitPartOf = (part: ModelFile): NonNullable<ModelFile['parts']>[number] => ({
   name: part.name,
   size: part.size,
   downloadUrl: part.downloadUrl,

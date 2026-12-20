@@ -60,6 +60,11 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\nif [ "$2" = download ]; then exit 1; fi\necho "$*" >> "${join(root, 'gh-calls.log')}"\nexit 0\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'xcodebuild'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "Release fixture notes"\n', { mode: 0o755 });
+  // apksigner is the signing boundary: it reports the release key unless a test writes another signer.
+  const buildTools = join(root, 'build-tools', '36.0.0');
+  mkdirSync(buildTools, { recursive: true });
+  writeFileSync(join(root, 'signer-dn'), 'CN=Release Fixture, O=Off Grid AI\n');
+  writeFileSync(join(buildTools, 'apksigner'), `#!/bin/sh\necho "Signer #1 certificate DN: $(cat '${join(root, 'signer-dn')}')"\n`, { mode: 0o755 });
   shared = repository('shared');
   mobile = repository('mobile');
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
@@ -276,6 +281,41 @@ it('attaches the APK, AAB and IPA to the GitHub prerelease', () => {
   const create = readFileSync(join(root, 'gh-calls.log'), 'utf8').split('\n').find(line => line.startsWith('release create'));
   expect(create).toContain('v0.0.2-beta.1');
   for (const file of ['apk', 'aab', 'ipa']) expect(create).toContain(`OffgridMobile-0.0.2-beta.1.${file}`);
+});
+
+it('refuses an APK signed with the debug key, and releases nothing', () => {
+  // 0.0.136-beta.1 was signed with the debug key: Android refused it as an update ("App not installed").
+  markLive();
+  writeFileSync(join(root, 'signer-dn'), 'C=US, O=Android, CN=Android Debug\n');
+  const result = run('uat', []);
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain('signed with the debug key');
+  const calls = existsSync(join(root, 'gh-calls.log')) ? readFileSync(join(root, 'gh-calls.log'), 'utf8') : '';
+  expect(calls).not.toContain('release create');
+});
+
+it('a release branch builds against the shared branch it names, and the tag records that commit', () => {
+  // release/balance needs shared's release/balance (type scale) before it is on shared main.
+  git(shared, 'checkout', '-b', 'release/candidate');
+  save(shared, 'tokens.txt', 'Type scale for the release');
+  git(shared, 'push', '-u', 'origin', 'release/candidate');
+  git(mobile, 'checkout', '-b', 'release/candidate');
+  git(mobile, 'push', '-u', 'origin', 'release/candidate');
+  markLive();
+  const result = run('uat', [], { RELEASE_BRANCH: 'release/candidate', SHARED_BRANCH: 'release/candidate' });
+  if (result.status !== 0) throw new Error(result.stdout + result.stderr);
+  const annotation = git(join(root, 'mobile-origin.git'), 'for-each-ref', 'refs/tags/v0.0.2-beta.1', '--format=%(contents)');
+  expect(annotation).toContain(`Shared: ${git(shared, 'rev-parse', 'HEAD')}`);
+});
+
+it('refuses a shared checkout that is not at the shared branch it names', () => {
+  git(shared, 'checkout', '-b', 'release/candidate');
+  git(shared, 'push', '-u', 'origin', 'release/candidate');
+  save(shared, 'local.txt', 'Not pushed');
+  markLive();
+  const result = run('uat', [], { SHARED_BRANCH: 'release/candidate' });
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain('origin/release/candidate');
 });
 
 it.each(['', 'release/candidate'])('M3/M4: records shared source in the beta tag (explicit branch: %s)', branch => {

@@ -22,6 +22,7 @@ import { initialFilterState, SIZE_OPTIONS, VISION_PIPELINE_TAG, CODE_FALLBACK_QU
 import { getModelType } from './utils';
 import logger from '../../utils/logger';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
+import { catalogModelFiles } from '../../services/modelCatalogFiles';
 
 const PARAM_COUNT_REGEX = /\b(\d+[.]\d+|\d+)\s?[Bb]\b/;
 
@@ -145,10 +146,14 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  /** The last search could not reach Hugging Face: the list keeps the catalog's matches and says so. */
+  const [searchUnreachable, setSearchUnreachable] = useState(false);
   const [searchResults, setSearchResults] = useState<ModelInfo[]>([]);
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null);
   const [modelFiles, setModelFiles] = useState<ModelFile[]>([]);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
+  /** Hugging Face could not list the open model's files and the catalog has none: the page offers Try again. */
+  const [filesUnreachable, setFilesUnreachable] = useState(false);
   const [filterState, setFilterState] = useState<FilterState>(initialFilterState);
   const [textFiltersVisible, setTextFiltersVisible] = useState(false);
   const [recommendedModelDetails, setRecommendedModelDetails] = useState<Record<string, ModelInfo>>({});
@@ -200,12 +205,16 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     let effectiveQuery = searchQuery.trim();
     if (filterState.type === 'vision') pipelineTag = VISION_PIPELINE_TAG;
     else if (filterState.type === 'code' && !effectiveQuery) effectiveQuery = CODE_FALLBACK_QUERY;
-    setIsLoading(true); setHasSearched(true);
+    setIsLoading(true); setHasSearched(true); setSearchUnreachable(false);
     try {
       const results = await huggingFaceService.searchModels(effectiveQuery, { limit: 30, pipelineTag });
       setSearchResults(results);
-    } catch {
-      setAlertState(showAlert('Search Error', 'Failed to search models. Please try again.'));
+    } catch (error) {
+      // Offline or a network that blocks Hugging Face: the catalog's own matches still list (see
+      // filteredResults), and an empty list says why. No error sheet over the screen.
+      logger.warn('[ModelsScreen] Search could not reach Hugging Face:', error);
+      setSearchResults([]);
+      setSearchUnreachable(true);
     } finally {
       setIsLoading(false);
     }
@@ -234,6 +243,8 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
 
   const handleSelectModel = async (model: ModelInfo) => {
     setSelectedModel(model); setIsLoadingFiles(true);
+    // The last model's unreachable listing must not show on this one.
+    setFilesUnreachable(false);
     // Curated entries under the offgrid/ namespace (e.g. the synthetic LiteRT
     // parent) ship with their files baked into the ModelInfo — skip the
     // HuggingFace fetch and use them as-is. Real HF models always go through
@@ -243,12 +254,18 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
       setIsLoadingFiles(false);
       return;
     }
+    // A catalog model keeps its catalog sizes when Hugging Face cannot list the repo (offline, a
+    // network that blocks it): the page then shows those, never an error sheet over an empty list
+    // (Play review, 2026-12-19: "Failed to load model files" over "No compatible files").
+    const fromCatalog = () => catalogModelFiles(model.id, catalog);
     try {
       const files = await huggingFaceService.getModelFiles(model.id);
+      setModelFiles(files.length > 0 ? files : fromCatalog());
+    } catch (error) {
+      logger.warn(`[ModelsScreen] Could not list files for ${model.id}:`, error);
+      const files = fromCatalog();
       setModelFiles(files);
-    } catch {
-      setAlertState(showAlert('Error', 'Failed to load model files.'));
-      setModelFiles([]);
+      setFilesUnreachable(files.length === 0);
     } finally {
       setIsLoadingFiles(false);
     }
@@ -282,11 +299,15 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
             `${model.name} downloaded but the vision projection file could not be saved. Open Downloads and tap the wrench next to the model.`,
           ));
         } else {
-          // A finished download is the model you use next: make it active and offer the chat.
-          activeModelService.selectTextModel(dm.id);
+          // Offer the chat. The new model becomes your chat model only on Chat now: choosing it here
+          // switched it under a reply already running, and Later did not undo it.
           setAlertState(showAlert(`${model.name} is ready`, undefined, [
             { text: 'Later', style: 'cancel' },
-            { text: 'Chat now', onPress: () => { setAlertState(hideAlert()); navigation.navigate('Chat', {}); } },
+            { text: 'Chat now', onPress: () => {
+              activeModelService.selectTextModel(dm.id);
+              setAlertState(hideAlert());
+              navigation.navigate('Chat', {});
+            } },
           ]));
         }
       },
@@ -413,10 +434,10 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   return {
     searchQuery, setSearchQuery,
     isLoading, isRefreshing, setIsRefreshing,
-    hasSearched,
+    hasSearched, searchUnreachable,
     selectedModel, setSelectedModel,
     modelFiles, setModelFiles,
-    isLoadingFiles,
+    isLoadingFiles, filesUnreachable,
     filterState, setFilterState,
     textFiltersVisible, setTextFiltersVisible,
     downloadedModels,

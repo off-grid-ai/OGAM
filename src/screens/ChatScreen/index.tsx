@@ -276,6 +276,8 @@ export const ChatScreen: React.FC = () => {
     !chat.hasActiveModel &&
     // The first chat model on its way opens the chat: ask now, it answers when it arrives.
     !chat.arrivingTextModel &&
+    // Messages whose download is gone stay in view, asking for a model, never hidden behind this screen.
+    !chat.queue.waiting?.pick &&
     chat.displayMessages.length === 0 &&
     !chat.isModelLoading
   ) {

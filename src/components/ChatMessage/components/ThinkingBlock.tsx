@@ -47,7 +47,7 @@ export function ThinkingBlock({
       </TouchableOpacity>
       {showThinking && parsedContent.thinking != null && (
         <View testID="thinking-block-content" style={styles.thinkingBlockContent}>
-          <MarkdownText dimmed>{parsedContent.thinking}</MarkdownText>
+          <MarkdownText dimmed compact>{parsedContent.thinking}</MarkdownText>
         </View>
       )}
     </View>

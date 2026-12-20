@@ -26,7 +26,7 @@ import {
   completedImageGenerationState,
   saveImageGenerationResult,
 } from './imageGenerationResult';
-import { reportModelFailure } from './modelFailureHandler';
+import { clearModelFailureIn, reportModelFailure } from './modelFailureHandler';
 import { reasonFromLoadError } from './modelFailureReasons';
 import { isOverridableMemoryError, ModelTooBigForPhoneError } from './modelLoadErrors';
 import {
@@ -68,6 +68,9 @@ interface ImageJob {
   remoteRequest: AbortController | null;
   /** Settles when the request has fully ended, whatever its outcome. */
   settled: Promise<unknown>;
+  /** Why it failed: the error itself (with the engine's code), so analytics reports the code and not
+   *  the bare "error" a message string gives. Most image failures carried no code until this. */
+  failure?: unknown;
 }
 
 class ImageGenerationService {
@@ -151,11 +154,15 @@ class ImageGenerationService {
     error: string,
     opts?: { cause?: unknown; remote?: boolean },
   ): null {
-    return this.isLive(job) ? this._fail(error, opts) : null;
+    if (!this.isLive(job)) return null;
+    job.failure = opts?.cause ?? error;
+    return this._fail(error, job.conversationId, opts);
   }
 
   /** Own the terminal error state and its retry actions. */
-  private _fail(error: string, opts?: { cause?: unknown; remote?: boolean }): null {
+  /** `conversationId` is the failing request's own chat: an early failure (no model, a refused prompt)
+   *  comes before the state names the new request, so the state still holds the previous chat. */
+  private _fail(error: string, conversationId: string | null, opts?: { cause?: unknown; remote?: boolean }): null {
     // Where it failed decides the title: a model that loaded and then could not draw did not fail to load.
     const failedWhileDrawing = this.state.phase === 'generating';
     this.updateState({
@@ -173,12 +180,19 @@ class ImageGenerationService {
     // A model this phone can never hold says so in its cause: no retry can help it.
     const tooBig = reasonFromLoadError(opts?.cause) === 'too-big-for-phone';
     const memoryPressure = !tooBig && reasonFromLoadError(error) === 'insufficient-memory';
-    // A request the safety check refused would be refused again: no Retry, and the title says so.
+    // A prompt the filter refused would be refused again: no Retry, and the title says so. A finished
+    // picture the check refused is one draw of many: Try again draws a new one with a new seed (the check can
+    // mark a clothed person, 2026-12-20).
     const blocked = opts?.cause instanceof ContentBlockedError;
-    const onRetry = this._lastParams && !blocked && !tooBig
+    const pictureBlocked = blocked && error === BLOCKED_IMAGE_MESSAGE;
+    // The request that failed, taken now: a later picture in another chat replaces _lastParams, and its
+    // Retry must still draw this one.
+    const failed = this._lastParams;
+    const onRetry = failed && (!blocked || pictureBlocked) && !tooBig
       ? async () => {
+          const last = failed;
           await this.generateImage(
-            this._lastParams as GenerateImageParams,
+            pictureBlocked ? { ...last, seed: undefined } : last,
             memoryPressure && !opts?.remote ? { freeMemoryFirst: true } : undefined,
           );
         }
@@ -188,9 +202,9 @@ class ImageGenerationService {
     // evictable resident, then loads). reportModelFailure ignores onLoadAnyway unless
     // the cause is actually overridable, so passing it here is safe for other errors.
     const onLoadAnyway =
-      isOverridableMemoryError(opts?.cause) && this._lastParams
+      isOverridableMemoryError(opts?.cause) && failed
         ? async () => {
-            await this.generateImage(this._lastParams as GenerateImageParams, {
+            await this.generateImage(failed, {
               override: true,
             });
           }
@@ -206,6 +220,7 @@ class ImageGenerationService {
       remote: opts?.remote,
       onRetry,
       onLoadAnyway,
+      conversationId,
     });
     return null;
   }
@@ -236,8 +251,11 @@ class ImageGenerationService {
       status => this._setEnhancementState(job, params, status),
       () => !this.isLive(job),
     );
+    // A rewrite never blocks a prompt the person's own words pass: the enhancer adds words of its own
+    // ("sensual", "voluptuous") to plain asks like "beautiful tall blonde". Draw from their words instead.
+    const words = this.promptAllowed(prompt) ? prompt : params.prompt;
     // The style goes on last: the enhancer rewrites the person's words, never the style's.
-    return params.styleWords ? `${prompt.trim()}, ${params.styleWords}` : prompt;
+    return params.styleWords ? `${words.trim()}, ${params.styleWords}` : words;
   }
 
   private async _ensureImageModelLoaded(
@@ -418,7 +436,7 @@ class ImageGenerationService {
           ? 'Image generation failed — the model encountered an error and was unloaded. Please try again.'
           : errorMsg;
 
-        this.failFor(job, userMessage);
+        this.failFor(job, userMessage, { cause: error });
       }
       return null;
     }
@@ -448,6 +466,8 @@ class ImageGenerationService {
     };
     this.job = job;
     this._lastParams = params; // so a failure card's Retry can re-run this exact request
+    // A new picture in this chat: its old failure card no longer applies. Other chats keep theirs.
+    clearModelFailureIn('image', job.conversationId);
     featureUsed('image_generation');
     const endAnalytics = generationStarted('image', this.analyticsFacts());
     const run = this._generate(job, params, opts);
@@ -456,7 +476,7 @@ class ImageGenerationService {
       const result = await run;
       if (result) endAnalytics('done');
       else {
-        endAnalytics(job.cancelled ? 'stopped' : 'failed', { error: this.state.error ?? undefined });
+        endAnalytics(job.cancelled ? 'stopped' : 'failed', { error: job.failure ?? this.state.error ?? undefined });
         // A picture that failed or was stopped: the rating ask waits for a new run of good ones.
         noteTurnNotGood();
       }

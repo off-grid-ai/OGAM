@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
-import { prefersQ4_0 } from '@offgrid/models';
+import { collapseSplitGgufParts, extractQuantization, prefersQ4_0, type ModelEntry } from '@offgrid/models';
 import type { ModelFile } from '../types';
 import { useAppStore } from '../stores/appStore';
-import { huggingFaceService } from './huggingface';
+import { huggingFaceService, splitPartOf } from './huggingface';
 import logger from '../utils/logger';
 
 /** The quants a curated download takes, best first. Android on the CPU or the NPU takes Q4_0 when
@@ -29,4 +29,28 @@ export async function fetchModelFiles(models: { id: string }[]): Promise<Record<
     }
   }));
   return filesMap;
+}
+
+/**
+ * A catalog model's sizes, read from the catalog itself: each primary file, with the model's vision
+ * file beside it. The model page falls back to these when Hugging Face cannot list the repo (offline,
+ * a network that blocks it, a rate limit), so a catalog model can still be picked and downloaded.
+ */
+export function catalogModelFiles(modelId: string, catalog: readonly ModelEntry[]): ModelFile[] {
+  const entry = catalog.find(candidate => candidate.id === modelId);
+  const files = entry?.files ?? [];
+  const mmproj = files.find(file => file.role === 'mmproj');
+  // A split model's parts are joined into one choice, as the Hugging Face listing does: picked alone, a
+  // part would download one part.
+  return collapseSplitGgufParts(files
+    .filter(file => (file.role ?? 'primary') === 'primary')
+    .map(file => ({
+      name: file.name,
+      size: file.sizeBytes ?? 0,
+      quantization: extractQuantization(file.name),
+      downloadUrl: file.url,
+      ...(file.sha256 ? { sha256: file.sha256 } : {}),
+      ...(mmproj ? { mmProjFile: { name: mmproj.name, size: mmproj.sizeBytes ?? 0, downloadUrl: mmproj.url, ...(mmproj.sha256 ? { sha256: mmproj.sha256 } : {}) } } : {}),
+    })))
+    .map(({ parts, ...file }) => (parts ? { ...file, parts: parts.map(splitPartOf) } : file));
 }
