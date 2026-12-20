@@ -378,6 +378,38 @@ describe('Auto Setup release journey', () => {
     expect(await modelDownloadService.list()).toEqual([]);
   });
 
+  describe('when no plan fits (beta.2 on a 4 GB phone that picked Images: no plan, a red line, Start chatting off)', () => {
+    // A phone none of the picks fit: the session builds no plan.
+    const noPlanFactory = () =>
+      createAutoSetupSession({
+        catalog: { ...catalogBoundaries, totalMemoryGB: () => 1 },
+        downloads: downloadBoundaries,
+      });
+
+    it('a chat model on the phone still opens the chat', async () => {
+      useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'on-phone', name: 'On Phone' })], activeModelId: null });
+      const ui = render(<AutoSetupScreen navigation={navigation} sessionFactory={noPlanFactory} />);
+      await waitFor(() => expect(ui.getByText('Auto Setup could not find the models it needs to show a plan.')).toBeTruthy());
+      expect(ui.getByText('On Phone is ready on this phone. Ask now.')).toBeTruthy();
+      fireEvent.press(ui.getByTestId('auto-setup-start-chatting'));
+
+      await waitFor(() => expect(navigation.reset).toHaveBeenCalledWith({
+        index: 1,
+        routes: [{ name: 'Main' }, { name: 'Chat', params: {} }],
+      }));
+      expect(useAppStore.getState().activeModelId).toBe('on-phone');
+      expect(await modelDownloadService.list()).toEqual([]);
+    });
+
+    it('with no chat model on hand, Start chatting stays off', async () => {
+      const ui = render(<AutoSetupScreen navigation={navigation} sessionFactory={noPlanFactory} />);
+      await waitFor(() => expect(ui.getByText('Auto Setup could not find the models it needs to show a plan.')).toBeTruthy());
+      fireEvent.press(ui.getByTestId('auto-setup-start-chatting'));
+      expect(navigation.reset).not.toHaveBeenCalled();
+      expect(ui.getByTestId('auto-setup-start-chatting').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    });
+  });
+
   it('with a chat model on the phone, shows the picks and Start chatting still downloads the other ones', async () => {
     useAppStore.setState({
       downloadedModels: [createDownloadedModel({ id: 'on-phone', name: 'On Phone' })],

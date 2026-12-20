@@ -240,7 +240,9 @@ export const AutoSetupScreen: React.FC<Props> = ({
               variant="hero"
               onPress={() => { startChatting().catch(() => undefined); }}
               loading={startingChat}
-              disabled={!quickStartChat || startingChat}
+              // The same rule as startChatting: a chat model on hand opens the chat with no plan at all
+              // (a 4 GB phone that picked Images has none: beta.2 showed a red line and a dead button).
+              disabled={(!onHand && !quickStartChat) || startingChat}
               testID="auto-setup-start-chatting"
             />
             <Button
