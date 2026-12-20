@@ -300,6 +300,9 @@ export const useWhisperStore = create<WhisperState>()(
       },
 
       syncTranscriptionLanguage: () => {
+        // Before the saved settings load, "picked" is unknown: writing a guess here would replace the
+        // saved pick. The sync runs again when loading finishes.
+        if (!useWhisperStore.persist.hasHydrated()) return;
         const { transcriptionLanguage, transcriptionLanguagePicked, downloadedModelId } = get();
         const picked = transcriptionLanguagePicked ?? transcriptionLanguage !== 'en';
         const next = transcriptionLanguageFor(

@@ -26,4 +26,12 @@ describe('transcription language and the app language', () => {
     useLocaleStore.getState().setPicked('en');
     expect(useWhisperStore.getState().transcriptionLanguage).toBe('fr');
   });
+
+  it('changes nothing before the saved settings have loaded', () => {
+    // Before loading, "picked" is unknown: a guess written then replaced a saved pick (review on #868).
+    const loaded = jest.spyOn(useWhisperStore.persist, 'hasHydrated').mockReturnValue(false);
+    useLocaleStore.getState().setPicked('de');
+    expect(useWhisperStore.getState()).toMatchObject({ transcriptionLanguage: 'en', transcriptionLanguagePicked: undefined });
+    loaded.mockRestore();
+  });
 });
