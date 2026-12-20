@@ -12,7 +12,7 @@ export function waitingLabel(model: ArrivingChatModel): string {
 }
 
 /** What a waiting message says when its download is gone and no chat model is chosen. */
-export const PICK_MODEL_LABEL = 'Pick a chat model to send';
+const PICK_MODEL_LABEL = 'Pick a chat model to send';
 
 /** The queue as one chat shows it: only the messages written in that chat. */
 export function chatQueueView(
