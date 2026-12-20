@@ -35,9 +35,14 @@ describe('transcription language and the app language', () => {
       state: { transcriptionLanguage: 'fr', transcriptionLanguagePicked: true }, version: 0,
     }));
     const loading = useWhisperStore.persist.rehydrate();
+    const pick = () => {
+      const { transcriptionLanguage, transcriptionLanguagePicked } = useWhisperStore.getState();
+      return { transcriptionLanguage, transcriptionLanguagePicked };
+    };
+    const before = pick();
     useLocaleStore.getState().setPicked('de');
     // Nothing changes while loading: the change waits for the saved settings.
-    expect(useWhisperStore.getState().transcriptionLanguage).not.toBe('de');
+    expect(pick()).toEqual(before);
     await loading;
     expect(useWhisperStore.getState()).toMatchObject({ transcriptionLanguage: 'fr', transcriptionLanguagePicked: true });
   });
