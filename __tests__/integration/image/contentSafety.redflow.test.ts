@@ -137,6 +137,16 @@ describe('image content safety — phone image model', () => {
     expect(String(calls[calls.length - 1].prompt)).toContain('beautiful woman');
   });
 
+  it("an early failure's card goes to the chat that asked, not the chat before it", async () => {
+    const t = await setup({ nsfw: 0.02 });
+    const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+    await t.imageGenerationService.generateImage({ prompt: 'a lighthouse', conversationId: t.conversationId });
+    t.useAppStore.getState().setActiveImageModelId(null);
+    await t.imageGenerationService.generateImage({ prompt: 'a fox', conversationId: 'chat-b' });
+    const card = useModelFailureStore.getState().failures.find((f: { modelType: string }) => f.modelType === 'image');
+    expect(card?.conversationId).toBe('chat-b');
+  });
+
   it('a prompt the filter refused offers no Try again', async () => {
     const t = await setup();
     const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');

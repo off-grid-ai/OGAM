@@ -156,11 +156,13 @@ class ImageGenerationService {
   ): null {
     if (!this.isLive(job)) return null;
     job.failure = opts?.cause ?? error;
-    return this._fail(error, opts);
+    return this._fail(error, job.conversationId, opts);
   }
 
   /** Own the terminal error state and its retry actions. */
-  private _fail(error: string, opts?: { cause?: unknown; remote?: boolean }): null {
+  /** `conversationId` is the failing request's own chat: an early failure (no model, a refused prompt)
+   *  comes before the state names the new request, so the state still holds the previous chat. */
+  private _fail(error: string, conversationId: string | null, opts?: { cause?: unknown; remote?: boolean }): null {
     // Where it failed decides the title: a model that loaded and then could not draw did not fail to load.
     const failedWhileDrawing = this.state.phase === 'generating';
     this.updateState({
@@ -218,7 +220,7 @@ class ImageGenerationService {
       remote: opts?.remote,
       onRetry,
       onLoadAnyway,
-      conversationId: this.state.conversationId,
+      conversationId,
     });
     return null;
   }
