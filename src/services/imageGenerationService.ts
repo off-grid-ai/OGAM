@@ -26,7 +26,7 @@ import {
   completedImageGenerationState,
   saveImageGenerationResult,
 } from './imageGenerationResult';
-import { reportModelFailure } from './modelFailureHandler';
+import { clearModelFailureIn, reportModelFailure } from './modelFailureHandler';
 import { reasonFromLoadError } from './modelFailureReasons';
 import { isOverridableMemoryError, ModelTooBigForPhoneError } from './modelLoadErrors';
 import {
@@ -466,6 +466,8 @@ class ImageGenerationService {
     };
     this.job = job;
     this._lastParams = params; // so a failure card's Retry can re-run this exact request
+    // A new picture in this chat: its old failure card no longer applies. Other chats keep theirs.
+    clearModelFailureIn('image', job.conversationId);
     featureUsed('image_generation');
     const endAnalytics = generationStarted('image', this.analyticsFacts());
     const run = this._generate(job, params, opts);

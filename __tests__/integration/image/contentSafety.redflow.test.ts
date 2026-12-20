@@ -147,6 +147,16 @@ describe('image content safety — phone image model', () => {
     expect(card?.conversationId).toBe('chat-b');
   });
 
+  it("a new picture in a chat clears that chat's old failure card, and only that chat's", async () => {
+    const t = await setup({ nsfw: 0.02 });
+    const { reportModelFailure } = require('../../../src/services/modelFailureHandler');
+    const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+    reportModelFailure('image', new Error('old here'), { conversationId: t.conversationId });
+    reportModelFailure('image', new Error('old elsewhere'), { conversationId: 'chat-b' });
+    await t.imageGenerationService.generateImage({ prompt: 'a lighthouse', conversationId: t.conversationId });
+    expect(useModelFailureStore.getState().failures.map((f: { conversationId: string }) => f.conversationId)).toEqual(['chat-b']);
+  });
+
   it('a prompt the filter refused offers no Try again', async () => {
     const t = await setup();
     const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');

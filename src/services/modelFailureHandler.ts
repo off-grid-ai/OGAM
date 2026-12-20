@@ -114,3 +114,12 @@ export function clearModelFailure(modelType: ModelFailureType): void {
     if (failure.modelType === modelType) useModelFailureStore.getState().dismiss(failure.id);
   }
 }
+
+/** Dismiss one chat's failure cards of a kind: a new attempt there makes its old card stale. Other chats keep theirs. */
+export function clearModelFailureIn(modelType: ModelFailureType, conversationId: string | null): void {
+  for (const failure of useModelFailureStore.getState().failures) {
+    if (failure.modelType === modelType && (failure.conversationId ?? null) === conversationId) {
+      useModelFailureStore.getState().dismiss(failure.id);
+    }
+  }
+}
