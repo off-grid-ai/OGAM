@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { prefersQ4_0 } from '@offgrid/models';
+import { extractQuantization, prefersQ4_0, type ModelEntry } from '@offgrid/models';
 import type { ModelFile } from '../types';
 import { useAppStore } from '../stores/appStore';
 import { huggingFaceService } from './huggingface';
@@ -29,4 +29,25 @@ export async function fetchModelFiles(models: { id: string }[]): Promise<Record<
     }
   }));
   return filesMap;
+}
+
+/**
+ * A catalog model's sizes, read from the catalog itself: each primary file, with the model's vision
+ * file beside it. The model page falls back to these when Hugging Face cannot list the repo (offline,
+ * a network that blocks it, a rate limit), so a catalog model can still be picked and downloaded.
+ */
+export function catalogModelFiles(modelId: string, catalog: readonly ModelEntry[]): ModelFile[] {
+  const entry = catalog.find(candidate => candidate.id === modelId);
+  const files = entry?.files ?? [];
+  const mmproj = files.find(file => file.role === 'mmproj');
+  return files
+    .filter(file => (file.role ?? 'primary') === 'primary')
+    .map(file => ({
+      name: file.name,
+      size: file.sizeBytes ?? 0,
+      quantization: extractQuantization(file.name),
+      downloadUrl: file.url,
+      ...(file.sha256 ? { sha256: file.sha256 } : {}),
+      ...(mmproj ? { mmProjFile: { name: mmproj.name, size: mmproj.sizeBytes ?? 0, downloadUrl: mmproj.url, ...(mmproj.sha256 ? { sha256: mmproj.sha256 } : {}) } } : {}),
+    }));
 }

@@ -14,7 +14,7 @@ import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { CATALOG, fitLabel, splitGgufModelName } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
-import { Card, ModelCard } from '../../components';
+import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { hideAlert, showAlert, AlertState } from '../../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -51,8 +51,9 @@ function hasNonSortFilters(fs: FilterState): boolean {
   return fs.orgs.length > 0 || fs.type !== 'all' || fs.source !== 'all' || fs.size !== 'all' || fs.quant !== 'all';
 }
 
-function getEmptyText(hasSearched: boolean, hasActiveFilters: boolean): string {
+function getEmptyText(hasSearched: boolean, hasActiveFilters: boolean, searchUnreachable = false): string {
   if (!hasSearched) return 'No recommended models available.';
+  if (searchUnreachable) return "Couldn't reach Hugging Face to search. Check your connection and try again.";
   if (hasActiveFilters) return 'No models match your filters. Try adjusting or clearing them.';
   return 'No models found. Try a different search term.';
 }
@@ -60,10 +61,10 @@ function getEmptyText(hasSearched: boolean, hasActiveFilters: boolean): string {
 type Props = Pick<ModelsScreenViewModel,
   | 'searchQuery' | 'setSearchQuery'
   | 'isLoading' | 'isRefreshing'
-  | 'hasSearched'
+  | 'hasSearched' | 'searchUnreachable'
   | 'selectedModel' | 'setSelectedModel'
   | 'modelFiles' | 'setModelFiles'
-  | 'isLoadingFiles'
+  | 'isLoadingFiles' | 'filesUnreachable'
   | 'filterState'
   | 'textFiltersVisible' | 'setTextFiltersVisible'
   | 'filteredResults' | 'recommendedAsModelInfo' | 'trendingAsModelInfo'
@@ -82,8 +83,8 @@ type Props = Pick<ModelsScreenViewModel,
 > & { onboarding?: boolean };
 
 type DetailProps = Pick<Props,
-  | 'modelFiles' | 'isLoadingFiles' | 'filterState' | 'ramGB'
-  | 'setAlertState'
+  | 'modelFiles' | 'isLoadingFiles' | 'filesUnreachable' | 'filterState' | 'ramGB'
+  | 'setAlertState' | 'handleSelectModel'
   | 'getDownloadedModel' | 'isModelDownloaded' | 'isRepairingVisionModel'
   | 'handleDownload' | 'handleRepairMmProj' | 'handleCancelDownload' | 'handleDeleteModel'
 > & { selectedModel: ModelInfo; onBack: () => void; };
@@ -113,8 +114,8 @@ function buildFileDownloadHandler({ s, fileName, sizeBytes, ramGB, proceedDownlo
 }
 
 const ModelDetailView: React.FC<DetailProps> = ({
-  selectedModel, modelFiles, isLoadingFiles, filterState, ramGB,
-  setAlertState, onBack,
+  selectedModel, modelFiles, isLoadingFiles, filesUnreachable, filterState, ramGB,
+  setAlertState, handleSelectModel, onBack,
   getDownloadedModel, isModelDownloaded, isRepairingVisionModel,
   handleDownload, handleRepairMmProj, handleCancelDownload, handleDeleteModel,
 }) => {
@@ -315,7 +316,12 @@ const ModelDetailView: React.FC<DetailProps> = ({
           renderItem={renderFileItem}
           keyExtractor={item => item.name}
           contentContainerStyle={styles.listContent}
-          ListEmptyComponent={<Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>}
+          ListEmptyComponent={filesUnreachable ? (
+            <Card style={styles.emptyCard}>
+              <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
+              <Button title="Try again" variant="secondary" onPress={() => handleSelectModel(selectedModel)} testID="model-files-retry" />
+            </Card>
+          ) : <Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>}
           ListFooterComponent={selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
             <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
               <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
@@ -396,8 +402,8 @@ const MODEL_TILE_MIN = 380;
 export const TextModelsTab: React.FC<Props> = (props) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
-    searchQuery, setSearchQuery, isLoading, isRefreshing, hasSearched,
-    selectedModel, setSelectedModel, modelFiles, setModelFiles, isLoadingFiles,
+    searchQuery, setSearchQuery, isLoading, isRefreshing, hasSearched, searchUnreachable,
+    selectedModel, setSelectedModel, modelFiles, setModelFiles, isLoadingFiles, filesUnreachable,
     filterState, textFiltersVisible, setTextFiltersVisible,
     filteredResults, recommendedAsModelInfo, trendingAsModelInfo, ramGB,
     hasActiveFilters, downloadedModels,
@@ -494,6 +500,8 @@ export const TextModelsTab: React.FC<Props> = (props) => {
         selectedModel={selectedModel}
         modelFiles={modelFiles}
         isLoadingFiles={isLoadingFiles}
+        filesUnreachable={filesUnreachable}
+        handleSelectModel={handleSelectModel}
         filterState={filterState}
         ramGB={ramGB}
         setAlertState={setAlertState}
@@ -605,7 +613,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           )}
           ListEmptyComponent={
             <Card style={styles.emptyCard}>
-              <Text style={styles.emptyText}>{getEmptyText(hasSearched, hasActiveFilters)}</Text>
+              <Text style={styles.emptyText}>{getEmptyText(hasSearched, hasActiveFilters, searchUnreachable)}</Text>
             </Card>
           }
         />
