@@ -218,6 +218,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const openScribe = useOpenScribe();
   // Whether this phone can make videos, once its memory is known: until then (or if it can't be read) the
   // card keeps its default words rather than guess from a fallback size.
+  // "See all" on the grid lives here: the phone and wide layouts each mount their own grid.
+  const [showcaseShowAll, setShowcaseShowAll] = useState(false);
   const [phoneMakesVideo, setPhoneMakesVideo] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -307,6 +309,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const showcaseGrid = (
     <FeatureShowcase
       features={showcase}
+      showAll={showcaseShowAll}
+      onShowAllChange={setShowcaseShowAll}
       active={pickerType === null && !modelsManagerOpen && !whisperOpen && !voiceOpen}
     />
   );

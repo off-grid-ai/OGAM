@@ -183,6 +183,20 @@ describe('FeatureShowcase', () => {
     expect(cardKeys(view)).toEqual(keys(features).slice(0, SHOWCASE_SHOWN));
   });
 
+  it('See all held by the screen stays open when the grid is mounted anew (phone and wide layouts)', () => {
+    const features = all();
+    const Screen = ({ layout }: { layout: string }) => {
+      const [showAll, setShowAll] = React.useState(false);
+      return <FeatureShowcase key={layout} features={features} showAll={showAll} onShowAllChange={setShowAll} />;
+    };
+    const view = render(<Screen layout="phone" />);
+    fireEvent.press(view.getByTestId('feature-showcase-see-all'));
+    view.rerender(<Screen layout="wide" />);
+    expect(cardKeys(view)).toEqual(keys(features));
+    fireEvent.press(view.getByText('Show fewer'));
+    expect(cardKeys(view)).toEqual(keys(features).slice(0, SHOWCASE_SHOWN));
+  });
+
   it('six or fewer: every card shows and there is no See all', () => {
     const features = all().slice(0, SHOWCASE_SHOWN);
     const view = render(<FeatureShowcase features={features} />);

@@ -294,12 +294,18 @@ export const FeatureShowcase: React.FC<{
   features: ShowcaseFeature[];
   /** Kept for Home's call site: the grid has no timer to pause while a sheet covers it. */
   active?: boolean;
-}> = ({ features }) => {
+  /** "See all" held by the screen, so it survives a switch between the phone and wide layouts, which
+   *  mount the grid anew. Left out, the grid holds it itself. */
+  showAll?: boolean;
+  onShowAllChange?: (showAll: boolean) => void;
+}> = ({ features, showAll: heldShowAll, onShowAllChange }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { wide } = useWideLayout();
   const [gridWidth, setGridWidth] = useState(0);
-  const [showAll, setShowAll] = useState(false);
+  const [ownShowAll, setOwnShowAll] = useState(false);
+  const showAll = heldShowAll ?? ownShowAll;
+  const setShowAll = (next: boolean) => (onShowAllChange ? onShowAllChange(next) : setOwnShowAll(next));
   if (features.length === 0) return null;
 
   const extra = features.length - SHOWCASE_SHOWN;
@@ -316,7 +322,7 @@ export const FeatureShowcase: React.FC<{
         {extra > 0 ? (
           <AnimatedPressable
             hapticType="selection"
-            onPress={() => setShowAll(all => !all)}
+            onPress={() => setShowAll(!showAll)}
             accessibilityRole="button"
             hitSlop={SEE_ALL_SLOP}
             testID="feature-showcase-see-all"
