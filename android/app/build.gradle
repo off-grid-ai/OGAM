@@ -168,10 +168,12 @@ android {
 }
 
 // The dictation bubble is an accessibility service. Play Protect blocks any app installed from outside
-// Play that declares one ("may ask for sensitive data"), so the GitHub APKs leave it out and keep the
-// dictation keyboard. Dev builds and Play's bundle (-PoffgridPlayBuild=true, set by fastlane) carry it.
+// Play that declares one ("may ask for sensitive data"), and Play reviews any app that declares one, so
+// no release build carries it by default: the GitHub APKs and Play's bundle keep the dictation keyboard only. Dev
+// builds carry the bubble. (Mac, 2026-12-21: off on Play too.) Its code stays; -PoffgridBubble=true puts it
+// back in a release build.
 android.sourceSets.debug.manifest.srcFile("src/bubble/AndroidManifest.xml")
-if (project.findProperty("offgridPlayBuild") == "true") {
+if (project.findProperty("offgridBubble") == "true") {
     android.sourceSets.release.manifest.srcFile("src/bubble/AndroidManifest.xml")
 }
 
