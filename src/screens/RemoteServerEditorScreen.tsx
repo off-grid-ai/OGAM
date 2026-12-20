@@ -105,7 +105,7 @@ export const RemoteServerEditorScreen: React.FC = () => {
   }, [navigation, needsKey]);
 
   return (
-    <AliveScreen style={styles.screen} edges={['top']}>
+    <AliveScreen style={styles.screen} edges={['top', 'bottom']}>
       <ScreenHeader
         title={server ? 'Edit server' : boost ? 'Set up Boost' : 'Add a server'}
         onBack={close}
