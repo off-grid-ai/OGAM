@@ -37,6 +37,14 @@ on:
         type: choice
         default: both
         options: [both, ios, android]
+      release_branch:
+        description: Build this release branch instead of main (the branch you dispatch on)
+        type: string
+        default: ''
+      shared_ref:
+        description: The shared branch the release needs (main unless its shared changes are not merged)
+        type: string
+        default: main
 
 concurrency:
   group: uat-${{ github.ref }}
@@ -53,6 +61,9 @@ env:
   # uat.sh refuses a beta with no TestFlight external groups; locally it reads them from
   # fastlane/.env, which CI does not have. Not a secret, so it is a repo variable.
   TESTFLIGHT_EXTERNAL_GROUPS: ${{ vars.TESTFLIGHT_EXTERNAL_GROUPS }}
+  # A release branch (and its shared branch) builds only when the dispatch names it; else main.
+  RELEASE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.release_branch || '' }}
+  SHARED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.shared_ref || 'main' }}
   FASTLANE_SKIP_UPDATE_CHECK: '1'
   FASTLANE_HIDE_CHANGELOG: '1'
 
@@ -79,7 +90,7 @@ jobs:
           repository: off-grid-ai/shared
           token: ${{ secrets.PRO_SUBMODULE_PAT }}
           path: _shared
-          ref: main
+          ref: ${{ env.SHARED_BRANCH }}
           fetch-depth: 0
           # uat.sh --plan fetches shared's origin/main to check it is current; shared is private.
           persist-credentials: true

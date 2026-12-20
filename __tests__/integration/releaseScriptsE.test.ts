@@ -294,6 +294,30 @@ it('refuses an APK signed with the debug key, and releases nothing', () => {
   expect(calls).not.toContain('release create');
 });
 
+it('a release branch builds against the shared branch it names, and the tag records that commit', () => {
+  // release/balance needs shared's release/balance (type scale) before it is on shared main.
+  git(shared, 'checkout', '-b', 'release/candidate');
+  save(shared, 'tokens.txt', 'Type scale for the release');
+  git(shared, 'push', '-u', 'origin', 'release/candidate');
+  git(mobile, 'checkout', '-b', 'release/candidate');
+  git(mobile, 'push', '-u', 'origin', 'release/candidate');
+  markLive();
+  const result = run('uat', [], { RELEASE_BRANCH: 'release/candidate', SHARED_BRANCH: 'release/candidate' });
+  if (result.status !== 0) throw new Error(result.stdout + result.stderr);
+  const annotation = git(join(root, 'mobile-origin.git'), 'for-each-ref', 'refs/tags/v0.0.2-beta.1', '--format=%(contents)');
+  expect(annotation).toContain(`Shared: ${git(shared, 'rev-parse', 'HEAD')}`);
+});
+
+it('refuses a shared checkout that is not at the shared branch it names', () => {
+  git(shared, 'checkout', '-b', 'release/candidate');
+  git(shared, 'push', '-u', 'origin', 'release/candidate');
+  save(shared, 'local.txt', 'Not pushed');
+  markLive();
+  const result = run('uat', [], { SHARED_BRANCH: 'release/candidate' });
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain('origin/release/candidate');
+});
+
 it.each(['', 'release/candidate'])('M3/M4: records shared source in the beta tag (explicit branch: %s)', branch => {
   if (branch) {
     git(mobile, 'checkout', '-b', branch);
