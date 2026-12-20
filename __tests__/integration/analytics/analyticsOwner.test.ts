@@ -315,12 +315,12 @@ it('a cold launch or a system dialog (inactive, then active) is not a new app op
   boundary.emitAppStateChange('inactive');
   boundary.emitAppStateChange('active');
   await flush();
-  await waitFor(() => expect(endpoint.named('app_backgrounded')).toHaveLength(1));
-  expect(endpoint.named('app_opened')).toHaveLength(1);
+  await waitFor(() => expect(endpoint.named('app_opened')).toHaveLength(1));
   boundary.emitAppStateChange('active');
   await flush();
-  await waitFor(() => expect(endpoint.named('app_backgrounded')).toHaveLength(2));
-  expect(endpoint.named('app_opened')).toHaveLength(2);
+  await waitFor(() => expect(endpoint.named('app_opened')).toHaveLength(2));
+  // Short trips: the session carries on, so it has not ended yet.
+  expect(endpoint.named('app_backgrounded')).toEqual([]);
 });
 
 it('sends a daily features snapshot once per day and survives unreadable storage', async () => {

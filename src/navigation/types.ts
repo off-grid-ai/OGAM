@@ -53,6 +53,7 @@ export type RootStackParamList = {
   About: undefined;
   Tools: undefined;
   WebSearchSettings: undefined;
+  Gateway: undefined;
 };
 
 /** What a new chat starts making: pictures or clips. */

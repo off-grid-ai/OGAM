@@ -99,8 +99,8 @@ android {
         applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1797502921
-        versionName "0.0.132"
+        versionCode 1797657479
+        versionName "0.0.136"
         // An engine pack fits only the llama.rn Java/JS bridge this APK carries (see enginepack/).
         def llamaRn = new groovy.json.JsonSlurper().parse(file("../../node_modules/llama.rn/package.json"))
         buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaRn.offgrid?.engineBridge ?: ''}\""
@@ -167,6 +167,14 @@ android {
     }
 }
 
+// The dictation bubble is an accessibility service. Play Protect blocks any app installed from outside
+// Play that declares one ("may ask for sensitive data"), so the GitHub APKs leave it out and keep the
+// dictation keyboard. Dev builds and Play's bundle (-PoffgridPlayBuild=true, set by fastlane) carry it.
+android.sourceSets.debug.manifest.srcFile("src/bubble/AndroidManifest.xml")
+if (project.findProperty("offgridPlayBuild") == "true") {
+    android.sourceSets.release.manifest.srcFile("src/bubble/AndroidManifest.xml")
+}
+
 // The "with model" APK on GitHub releases: -PmodelInApk puts the bundled chat model's files inside the APK
 // under assets/<pack>/ (hard links to the packs' fetched files), so the app has it with no network at all.
 // BundledModelModule copies them out once and reports them as arrived packs. Without the flag (Play's
@@ -195,7 +203,11 @@ if (project.hasProperty("modelInApk")) {
         }
     }
     android.sourceSets.main.assets.srcDir(modelAssets)
-    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    // Every task that reads the app's assets waits for the model's files: the asset merge, and the
+    // release lint, which reads the same folder (Gradle stops a build that reads it undeclared).
+    tasks.matching {
+        (it.name.startsWith("merge") && it.name.endsWith("Assets")) || it.name.startsWith("lint") || it.name.contains("Lint")
+    }.configureEach {
         dependsOn(linkModelIntoApk)
     }
 }

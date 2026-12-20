@@ -27,6 +27,8 @@ import type { RootStackParamList } from '../navigation/types';
 import { mobileGuideTopics } from './GuideScreen/guideTopics';
 import { useGuideAction } from './GuideScreen/useGuideAction';
 import { GuideTiles } from './GuideScreen/GuideTiles';
+import { GUIDE_GROUPS } from './GuideScreen/guideTopics';
+import { SectionLabel } from '../components/SectionLabel';
 import { createStyles } from './SettingsScreen.styles';
 import { useWideLayout } from '../hooks/useWideLayout';
 
@@ -72,30 +74,42 @@ export const ProTabScreen: React.FC = () => {
     }),
   ];
 
-  // Every Pro feature on this phone: under the Pro card on a phone, its own column on a wide window.
+  // Every Pro feature on this phone, in the guide's groups: under the Pro card on a phone, its own
+  // column on a wide window.
   const featureList = (
-    <View style={styles.navSection}>
-      {features.map((topic, index) => {
-        const action = actionFor(topic);
-        const opens = hasPro && action && !action.locked;
+    <View>
+      {GUIDE_GROUPS.map(group => {
+        const inGroup = features.filter(topic => topic.group === group.id);
+        if (inGroup.length === 0) return null;
         return (
-          <TouchableOpacity
-            key={topic.id}
-            style={[styles.navItem, index === features.length - 1 && styles.navItemLast]}
-            onPress={() => (opens ? action.onPress() : navigation.navigate('GuideTopic', { id: topic.id }))}
-            accessibilityRole="button"
-            accessibilityLabel={`${topic.label}. ${topic.tagline}`}
-            testID={`pro-tab-${topic.id}`}
-          >
-            <View style={styles.navItemIcon}>
-              <Icon name={topic.icon} size={16} color={colors.textSecondary} />
+          <View key={group.id}>
+            <SectionLabel title={group.title} />
+            <View style={styles.navSection}>
+              {inGroup.map((topic, index) => {
+                const action = actionFor(topic);
+                const opens = hasPro && action && !action.locked;
+                return (
+                  <TouchableOpacity
+                    key={topic.id}
+                    style={[styles.navItem, index === inGroup.length - 1 && styles.navItemLast]}
+                    onPress={() => (opens ? action.onPress() : navigation.navigate('GuideTopic', { id: topic.id }))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${topic.label}. ${topic.tagline}`}
+                    testID={`pro-tab-${topic.id}`}
+                  >
+                    <View style={styles.navItemIcon}>
+                      <Icon name={topic.icon} size={16} color={colors.textSecondary} />
+                    </View>
+                    <View style={styles.navItemContent}>
+                      <Text style={styles.navItemTitle}>{topic.label}</Text>
+                      <Text style={styles.navItemDesc} numberOfLines={2}>{topic.tagline}</Text>
+                    </View>
+                    <Icon name={opens ? 'chevron-right' : 'info'} size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-            <View style={styles.navItemContent}>
-              <Text style={styles.navItemTitle}>{topic.label}</Text>
-              <Text style={styles.navItemDesc} numberOfLines={2}>{topic.tagline}</Text>
-            </View>
-            <Icon name={opens ? 'chevron-right' : 'info'} size={16} color={colors.textMuted} />
-          </TouchableOpacity>
+          </View>
         );
       })}
     </View>

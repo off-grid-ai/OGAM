@@ -86,7 +86,7 @@ class EmbeddingModelChanger {
         await embeddingService.withRebuildModel(model, async () => {
           if (controller.signal.aborted) throw new Error('Model change cancelled');
           commitEmbeddingModel(model);
-        });
+        }, controller.signal);
       });
       this.report(false, 'Search model changed. Documents update as you use them.');
     } catch (error) {

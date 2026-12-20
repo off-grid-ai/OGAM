@@ -194,10 +194,24 @@ class MeshResidencyService : Service() {
             )
         }
 
+        /** What the ongoing notification says. JS sets it from the reasons holding residency. */
+        @Volatile var notificationTitle: String = "Personal Mesh is on"
+        @Volatile var notificationText: String = "This device stays reachable to your other devices."
+
+        /** Change the wording, and redraw the notification when the service is already showing it. */
+        fun describe(context: Context, title: String, text: String) {
+            notificationTitle = title
+            notificationText = text
+            if (currentSnapshot().status != "background") return
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            runCatching { manager.notify(NOTIFICATION_ID, buildNotification(context)) }
+        }
+
         fun buildNotification(context: Context): Notification =
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setContentTitle("Personal Mesh is on")
-                .setContentText("This device stays reachable to your other devices.")
+                .setContentTitle(notificationTitle)
+                .setContentText(notificationText)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true)
                 .setSilent(true)

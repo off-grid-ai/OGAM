@@ -1,6 +1,6 @@
 import { FastestSettingsButton } from '../../components/settings/FastestSettingsButton';
 import React, { useState } from 'react';
-import { View, Text, Linking, Platform } from 'react-native';
+import { View, Text } from 'react-native';
 import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
@@ -29,6 +29,7 @@ import {
 } from '../../hooks/useTranscriptionModelSetting';
 import { UnderlineTabs, type UnderlineTab } from '../../components/UnderlineTabs';
 import { TranscriptionLanguageSelect } from '../../components/TranscriptionLanguageSelect';
+import { DictationAnywhere } from '../../components/settings/DictationAnywhere';
 import { useRemoteServerStore } from '../../stores';
 import { AliveScreen } from '../../components/AliveScreen';
 import { SectionLabel } from '../../components/SectionLabel';
@@ -171,26 +172,8 @@ export const ModelSettingsScreen: React.FC = () => {
                   </View>
                   <Icon name="chevron-right" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
-                {/* The same transcription, in every app: Off Grid AI as an Android keyboard you speak to. */}
-                {Platform.OS === 'android' && (
-                  <TouchableOpacity
-                    style={styles.toggleRow}
-                    onPress={() => {
-                      Linking.sendIntent('android.settings.INPUT_METHOD_SETTINGS').catch(() => Linking.openSettings());
-                    }}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    testID="dictation-keyboard-settings"
-                  >
-                    <View style={styles.toggleInfo}>
-                      <Text style={styles.toggleLabel}>Dictation keyboard</Text>
-                      <Text style={styles.toggleDesc}>
-                        Speak in any app. Turn on Off Grid AI dictation in your keyboards.
-                      </Text>
-                    </View>
-                    <Icon name="external-link" size={16} color={colors.textMuted} />
-                  </TouchableOpacity>
-                )}
+                {/* The same transcription, in every app (Android): the bubble beside your keyboard, or the dictation keyboard. */}
+                <DictationAnywhere styles={styles} setAlert={setAlertState} />
                 <TranscriptionLanguageSelect testID="settings-transcription-language" />
                 {/* Voice mode ends a turn on silence. Lives with listening. */}
                 <VoiceTurnSettings />

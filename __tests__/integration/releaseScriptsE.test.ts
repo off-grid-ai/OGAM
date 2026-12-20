@@ -60,6 +60,11 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\nif [ "$2" = download ]; then exit 1; fi\necho "$*" >> "${join(root, 'gh-calls.log')}"\nexit 0\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'xcodebuild'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "Release fixture notes"\n', { mode: 0o755 });
+  // apksigner is the signing boundary: it reports the release key unless a test writes another signer.
+  const buildTools = join(root, 'build-tools', '36.0.0');
+  mkdirSync(buildTools, { recursive: true });
+  writeFileSync(join(root, 'signer-dn'), 'CN=Release Fixture, O=Off Grid AI\n');
+  writeFileSync(join(buildTools, 'apksigner'), `#!/bin/sh\necho "Signer #1 certificate DN: $(cat '${join(root, 'signer-dn')}')"\n`, { mode: 0o755 });
   shared = repository('shared');
   mobile = repository('mobile');
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
@@ -276,6 +281,17 @@ it('attaches the APK, AAB and IPA to the GitHub prerelease', () => {
   const create = readFileSync(join(root, 'gh-calls.log'), 'utf8').split('\n').find(line => line.startsWith('release create'));
   expect(create).toContain('v0.0.2-beta.1');
   for (const file of ['apk', 'aab', 'ipa']) expect(create).toContain(`OffgridMobile-0.0.2-beta.1.${file}`);
+});
+
+it('refuses an APK signed with the debug key, and releases nothing', () => {
+  // 0.0.136-beta.1 was signed with the debug key: Android refused it as an update ("App not installed").
+  markLive();
+  writeFileSync(join(root, 'signer-dn'), 'C=US, O=Android, CN=Android Debug\n');
+  const result = run('uat', []);
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain('signed with the debug key');
+  const calls = existsSync(join(root, 'gh-calls.log')) ? readFileSync(join(root, 'gh-calls.log'), 'utf8') : '';
+  expect(calls).not.toContain('release create');
 });
 
 it.each(['', 'release/candidate'])('M3/M4: records shared source in the beta tag (explicit branch: %s)', branch => {

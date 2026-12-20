@@ -28,6 +28,8 @@ interface Props {
   /** Every row is off while any model is switching. */
   disabled: boolean;
   loadingTestID?: string;
+  /** Stops a loading row's change; without it, Stop ends the server's model switch. */
+  onStop?: () => void;
 }
 
 /**
@@ -39,7 +41,7 @@ interface Props {
  *  card held the text picker for ~2.5 s on each open (hand tests 88-90). */
 const PREVIEW_ROWS = 5;
 
-export const RemoteModelServerGroup: React.FC<Props> = ({ serverName, rows, disabled, loadingTestID }) => {
+export const RemoteModelServerGroup: React.FC<Props> = ({ serverName, rows, disabled, loadingTestID, onStop }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
   const [showAll, setShowAll] = useState(false);
@@ -69,7 +71,7 @@ export const RemoteModelServerGroup: React.FC<Props> = ({ serverName, rows, disa
           isActive={row.isCurrent}
           onPress={row.onPress}
           disabled={disabled || row.isCurrent}
-          trailing={row.isLoading ? <ModelSwitchStop testID={loadingTestID} />
+          trailing={row.isLoading ? <ModelSwitchStop testID={loadingTestID} onStop={onStop} />
             : row.isCurrent ? <View style={styles.checkmarkRemote}><Icon name="check" size={16} color={colors.background} /></View>
             : null}
         />
