@@ -645,3 +645,20 @@ it('a phone judged too small can still ask for the full size in settings, and th
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);
+
+it('a smaller clip the person chose on a phone that holds the full size says nothing about this phone', async () => {
+  // Found on a 24 GB emulator (2026-12-20): a clip set to 256x192 in settings said "Smaller to fit this
+  // phone… use a 16 GB phone". The phone did not shrink it; the person did.
+  const current = await launch();
+  const { view } = current;
+  await downloadVideoModel(current);
+  const { useAppStore } = require('../../../src/stores/appStore');
+  useAppStore.getState().updateSettings({ videoParams: { default: { width: 320, height: 192 } } });
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a paper boat on a pond');
+  await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
+  expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
+  current.engine.release();
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+}, 90_000);
