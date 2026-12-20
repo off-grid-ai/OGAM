@@ -431,7 +431,7 @@ export const useChatScreen = () => {
     setShowScrollToBottom,
     isClassifying,
     animateLastN,
-    queue: chatQueueView(queuedMessages, queueHold, activeConversationId, arrivingTextModel, activeModelId !== null),
+    queue: chatQueueView(queuedMessages, queueHold, activeConversationId, arrivingTextModel, activeModelInfo.modelId !== null),
     arrivingTextModel,
     viewerImageUri,
     setViewerImageUri,

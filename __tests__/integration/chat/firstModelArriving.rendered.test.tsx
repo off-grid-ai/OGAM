@@ -192,4 +192,22 @@ describe('the first chat model on its way', () => {
     expect(view.queryByTestId('queue-indicator')).toBeNull();
     void row;
   });
+
+  it('a remote chat model picked for the waiting message takes away "Pick a chat model"', async () => {
+    const { h } = await firstModelDownloading();
+    const view = await h.openScreen('Chat', {});
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByText('1 queued')).toBeTruthy());
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const key = Object.keys(useDownloadStore.getState().downloads)[0];
+    await h.rtl.act(async () => { useDownloadStore.getState().remove(key); });
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-pick-model-button')).toBeTruthy());
+
+    const { useRemoteServerStore } = require('../../../src/stores/remoteServerStore');
+    await h.rtl.act(async () => {
+      useRemoteServerStore.getState().setActiveServerId('server-1');
+      useRemoteServerStore.getState().setActiveRemoteTextModelId('qwen3:8b');
+    });
+    await h.rtl.waitFor(() => expect(view.queryByTestId('queue-pick-model-button')).toBeNull());
+  });
 });
