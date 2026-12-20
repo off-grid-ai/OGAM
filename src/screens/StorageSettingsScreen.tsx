@@ -92,7 +92,7 @@ export const StorageSettingsScreen: React.FC = () => {
     setStorageUsed(used + imageStorageUsed + videoStorageUsed + search + transcription + speechBytes);
     setAvailableStorage(available);
     setMeasured(true);
-  }, [imageStorageUsed, downloadedVideoModels, speechBytes]);
+  }, [imageStorageUsed, downloadedVideoModels, speechBytes, transcriptionModelCount]);
 
   const confirmDeleteVideoPack = (id: string, name: string) => {
     setAlertState(
