@@ -160,7 +160,10 @@ export async function startModelDownload(
   const fail = (err: Error) => {
     // You cancelled it (here or in the download manager): the row goes, with no "Download Failed".
     if ((err as Error & { cancelled?: boolean }).cancelled) {
-      useDownloadStore.getState().remove(modelKey);
+      // Only this attempt's row: a late cancel of an earlier attempt must not take a newer download away.
+      if (useDownloadStore.getState().downloads[modelKey]?.downloadId === currentDownloadId) {
+        useDownloadStore.getState().remove(modelKey);
+      }
       return;
     }
     if (currentDownloadId) {

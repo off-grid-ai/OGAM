@@ -159,6 +159,19 @@ describe('startModelDownload', () => {
     expect(device.nativeRows()).toHaveLength(1);
   });
 
+  it('a late cancel of an earlier attempt leaves the newer download of the same file alone', async () => {
+    const onError = jest.fn();
+    await startModelDownload(MODEL_ID, file(), { onError });
+    await device.settle();
+    const earlier = device.nativeRows()[0].downloadId;
+    // A newer attempt of the same file now owns the row.
+    require('../../../src/stores/downloadStore').useDownloadStore.getState().retryEntry(KEY, 'newer-attempt');
+
+    await device.failDownload(earlier, 'Download cancelled', 'user_cancelled');
+    expect(row()?.downloadId).toBe('newer-attempt');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('marks the entry failed + calls onError when the transfer fails', async () => {
     const onError = jest.fn();
     await startModelDownload(MODEL_ID, file(), { onError });
