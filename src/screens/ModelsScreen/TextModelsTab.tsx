@@ -443,7 +443,10 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     await handleDownload(item, file);
   };
 
-  const listData = hasSearched ? filteredResults : [...(!onboarding && Platform.OS === 'android' ? [liteRTModel] : []), ...moreModels];
+  // The LiteRT card shows only when one of its files fits this phone: on a 4 GB phone both are too big,
+  // and the card opened onto "No compatible files found" with nothing to do there.
+  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
+  const listData = hasSearched ? filteredResults : [...(!onboarding && Platform.OS === 'android' && liteRTFits ? [liteRTModel] : []), ...moreModels];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
       ? () => { downloadRecommendedFile(item).catch(() => undefined); }
