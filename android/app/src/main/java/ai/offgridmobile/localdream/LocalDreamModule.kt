@@ -19,6 +19,10 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import ai.offgridmobile.SafePromise
+import ai.offgridmobile.video.VideoGenerationService
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -613,12 +617,45 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun cancelGeneration(promise: Promise) {
+        stopGeneration()
+        safeResolve(promise, true)
+    }
+
+    private fun stopGeneration() {
         generationCancelled.set(true)
         activeGenerationConnection?.let {
             try { it.disconnect() } catch (_: Exception) {}
         }
         activeGenerationConnection = null
-        safeResolve(promise, true)
+    }
+
+    /**
+     * Hold the media foreground service while the engine draws. The engine is a child process: with the app in
+     * the background, Android 12+ kills it for "excessive cpu" and the app with it (seen on an 8 GB phone two
+     * minutes after leaving the app, 2026-12-20). That was most of the failed pictures: about 1,000 people in
+     * 30 days, nearly all on this engine. sd.cpp images and videos already run under the same service.
+     */
+    private val stopFromNotification: () -> Unit = { stopGeneration() }
+
+    private fun holdForegroundService(): Boolean = try {
+        VideoGenerationService.admission = CompletableFuture()
+        VideoGenerationService.cancel = stopFromNotification
+        val context = reactApplicationContext
+        ContextCompat.startForegroundService(context, Intent(context, VideoGenerationService::class.java).putExtra("modality", "image"))
+        VideoGenerationService.admission.get(5, TimeUnit.SECONDS)
+        true
+    } catch (e: Exception) {
+        // No service (a refused start, a denied notification): draw anyway, as before, in the foreground only.
+        Log.w(TAG, "Image generation runs without the foreground service: ${e.message}")
+        false
+    }
+
+    private fun releaseForegroundService() {
+        // Only ours: a video that took the service over keeps it.
+        if (VideoGenerationService.cancel !== stopFromNotification) return
+        VideoGenerationService.cancel = null
+        val context = reactApplicationContext
+        context.stopService(Intent(context, VideoGenerationService::class.java))
     }
 
     // =====================================================================
@@ -813,6 +850,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
             generationCancelled.set(false)
             var connection: HttpURLConnection? = null
+            holdForegroundService()
 
             try {
                 val body = buildGenerationBody(params)
@@ -845,6 +883,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             } finally {
                 activeGenerationConnection = null
                 connection?.disconnect()
+                releaseForegroundService()
             }
         }
     }
