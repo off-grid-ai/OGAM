@@ -141,4 +141,55 @@ describe('the first chat model on its way', () => {
     expect(view.queryByText('No Model Selected')).toBeNull();
     expect(view.queryByTestId('queue-indicator')).toBeNull();
   });
+
+  it('says the download is paused, not downloading, while it is paused', async () => {
+    // Found on emulator-5562 (2026-12-20): with the download paused at 34%, the chat said
+    // "LFM3 VL 2B is downloading: 34%" and the queue "34% · sends when … is ready".
+    const { h, row } = await firstModelDownloading();
+    const view = await h.openScreen('Chat', {});
+    await progress(h, row, 0.34);
+    await h.rtl.act(async () => {
+      h.boundary.download!.events.emit('DownloadProgress', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        bytesDownloaded: FILE.size * 0.34, totalBytes: FILE.size, status: 'paused',
+      });
+    });
+    await h.rtl.waitFor(() => expect(view.getByTestId('empty-chat-hint').props.children).toMatch(/paused at 34%/));
+    expect(view.getByTestId('empty-chat-hint').props.children).not.toMatch(/is downloading/);
+
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/^Paused at 34% · sends when .+ is ready$/));
+  });
+
+  it('keeps the waiting message on screen when the download is removed, and sends it once a model is picked', async () => {
+    // Found on emulator-5562 (2026-12-20): "hi" waited for the download; removing the download
+    // made it vanish with no word. It was held out of sight until the next model pick.
+    const { h, row } = await firstModelDownloading();
+    const view = await h.openScreen('Chat', {});
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByText('1 queued')).toBeTruthy());
+
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const key = Object.keys(useDownloadStore.getState().downloads)[0];
+    await h.rtl.act(async () => { useDownloadStore.getState().remove(key); });
+
+    // Still there, saying what it needs, with the way to give it.
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toBe('Pick a chat model to send'));
+    expect(view.getByTestId('queued-message-0')).toBeTruthy();
+    expect(view.getByTestId('queue-pick-model-button')).toBeTruthy();
+    expect(view.queryByTestId('queue-retry-model-button')).toBeNull();
+
+    // A model arrives on the phone and is picked: the message goes.
+    h.boundary.llama!.scriptCompletion({ text: 'Hello after the pick.' });
+    const path = `${h.boundary.fs!.DocumentDirectoryPath}/models/${FILE.name}`;
+    h.boundary.fs!.seedFile(path, FILE.size);
+    const { activeModelService } = require('../../../src/services/activeModelService');
+    await h.rtl.act(async () => {
+      h.useAppStore.getState().addDownloadedModel({ id: 'unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf', name: 'Qwen3.5-0.8B-Q4_K_M.gguf', author: 'unsloth', filePath: path, fileName: FILE.name, fileSize: FILE.size, quantization: 'Q4_K_M', downloadedAt: new Date().toISOString() });
+      activeModelService.selectTextModel('unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf');
+    });
+    await h.rtl.waitFor(() => expect(view.queryByText(/Hello after the pick\./)).not.toBeNull(), { timeout: 8000 });
+    expect(view.queryByTestId('queue-indicator')).toBeNull();
+    void row;
+  });
 });

@@ -12,7 +12,8 @@ export interface QueueView {
   items: { id: string; text: string; now?: boolean }[];
   hold?: ChatQueueHold;
   /** The messages wait for the first chat model to download: what to say, and whether it stopped. */
-  waiting?: { label: string; failed: boolean };
+  /** `pick`: the model they waited for is gone; the row asks for one. */
+  waiting?: { label: string; failed: boolean; pick?: boolean };
 }
 
 export interface QueueActions {
@@ -24,6 +25,8 @@ export interface QueueActions {
   onClear: () => void;
   /** Start the stopped download the messages wait for again. */
   onRetryModel?: () => void;
+  /** Open the model picker for messages whose download is gone. */
+  onPickModel?: () => void;
 }
 
 interface QueueRowProps {
@@ -76,6 +79,18 @@ export const QueueRow: React.FC<QueueRowProps> = ({ queue, actions }) => {
             hitSlop={HIT_SLOP}
           >
             <Text style={styles.queueResumeText}>Retry</Text>
+          </TouchableOpacity>
+        ) : null}
+        {waiting?.pick ? (
+          <TouchableOpacity
+            testID="queue-pick-model-button"
+            accessibilityRole="button"
+            accessibilityLabel="Pick a chat model"
+            style={styles.queueResumeButton}
+            onPress={actions?.onPickModel}
+            hitSlop={HIT_SLOP}
+          >
+            <Text style={styles.queueResumeText}>Pick model</Text>
           </TouchableOpacity>
         ) : null}
         {held ? (

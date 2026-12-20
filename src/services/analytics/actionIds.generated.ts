@@ -543,6 +543,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "qr-scanner-root",
   "qr-scanner-status",
   "queue-indicator",
+  "queue-pick-model-button",
   "queue-resume-button",
   "queue-retry-model-button",
   "queue-waiting-label",

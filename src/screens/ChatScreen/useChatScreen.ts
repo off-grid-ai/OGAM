@@ -289,18 +289,12 @@ export const useChatScreen = () => {
   useEffect(() => () => { renderWaitersRef.current.splice(0).forEach(resolve => resolve()); }, []);
 
   // Messages sent while the first chat model downloaded go once it is chosen. A download that is gone
-  // with no model hands them to the model the person picks next. After render: the turn reads these deps.
+  // with no model leaves them in the queue, which asks for a model; picking one sends them. After
+  // render: the turn reads these deps.
   const waitingForModel = queuedMessages.some(message => message.waitsForModel);
   const waitingStep = waitingMessagesStep(waitingForModel, activeModelId !== null, arrivingTextModel);
   useEffect(() => {
     if (waitingStep === 'send') generationService.drainQueue();
-    if (waitingStep !== 'release') return;
-    const waiting = generationService.getState().queuedMessages.filter(message => message.waitsForModel);
-    waiting.forEach(message => generationService.removeFromQueue(message.id));
-    pendingMessageRef.current = {
-      text: waiting.map(message => message.text).join('\n\n'),
-      attachments: waiting.flatMap(message => message.attachments ?? []),
-    };
   }, [waitingStep]);
 
   const modelDeps = {
@@ -437,7 +431,7 @@ export const useChatScreen = () => {
     setShowScrollToBottom,
     isClassifying,
     animateLastN,
-    queue: chatQueueView(queuedMessages, queueHold, activeConversationId, arrivingTextModel),
+    queue: chatQueueView(queuedMessages, queueHold, activeConversationId, arrivingTextModel, activeModelId !== null),
     arrivingTextModel,
     viewerImageUri,
     setViewerImageUri,

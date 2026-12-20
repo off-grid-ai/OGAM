@@ -260,6 +260,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     onRetryModel: () => {
       if (chat.arrivingTextModel) retryArrivingChatModel(chat.arrivingTextModel).catch(() => undefined);
     },
+    onPickModel: () => chat.setShowModelSelector(true),
   };
   const assistantAvailability = useAssistantToolAvailability();
   // extToolCount is the live MCP tool count (the email/calendar extension reports 0

@@ -2,12 +2,17 @@ import type { QueueView } from '../../components/ChatInput/Toolbar';
 import type { GenerationState, QueuedMessage } from '../../services/generationService';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 
-/** What a waiting message says while its model downloads, or that the download stopped. */
+/** What a waiting message says while its model downloads, is paused, or stopped. */
 export function waitingLabel(model: ArrivingChatModel): string {
-  return model.failed
-    ? `${model.name} stopped downloading`
-    : `${Math.round(model.progress * 100)}% · sends when ${model.name} is ready`;
+  if (model.failed) return `${model.name} stopped downloading`;
+  const percent = Math.round(model.progress * 100);
+  return model.paused
+    ? `Paused at ${percent}% · sends when ${model.name} is ready`
+    : `${percent}% · sends when ${model.name} is ready`;
 }
+
+/** What a waiting message says when its download is gone and no chat model is chosen. */
+export const PICK_MODEL_LABEL = 'Pick a chat model to send';
 
 /** The queue as one chat shows it: only the messages written in that chat. */
 export function chatQueueView(
@@ -16,13 +21,18 @@ export function chatQueueView(
   conversationId: string | null,
   /** The first chat model on its way, which messages sent before it arrives wait for. */
   arriving?: ArrivingChatModel | null,
+  /** A chat model is chosen: waiting messages are on their way out. */
+  hasChatModel = false,
 ): QueueView {
   const mine = conversationId ? queued.filter(message => message.conversationId === conversationId) : [];
+  const waits = mine.some(message => message.waitsForModel);
+  // The download they waited for is gone: they stay, and the row asks for a model.
+  const waiting = !waits || hasChatModel ? undefined
+    : arriving ? { label: waitingLabel(arriving), failed: arriving.failed }
+      : { label: PICK_MODEL_LABEL, failed: false, pick: true };
   return {
     items: mine.map(({ id, text, now }) => ({ id, text, now })),
     hold,
-    ...(arriving && mine.some(message => message.waitsForModel)
-      ? { waiting: { label: waitingLabel(arriving), failed: arriving.failed } }
-      : {}),
+    ...(waiting ? { waiting } : {}),
   };
 }
