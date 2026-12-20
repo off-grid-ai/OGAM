@@ -290,6 +290,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   };
 
   // The models and, with none chosen, how to get one: first on a phone, at the top of the side column on a wide window.
+  // What you can do sits below your chats and places: a way to find more, not the main thing (Mac,
+  // 2026-12-20). Still while a sheet covers Home: nothing moves where you cannot see it (hand test 89).
+  const showcaseGrid = (
+    <FeatureShowcase
+      features={showcase}
+      active={pickerType === null && !modelsManagerOpen && !whisperOpen && !voiceOpen}
+    />
+  );
   const modelsAndSetup = (
     <>
           {/* Collapsed Models summary — tap to open the manager sheet. Both the
@@ -417,19 +425,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               the right, never a phone column with blank bands beside it. A phone keeps the one stack. */}
           <View style={wide ? styles.wideColumns : styles.stack}>
           <View style={wide ? styles.wideMain : styles.stack}>
-          {/* What you can do always leads Home (Mac, 2026-11-18). Still while a sheet covers Home:
-              nothing moves where you cannot see it (hand test 89). */}
-          <FeatureShowcase
-            features={showcase}
-            active={pickerType === null && !modelsManagerOpen && !whisperOpen && !voiceOpen}
-          />
-
           {/* What you picked in onboarding comes next, one tap from each. */}
           {picksBeside ? null : <HomePicks />}
 
           {wide ? null : modelsAndSetup}
 
-          {/* Recent Conversations */}
+          {/* Your chats lead Home: chatting is the main thing (Mac, 2026-12-20). */}
           {recentConversations.length > 0 && (
             <AnimatedEntry index={2} staggerMs={50} trigger={focusTrigger}>
               <RecentConversations
@@ -443,13 +444,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             </AnimatedEntry>
           )}
 
+          {wide ? showcaseGrid : null}
           </View>
           <View style={wide ? styles.wideSide : styles.stack}>
           {wide ? modelsAndSetup : null}
           {/* After your recent work: Clipboard, Sync, Gallery, Notes and feedback in one surface with hairlines
               (desktop's one surface), not a stack of boxes. Pro's Sync slot renders bare rows. */}
           <AnimatedEntry index={5} staggerMs={50} trigger={focusTrigger}>
-            <ListGroup style={styles.linksGroup}>
+            <ListGroup style={styles.linksGroup} testID="home-links">
               {SyncHomeCard ? (
                 <SyncHomeCard
                   isUnlocked={isSyncUnlocked}
@@ -591,6 +593,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           {picksBeside ? <HomePicks /> : null}
           </View>
           </View>
+          {wide ? null : showcaseGrid}
 
 
           {/* Model Stats row removed — the per-type counts now live in the Models

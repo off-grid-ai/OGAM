@@ -1,6 +1,7 @@
 /**
- * Home's order: "What you can do" (the feature grid) always leads Home, and "Your picks" comes right
- * under it (Mac, 2026-11-18). The real App on Home with picks made in onboarding.
+ * Home's order: your chats and picks come first, and "What you can do" (the feature grid) sits at the
+ * bottom of Home, since chatting is the main thing (Mac, 2026-12-20; it led Home before). The real App on
+ * Home with picks made in onboarding.
  */
 import { launchApp, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
 
@@ -14,7 +15,7 @@ afterEach(async () => {
   restoreBuildFlavor();
 });
 
-it('the feature grid leads Home, with your picks right under it', async () => {
+it('your picks come first and the feature grid closes Home', async () => {
   app = await launchApp({
     release: false,
     returningUser: true,
@@ -37,8 +38,10 @@ it('the feature grid leads Home, with your picks right under it', async () => {
     .findAll(
       node =>
         typeof node.type === 'string' &&
-        (node.props.testID === 'feature-showcase' || node.props.testID === 'home-picks'),
+        ['feature-showcase', 'home-picks', 'home-links'].includes(node.props.testID),
     )
     .map(node => node.props.testID);
-  expect(order).toEqual(['feature-showcase', 'home-picks']);
+  // The grid comes after everything else on Home, the links group included.
+  expect(order[order.length - 1]).toBe('feature-showcase');
+  expect(order.indexOf('home-picks')).toBe(0);
 });
