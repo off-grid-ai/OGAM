@@ -21,7 +21,7 @@ import { useTheme, useThemedStyles } from '../theme';
 import { SPACING } from '../constants';
 import { useAppStore, useChatStore } from '../stores';
 import { useDownloadStore } from '../stores/downloadStore';
-import { hardwareService, modelManager } from '../services';
+import { hardwareService, modelManager, whisperService } from '../services';
 import { OrphanedFilesSection } from './OrphanedFilesSection';
 import { createStyles } from './StorageSettingsScreen.styles';
 import { useWhisperStore } from '../stores/whisperStore';
@@ -54,9 +54,12 @@ export const StorageSettingsScreen: React.FC = () => {
   const chatModelCount = downloadedModels.filter(m => !isClassifierModel(m.id, settings.classifierModelId)).length;
   const { conversations } = useChatStore();
   const transcriptionModelCount = useWhisperStore(s => s.presentModelIds.length);
-  const speechModelCount = useModelDownloads().filter(
+  const speechModels = useModelDownloads().filter(
     model => model.modelType === 'tts' && model.status === 'completed',
-  ).length;
+  );
+  const speechModelCount = speechModels.length;
+  // Voices and transcription models live outside the model stores; the total counts them too, as Downloads does.
+  const speechBytes = speechModels.reduce((total, model) => total + (model.sizeBytes ?? 0), 0);
   const downloads = useDownloadStore(s => s.downloads);
   const removeFromStore = useDownloadStore(s => s.remove);
 
@@ -81,12 +84,15 @@ export const StorageSettingsScreen: React.FC = () => {
     const videoStorageUsed = videoSizes.reduce((total, bytes) => total + bytes, 0);
     const used = await modelManager.getStorageUsed();
     const available = await modelManager.getAvailableStorage();
-    const [videos, search, index] = await Promise.all([generatedVideoBytes(), searchModelBytes(), documentIndexBytes()]);
+    const [videos, search, index, transcription] = await Promise.all([
+      generatedVideoBytes(), searchModelBytes(), documentIndexBytes(),
+      whisperService.listDownloadedModels().then(ms => ms.reduce((total, m) => total + m.sizeBytes, 0)).catch(() => 0),
+    ]);
     setExtra({ videos, search, index });
-    setStorageUsed(used + imageStorageUsed + videoStorageUsed + search);
+    setStorageUsed(used + imageStorageUsed + videoStorageUsed + search + transcription + speechBytes);
     setAvailableStorage(available);
     setMeasured(true);
-  }, [imageStorageUsed, downloadedVideoModels]);
+  }, [imageStorageUsed, downloadedVideoModels, speechBytes]);
 
   const confirmDeleteVideoPack = (id: string, name: string) => {
     setAlertState(
