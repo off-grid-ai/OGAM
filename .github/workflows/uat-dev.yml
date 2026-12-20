@@ -238,7 +238,11 @@ jobs:
           IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
           IOS_SHARE_PROVISION_PROFILE: ${{ secrets.IOS_SHARE_PROVISION_PROFILE }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: bash scripts/uat.sh --build-only --ios
+        run: |
+          # Which Ruby and Bundler fastlane will get (a runner image change broke this once).
+          env | grep -E '^(GEM_|RUBY|BUNDLE)' || true
+          command -v ruby bundle && bundle -v
+          bash scripts/uat.sh --build-only --ios
       - name: Save Xcode module cache
         if: ${{ !cancelled() && steps.ios.outputs.modules-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
