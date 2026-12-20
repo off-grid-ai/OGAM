@@ -10,6 +10,7 @@ export {};
  */
 
 // react-native is mocked below; no direct imports needed
+import { SAFETY_NEGATIVE_PROMPT } from '../../../src/services/contentSafety/promptFilter';
 
 // ============================================================================
 // Mock native modules
@@ -512,7 +513,8 @@ describe('LocalDreamGeneratorService', () => {
 
       expect(mockLocalDreamModule.generateImage).toHaveBeenCalledWith({
         prompt: 'A cat',
-        negativePrompt: 'blurry',
+        // The person's own negative words, then the safety words every local model gets.
+        negativePrompt: `blurry, ${SAFETY_NEGATIVE_PROMPT}`,
         steps: 25,
         guidanceScale: 8.0,
         seed: 42,

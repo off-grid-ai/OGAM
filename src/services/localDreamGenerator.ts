@@ -9,6 +9,7 @@ import { resolveSDImagePack } from './huggingFaceModelBrowser';
 import { validateImageModelDir } from './imageModelIntegrity';
 import { generateId, generateRandomSeed } from '../utils/generateId';
 import logger from '../utils/logger';
+import { withSafetyNegative } from './contentSafety/promptFilter';
 import { resolveOwnedDocumentPath } from '../utils/resolveDocumentPath';
 
 const { LocalDreamModule, CoreMLDiffusionModule, VideoGenerationModule: SDModule } = NativeModules;
@@ -172,7 +173,8 @@ class LocalDreamGeneratorService {
   private buildNativeParams(params: ImageGenerationParams & { previewInterval?: number }, prompt: string) {
     const np = {
       prompt,
-      negativePrompt: params.negativePrompt || '',
+      // Every local model is told to keep people clothed; the person's own negative words come first.
+      negativePrompt: withSafetyNegative(params.negativePrompt),
       steps: params.steps || 8,
       guidanceScale: params.guidanceScale || 7.5,
       seed: params.seed ?? generateRandomSeed(),

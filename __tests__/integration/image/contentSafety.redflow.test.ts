@@ -74,6 +74,19 @@ describe('image content safety — phone image model', () => {
     expect(t.imageGenerationService.getState().error).toBe(t.contentSafety.BLOCKED_PROMPT_MESSAGE);
   });
 
+  it('tells the image model to keep people clothed, with the person\'s own negative words kept', async () => {
+    // Found from a Pro user's report (2026-12-20): Chillout Mix drew a topless woman for "beautiful tall
+    // blonde", and the finished-image check then refused it after every step. Nothing asked the model not to.
+    const t = await setup({ nsfw: 0.02 });
+    await t.imageGenerationService.generateImage({ prompt: 'beautiful tall blonde', negativePrompt: 'blurry', conversationId: t.conversationId });
+
+    const negative = String(t.boundary.diffusion.calls.generateImage[0].negativePrompt);
+    expect(negative).toContain('blurry');
+    expect(negative).toMatch(/\bnude\b/);
+    expect(negative).toMatch(/\btopless\b/);
+    expect(t.useAppStore.getState().generatedImages[0].negativePrompt).toBe('blurry');
+  });
+
   it('deletes an image the classifier marks and publishes nothing', async () => {
     const t = await setup({ nsfw: 0.93 });
     const result = await t.imageGenerationService.generateImage({ prompt: 'a person at the beach', conversationId: t.conversationId });

@@ -114,3 +114,17 @@ export const BLOCKED_VIDEO_PROMPT_MESSAGE =
   "Off Grid AI doesn't make sexual or nude videos. Try a different description.";
 export const BLOCKED_VIDEO_MESSAGE =
   "This video was blocked because it may contain nudity or sexual content. Try a different description.";
+
+/**
+ * Words every local image model is told to avoid. Some popular models (Chillout Mix) draw nudity for plain
+ * prompts like "beautiful tall blonde"; the finished-image check then refused the picture after every step.
+ * Telling the model up front makes the plain prompt give a clothed picture.
+ */
+export const SAFETY_NEGATIVE_PROMPT =
+  'nsfw, nude, naked, topless, nipples, breasts, cleavage, exposed skin, underwear, lingerie, bikini, sexual, erotic';
+
+/** The person's own negative words first, then the safety words. */
+export function withSafetyNegative(negativePrompt?: string): string {
+  const own = negativePrompt?.trim();
+  return own ? `${own}, ${SAFETY_NEGATIVE_PROMPT}` : SAFETY_NEGATIVE_PROMPT;
+}
