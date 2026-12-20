@@ -27,11 +27,16 @@ describe('transcription language and the app language', () => {
     expect(useWhisperStore.getState().transcriptionLanguage).toBe('fr');
   });
 
-  it('changes nothing before the saved settings have loaded', () => {
+  it('keeps your saved pick when the app language changes while the settings are loading', async () => {
     // Before loading, "picked" is unknown: a guess written then replaced a saved pick (review on #868).
-    const loaded = jest.spyOn(useWhisperStore.persist, 'hasHydrated').mockReturnValue(false);
+    const asyncStorage = require('@react-native-async-storage/async-storage');
+    const AsyncStorage = asyncStorage.default ?? asyncStorage;
+    await AsyncStorage.setItem('local-llm-whisper-storage', JSON.stringify({
+      state: { transcriptionLanguage: 'fr', transcriptionLanguagePicked: true }, version: 0,
+    }));
+    const loading = useWhisperStore.persist.rehydrate();
     useLocaleStore.getState().setPicked('de');
-    expect(useWhisperStore.getState()).toMatchObject({ transcriptionLanguage: 'en', transcriptionLanguagePicked: undefined });
-    loaded.mockRestore();
+    await loading;
+    expect(useWhisperStore.getState()).toMatchObject({ transcriptionLanguage: 'fr', transcriptionLanguagePicked: true });
   });
 });
