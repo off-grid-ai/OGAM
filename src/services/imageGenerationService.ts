@@ -178,12 +178,16 @@ class ImageGenerationService {
     // A model this phone can never hold says so in its cause: no retry can help it.
     const tooBig = reasonFromLoadError(opts?.cause) === 'too-big-for-phone';
     const memoryPressure = !tooBig && reasonFromLoadError(error) === 'insufficient-memory';
-    // A request the safety check refused would be refused again: no Retry, and the title says so.
+    // A prompt the filter refused would be refused again: no Retry, and the title says so. A finished
+    // picture the check refused is one draw of many: Try again draws a new one with a new seed (the check can
+    // mark a clothed person, 2026-12-20).
     const blocked = opts?.cause instanceof ContentBlockedError;
-    const onRetry = this._lastParams && !blocked && !tooBig
+    const pictureBlocked = blocked && error === BLOCKED_IMAGE_MESSAGE;
+    const onRetry = this._lastParams && (!blocked || pictureBlocked) && !tooBig
       ? async () => {
+          const last = this._lastParams as GenerateImageParams;
           await this.generateImage(
-            this._lastParams as GenerateImageParams,
+            pictureBlocked ? { ...last, seed: undefined } : last,
             memoryPressure && !opts?.remote ? { freeMemoryFirst: true } : undefined,
           );
         }

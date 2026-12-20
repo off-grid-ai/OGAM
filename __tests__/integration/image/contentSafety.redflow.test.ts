@@ -10,6 +10,7 @@
  */
 import { installNativeBoundary, GB } from '../../harness/nativeBoundary';
 import { createONNXImageModel } from '../../utils/factories';
+import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 
 type Fake = { nsfw?: number; loadError?: Error; classified: string[]; loadedFrom: string[] };
 
@@ -100,6 +101,33 @@ describe('image content safety — phone image model', () => {
     const f = await setup({ nsfw: 0.02 });
     await f.imageGenerationService.generateImage({ prompt: 'a red fox in the snow', conversationId: f.conversationId });
     expect(String(f.boundary.diffusion.calls.generateImage[0].prompt)).toBe('a red fox in the snow');
+  });
+
+  it('a finished picture the check refused offers Try again, which draws a new picture', async () => {
+    // The check can mark a clothed person (a woman in a suit dress scored 0.92, 2026-12-20). The same prompt
+    // with a new seed is a different picture: Try again draws one instead of leaving a dead end.
+    const t = await setup({ nsfw: 0.92 });
+    const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+    await t.imageGenerationService.generateImage({ prompt: 'beautiful woman', seed: 3, conversationId: t.conversationId });
+    const card = useModelFailureStore.getState().failures.find((f: { modelType: string }) => f.modelType === 'image');
+    expect(card?.onRetry).toBeDefined();
+
+    t.classifier.nsfw = 0.05;
+    // The retry loads the model again, from its files on disk.
+    for (const name of SD_MNN_PACKAGE_FILES) t.fs.seedFile(`/models/sd/${name}`, 1024);
+    await card.onRetry();
+    const [first, second] = t.boundary.diffusion.calls.generateImage;
+    expect(second).toBeDefined();
+    expect(second.seed).not.toBe(first.seed);
+    expect(t.useAppStore.getState().generatedImages).toHaveLength(1);
+  });
+
+  it('a prompt the filter refused offers no Try again', async () => {
+    const t = await setup();
+    const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+    await t.imageGenerationService.generateImage({ prompt: 'a nude woman', conversationId: t.conversationId });
+    const card = useModelFailureStore.getState().failures.find((f: { modelType: string }) => f.modelType === 'image');
+    expect(card?.onRetry).toBeUndefined();
   });
 
   it('deletes an image the classifier marks and publishes nothing', async () => {

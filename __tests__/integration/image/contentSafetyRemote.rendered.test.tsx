@@ -60,12 +60,19 @@ describe('image content safety — remote image model', () => {
 
     expect(await t.h.view!.findByText(t.BLOCKED_IMAGE_MESSAGE)).toBeTruthy();
     expect(t.h.view!.getByText('Image not made')).toBeTruthy();
-    expect(t.h.view!.queryByText('Retry')).toBeNull();
     expect(server.requests).toBe(1);
     expect(t.classifier.classified).toHaveLength(1);
     expect(t.h.view!.queryByTestId('generated-image')).toBeNull();
     expect(t.fs.listFiles(`${t.fs.DocumentDirectoryPath}/generated_images`)).toEqual([]);
     expect(t.useAppStore.getState().generatedImages).toHaveLength(0);
+
+    // One draw of many: the check can mark a clothed person, so Retry asks for a new picture.
+    t.classifier.nsfw = 0.05;
+    // The harness's own testing-library copy (it is loaded after the module registry resets).
+    const { act, fireEvent, waitFor } = require('@testing-library/react-native');
+    await act(async () => { fireEvent.press(t.h.view!.getByText('Retry')); });
+    await waitFor(() => expect(t.useAppStore.getState().generatedImages).toHaveLength(1));
+    expect(server.requests).toBe(2);
   });
 
   it('shows a safe image as before', async () => {
