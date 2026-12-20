@@ -66,6 +66,14 @@ describe('showcaseFeatures', () => {
     expect(keys(showcaseFeatures(fresh, openers(), false))).not.toContain('boost');
   });
 
+  it('says videos are made on your computer only on a phone known to be too small for them', () => {
+    const line = (phoneMakesVideo?: boolean) =>
+      showcaseFeatures({ ...fresh, phoneMakesVideo }, openers(), true).find(f => f.key === 'video')!.line;
+    expect(line(false)).toBe('Short videos, made on your computer.');
+    expect(line(true)).toBe('Short videos, made on this phone.');
+    expect(line(undefined)).toBe('Short videos, made on this phone.');
+  });
+
   it('puts what you have tried last, keeping the order within each group', () => {
     const order = keys(showcaseFeatures(fresh, openers(), true));
     const features = showcaseFeatures(

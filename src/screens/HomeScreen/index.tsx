@@ -1,7 +1,7 @@
 import { videoModelDisplayName } from '../../utils/modelHelpers';
 import { useOpenScribe } from '../../hooks/useOpenScribe';
 import { useAppStore } from '../../stores/appStore';
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Image, Linking } from 'react-native';
 import { msg, t } from '@offgrid/i18n';
 import { OFF_GRID_DESKTOP_URL } from '../../constants';
@@ -216,6 +216,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   // Counted from a small child that reads focus, so a tab switch does not re-render all of Home.
   // The top of Home: everything it does, free and Pro, what this person has not tried first.
   const openScribe = useOpenScribe();
+  // Whether this phone can make videos, once its memory is known: until then (or if it can't be read) the
+  // card keeps its default words rather than guess from a fallback size.
+  const [phoneMakesVideo, setPhoneMakesVideo] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    hardwareService.getDeviceInfo()
+      .then(info => { if (live) setPhoneMakesVideo(videoPacksForPhone(info.totalMemory / 1024 ** 3).length > 0); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   const openBoost = useOpenBoost('home', useCallback(
     () => setAlertState(showAlert("You're offline", 'Connect to the internet to see the offer.')),
     [setAlertState],
@@ -227,7 +237,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       hasVoice: (modelCounts.voice ?? 0) > 0,
       hasSpeech: (modelCounts.speech ?? 0) > 0,
       showBoost: homeBoostShown,
-      phoneMakesVideo: videoPacksForPhone(hardwareService.getTotalMemoryGB()).length > 0,
+      phoneMakesVideo,
     },
     {
       // A picture or a clip: the chat opens in that mode (it picks the model), as the guide does. A plain
