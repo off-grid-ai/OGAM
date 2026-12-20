@@ -21,3 +21,23 @@ describe('modelFailureStore.report', () => {
     expect(useModelFailureStore.getState().failures.map(f => f.id)).toEqual(['a2', 'g2']);
   });
 });
+
+describe('reportModelFailure and clearModelFailure', () => {
+  const { reportModelFailure, clearModelFailure } = require('../../../src/services/modelFailureHandler');
+  beforeEach(() => useModelFailureStore.getState().clear());
+
+  it("closing chat B's picture card leaves chat A's", () => {
+    reportModelFailure('image', new Error('a failed'), { conversationId: 'chat-a' });
+    const b = reportModelFailure('image', new Error('b failed'), { conversationId: 'chat-b' });
+    useModelFailureStore.getState().dismiss(b.id);
+    expect(useModelFailureStore.getState().failures.map(f => f.conversationId)).toEqual(['chat-a']);
+  });
+
+  it('a retry that succeeds clears every card of its kind, and only that kind', () => {
+    reportModelFailure('image', new Error('a'), { conversationId: 'chat-a' });
+    reportModelFailure('image', new Error('b'), { conversationId: 'chat-b' });
+    reportModelFailure('text', new Error('t'));
+    clearModelFailure('image');
+    expect(useModelFailureStore.getState().failures.map(f => f.modelType)).toEqual(['text']);
+  });
+});
