@@ -298,11 +298,15 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
             `${model.name} downloaded but the vision projection file could not be saved. Open Downloads and tap the wrench next to the model.`,
           ));
         } else {
-          // A finished download is the model you use next: make it active and offer the chat.
-          activeModelService.selectTextModel(dm.id);
+          // Offer the chat. The new model becomes your chat model only on Chat now: choosing it here
+          // switched it under a reply already running, and Later did not undo it.
           setAlertState(showAlert(`${model.name} is ready`, undefined, [
             { text: 'Later', style: 'cancel' },
-            { text: 'Chat now', onPress: () => { setAlertState(hideAlert()); navigation.navigate('Chat', {}); } },
+            { text: 'Chat now', onPress: () => {
+              activeModelService.selectTextModel(dm.id);
+              setAlertState(hideAlert());
+              navigation.navigate('Chat', {});
+            } },
           ]));
         }
       },
