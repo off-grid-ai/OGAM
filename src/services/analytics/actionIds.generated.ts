@@ -273,6 +273,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "home-day-card",
   "home-gallery-card",
   "home-guide-button",
+  "home-links",
   "home-meetings-card",
   "home-notes-card",
   "home-notifications",

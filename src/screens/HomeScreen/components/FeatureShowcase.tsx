@@ -343,7 +343,6 @@ export const FeatureShowcase: React.FC<{
                 name={feature.icon}
                 size={ICON}
                 color={colors.textSecondary}
-                style={styles.icon}
               />
               {/* Three lines: on a phone the grid card is narrow, and a title cut mid-word says less than one that wraps. */}
               <Text style={styles.title} numberOfLines={3}>
@@ -401,14 +400,13 @@ const createStyles = (colors: ThemeColors) => ({
     gap: SPACING.xs,
   },
   cardFallback: { flexBasis: '48%' as const, flexGrow: 1 },
-  // The icon sits on the title's first line; the line below runs the card's full width.
+  // The icon centres on the whole title, however many lines it wraps to: pinned to the first line it
+  // looked lopsided beside a three-line title (Mac, 2026-12-20). The line below runs the card's full width.
   cardTop: {
     flexDirection: 'row' as const,
-    alignItems: 'flex-start' as const,
+    alignItems: 'center' as const,
     gap: SPACING.sm,
   },
-  // Centred on the title's first line: the line is TITLE_LINE tall, the icon ICON.
-  icon: { marginTop: (TITLE_LINE - ICON) / 2 },
   title: {
     ...TYPOGRAPHY.h3,
     lineHeight: TITLE_LINE,
