@@ -3,6 +3,7 @@
  * desktop guide shows) plus what is the phone's own - a Feather icon, a picture when there is a
  * good one, and the screen a topic opens here.
  */
+import type { SwitchableFeature } from '@offgrid/features';
 import type { ImageSourcePropType } from 'react-native';
 import { MOBILE_GUIDE_GROUPS, guideTopicsFor, type GuideTopicFacts } from '@offgrid/models';
 
@@ -210,6 +211,27 @@ const OPEN: Record<string, GuideOpen> = {
 };
 
 /** Every topic this phone's guide shows, in page order within each group. */
+/** Topics of a feature that can be turned off in Settings: off, the topic is gone from your picks. */
+const SWITCHED_BY: Record<string, SwitchableFeature> = {
+  'phone-images': 'images',
+  'phone-video': 'video',
+  'phone-speech': 'dictation',
+  'phone-voice': 'voiceMode',
+  'phone-notes': 'notes',
+  'phone-improve': 'scribe',
+  'phone-vault': 'vault',
+  'phone-clipboard': 'clipboard',
+  'phone-assistant': 'assistant',
+  'phone-day': 'day',
+  'phone-meetings': 'meetings',
+};
+
+/** Whether a topic's feature is on (a topic with no switch always is). */
+export function topicIsOn(id: string, switches: Readonly<Record<SwitchableFeature, boolean>>): boolean {
+  const feature = SWITCHED_BY[id];
+  return !feature || switches[feature];
+}
+
 export function mobileGuideTopics(): MobileGuideTopic[] {
   return guideTopicsFor('mobile').map(t => ({
     ...t,

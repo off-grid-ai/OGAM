@@ -17,7 +17,7 @@ import type { ThemeColors, ThemeShadows } from '../../../theme';
 import { useAppStore } from '../../../stores/appStore';
 import type { RootStackParamList } from '../../../navigation/types';
 import { pickedTopics } from '../../../services/onboardingPicks';
-import { mobileGuideTopics } from '../../GuideScreen/guideTopics';
+import { mobileGuideTopics, topicIsOn } from '../../GuideScreen/guideTopics';
 import { useGuideAction } from '../../GuideScreen/useGuideAction';
 
 export const HomePicks: React.FC = () => {
@@ -26,13 +26,15 @@ export const HomePicks: React.FC = () => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const picks = useAppStore(s => s.onboardingPicks);
+  // A feature switched off in Settings is gone from your picks too, as from the rest of Home.
+  const switches = useAppStore(s => s.featureSwitches);
   const actionFor = useGuideAction();
   const topics = useMemo(() => {
     const all = mobileGuideTopics();
     return pickedTopics(picks)
       .map(id => all.find(t => t.id === id))
-      .filter((t): t is NonNullable<typeof t> => Boolean(t));
-  }, [picks]);
+      .filter((t): t is NonNullable<typeof t> => Boolean(t) && topicIsOn(t!.id, switches));
+  }, [picks, switches]);
   if (topics.length === 0) return null;
   return (
     <View style={styles.wrap} testID="home-picks">
