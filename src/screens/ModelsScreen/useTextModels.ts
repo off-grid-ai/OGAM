@@ -243,6 +243,8 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
 
   const handleSelectModel = async (model: ModelInfo) => {
     setSelectedModel(model); setIsLoadingFiles(true);
+    // The last model's unreachable listing must not show on this one.
+    setFilesUnreachable(false);
     // Curated entries under the offgrid/ namespace (e.g. the synthetic LiteRT
     // parent) ship with their files baked into the ModelInfo — skip the
     // HuggingFace fetch and use them as-is. Real HF models always go through
@@ -252,7 +254,6 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
       setIsLoadingFiles(false);
       return;
     }
-    setFilesUnreachable(false);
     // A catalog model keeps its catalog sizes when Hugging Face cannot list the repo (offline, a
     // network that blocks it): the page then shows those, never an error sheet over an empty list
     // (Play review, 2026-12-19: "Failed to load model files" over "No compatible files").
