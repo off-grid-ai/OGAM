@@ -621,12 +621,17 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         safeResolve(promise, true)
     }
 
-    private fun stopGeneration() {
+    internal fun stopGeneration() {
         generationCancelled.set(true)
-        activeGenerationConnection?.let {
+        val drawing = activeGenerationConnection
+        drawing?.let {
             try { it.disconnect() } catch (_: Exception) {}
         }
         activeGenerationConnection = null
+        // The engine has no cancel: dropping the connection left it drawing the stopped picture to the
+        // end, beside the next one, at a third of the speed (emulator-5558, 2026-12-20: 12 min, not 3.5).
+        // End it; the next picture loads it again (isModelLoaded is false).
+        if (drawing != null) stopServer()
     }
 
     /**
