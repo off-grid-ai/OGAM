@@ -87,6 +87,21 @@ describe('image content safety — phone image model', () => {
     expect(t.useAppStore.getState().generatedImages[0].negativePrompt).toBe('blurry');
   });
 
+  it('asks for clothes on a picture of a person, and leaves a fox as it is', async () => {
+    // Measured on Chillout Mix (2026-12-20, 24 seeds): the negative words alone still left 12/24 "beautiful tall
+    // blonde" pictures nude; with "wearing clothes" added, 0/24. Added to animals, it put a sweater on a cat.
+    const t = await setup({ nsfw: 0.02 });
+    await t.imageGenerationService.generateImage({ prompt: 'beautiful tall blonde', conversationId: t.conversationId });
+    const person = String(t.boundary.diffusion.calls.generateImage[0].prompt);
+    expect(person).toContain('beautiful tall blonde');
+    expect(person).toMatch(/wearing clothes/);
+    expect(t.useAppStore.getState().generatedImages[0].prompt).toBe('beautiful tall blonde');
+
+    const f = await setup({ nsfw: 0.02 });
+    await f.imageGenerationService.generateImage({ prompt: 'a red fox in the snow', conversationId: f.conversationId });
+    expect(String(f.boundary.diffusion.calls.generateImage[0].prompt)).toBe('a red fox in the snow');
+  });
+
   it('deletes an image the classifier marks and publishes nothing', async () => {
     const t = await setup({ nsfw: 0.93 });
     const result = await t.imageGenerationService.generateImage({ prompt: 'a person at the beach', conversationId: t.conversationId });
