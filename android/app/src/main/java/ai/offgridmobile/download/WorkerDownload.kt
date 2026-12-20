@@ -10,6 +10,7 @@ import android.util.Log
 import android.os.Environment
 import android.os.StatFs
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -45,6 +46,16 @@ class WorkerDownload(
 
     override suspend fun doWork(): Result {
         val downloadId = inputData.getString(KEY_DOWNLOAD_ID) ?: return Result.failure()
+        // Its notification goes with it: files of one model download together, and a shared notification
+        // stayed after the last one finished.
+        return try {
+            download(downloadId)
+        } finally {
+            NotificationManagerCompat.from(applicationContext).cancel(notificationIdFor(downloadId))
+        }
+    }
+
+    private suspend fun download(downloadId: String): Result {
         val progressInterval = inputData.getLong(KEY_PROGRESS_INTERVAL, DEFAULT_PROGRESS_INTERVAL)
         val download = downloadDao.getDownload(downloadId) ?: return Result.failure()
 
@@ -54,7 +65,7 @@ class WorkerDownload(
         // Android-only "downloads never finish in background" bug). Best-effort: on Android
         // 12+ setForeground can be refused if the app can't start an FGS right now; the
         // worker still runs (just without the promotion), so never fail the download on it.
-        runCatching { setForeground(createForegroundInfo(download.fileName)) }
+        runCatching { setForeground(buildForegroundInfo(applicationContext, download.fileName, downloadId)) }
             .onFailure { Log.w(TAG, "setForeground refused; continuing as background worker: ${it.message}") }
 
         if (isStopped) return handleStoppedState(downloadId, download, 0L)
@@ -102,9 +113,6 @@ class WorkerDownload(
 
     /** Required by expedited work as the pre-Android-12 foreground fallback. */
     override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo(applicationContext, null)
-
-    private fun createForegroundInfo(fileName: String?): ForegroundInfo =
-        buildForegroundInfo(applicationContext, fileName)
 
     private suspend fun checkDiskSpace(downloadId: String, download: DownloadEntity, targetFile: File, existingBytes: Long): Result? {
         if (download.totalBytes <= 0L) return null
@@ -362,21 +370,33 @@ class WorkerDownload(
         /** Build the ongoing progress notification that promotes the worker to a
          *  foreground service (dataSync type). Extracted here so it's testable with a
          *  Robolectric Context without constructing the worker. */
-        internal fun buildForegroundInfo(ctx: Context, fileName: String?): ForegroundInfo {
+        internal fun buildForegroundInfo(ctx: Context, fileName: String?, downloadId: String? = null): ForegroundInfo {
             ensureNotificationChannel(ctx)
+            val id = downloadId?.let { notificationIdFor(it) } ?: DOWNLOAD_NOTIFICATION_ID
             val notification: Notification = NotificationCompat.Builder(ctx, DOWNLOAD_CHANNEL_ID)
                 .setContentTitle("Downloading model")
-                .setContentText(fileName ?: "Preparing download")
+                .setContentText(notificationName(fileName))
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ForegroundInfo(DOWNLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
-                ForegroundInfo(DOWNLOAD_NOTIFICATION_ID, notification)
+                ForegroundInfo(id, notification)
             }
+        }
+
+        /** One notification per download, so each goes when its own download ends. */
+        internal fun notificationIdFor(downloadId: String): Int =
+            DOWNLOAD_NOTIFICATION_ID + 1 + (downloadId.hashCode() and 0xFFFF)
+
+        /** The file's own name: the catalogue's names can carry their repo, URL-encoded. */
+        internal fun notificationName(fileName: String?): String {
+            if (fileName.isNullOrBlank()) return "Preparing download"
+            val decoded = runCatching { java.net.URLDecoder.decode(fileName, "UTF-8") }.getOrDefault(fileName)
+            return decoded.substringAfterLast('/')
         }
 
         internal fun ensureNotificationChannel(ctx: Context) {
