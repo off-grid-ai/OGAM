@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
-import { extractQuantization, prefersQ4_0, type ModelEntry } from '@offgrid/models';
+import { collapseSplitGgufParts, extractQuantization, prefersQ4_0, type ModelEntry } from '@offgrid/models';
 import type { ModelFile } from '../types';
 import { useAppStore } from '../stores/appStore';
-import { huggingFaceService } from './huggingface';
+import { huggingFaceService, splitPartOf } from './huggingface';
 import logger from '../utils/logger';
 
 /** The quants a curated download takes, best first. Android on the CPU or the NPU takes Q4_0 when
@@ -40,7 +40,9 @@ export function catalogModelFiles(modelId: string, catalog: readonly ModelEntry[
   const entry = catalog.find(candidate => candidate.id === modelId);
   const files = entry?.files ?? [];
   const mmproj = files.find(file => file.role === 'mmproj');
-  return files
+  // A split model's parts are joined into one choice, as the Hugging Face listing does: picked alone, a
+  // part would download one part.
+  return collapseSplitGgufParts(files
     .filter(file => (file.role ?? 'primary') === 'primary')
     .map(file => ({
       name: file.name,
@@ -49,5 +51,6 @@ export function catalogModelFiles(modelId: string, catalog: readonly ModelEntry[
       downloadUrl: file.url,
       ...(file.sha256 ? { sha256: file.sha256 } : {}),
       ...(mmproj ? { mmProjFile: { name: mmproj.name, size: mmproj.sizeBytes ?? 0, downloadUrl: mmproj.url, ...(mmproj.sha256 ? { sha256: mmproj.sha256 } : {}) } } : {}),
-    }));
+    })))
+    .map(({ parts, ...file }) => (parts ? { ...file, parts: parts.map(splitPartOf) } : file));
 }
