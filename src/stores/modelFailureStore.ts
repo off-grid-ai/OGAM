@@ -39,8 +39,8 @@ export interface ModelFailure {
 
 interface ModelFailureState {
   failures: ModelFailure[];
-  /** Push a failure (replaces any existing one of the same modelType so the card
-   *  never stacks duplicates for one subsystem). */
+  /** Push a failure. It replaces the one of the same modelType in the same chat, so the card never
+   *  stacks duplicates; another chat's failure of that type stays with its chat. */
   report: (failure: ModelFailure) => void;
   dismiss: (id: string) => void;
   clear: () => void;
@@ -49,7 +49,13 @@ interface ModelFailureState {
 export const useModelFailureStore = create<ModelFailureState>((set) => ({
   failures: [],
   report: (failure) =>
-    set((s) => ({ failures: [...s.failures.filter((f) => f.modelType !== failure.modelType), failure] })),
+    set((s) => ({
+      failures: [
+        ...s.failures.filter((f) =>
+          f.modelType !== failure.modelType || (f.conversationId ?? null) !== (failure.conversationId ?? null)),
+        failure,
+      ],
+    })),
   dismiss: (id) => set((s) => ({ failures: s.failures.filter((f) => f.id !== id) })),
   clear: () => set({ failures: [] }),
 }));
