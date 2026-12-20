@@ -640,7 +640,11 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
      * minutes after leaving the app, 2026-12-20). That was most of the failed pictures: about 1,000 people in
      * 30 days, nearly all on this engine. sd.cpp images and videos already run under the same service.
      */
-    private val stopFromNotification: () -> Unit = { stopGeneration() }
+    private val stopFromNotification: () -> Unit = {
+        // A service that failed to start calls this too (and again as it is destroyed). That is not a Stop: the
+        // picture is then drawn in the foreground only, as the catch below says.
+        if (!VideoGenerationService.admission.isCompletedExceptionally) stopGeneration()
+    }
 
     private fun holdForegroundService(): Boolean = try {
         VideoGenerationService.admission = CompletableFuture()
@@ -858,6 +862,11 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             holdForegroundService()
 
             try {
+                // Stop pressed while the service was starting: the picture never begins.
+                if (generationCancelled.get()) {
+                    safeReject(promise, "CANCELLED", "Generation cancelled")
+                    return@launch
+                }
                 val body = buildGenerationBody(params)
                 Log.d(TAG, "Starting generation: ${body.toString().take(200)}...")
 
