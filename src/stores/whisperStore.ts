@@ -307,7 +307,11 @@ export const useWhisperStore = create<WhisperState>()(
           modelLanguages(downloadedModelId),
           picked ? transcriptionLanguage : null,
         );
-        if (next !== transcriptionLanguage) set({ transcriptionLanguage: next });
+        // Record whether it was a pick. Left unset, a language that only followed the app (German) read as
+        // a pick by the old-install rule, and speech stayed German after the app went back to English.
+        if (next !== transcriptionLanguage || transcriptionLanguagePicked !== picked) {
+          set({ transcriptionLanguage: next, transcriptionLanguagePicked: picked });
+        }
       },
     }),
     {
