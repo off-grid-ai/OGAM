@@ -79,4 +79,42 @@ describe('a finished download and the model you chat with', () => {
     expect(active?.fileName).toBe(fileName);
     screen.unmount();
   });
+
+  it('Cancel takes the download away quietly, with no "Download Failed"', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
+    boundary.fs!.setFreeBytes(64 * GB);
+    global.fetch = (async (input: unknown) => {
+      const url = String(input);
+      const body = url.includes(`/api/models/${modelId}?blobs=true`)
+        ? { id: modelId, siblings: [{ rfilename: fileName, size: fileBytes }] }
+        : url.includes('search=granite')
+          ? [{ id: modelId, author: 'ibm-granite', downloads: 1000, likes: 20, tags: ['gguf'] }]
+          : [];
+      return { ok: true, status: 200, json: async () => body } as Response;
+    }) as typeof fetch;
+    const React = require('react');
+    const rtl = requireRTL();
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    registerCoreDownloadProviders();
+    const screen = rtl.render(React.createElement(ModelsScreen, {}));
+    rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
+    rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
+    await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+    await rtl.waitFor(() => expect(screen.getByTestId('file-card-0-download')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByTestId('file-card-0-download'));
+    await rtl.waitFor(() => expect(boundary.download!.active()).toHaveLength(1));
+
+    await rtl.act(async () => { rtl.fireEvent.press(screen.getByLabelText('Cancel download')); });
+    // A confirm step, when the screen asks one, is answered yes.
+    const confirm = screen.queryByLabelText('Yes') ?? screen.queryByLabelText('Cancel download?') ?? screen.queryByLabelText('Stop download');
+    if (confirm) await rtl.act(async () => { rtl.fireEvent.press(confirm); });
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); });
+
+    await rtl.waitFor(() => expect(boundary.download!.active()).toHaveLength(0));
+    expect(screen.queryByText('Download Failed')).toBeNull();
+    expect(screen.queryByText(/cancelled/i)).toBeNull();
+    screen.unmount();
+  });
 });
