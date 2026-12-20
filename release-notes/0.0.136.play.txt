@@ -1,0 +1,9 @@
+A calmer Home: what you can do at a glance, and one place to pick every model.
+
+Pictures of people come out the way you asked. If one is held back, Try again draws a new one.
+
+Model pages work even when Hugging Face can't be reached.
+
+Ask while a model downloads: your message waits, and says when the download is paused.
+
+Stop really stops a picture. Each download keeps its own notification and clears it when done.
