@@ -261,6 +261,8 @@ export interface GenerationMeta {
   gpu?: boolean;
   /** GPU backend name (e.g., 'Metal', 'CPU') */
   gpuBackend?: string;
+  /** OGAI-E: where this reply ran against the shared router plan, with any fallback named. Local only. */
+  engine?: import('@offgrid/models').EngineRanOn;
   /** Number of GPU layers offloaded */
   gpuLayers?: number;
   /** Model name used for generation */
