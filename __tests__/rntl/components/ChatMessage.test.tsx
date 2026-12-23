@@ -866,6 +866,31 @@ describe('ChatMessage', () => {
       expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the CPU'));
     });
 
+    it('never claims the GPU when the engine did not report the chip (MNN with OpenCL)', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'MNN (GPU)',
+        engine: { runtime: 'mnn', device: 'unknown', planned: { runtime: 'mnn', device: 'opencl' }, fallback_from: [] },
+      });
+      const message = createAssistantMessage('image', { generationMeta: meta });
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran with MNN, chip not reported'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU/);
+    });
+
+    it('names the NPU from the engine record when the reply ran on Hexagon', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'QNN (NPU)',
+        engine: { runtime: 'qnn', device: 'hexagon', planned: { runtime: 'qnn', device: 'hexagon' }, fallback_from: [] },
+      });
+      const message = createAssistantMessage('image', { generationMeta: meta });
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the NPU'));
+    });
+
     it('names a fallback when the reply ran somewhere other than planned', () => {
       const meta = createGenerationMeta({
         gpu: false,

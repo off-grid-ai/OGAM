@@ -49,15 +49,27 @@ const parenthesised = (text: string) => ` (${text})`;
 /** The line reads as a sentence: it starts with a capital (hand test 71). */
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const RUNTIME_NAMES: Record<string, string> = { mnn: 'MNN', coreml: 'Core ML', qnn: 'QNN' };
+
+/**
+ * Where it ran, in words: "ran on the GPU (Metal)", not "Metal (99L)" (hand test 69). The OGAI-E record wins when
+ * the reply has one: it never claims a chip the engine did not report (MNN on OpenCL can drop to the CPU silently).
+ */
+function whereItRan(meta: NonNullable<Message['generationMeta']>): string | undefined {
+  const ran = meta.engine;
+  if (ran?.device === 'unknown') return `ran with ${RUNTIME_NAMES[ran.runtime] ?? ran.runtime}, chip not reported`;
+  const onGpu = ran ? deviceWord(ran.device) === 'GPU' : meta.gpu ?? Boolean(meta.gpuBackend);
+  const detail = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
+  if (ran) return `ran on the ${deviceWord(ran.device)}${detail}`;
+  if (meta.gpu === undefined && !meta.gpuBackend) return undefined;
+  return `ran on the ${onGpu ? 'GPU' : 'CPU'}${detail}`;
+}
+
 function buildMetaItems(
   meta: NonNullable<Message['generationMeta']>,
   tps: number | null | undefined,
 ): MetaItem[] {
-  // Where it ran, in words: "ran on the GPU (Metal)", not "Metal (99L)" (hand test 69).
-  const onGpu = meta.gpu ?? Boolean(meta.gpuBackend);
-  const engine = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
-  const where = meta.gpu === undefined && !meta.gpuBackend ? undefined
-    : `ran on the ${onGpu ? 'GPU' : 'CPU'}${engine}`;
+  const where = whereItRan(meta);
   // A reply that ran somewhere other than planned says so (OGAI-E: no silent fallback).
   const moved = meta.engine?.fallback_from[0];
   const fallback = moved ? `planned for the ${deviceWord(moved.device)}, which did not take it` : undefined;
