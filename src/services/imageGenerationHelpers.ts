@@ -8,6 +8,7 @@ import { GeneratedImage, GenerationMeta, Message } from '../types';
 import { parseModelOutput } from '../utils/messageContent';
 import { maybeScheduleSharePrompt } from '../utils/sharePrompt';
 import { reportModelFailure } from './modelFailureHandler';
+import { imageRanOn } from './ogaiEngine';
 import { checkProPromptForImage } from './proPrompt';
 import type { ImageGenerationState } from './imageGenerationTypes';
 
@@ -202,9 +203,11 @@ export function buildImageGenMeta(
       : isGpu
       ? 'MNN (GPU)'
       : 'MNN (CPU)';
+  const engine = imageRanOn(backend, opts.useOpenCL);
   return {
     gpu: isSD ? undefined : isGpu,
     gpuBackend,
+    ...(engine ? { engine } : {}),
     modelName: model.name,
     steps: opts.steps,
     guidanceScale: opts.guidanceScale,

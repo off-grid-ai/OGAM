@@ -81,3 +81,31 @@ export function deviceWord(device: EngineDevice | 'unknown'): string {
   if (device === 'unknown') return 'unknown chip';
   return 'NPU';
 }
+
+/** The image engines the phone app runs, as the router names them. */
+const IMAGE_ENGINES = {
+  mnn: { runtime: 'mnn', format: 'mnn' },
+  qnn: { runtime: 'qnn', format: 'qnn-bin' },
+  coreml: { runtime: 'coreml', format: 'mlpackage' },
+  sd: { runtime: 'sd.cpp', format: 'gguf' },
+} as const;
+export type PhoneImageBackend = keyof typeof IMAGE_ENGINES;
+
+/**
+ * Where one image ran, against the plan. MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. MNN with
+ * OpenCL drops to the CPU on its own when OpenCL fails, and Core ML and sd.cpp choose in native code: none of
+ * those report it, so they say unknown rather than claim the GPU.
+ */
+export function imageRanOn(backend: string, useOpenCL: boolean): EngineRanOn | undefined {
+  if (!facts || !(backend in IMAGE_ENGINES)) return undefined;
+  const engine = IMAGE_ENGINES[backend as PhoneImageBackend];
+  const plan = planRoute(
+    { type: 'image', model: '', engine: engine.runtime, input: {}, provider: { allow_fallbacks: true, prefer_devices: [useOpenCL ? 'opencl' : 'cpu'] } },
+    { ...phoneEngines(facts), model: unsizedModel('image', '', engine.format) },
+  );
+  const step = plan.steps[0];
+  if (!step) return undefined;
+  const ran: EngineDevice | undefined =
+    backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined;
+  return engineRanOn(step, undefined, ran);
+}
