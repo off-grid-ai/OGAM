@@ -7,6 +7,7 @@ import { Message } from '../../../types';
 import { useAccordionExpanded } from '../../../stores';
 import { useTheme } from '../../../theme';
 import { toolDisplayName } from '../../../services/tools/toolDisplayName';
+import { deviceWord } from '../../../services/ogaiEngine';
 
 interface GenerationMetaProps {
   messageId: string;
@@ -57,8 +58,12 @@ function buildMetaItems(
   const engine = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
   const where = meta.gpu === undefined && !meta.gpuBackend ? undefined
     : `ran on the ${onGpu ? 'GPU' : 'CPU'}${engine}`;
+  // A reply that ran somewhere other than planned says so (OGAI-E: no silent fallback).
+  const moved = meta.engine?.fallback_from[0];
+  const fallback = moved ? `planned for the ${deviceWord(moved.device)}, which did not take it` : undefined;
   return [
     ...(where ? [{ key: 'backend', label: where }] : []),
+    ...(fallback ? [{ key: 'fallback', label: fallback }] : []),
     ...formatOptionalMeta(meta, tps),
   ];
 }

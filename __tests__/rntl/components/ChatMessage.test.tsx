@@ -866,6 +866,50 @@ describe('ChatMessage', () => {
       expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the CPU'));
     });
 
+    it('names a fallback when the reply ran somewhere other than planned', () => {
+      const meta = createGenerationMeta({
+        gpu: false,
+        gpuBackend: 'CPU',
+        engine: {
+          runtime: 'llama.cpp',
+          device: 'cpu',
+          backend_reported: 'CPU',
+          planned: { runtime: 'llama.cpp', device: 'hexagon' },
+          fallback_from: [{ runtime: 'llama.cpp', device: 'hexagon', reason: 'llama.cpp on hexagon did not take the work; the next step ran it' }],
+        },
+      });
+      const message = createAssistantMessage('CPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(
+        <ChatMessage message={message} showGenerationDetails={true} />,
+      );
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the CPU'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('planned for the NPU, which did not take it'));
+    });
+
+    it('says nothing extra when the reply ran where it was planned', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'OpenCL',
+        engine: {
+          runtime: 'llama.cpp',
+          device: 'opencl',
+          planned: { runtime: 'llama.cpp', device: 'opencl' },
+          fallback_from: [],
+        },
+      });
+      const message = createAssistantMessage('GPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(
+        <ChatMessage message={message} showGenerationDetails={true} />,
+      );
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/planned for/);
+    });
+
     it('displays tokens per second', () => {
       const meta = createGenerationMeta({
         tokensPerSecond: 18.7,
