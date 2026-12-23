@@ -62,7 +62,11 @@ const appJsxRuntimes = {
 const appRuntimeFiles = new Set(Object.values(appJsxRuntimes));
 const usesI18nRuntime = (origin) =>
   !origin.startsWith(i18nPackagePath + path.sep) && !origin.includes(`${path.sep}node_modules${path.sep}`);
-const sharedNodeModulesPath = path.resolve(sharedRoot, 'node_modules');
+// Real path too: a shared worktree's node_modules may link to the main checkout's, and Metro indexes real paths.
+const sharedNodeModulesPath = (() => {
+  const own = path.resolve(sharedRoot, 'node_modules');
+  return fs.existsSync(own) ? fs.realpathSync(own) : own;
+})();
 // A git worktree links each package to the main checkout (scripts/link-worktree-deps.sh). Metro
 // indexes files by their real path, so it must also watch the folder those links point into.
 const linkedNodeModulesPaths = (() => {
@@ -76,6 +80,10 @@ const syncRuntimeModules = {
   '@noble/hashes/hkdf': path.resolve(sharedNodeModulesPath, '@noble/hashes/hkdf.js'),
   '@noble/hashes/hmac': path.resolve(sharedNodeModulesPath, '@noble/hashes/hmac.js'),
   '@noble/hashes/sha256': path.resolve(sharedNodeModulesPath, '@noble/hashes/sha256.js'),
+  '@noble/hashes/legacy': path.resolve(sharedNodeModulesPath, '@noble/hashes/legacy.js'),
+  '@noble/hashes/scrypt': path.resolve(sharedNodeModulesPath, '@noble/hashes/scrypt.js'),
+  '@noble/hashes/sha2': path.resolve(sharedNodeModulesPath, '@noble/hashes/sha2.js'),
+  '@noble/hashes/utils': path.resolve(sharedNodeModulesPath, '@noble/hashes/utils.js'),
   // Writing's ESM build (what package exports pick through node_modules/@offgrid/writing) loads its
   // dictionary with import(), a lazy bundle in dev that the phone requests at a `../shared/…` URL
   // Metro cannot serve: spelling went silent. The CJS build requires the chunk, so it is bundled.
