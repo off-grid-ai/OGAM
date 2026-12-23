@@ -1,0 +1,17 @@
+[
+ {
+  "id": "android-ran-on",
+  "name": "Phone reply",
+  "group": "Where it ran",
+  "what": "Android emulator, LFM3-VL-2B: Ran on the CPU, from the OGAI-E record (llama.cpp, cpu, planned cpu).",
+  "file": "screens/android-ran-on.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T00:00:00Z",
+    "file": "screens/android-ran-on.jpg"
+   }
+  ]
+ }
+]
