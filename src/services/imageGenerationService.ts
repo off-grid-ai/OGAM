@@ -40,6 +40,7 @@ import {
 import { featureUsed, generationStarted, type ModelFacts } from './analytics/analytics';
 import { imageModelFacts, REMOTE_MODEL_FACTS } from './analytics/modelFacts';
 import { noteTurnNotGood } from '../utils/sharePrompt';
+import { loadPhoneFacts } from './ogaiEngine';
 
 export { isInFlight } from './imageGenerationTypes';
 export type {
@@ -353,6 +354,8 @@ class ImageGenerationService {
         ? 'Optimizing GPU for your device (~120s, one-time)...'
         : 'Starting image generation...',
     });
+    // OGAI-E: the image record says where it ran once the phone facts are known; an image takes seconds.
+    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     const startTime = Date.now();
     try {
       const result = await onnxImageGeneratorService.generateImage(
