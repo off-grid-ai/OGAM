@@ -70,5 +70,41 @@
     "android": "screens/about-alfred-android.jpg"
    }
   ]
+ },
+ {
+  "id": "voice",
+  "name": "Phone voice",
+  "group": "Voice",
+  "step": "voice",
+  "what": "The phone's own voice, in Models > Voice. Nothing to download. It gets the whole reply at once, so there is no wait between sentences.",
+  "file": "screens/voice.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T08:52:00Z",
+    "file": "screens/voice.jpg",
+    "what": "New option.",
+    "android": "screens/voice-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "transcription",
+  "name": "Phone speech recognition",
+  "group": "Voice",
+  "step": "transcription",
+  "what": "The phone's own speech recognition, in Models > Transcription. It is offered only where speech can stay on the phone. The iPhone simulator can't do that, so its shot shows the list without it; a real iPhone with its language installed shows it. On Android, a missing language is downloaded only after the phone asks.",
+  "file": "screens/transcription.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T08:52:00Z",
+    "file": "screens/transcription.jpg",
+    "what": "New option.",
+    "android": "screens/transcription-android.jpg"
+   }
+  ]
  }
 ]
