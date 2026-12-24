@@ -88,6 +88,27 @@ describe('the phone recognizes speech', () => {
     expect(composer(view)).toBe('');
   });
 
+  it('says the same when a saved voice message is transcribed again', async () => {
+    const chat = await chatWithPhone();
+    chat.h.rtl.fireEvent.press(chat.tab.getByTestId(CARD));
+    await chat.h.rtl.waitFor(() => expect(chat.tab.getByTestId(CARD).props.accessibilityState.selected).toBe(true));
+    chat.phone.willHear({ code: 'language-not-installed', message: 'not downloaded' });
+    const path = `${chat.h.boundary.fs!.DocumentDirectoryPath}/audio-input/saved.wav`;
+    chat.h.boundary.fs!.seedFile(path, 64_000);
+    const { handleTranscribeAgainFn } = require('../../../src/screens/ChatScreen/useChatMessageHandlers');
+    const shown: { message?: string }[] = [];
+    await handleTranscribeAgainFn({
+      message: { id: 'said', role: 'user', content: '' },
+      attachment: { id: 'saved', type: 'audio', uri: `file://${path}` },
+      activeConversationId: 'chat',
+      updateMessageTranscription: () => { throw new Error('nothing was transcribed'); },
+      setAlertState: (alert: { message?: string }) => shown.push(alert),
+    });
+    expect(shown.map(({ message }) => message)).toEqual([
+      'Your phone is getting English speech recognition. Try again in a few minutes.',
+    ]);
+  });
+
   it('lets a downloaded Whisper model transcribe when the phone fails', async () => {
     const chat = await chatWithPhone({ whisperToo: true });
     chat.phone.willHear({ code: 'recognizer', message: 'code 11' });

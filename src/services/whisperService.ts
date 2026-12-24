@@ -47,6 +47,9 @@ interface AsrOutcome {
   failed?: boolean;
 }
 
+/** A recording nothing could transcribe. The message is written for the person who recorded it. */
+export class TranscriptionFailure extends Error {}
+
 class WhisperService {
   private context: WhisperContext | null = null;
   private currentModelPath: string | null = null;
@@ -614,7 +617,7 @@ class WhisperService {
     if (engine) {
       const { text, notice, failed } = await this.transcribeWithAsr(engine, filePath, options?.language);
       // Nothing came back and nothing could stand in: a failure, not silence.
-      if (failed) throw new Error(notice);
+      if (failed) throw new TranscriptionFailure(notice);
       return text;
     }
     if (!this.context) {
