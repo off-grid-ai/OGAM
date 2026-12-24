@@ -60,8 +60,18 @@ function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClo
       </View>
       <Text style={styles.message}>{failure.message}</Text>
       {failure.severity === 'error' ? <GuideHint testID={`model-failure-guide-${failure.modelType}`} /> : null}
-      {(failure.onRetry || (failure.overridable && failure.onLoadAnyway)) && (
+      {(failure.action || failure.onRetry || (failure.overridable && failure.onLoadAnyway)) && (
         <View style={styles.actionsRow}>
+          {failure.action && (
+            <ActionButton
+              icon="arrow-right"
+              color={colors.primary}
+              label={failure.action.label}
+              testID={`model-failure-action-${failure.modelType}`}
+              onPress={() => { onHide(); failure.action?.onPress(); }}
+              styles={styles}
+            />
+          )}
           {failure.onRetry && (
             <ActionButton
               icon="refresh-cw"

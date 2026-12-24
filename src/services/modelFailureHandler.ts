@@ -47,6 +47,8 @@ export interface ReportFailureContext {
   title?: string;
   /** When set on an 'error', the card shows a Retry button that runs this. */
   onRetry?: () => void;
+  /** What to do instead, as a button on the card. */
+  action?: ModelFailure['action'];
   /** When the error is the OVERRIDABLE memory gate, the card shows "Load Anyway"
    *  that runs this (re-attempt forcing past the budget). Ignored for non-overridable
    *  errors and for warnings — so a caller can pass it unconditionally and it only
@@ -91,6 +93,7 @@ export function reportModelFailure(
     title: ctx.title ?? (copy ? `${TYPE_LABEL[modelType]}: ${copy.title}` : `${TYPE_LABEL[modelType]} notice`),
     message: ctx.message ?? copy?.message ?? (detail ?? 'Something went wrong.'),
     onRetry: severity === 'error' ? ctx.onRetry : undefined,
+    action: ctx.action,
     memoryPressure: !ctx.remote && reason === 'insufficient-memory',
     overridable,
     onLoadAnyway: overridable ? ctx.onLoadAnyway : undefined,
