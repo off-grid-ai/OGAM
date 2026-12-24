@@ -23,7 +23,8 @@ import { featureUsed, generationStarted } from './analytics/analytics';
 import { modelRef } from './analytics/values';
 import { fileName } from './analytics/scrub';
 import { QwenAsrEngine } from './qwenAsrEngine';
-import { isQwenAsrModelId, QWEN_ASR_MODEL_ID } from './qwenAsrModel';
+import { isQwenAsrModelId } from './qwenAsrModel';
+import { isSystemRecognizer, RecognitionError, SystemRecognizer } from './systemRecognizer';
 
 // Re-export the model catalog + transcription normalizer (moved to whisperModels.ts
 // to keep this file within the max-lines budget). Behavior-neutral: every existing
@@ -38,14 +39,12 @@ interface TranscriptionResult {
 }
 type TranscriptionCallback = (result: TranscriptionResult) => void;
 
-/** What the person reads when Qwen3-ASR could not transcribe a recording. */
-const ASR_FELL_BACK_NOTICE = "Qwen3-ASR couldn't transcribe that, so Whisper did.";
-const ASR_FAILED_NOTICE = "Qwen3-ASR couldn't transcribe that. Try again, or download a Whisper model.";
-
-/** A recording transcribed by Qwen3-ASR, or by Whisper after Qwen3-ASR failed. */
+/** A recording transcribed by the engine that takes recordings, or by Whisper after it failed. */
 interface AsrOutcome {
   text: string;
+  /** What the person reads when that engine could not transcribe it. */
   notice?: string;
+  failed?: boolean;
 }
 
 class WhisperService {
@@ -71,8 +70,16 @@ class WhisperService {
   private readonly modelDownloads = new WhisperModelDownloads();
   /** The selected model when it is Qwen3-ASR: a llama.rn context with the audio projector. */
   private readonly asrEngine = new QwenAsrEngine();
-  /** A live Qwen3-ASR recording; cancel drops its result and ends the session. */
+  /** The phone's own recognizer, when it is the selected model. */
+  private readonly systemEngine = new SystemRecognizer();
+  /** A live recording for one of those two; cancel drops its result and ends the session. */
   private asrSession: { cancel: () => void } | null = null;
+
+  /** The loaded engine that transcribes a finished recording instead of listening live. */
+  private recordingEngine(): QwenAsrEngine | SystemRecognizer | null {
+    return [this.asrEngine, this.systemEngine].find(engine => engine.isLoaded()) ?? null;
+  }
+
   private readonly noticeListeners = new Set<(notice: string) => void>();
 
   /** Hear every one-line notice about a transcription (shown in the composer). */
@@ -163,12 +170,16 @@ class WhisperService {
   }
 
   async loadModel(modelPath: string): Promise<void> {
+    if (isSystemRecognizer(modelPath)) {
+      await this.loadSystemRecognizer(modelPath);
+      return;
+    }
     const asrFiles = whisperModelFiles.getQwenAsrFilesForPath(modelPath);
     if (asrFiles) {
       await this.loadAsrModel(modelPath, asrFiles);
       return;
     }
-    if (this.asrEngine.isLoaded()) await this.unloadModel();
+    if (this.recordingEngine()) await this.unloadModel();
     if (this.context && this.currentModelPath !== modelPath)
       await this.unloadModel();
     if (this.context && this.currentModelPath === modelPath) return;
@@ -196,13 +207,21 @@ class WhisperService {
     }
   }
 
+  private async loadSystemRecognizer(modelPath: string): Promise<void> {
+    if (this.systemEngine.isLoaded()) return;
+    await this.unloadModel();
+    if (this.isReleasingContext) await this.contextReleasePromise;
+    await this.systemEngine.load();
+    this.currentModelPath = modelPath;
+  }
+
   /** Load the selected Qwen3-ASR model in place of any Whisper context. */
   private async loadAsrModel(
     modelPath: string,
     files: NonNullable<ReturnType<typeof whisperModelFiles.getQwenAsrFilesForPath>>,
   ): Promise<void> {
     if (this.asrEngine.isLoaded() && this.currentModelPath === modelPath) return;
-    if (this.context || this.asrEngine.isLoaded()) await this.unloadModel();
+    if (this.context || this.recordingEngine()) await this.unloadModel();
     if (this.isReleasingContext) await this.contextReleasePromise;
     await whisperModelFiles.validateQwenAsrFiles(files);
     try {
@@ -217,7 +236,7 @@ class WhisperService {
   }
 
   async unloadModel(): Promise<void> {
-    if (!this.context && !this.asrEngine.isLoaded()) return;
+    if (!this.context && !this.recordingEngine()) return;
     // Stop active transcription to prevent SIGSEGV on freed context
     if (this.isTranscribing || this.stopFn) {
       logger.log(
@@ -237,7 +256,7 @@ class WhisperService {
       const leave = await this.enterNativeLane();
       try {
         await this.context?.release();
-        await this.asrEngine.release();
+        await this.recordingEngine()?.release();
       } catch (error) {
         logger.error('[WhisperService] Error releasing context:', error);
       } finally {
@@ -250,7 +269,7 @@ class WhisperService {
     await this.contextReleasePromise;
   }
   isModelLoaded(): boolean {
-    return this.context !== null || this.asrEngine.isLoaded();
+    return this.context !== null || this.recordingEngine() !== null;
   }
   getLoadedModelPath(): string | null {
     return this.currentModelPath;
@@ -300,8 +319,9 @@ class WhisperService {
     logger.log(`[WhisperService] start (context=${!!this.context})`);
     logger.log('[WhisperService] isTranscribing:', this.isTranscribing);
 
-    if (this.asrEngine.isLoaded()) {
-      await this.startAsrSession(onResult, language);
+    const recordingEngine = this.recordingEngine();
+    if (recordingEngine) {
+      await this.startAsrSession(recordingEngine, onResult, language);
       return;
     }
 
@@ -510,7 +530,7 @@ class WhisperService {
     const fn = this.stopFn;
     this.stopFn = null;
     if (this.asrSession) {
-      // A Qwen3-ASR session holds only the recorder: drop it, and drop any result still coming.
+      // A recording session holds only the recorder: drop it, and drop any result still coming.
       this.asrSession.cancel();
       return;
     }
@@ -590,10 +610,11 @@ class WhisperService {
       onProgress?: (progress: number) => void;
     },
   ): Promise<string> {
-    if (this.asrEngine.isLoaded()) {
-      const { text, notice } = await this.transcribeWithAsr(filePath, options?.language);
+    const engine = this.recordingEngine();
+    if (engine) {
+      const { text, notice, failed } = await this.transcribeWithAsr(engine, filePath, options?.language);
       // Nothing came back and nothing could stand in: a failure, not silence.
-      if (!text && notice === ASR_FAILED_NOTICE) throw new Error(notice);
+      if (failed) throw new Error(notice);
       return text;
     }
     if (!this.context) {
@@ -619,19 +640,22 @@ class WhisperService {
   }
 
   /**
-   * Qwen3-ASR has no live stream: record the utterance to a file, and on stop transcribe that file
+   * These engines have no live stream: record the utterance to a file, and on stop transcribe that file
    * and deliver it as the session's one final result.
    */
-  private async startAsrSession(onResult: TranscriptionCallback, language: string): Promise<void> {
+  private async startAsrSession(
+    engine: QwenAsrEngine | SystemRecognizer,
+    onResult: TranscriptionCallback,
+    language: string,
+  ): Promise<void> {
     if (this.isTranscribing || this.stopFn) await this.stopTranscription();
     this.realtimeStart.begin();
     this.isTranscribing = true;
     const session = ++this.realtimeSession;
     featureUsed('voice_input');
     const endAnalytics = generationStarted('stt', {
-      model: modelRef(QWEN_ASR_MODEL_ID),
-      engine: 'qwen3-asr',
-      backend: Platform.OS === 'ios' ? 'metal' : 'cpu',
+      ...engine.analytics,
+      model: modelRef(engine.analytics.model),
     });
     let resolveStopped: () => void = () => {};
     this.transcriptionFullyStopped = new Promise<void>(resolve => {
@@ -674,11 +698,11 @@ class WhisperService {
           // eslint-disable-next-line no-void
           void this.enterNativeLane().then(async leave => {
             try {
-              const outcome = await this.transcribeWithAsr(path, language);
-              endAnalytics(outcome.notice === ASR_FAILED_NOTICE ? 'failed' : 'done');
+              const outcome = await this.transcribeWithAsr(engine, path, language);
+              endAnalytics(outcome.failed ? 'failed' : 'done');
               deliver(outcome);
             } catch (error) {
-              logger.error('[WhisperService] Qwen3-ASR transcription did not finish:', error);
+              logger.error(`[WhisperService] ${engine.name} transcription did not finish:`, error);
               endAnalytics('failed', { error });
               deliver({ text: '' });
             } finally {
@@ -686,7 +710,7 @@ class WhisperService {
             }
           });
         } catch (error) {
-          logger.error('[WhisperService] Qwen3-ASR recording failed to stop:', error);
+          logger.error(`[WhisperService] ${engine.name} recording failed to stop:`, error);
           endAnalytics('failed', { error });
           deliver({ text: '' });
         }
@@ -701,36 +725,53 @@ class WhisperService {
   }
 
   /**
-   * Transcribe a recording with Qwen3-ASR. When it fails, a downloaded Whisper model transcribes it
-   * instead. Either way the person is told in one line. The caller holds the native lane.
+   * Transcribe a recording with the selected engine. When it fails, a downloaded Whisper model
+   * transcribes it instead. Either way the person is told in one line. The caller holds the native lane.
    */
-  private async transcribeWithAsr(filePath: string, language?: string): Promise<AsrOutcome> {
-    const outcome = await this.transcribeWithAsrOrWhisper(filePath, language);
+  private async transcribeWithAsr(
+    engine: QwenAsrEngine | SystemRecognizer,
+    filePath: string,
+    language?: string,
+  ): Promise<AsrOutcome> {
+    const outcome = await this.transcribeWithAsrOrWhisper(engine, filePath, language);
     if (outcome.notice) this.notify(outcome.notice);
     return outcome;
   }
 
-  private async transcribeWithAsrOrWhisper(filePath: string, language?: string): Promise<AsrOutcome> {
+  private async transcribeWithAsrOrWhisper(
+    engine: QwenAsrEngine | SystemRecognizer,
+    filePath: string,
+    language?: string,
+  ): Promise<AsrOutcome> {
+    let failed: AsrOutcome = {
+      text: '',
+      notice: `${engine.name} couldn't transcribe that. Try again, or download a Whisper model.`,
+      failed: true,
+    };
     try {
-      return { text: cleanTranscription(await this.asrEngine.transcribe(filePath, language)) };
+      return { text: cleanTranscription(await engine.transcribe(filePath, language)) };
     } catch (error) {
-      logger.error('[WhisperService] Qwen3-ASR transcription failed:', error);
+      logger.error(`[WhisperService] ${engine.name} transcription failed:`, error);
+      if (error instanceof RecognitionError && error.notice) failed = { ...failed, notice: error.notice };
     }
     const fallback = await this.whisperFallbackPath(language);
-    if (!fallback) return { text: '', notice: ASR_FAILED_NOTICE };
+    if (!fallback) return failed;
     try {
-      // Free Qwen3-ASR first: the two never share memory. The next turn loads it again.
-      await this.asrEngine.release();
+      // Free the engine first: the two never share memory. The next turn loads it again.
+      await engine.release();
       this.currentModelPath = null;
       await this.loadModel(fallback);
-      return { text: await this.transcribeLocalFile(filePath, { language }), notice: ASR_FELL_BACK_NOTICE };
+      return {
+        text: await this.transcribeLocalFile(filePath, { language }),
+        notice: `${engine.name} couldn't transcribe that, so Whisper did.`,
+      };
     } catch (error) {
       logger.error('[WhisperService] Whisper fallback failed:', error);
-      return { text: '', notice: ASR_FAILED_NOTICE };
+      return failed;
     }
   }
 
-  /** The smallest downloaded Whisper model that speaks the language, for a Qwen3-ASR fallback. */
+  /** The smallest downloaded Whisper model that speaks the language, for when the selected engine fails. */
   private async whisperFallbackPath(language?: string): Promise<string | null> {
     const whisper = (await whisperModelFiles.listDownloadedModels())
       .filter(model => !isQwenAsrModelId(model.modelId))

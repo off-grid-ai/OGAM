@@ -19,6 +19,8 @@ import { remoteServerManager } from '../../services/remoteServerManager';
 import { ModelCard } from '../ModelCard';
 import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
 import { hardwareService } from '../../services/hardware';
+import { isSystemRecognizer, SYSTEM_RECOGNIZER_CARD } from '../../services/systemRecognizer';
+import { checkSystemRecognition, useSystemRecognition } from '../../services/systemSpeech';
 import { isQwenAsrModelId, isQwenAsrOffered, qwenAsrCardFor, QWEN_ASR_MODEL_ID } from '../../services/qwenAsrModel';
 
 type Props = {
@@ -29,6 +31,7 @@ type Props = {
 };
 
 const languagesFact = (model: { id: string; lang: 'en' | 'multi' }): string => {
+  if (isSystemRecognizer(model.id)) return "Your phone's languages";
   if (isQwenAsrModelId(model.id)) return '30 languages';
   return model.lang === 'multi' ? '99 languages' : 'English';
 };
@@ -54,7 +57,13 @@ export const WhisperPickerSheet: React.FC<Props> = ({
   const asrModel = visible && isQwenAsrOffered(hardwareService.getTotalMemoryGB())
     ? qwenAsrCardFor(QWEN_ASR_MODEL_ID)
     : undefined;
-  const models = asrModel ? [...whisperModels, asrModel] : whisperModels;
+  // The phone's own recognizer first, where the phone has one: it needs no download.
+  const hasSystemRecognizer = useSystemRecognition(s => s.available);
+  const models = [
+    ...(hasSystemRecognizer ? [SYSTEM_RECOGNIZER_CARD] : []),
+    ...whisperModels,
+    ...(asrModel ? [asrModel] : []),
+  ];
   const downloadModel = useWhisperStore(s => s.downloadModel);
   const selectModel = useWhisperStore(s => s.selectModel);
   const deleteModelById = useWhisperStore(s => s.deleteModelById);
@@ -64,6 +73,10 @@ export const WhisperPickerSheet: React.FC<Props> = ({
   // and the tab can never disagree (the picker used to read only whisperStore.downloadProgressById
   // and missed downloads tracked in the canonical store — device 2026-07-15).
   const { stateFor, anyDownloading } = useSttDownloadState();
+
+  useEffect(() => {
+    if (visible) checkSystemRecognition();
+  }, [visible]);
 
   useEffect(() => {
     if (visible && !anyDownloading) refreshPresentModels();
@@ -94,7 +107,8 @@ export const WhisperPickerSheet: React.FC<Props> = ({
         <ListGroup>
         {models.map(m => {
           const active = downloadedModelId === m.id;
-          const present = presentModelIds.includes(m.id);
+          const builtIn = isSystemRecognizer(m.id);
+          const present = builtIn || presentModelIds.includes(m.id);
           // Per-model in-flight state from the shared owner: this row's own progress, disabled only
           // while it is busy — several models can download at once, each with its own percentage.
           const dl = stateFor(m.id);
@@ -147,6 +161,7 @@ export const WhisperPickerSheet: React.FC<Props> = ({
                   );
                 if (active)
                   return <Icon name="check" size={16} color={colors.primary} />;
+                if (builtIn) return undefined;
                 if (present) {
                   return (
                     <AnimatedPressable
