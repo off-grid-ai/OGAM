@@ -166,4 +166,18 @@ describe('the phone recognizes speech', () => {
     await h.rtl.waitFor(() => expect(heard).toContain('the second note'));
     expect(whisperService.getLoadedModelPath()).toBe('system-speech');
   });
+
+  it('writes down a second recording that waits while Whisper steps in for the first', async () => {
+    const { h, phone, tab } = await chatWithPhone({ whisperToo: true });
+    h.rtl.fireEvent.press(tab.getByTestId(CARD));
+    await h.rtl.waitFor(() => expect(tab.getByTestId(CARD).props.accessibilityState.selected).toBe(true));
+    const { whisperService } = require('../../../src/services/whisperService');
+    phone.willHear({ code: 'recognizer', message: 'code 11' });
+    h.boundary.whisper!.setFileTranscript('take a note');
+
+    await expect(Promise.all([
+      whisperService.transcribeFile('/docs/one.wav', { language: 'en' }),
+      whisperService.transcribeFile('/docs/two.wav', { language: 'en' }),
+    ])).resolves.toEqual(['take a note', 'take a note']);
+  });
 });

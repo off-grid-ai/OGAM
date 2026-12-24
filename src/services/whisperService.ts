@@ -91,6 +91,8 @@ class WhisperService {
   /** The phone's own recognizer, when it is the selected model. */
   private readonly systemEngine = new SystemRecognizer();
   /** A live recording for one of those two; cancel drops its result and ends the session. */
+  /** Set while a stand-in Whisper model replaces the engine that failed; settles when it is in place. */
+  private handover: Promise<unknown> | null = null;
   private asrSession: { cancel: () => void } | null = null;
 
   /** The loaded engine that transcribes a finished recording instead of listening live. */
@@ -140,6 +142,16 @@ class WhisperService {
       leave = resolve;
     });
     return previous.then(() => leave);
+  }
+
+  /** The native lane for a recording: also waits while another recording's stand-in model is loading. */
+  private async enterTranscriptionLane(): Promise<() => void> {
+    for (;;) {
+      const leave = await this.enterNativeLane();
+      if (!this.handover) return leave;
+      leave();
+      await this.handover;
+    }
   }
 
   getModelsDir(): string {
@@ -612,7 +624,7 @@ class WhisperService {
           this.remoteTranscription = null;
       }
     }
-    const lane = { leave: await this.enterNativeLane() };
+    const lane = { leave: await this.enterTranscriptionLane() };
     try {
       return await this.transcribeLocalFile(filePath, options, lane);
     } finally {
@@ -718,7 +730,7 @@ class WhisperService {
           const { path } = await audioRecorderService.stopRecording();
           // The transcription outlives stop(), as whisper.rn's final event does.
           // eslint-disable-next-line no-void
-          void this.enterNativeLane().then(async leave => {
+          void this.enterTranscriptionLane().then(async leave => {
             const lane = { leave };
             try {
               const outcome = await this.transcribeWithAsr(engine, path, {
@@ -783,14 +795,16 @@ class WhisperService {
     // Cancelled: the loaded model is the next recording's now.
     if (!fallback || cancelled?.()) return failed;
     try {
-      // Free the engine first: the two never share memory. The next turn loads it again.
-      await engine.release();
-      this.currentModelPath = null;
       // The memory lock is never waited for from inside the native lane: a holder may be unloading,
-      // which waits for the lane.
+      // which waits for the lane. Recordings behind this one wait for the handover instead.
+      const loading = this.loadFallback(engine, fallback, cancelled);
+      const settled = loading.catch(() => undefined);
+      this.handover = settled;
       lane.leave();
-      const loaded = await this.loadFallback(fallback, cancelled);
+      await settled;
       lane.leave = await this.enterNativeLane();
+      this.handover = null;
+      const loaded = await loading;
       if (!loaded || cancelled?.()) return failed;
       return {
         text: await this.transcribeLocalFile(filePath, { language }),
@@ -815,14 +829,21 @@ class WhisperService {
    * Load the stand-in through the memory owner, so it fits, and so the next reply can free it. When it
    * does not fit, the other models make way, as they do for any recording that has to be transcribed.
    */
-  private loadFallback({ modelId, filePath }: WhisperFile, cancelled?: () => boolean): Promise<boolean> {
+  private loadFallback(
+    engine: QwenAsrEngine | SystemRecognizer,
+    { modelId, filePath }: WhisperFile,
+    cancelled?: () => boolean,
+  ): Promise<boolean> {
     return modelResidencyManager.runExclusive('load:whisper-fallback', async () => {
       if (cancelled?.()) return false;
       const spec = { key: 'whisper', type: 'whisper' as const, sizeMB: transcriptionResidentSizeMB(modelId) };
-      // The engine it stands in for was just freed.
-      modelResidencyManager.release(spec.key);
       const { fits } = await modelResidencyManager.makeRoomFor(spec);
       if (!fits && !(await modelResidencyManager.makeRoomFor(spec, { override: true })).fits) return false;
+      if (cancelled?.()) return false;
+      // Free the engine it stands in for: the two never share memory. The next turn loads it again.
+      await engine.release();
+      this.currentModelPath = null;
+      modelResidencyManager.release(spec.key);
       await this.loadModel(filePath);
       modelResidencyManager.register(spec, () => this.unloadModel());
       return true;
