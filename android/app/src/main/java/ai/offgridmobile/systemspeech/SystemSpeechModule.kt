@@ -125,7 +125,13 @@ class SystemSpeechModule(private val reactContext: ReactApplicationContext) :
     fun speak(id: String, text: String, voiceId: String?, speed: Double) {
         withTts { engine ->
             if (engine == null) return@withTts send("error", id)
-            offlineVoices(engine).firstOrNull { it.name == voiceId }?.let { engine.voice = it }
+            // Only ever a voice that works offline: the engine's current one may send the text away.
+            val offline = offlineVoices(engine)
+            val preferred = runCatching { engine.defaultVoice?.name }.getOrNull()
+            val voice = offline.firstOrNull { it.name == voiceId }
+                ?: offline.firstOrNull { it.name == preferred }
+                ?: offline.firstOrNull()
+            if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) return@withTts send("error", id)
             engine.setSpeechRate(speed.toFloat())
             if (engine.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), id) != TextToSpeech.SUCCESS) send("error", id)
         }
