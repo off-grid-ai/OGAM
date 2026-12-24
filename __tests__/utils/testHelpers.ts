@@ -56,6 +56,7 @@ export const resetStores = (): void => {
       nThreads: 0,
       nBatch: 512,
       speculativeDecoding: false,
+      speculativeMode: 'mtp',
       speculativeDraftMax: 3,
       imageGenerationMode: 'auto',
       autoDetectMethod: 'pattern',

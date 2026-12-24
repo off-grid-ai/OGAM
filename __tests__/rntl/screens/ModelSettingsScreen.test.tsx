@@ -1006,6 +1006,7 @@ describe('ModelSettingsScreen', () => {
           nThreads: undefined as any,
           nBatch: undefined as any,
           speculativeDecoding: false,
+          speculativeMode: 'mtp',
           speculativeDraftMax: 3,
           imageGenerationMode: undefined as any,
           autoDetectMethod: undefined as any,

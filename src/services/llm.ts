@@ -26,7 +26,6 @@ import logger from '../utils/logger';
 import { stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
 import { saveKvSession, loadKvSession } from './kvSessionStore';
 import { readModelFileType } from './modelHeader';
-import { installedMtpHeadPath } from './mtpHeads';
 import { resolveSpeculative } from './mtpDetection';
 import { copiedLoadEnded, copiedLoadStarted, startsInLowMemory } from './lowMemoryLoads';
 import type { StreamToken } from './llmStreamTypes';
@@ -154,15 +153,14 @@ class LLMService {
     // nThreads === 0 is the "auto" sentinel — substitute the hardware-recommended count.
     // Any explicit user choice (1–12) is respected as-is.
     const effectiveNThreads = settings.nThreads === 0 ? recommendedThreads : settings.nThreads;
-    const speculativeDecoding = await resolveSpeculative(modelPath, settings.speculativeDecoding);
+    const speculative = await resolveSpeculative(modelPath, settings.speculativeDecoding, settings.speculativeMode);
     const fileType = await readModelFileType(modelPath);
     const memory = await hardwareService.getAppMemoryUsage();
     const freeRamMb = memory.available / (1024 * 1024);
-    const mtpHeadPath = speculativeDecoding ? await installedMtpHeadPath(modelPath) : undefined;
     const paramsFor = (lowMemory: boolean) => buildModelParams(
       modelPath,
-      { ...settings, nThreads: effectiveNThreads, speculativeDecoding },
-      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), mtpHeadPath, lowMemory },
+      { ...settings, nThreads: effectiveNThreads },
+      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), speculative, lowMemory },
     );
     // A model that died loading as a copy before starts mapped (lowMemoryLoads).
     let params = paramsFor(await startsInLowMemory(modelPath));

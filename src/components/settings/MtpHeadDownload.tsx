@@ -15,7 +15,7 @@ import { createTextGenAdvancedStyles } from './textGenAdvancedStyles';
 export const MtpHeadDownload: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
   const { colors } = useTheme();
-  const mtpOn = useAppStore(s => s.settings.speculativeDecoding);
+  const mtpOn = useAppStore(s => s.settings.speculativeDecoding && s.settings.speculativeMode === 'mtp');
   const model = useAppStore(s => s.downloadedModels.find(m => m.id === s.activeModelId));
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);

@@ -40,7 +40,7 @@ export const MtpAdviceCard: React.FC<{ onEnable: () => void }> = ({ onEnable }) 
   if (!supported || settings.speculativeDecoding || dismissed) return null;
 
   const enable = (): void => {
-    updateSettings({ speculativeDecoding: true });
+    updateSettings({ speculativeDecoding: true, speculativeMode: 'mtp' });
     onEnable(); // the reload the copy promised — the setting only takes effect on a fresh context
   };
 
