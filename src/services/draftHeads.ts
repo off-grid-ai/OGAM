@@ -7,7 +7,7 @@ import { readModelHeader } from './modelHeader';
  * says what it is and which model it fits: its architecture names the engine's type, and it must
  * read hidden states of the model's own size.
  */
-export type DraftHeadType = 'draft-dflash' | 'draft-eagle3';
+type DraftHeadType = 'draft-dflash' | 'draft-eagle3';
 export interface DraftHead { path: string; type: DraftHeadType }
 
 const HEAD_TYPES: Record<string, DraftHeadType> = { dflash: 'draft-dflash', eagle3: 'draft-eagle3' };

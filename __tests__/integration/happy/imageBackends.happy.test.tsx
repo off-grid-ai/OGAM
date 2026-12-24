@@ -1,7 +1,8 @@
 /**
  * HAPPY-PATH (UI, BEHAVIORAL) — image generation across compute backends via the REAL ChatScreen: the user
  * turns on the image-mode toggle (ON/force) and sends; the generated image's details show the correct
- * backend label: NPU→"QNN (NPU)" · MNN(GPU)→"MNN (GPU)" · Metal(iOS)→"Core ML".
+ * engine: MNN with the GPU on → "MNN, chip not reported" (MNN drops to the CPU on its own when OpenCL fails
+ * and does not say so, so the app does not claim the GPU) · iOS → "Core ML".
  *
  * Only the native diffusion + LiteRT leaves are faked. The image model is DOWNLOADED (boundary) and ACTIVATED
  * by the real toggle gesture (not setState). Generation details are turned on via the real toggle.
@@ -16,7 +17,7 @@ jest.unmock('@react-navigation/native');
 
 type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string };
 const CONFIGS: Cfg[] = [
-  { label: 'MNN GPU (Android)', backend: 'mnn', platform: 'android', expected: 'MNN (GPU)' },
+  { label: 'MNN GPU (Android)', backend: 'mnn', platform: 'android', expected: 'ran with MNN, chip not reported' },
   { label: 'Metal (Core ML, iOS)', backend: 'mnn', platform: 'ios', expected: 'Core ML' },
 ];
 
@@ -35,6 +36,6 @@ describe('happy — image generation shows the correct backend label (heavy entr
     await h.rtl.waitFor(() => { expect(h.boundary.diffusion.calls.generateImage.length).toBe(1); });
     // ...and the user sees the correct backend label in the message details.
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('generation-details-toggle')));
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText(new RegExp(cfg.expected.replace(/[()]/g, '\\$&')))).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(new RegExp(cfg.expected.replace(/[()]/g, '\\$&'), 'i'))).not.toBeNull(); });
   });
 });
