@@ -859,10 +859,11 @@ function resolveToolsAndPrompt(
   // Native tool-calling of the ACTIVE LOCAL engine (llama Jinja support / LiteRT loaded), resolved
   // by the engine registry — no engine === 'litert' branch here (OCP: add a backend in engines.ts).
   const localToolSupport = activeLocalTextCapabilities(deps.activeModel).tools;
-  // Honour the UI gate: "N/A" (supportsToolCalling === false) means the picker is unreachable, so don't inject tools the user can't disable.
-  const canUseTools =
-    deps.supportsToolCalling !== false &&
-    (localToolSupport || !!(activeServerId && activeRemoteTextModelId));
+  // A local model answers for itself, now that it is loaded. deps.supportsToolCalling was read when Send
+  // was tapped: for the message that loads the model it is only a guess from the model's name.
+  const canUseTools = activeServerId && activeRemoteTextModelId
+    ? deps.supportsToolCalling !== false
+    : localToolSupport;
 
   // SINGLE source of truth for the turn's tools: ONLY what the user toggled (settings.enabledTools).
   // No auto-injection — a project no longer silently adds search_knowledge_base. This keeps the tools
