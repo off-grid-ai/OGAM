@@ -34,6 +34,7 @@ export function installSystemSpeech(
   const RN = require('react-native');
   const queue: Utterance[] = [];
   let answer: string | { code: string; message: string } = '';
+  let thinking: Promise<void> = Promise.resolve();
   const heardFiles: Array<{ path: string; language: string }> = [];
   const emit = (event: Partial<SystemSpeechEvent> & Pick<SystemSpeechEvent, 'type' | 'id'>) =>
     events.emit('SystemSpeechEvent', { value: 0, ...event });
@@ -47,6 +48,7 @@ export function installSystemSpeech(
     canRecognize: async () => recognizes,
     transcribe: async (path: string, language: string) => {
       heardFiles.push({ path, language });
+      await thinking;
       if (typeof answer === 'string') return answer;
       throw Object.assign(new Error(answer.message), { code: answer.code });
     },
@@ -73,5 +75,11 @@ export function installSystemSpeech(
       emit({ type: 'error', id: queue[0].id });
     },
     willHear(next: typeof answer) { answer = next; },
+    /** The phone takes its time over a recording. The returned call lets it answer. */
+    thinksUntilTold() {
+      let answerNow: () => void = () => {};
+      thinking = new Promise(resolve => { answerNow = resolve; });
+      return answerNow;
+    },
   };
 }

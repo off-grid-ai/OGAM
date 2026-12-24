@@ -6,7 +6,8 @@ import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
 import { audioRecorderService } from './audioRecorderService';
 import { RecorderAudioStream } from './recorderAudioStream';
-import { cleanTranscription } from './whisperModels';
+import { cleanTranscription, transcriptionResidentSizeMB } from './whisperModels';
+import { modelResidencyManager } from './modelResidency';
 import {
   EMPTY_LIVE_TRANSCRIPT,
   fromRealtimeSlices,
@@ -46,6 +47,20 @@ interface AsrOutcome {
   notice?: string;
   failed?: boolean;
 }
+
+/** The hold on the native context. Whoever has it may give it up and take it again. */
+interface NativeLane {
+  leave: () => void;
+}
+
+interface AsrJob {
+  language?: string;
+  lane: NativeLane;
+  /** The person dropped this recording or started another: it may no longer change the loaded model or tell them anything. */
+  cancelled?: () => boolean;
+}
+
+type WhisperFile = Awaited<ReturnType<typeof whisperModelFiles.listDownloadedModels>>[number];
 
 /** A recording nothing could transcribe. The message is written for the person who recorded it. */
 export class TranscriptionFailure extends Error {}
@@ -597,11 +612,11 @@ class WhisperService {
           this.remoteTranscription = null;
       }
     }
-    const leave = await this.enterNativeLane();
+    const lane = { leave: await this.enterNativeLane() };
     try {
-      return await this.transcribeLocalFile(filePath, options);
+      return await this.transcribeLocalFile(filePath, options, lane);
     } finally {
-      leave();
+      lane.leave();
     }
   }
 
@@ -612,10 +627,14 @@ class WhisperService {
       language?: string;
       onProgress?: (progress: number) => void;
     },
+    lane?: NativeLane,
   ): Promise<string> {
     const engine = this.recordingEngine();
-    if (engine) {
-      const { text, notice, failed } = await this.transcribeWithAsr(engine, filePath, options?.language);
+    if (engine && lane) {
+      const { text, notice, failed } = await this.transcribeWithAsr(engine, filePath, {
+        language: options?.language,
+        lane,
+      });
       // Nothing came back and nothing could stand in: a failure, not silence.
       if (failed) throw new TranscriptionFailure(notice);
       return text;
@@ -700,8 +719,11 @@ class WhisperService {
           // The transcription outlives stop(), as whisper.rn's final event does.
           // eslint-disable-next-line no-void
           void this.enterNativeLane().then(async leave => {
+            const lane = { leave };
             try {
-              const outcome = await this.transcribeWithAsr(engine, path, language);
+              const outcome = await this.transcribeWithAsr(engine, path, {
+                language, lane, cancelled: () => ended || session !== this.realtimeSession,
+              });
               endAnalytics(outcome.failed ? 'failed' : 'done');
               deliver(outcome);
             } catch (error) {
@@ -709,7 +731,7 @@ class WhisperService {
               endAnalytics('failed', { error });
               deliver({ text: '' });
             } finally {
-              leave();
+              lane.leave();
             }
           });
         } catch (error) {
@@ -734,17 +756,17 @@ class WhisperService {
   private async transcribeWithAsr(
     engine: QwenAsrEngine | SystemRecognizer,
     filePath: string,
-    language?: string,
+    job: AsrJob,
   ): Promise<AsrOutcome> {
-    const outcome = await this.transcribeWithAsrOrWhisper(engine, filePath, language);
-    if (outcome.notice) this.notify(outcome.notice);
+    const outcome = await this.transcribeWithAsrOrWhisper(engine, filePath, job);
+    if (outcome.notice && !job.cancelled?.()) this.notify(outcome.notice);
     return outcome;
   }
 
   private async transcribeWithAsrOrWhisper(
     engine: QwenAsrEngine | SystemRecognizer,
     filePath: string,
-    language?: string,
+    { language, lane, cancelled }: AsrJob,
   ): Promise<AsrOutcome> {
     let failed: AsrOutcome = {
       text: '',
@@ -757,13 +779,19 @@ class WhisperService {
       logger.error(`[WhisperService] ${engine.name} transcription failed:`, error);
       if (error instanceof RecognitionError && error.notice) failed = { ...failed, notice: error.notice };
     }
-    const fallback = await this.whisperFallbackPath(language);
-    if (!fallback) return failed;
+    const fallback = await this.whisperFallback(language);
+    // Cancelled: the loaded model is the next recording's now.
+    if (!fallback || cancelled?.()) return failed;
     try {
       // Free the engine first: the two never share memory. The next turn loads it again.
       await engine.release();
       this.currentModelPath = null;
-      await this.loadModel(fallback);
+      // The memory lock is never waited for from inside the native lane: a holder may be unloading,
+      // which waits for the lane.
+      lane.leave();
+      const loaded = await this.loadFallback(fallback, cancelled);
+      lane.leave = await this.enterNativeLane();
+      if (!loaded || cancelled?.()) return failed;
       return {
         text: await this.transcribeLocalFile(filePath, { language }),
         notice: `${engine.name} couldn't transcribe that, so Whisper did.`,
@@ -775,12 +803,30 @@ class WhisperService {
   }
 
   /** The smallest downloaded Whisper model that speaks the language, for when the selected engine fails. */
-  private async whisperFallbackPath(language?: string): Promise<string | null> {
+  private async whisperFallback(language?: string): Promise<WhisperFile | null> {
     const whisper = (await whisperModelFiles.listDownloadedModels())
       .filter(model => !isQwenAsrModelId(model.modelId))
       .filter(model => language === 'en' || !model.modelId.endsWith('.en'))
       .sort((a, b) => a.sizeBytes - b.sizeBytes);
-    return whisper[0]?.filePath ?? null;
+    return whisper[0] ?? null;
+  }
+
+  /**
+   * Load the stand-in through the memory owner, so it fits, and so the next reply can free it. When it
+   * does not fit, the other models make way, as they do for any recording that has to be transcribed.
+   */
+  private loadFallback({ modelId, filePath }: WhisperFile, cancelled?: () => boolean): Promise<boolean> {
+    return modelResidencyManager.runExclusive('load:whisper-fallback', async () => {
+      if (cancelled?.()) return false;
+      const spec = { key: 'whisper', type: 'whisper' as const, sizeMB: transcriptionResidentSizeMB(modelId) };
+      // The engine it stands in for was just freed.
+      modelResidencyManager.release(spec.key);
+      const { fits } = await modelResidencyManager.makeRoomFor(spec);
+      if (!fits && !(await modelResidencyManager.makeRoomFor(spec, { override: true })).fits) return false;
+      await this.loadModel(filePath);
+      modelResidencyManager.register(spec, () => this.unloadModel());
+      return true;
+    });
   }
 }
 

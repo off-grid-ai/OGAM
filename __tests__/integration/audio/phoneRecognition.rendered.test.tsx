@@ -13,6 +13,7 @@ import { installSystemSpeech } from '../../harness/systemSpeechDevice';
 
 jest.unmock('@react-navigation/native');
 
+const GB = 1024 * 1024 * 1024;
 const CARD = 'transcription-model-card-system';
 
 async function chatWithPhone(opts: { recognizes?: boolean; whisperToo?: boolean } = {}) {
@@ -118,5 +119,51 @@ describe('the phone recognizes speech', () => {
     expect(view.getByTestId('transcription-notice').props.children).toBe(
       "Your phone couldn't transcribe that, so Whisper did.",
     );
+  });
+
+  it('gives the stand-in Whisper model\'s memory back when a reply starts on a small phone', async () => {
+    const chat = await chatWithPhone({ whisperToo: true });
+    chat.phone.willHear({ code: 'recognizer', message: 'code 11' });
+    chat.h.boundary.whisper!.setFileTranscript('take a note');
+    const view = await dictateWithPhone(chat);
+    await chat.h.rtl.waitFor(() => expect(composer(view)).toBe('take a note'), { timeout: 4000 });
+
+    const { whisperService } = require('../../../src/services/whisperService');
+    const { modelResidencyManager } = require('../../../src/services/modelResidency');
+    const { hardwareService } = require('../../../src/services/hardware');
+    expect(whisperService.isModelLoaded()).toBe(true);
+    chat.h.boundary.setRam({ platform: 'android', totalBytes: 6 * GB, availBytes: 5 * GB });
+    await hardwareService.refreshMemoryInfo();
+    await modelResidencyManager.reclaimSttForGeneration();
+    expect(whisperService.isModelLoaded()).toBe(false);
+  });
+
+  it('does not let a recording the person moved on from disturb the next one', async () => {
+    const { h, phone, tab } = await chatWithPhone({ whisperToo: true });
+    h.rtl.fireEvent.press(tab.getByTestId(CARD));
+    await h.rtl.waitFor(() => expect(tab.getByTestId(CARD).props.accessibilityState.selected).toBe(true));
+    const { whisperService } = require('../../../src/services/whisperService');
+    const notices: string[] = [];
+    whisperService.onNotice((notice: string) => notices.push(notice));
+    const heard: string[] = [];
+    const record = () => whisperService.startRealtimeTranscription(
+      (result: { text: string; isCapturing: boolean }) => { if (!result.isCapturing) heard.push(result.text); },
+      { language: 'en' },
+    );
+
+    phone.willHear({ code: 'recognizer', message: 'code 11' });
+    const answerNow = phone.thinksUntilTold();
+    await record();
+    await whisperService.stopTranscription();
+    await h.rtl.waitFor(() => expect(phone.heardFiles).toHaveLength(1));
+    await record();
+    answerNow();
+    await h.settle(200);
+    expect(notices).toEqual([]);
+
+    phone.willHear('the second note');
+    await whisperService.stopTranscription();
+    await h.rtl.waitFor(() => expect(heard).toContain('the second note'));
+    expect(whisperService.getLoadedModelPath()).toBe('system-speech');
   });
 });
