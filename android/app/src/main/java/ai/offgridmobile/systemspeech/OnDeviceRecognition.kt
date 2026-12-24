@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -17,6 +18,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -70,15 +72,19 @@ class OnDeviceRecognition(private val context: Context) {
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, wav.channels)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, wav.sampleRate)
+            // How we know it is still working (see feed).
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Keep going past a pause, to the end of the recording.
             .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
 
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         val heard = mutableListOf<String>()
+        val progress = Progress()
         var settled = false
         fun settle(finish: () -> Unit) {
             if (settled) return
             settled = true
+            progress.finished = true
             // After whatever is already queued for it. Android 13 queues a language download, and crashes
             // the app when the recognizer is gone by the time it gets there.
             Handler(Looper.getMainLooper()).post { recognizer.destroy() }
@@ -88,6 +94,7 @@ class OnDeviceRecognition(private val context: Context) {
 
         recognizer.setRecognitionListener(object : RecognitionListener {
             private fun keep(results: Bundle?) {
+                progress.heardFrom()
                 results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let(heard::add)
             }
@@ -114,27 +121,69 @@ class OnDeviceRecognition(private val context: Context) {
             }
 
             override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
+            override fun onBeginningOfSpeech() = progress.heardFrom()
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEndOfSpeech() = progress.heardFrom()
+            override fun onPartialResults(partialResults: Bundle?) = progress.heardFrom()
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
         recognizer.startListening(intent)
 
         thread(name = "system-speech-audio") {
             try {
-                ParcelFileDescriptor.AutoCloseOutputStream(sink).use { output ->
-                    output.write(wav.samples)
-                    // A second of quiet, so the last word is not cut off.
-                    output.write(ByteArray(wav.sampleRate * wav.channels * 2))
-                }
+                ParcelFileDescriptor.AutoCloseOutputStream(sink).use { feed(wav, it, progress) }
             } catch (error: IOException) {
                 // The recognizer closed its end: it has finished or failed, and says so itself.
                 Log.i(SystemSpeechModule.NAME, "The recognizer stopped reading early", error)
             }
         }
+    }
+
+    /**
+     * Android works through the audio while it arrives, and gives up on what is left when the audio
+     * closes: given a whole recording at once, it wrote down the first sentence or skipped some. So the
+     * audio goes in faster than speech but steadily, and closes when Android has nothing more to say.
+     */
+    private fun feed(wav: WavFile, output: OutputStream, progress: Progress) {
+        val second = wav.sampleRate * wav.channels * 2
+        // A second of quiet at the end, so the last word is not cut off.
+        val audio = wav.samples + ByteArray(second)
+        val started = SystemClock.elapsedRealtime()
+        var at = 0
+        while (at < audio.size && !progress.finished) {
+            val size = minOf(second / 10, audio.size - at)
+            output.write(audio, at, size)
+            at += size
+            val due = started + at * 1000L / second / FEED_SPEED
+            Thread.sleep((due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        }
+        val fed = SystemClock.elapsedRealtime()
+        while (!progress.finished) {
+            val now = SystemClock.elapsedRealtime()
+            val last = progress.last
+            // Nothing at all yet: it is still loading, or there is only silence.
+            if (if (last == 0L) now - fed > START_MS else now - maxOf(last, fed) > QUIET_MS) return
+            Thread.sleep(POLL_MS)
+        }
+    }
+
+    /** When the recognizer last said anything. Written on the main thread, read by the feeding one. */
+    private class Progress {
+        @Volatile var last = 0L
+        @Volatile var finished = false
+
+        fun heardFrom() {
+            last = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private companion object {
+        /** Times faster than speech. */
+        const val FEED_SPEED = 10
+        const val QUIET_MS = 400L
+        const val START_MS = 3000L
+        const val POLL_MS = 20L
     }
 }
 
