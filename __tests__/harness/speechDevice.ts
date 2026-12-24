@@ -151,6 +151,8 @@ export function installAudioOutput(): AudioOutput {
 export type SpeechReply =
   /** Synthesize this many seconds of audio, as one chunk. */
   | { seconds: number }
+  /** The same, once this settles: a phone that makes speech slowly. */
+  | { seconds: number; after: Promise<void> }
   /** A wedged runtime: nothing is produced and the request never settles. */
   | 'hang'
   /** The runtime rejects the request. */
@@ -226,6 +228,7 @@ export function installSpeechRuntime(): SpeechRuntime {
         const answer = replies.shift() ?? { seconds: 1 };
         if (answer === 'hang') return new Promise<void>(() => {});
         if (answer instanceof Error) throw answer;
+        if ('after' in answer) await answer.after;
         // executorch hands over the next chunk only once the previous onNext settled.
         await onNext(new Float32Array(Math.round(answer.seconds * SAMPLE_RATE)));
         await onEnd?.();

@@ -19,6 +19,8 @@ export interface ModelFailure {
   message: string;
   /** When set, the card shows a Retry button that runs this. */
   onRetry?: () => void;
+  /** What to do instead, for a notice that is not an error. */
+  action?: { label: string; onPress: () => void };
   /** Insufficient-memory failure → the card adds "close other apps to free RAM". */
   memoryPressure?: boolean;
   /** The failure came from the OVERRIDABLE memory gate (OverridableMemoryError) —

@@ -19,7 +19,7 @@ import { enableAssistantTools } from '../../services/tools/useExtensionToolCount
 import type { MediaAttachment } from '../../types';
 import RNFS from 'react-native-fs';
 import { useWhisperStore } from '../../stores/whisperStore';
-import { whisperService } from '../../services/whisperService';
+import { TranscriptionFailure, whisperService } from '../../services/whisperService';
 import { activeModelService } from '../../services/activeModelService';
 import { ensureWhisperForTranscription } from '../../services/ensureWhisperForTranscription';
 import { resolveDocumentPath } from '../../utils/resolveDocumentPath';
@@ -242,7 +242,10 @@ export async function handleTranscribeAgainFn(p: {
   } catch (error) {
     logger.error('[Voice] Failed to transcribe saved message:', error);
     p.setAlertState(
-      showAlert('Transcription failed', 'The voice message could not be transcribed.'),
+      showAlert(
+        'Transcription failed',
+        error instanceof TranscriptionFailure ? error.message : 'The voice message could not be transcribed.',
+      ),
     );
   }
 }

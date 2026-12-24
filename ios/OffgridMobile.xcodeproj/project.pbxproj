@@ -21,7 +21,9 @@
 		0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */; };
 		0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */; };
 		0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */; };
+		0ADE3D1C2F3A0B1200CC5FA1 /* SystemSpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */; };
 		0ADE3D0D2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */; };
+		0ADE3D1D2F3A0B1200CC5FA1 /* SystemSpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */; };
 		0ADE3D152F3A0B1200CC5FA1 /* ProblemReportModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */; };
 		0C1A00012F44000100C11A00 /* SyncClipboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0C1A00032F44000100C11A00 /* SyncClipboardModule.m */; };
 		0C1A00022F44000100C11A00 /* SyncClipboardModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1A00042F44000100C11A00 /* SyncClipboardModule.swift */; };
@@ -159,7 +161,9 @@
 		0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DeviceMemoryModule.m; sourceTree = "<group>"; };
 		0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMemoryModule.swift; sourceTree = "<group>"; };
 		0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HardwareKeyboardModule.m; sourceTree = "<group>"; };
+		0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SystemSpeechModule.m; sourceTree = "<group>"; };
 		0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeyboardModule.swift; sourceTree = "<group>"; };
+		0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSpeechModule.swift; sourceTree = "<group>"; };
 		0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ProblemReportModule.m; sourceTree = "<group>"; };
 		0C1A00032F44000100C11A00 /* SyncClipboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SyncClipboardModule.m; sourceTree = "<group>"; };
 		0C1A00042F44000100C11A00 /* SyncClipboardModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncClipboardModule.swift; sourceTree = "<group>"; };
@@ -289,7 +293,9 @@
 				0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */,
 				0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */,
 				0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */,
+				0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */,
 				0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */,
+				0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */,
 				0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */,
 				0C1A00032F44000100C11A00 /* SyncClipboardModule.m */,
 				0C1A00042F44000100C11A00 /* SyncClipboardModule.swift */,
@@ -777,7 +783,9 @@
 				0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */,
 				0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */,
 				0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */,
+				0ADE3D1C2F3A0B1200CC5FA1 /* SystemSpeechModule.m in Sources */,
 				0ADE3D0D2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift in Sources */,
+				0ADE3D1D2F3A0B1200CC5FA1 /* SystemSpeechModule.swift in Sources */,
 				0ADE3D152F3A0B1200CC5FA1 /* ProblemReportModule.m in Sources */,
 				0C1A00012F44000100C11A00 /* SyncClipboardModule.m in Sources */,
 				0C1A00022F44000100C11A00 /* SyncClipboardModule.swift in Sources */,

@@ -1,0 +1,110 @@
+[
+ {
+  "id": "list",
+  "name": "Add server",
+  "group": "Connectors",
+  "step": "list",
+  "what": "Chime Scheduler, Right Suite and Alfred are in quick setup. Tap a row to read about it, or + to add it. Alfred shows a tick because it was already added on this phone.",
+  "file": "screens/list.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/list.jpg",
+    "what": "Three new rows.",
+    "android": "screens/list-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-chime",
+  "name": "Chime Scheduler details",
+  "group": "Details",
+  "step": "chime",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-chime.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-chime.jpg",
+    "what": "New view.",
+    "android": "screens/about-chime-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-rs",
+  "name": "Right Suite details",
+  "group": "Details",
+  "step": "rs",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-rs.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-rs.jpg",
+    "what": "New view.",
+    "android": "screens/about-rs-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-alfred",
+  "name": "Alfred details",
+  "group": "Details",
+  "step": "alfred",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-alfred.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-alfred.jpg",
+    "what": "New view.",
+    "android": "screens/about-alfred-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice",
+  "name": "Phone voice",
+  "group": "Voice",
+  "step": "voice",
+  "what": "The phone's own voice, in Models > Voice. Nothing to download. It gets the whole reply at once, so there is no wait between sentences.",
+  "file": "screens/voice.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T08:52:00Z",
+    "file": "screens/voice.jpg",
+    "what": "New option.",
+    "android": "screens/voice-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "transcription",
+  "name": "Phone speech recognition",
+  "group": "Voice",
+  "step": "transcription",
+  "what": "The phone's own speech recognition, in Models > Transcription. It is offered only where speech can stay on the phone. The iPhone simulator can't do that, so its shot shows the list without it; a real iPhone with its language installed shows it. On Android, a missing language is downloaded only after the phone asks.",
+  "file": "screens/transcription.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T08:52:00Z",
+    "file": "screens/transcription.jpg",
+    "what": "New option.",
+    "android": "screens/transcription-android.jpg"
+   }
+  ]
+ }
+]
