@@ -30,7 +30,7 @@ function noticeFor(code: string | undefined, language: string): string | undefin
   const name = systemRecognizerLanguages().find(option => option.code === language)?.label ?? language;
   switch (code) {
     case 'language-not-installed':
-      return `Your phone is getting ${name} speech recognition. Try again in a few minutes.`;
+      return `Your phone needs to download ${name} speech recognition. Say yes if it asks, then try again.`;
     case 'language-not-supported':
       return `Your phone can't recognize ${name} by itself. Choose a Whisper model for it.`;
     case 'not-allowed':

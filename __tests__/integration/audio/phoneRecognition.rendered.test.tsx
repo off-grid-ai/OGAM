@@ -83,7 +83,7 @@ describe('the phone recognizes speech', () => {
     chat.phone.willHear({ code: 'language-not-installed', message: 'not downloaded' });
     const view = await dictateWithPhone(chat);
     await chat.h.rtl.waitFor(() => {
-      expect(view.getByText(/Your phone is getting English speech recognition\. Try again in a few minutes\./)).toBeTruthy();
+      expect(view.getByText(/Your phone needs to download English speech recognition\. Say yes if it asks, then try again\./)).toBeTruthy();
     }, { timeout: 4000 });
     expect(composer(view)).toBe('');
   });
@@ -105,7 +105,7 @@ describe('the phone recognizes speech', () => {
       setAlertState: (alert: { message?: string }) => shown.push(alert),
     });
     expect(shown.map(({ message }) => message)).toEqual([
-      'Your phone is getting English speech recognition. Try again in a few minutes.',
+      'Your phone needs to download English speech recognition. Say yes if it asks, then try again.',
     ]);
   });
 
