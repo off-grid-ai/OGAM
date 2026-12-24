@@ -84,6 +84,8 @@ class EngineHostModule(context: ReactApplicationContext) : ReactContextBaseJavaM
                 mapOf(
                     "HOME" to root.path, "TMPDIR" to temp.path, "XDG_RUNTIME_DIR" to temp.path,
                     "LEMONADE_RESOURCE_ROOT" to root.path, "LEMONADE_API_KEY" to key,
+                    // The engines behind the API ask for the same key: other apps can reach their ports too.
+                    "LLAMA_API_KEY" to key,
                     "LD_LIBRARY_PATH" to "${libs.path}:/vendor/lib64",
                 ),
             )

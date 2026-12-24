@@ -47,6 +47,7 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
+import { startBuiltInEngine } from './src/services/builtInEngine';
 import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -403,8 +404,9 @@ function App() {
 
       // Initialize remote server providers in the background — don't block
       // the home screen while fetching models from potentially unreachable servers.
-      remoteServerManager
-        .initializeProviders()
+      startBuiltInEngine()
+        .catch(err => logger.error('[App] The built-in engine did not start:', err))
+        .then(() => remoteServerManager.initializeProviders())
         .catch((err) => {
           logger.error('[App] Failed to initialize remote server providers:', err);
         })

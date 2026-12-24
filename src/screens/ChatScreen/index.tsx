@@ -376,7 +376,7 @@ export const ChatScreen: React.FC = () => {
           onOpenModels={() => setModelsManagerOpen(true)}
           setShowSettingsPanel={chat.setShowSettingsPanel}
           setShowProjectSelector={chat.setShowProjectSelector}
-          isRemote={chat.activeModelInfo?.isRemote}
+          isRemote={chat.activeModelInfo?.leavesPhone}
           modelName={chat.activeModelName || chat.activeModel?.name}
           documentCount={documents.count}
           onOpenDocuments={documents.open}
@@ -396,7 +396,7 @@ export const ChatScreen: React.FC = () => {
           }}
           labels={modelLabels}
           remote={{
-            text: !!chat.activeModelInfo?.isRemote,
+            text: !!chat.activeModelInfo?.leavesPhone,
             image: !!remoteLabels.image,
             voice: !!remoteLabels.voice,
             speech: !!remoteLabels.transcription,

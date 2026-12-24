@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useAppStore, useRemoteServerStore } from '../stores';
 import { activeModelService } from '../services/activeModelService';
 import { displayModelName } from '../utils/displayModelName';
+import { isThisPhone } from '../utils/network';
 import { DownloadedModel, RemoteModel } from '../types';
 
 export type ActiveTextModelResult = {
@@ -11,8 +12,10 @@ export type ActiveTextModelResult = {
   modelId: string | null;
   /** Display name; empty when no model is chosen */
   modelName: string;
-  /** Whether the active model is remote */
+  /** Whether the active model answers through a server */
   isRemote: boolean;
+  /** Whether chats go to another machine: false for the engine this app runs on the phone itself */
+  leavesPhone: boolean;
 };
 
 /**
@@ -29,6 +32,7 @@ export function useActiveTextModel(): ActiveTextModelResult {
   const activeServerId = useRemoteServerStore((s) => s.activeServerId);
   const activeRemoteTextModelId = useRemoteServerStore((s) => s.activeRemoteTextModelId);
   const discoveredModels = useRemoteServerStore((s) => s.discoveredModels);
+  const endpoint = useRemoteServerStore((s) => s.servers.find((server) => server.id === s.activeServerId)?.endpoint);
 
   return useMemo(() => {
     // Check remote first
@@ -45,6 +49,7 @@ export function useActiveTextModel(): ActiveTextModelResult {
         modelId: activeRemoteTextModelId,
         modelName: remoteModel?.name ?? displayModelName(activeRemoteTextModelId),
         isRemote: true,
+        leavesPhone: !isThisPhone(endpoint),
       };
     }
     // Fall back to local. Resolved by the owning service, not by an id comparison here.
@@ -55,12 +60,13 @@ export function useActiveTextModel(): ActiveTextModelResult {
         modelId: localModel.id,
         modelName: localModel.name,
         isRemote: false,
+        leavesPhone: false,
       };
     }
-    return { model: null, modelId: null, modelName: '', isRemote: false };
+    return { model: null, modelId: null, modelName: '', isRemote: false, leavesPhone: false };
     // activeModelId and downloadedModels look unused now that the service resolves the local model,
     // but they are exactly what makes this hook REACTIVE: the service reads them imperatively, so
     // without them here a selection or a rescan would not re-render anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeServerId, activeRemoteTextModelId, discoveredModels, activeModelId, downloadedModels]);
+  }, [activeServerId, activeRemoteTextModelId, discoveredModels, endpoint, activeModelId, downloadedModels]);
 }
