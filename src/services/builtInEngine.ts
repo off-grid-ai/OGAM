@@ -25,7 +25,7 @@ interface EngineModel {
   suggested: true;
   checkpoint?: string;
   checkpoints?: Record<string, string>;
-  recipe_options?: Record<string, string>;
+  recipe_options?: Record<string, string | number>;
 }
 
 /** Model ids are part of the API's addresses, so they keep to plain characters. */
