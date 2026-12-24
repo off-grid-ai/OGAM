@@ -4,7 +4,7 @@
  * The existing suite (__tests__/unit/engine/outeTTSEngine.test.ts) only covers
  * the download path. This file drives the REAL engine state machine for the
  * uncovered surface: initialize/release/destroy lifecycle + phase transitions,
- * speak() (generate → audioComplete → playback, session-abort, truncation,
+ * speak() (generate → audioComplete → playback, session-abort, long replies,
  * not-loaded, error), generateAndSave (save + not-loaded + error), stop/pause/
  * resume phase logic, voices, overall-progress, deleteAssets, and the audio
  * cache convenience methods.
@@ -352,15 +352,18 @@ describe('OuteTTSEngine — speak', () => {
     expect(mockRuntime.completionArgs?.guide_tokens).toBeUndefined();
   });
 
-  it('truncates text longer than 300 chars before generation', async () => {
+  it('reads a long reply to its end, in passes the model can make', async () => {
     const e = await readyEngine();
-    const long = 'a'.repeat(500);
+    const heard = jest.fn();
+    e.on('audioComplete', heard);
+    const long = Array.from({ length: 12 }, (_, i) => `This is sentence number ${i + 1} of a long reply that goes on.`).join(' ');
     await e.speak(long);
-    const forwarded = (
-      mockRuntime.lastContext!.getFormattedAudioCompletion.mock.calls[0][0] as { prompt: string }
-    ).prompt;
-    expect(forwarded.length).toBe(300);
-    expect(forwarded.endsWith('...')).toBe(true);
+    const passes = mockRuntime.lastContext!.getFormattedAudioCompletion.mock.calls
+      .map(([request]) => (request as { prompt: string }).prompt);
+    expect(passes.join(' ')).toBe(long);
+    expect(Math.max(...passes.map(pass => pass.length))).toBeLessThanOrEqual(300);
+    expect(heard).toHaveBeenCalledTimes(passes.length);
+    expect(e.getPhase()).toBe('ready');
   });
 
   it('does NOT play or emit audioComplete when a newer speak() supersedes the first', async () => {
