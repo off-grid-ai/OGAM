@@ -1,0 +1,74 @@
+[
+ {
+  "id": "list",
+  "name": "Add server",
+  "group": "Connectors",
+  "step": "list",
+  "what": "Chime Scheduler, Right Suite and Alfred are in quick setup. Tap a row to read about it, or + to add it. Alfred shows a tick because it was already added on this phone.",
+  "file": "screens/list.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/list.jpg",
+    "what": "Three new rows.",
+    "android": "screens/list-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-chime",
+  "name": "Chime Scheduler details",
+  "group": "Details",
+  "step": "chime",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-chime.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-chime.jpg",
+    "what": "New view.",
+    "android": "screens/about-chime-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-rs",
+  "name": "Right Suite details",
+  "group": "Details",
+  "step": "rs",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-rs.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-rs.jpg",
+    "what": "New view.",
+    "android": "screens/about-rs-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "about-alfred",
+  "name": "Alfred details",
+  "group": "Details",
+  "step": "alfred",
+  "what": "Opens in the same sheet. Back returns to the list; the same words as the computer.",
+  "file": "screens/about-alfred.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/about-alfred.jpg",
+    "what": "New view.",
+    "android": "screens/about-alfred-android.jpg"
+   }
+  ]
+ }
+]
