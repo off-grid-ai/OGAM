@@ -154,22 +154,62 @@ class SystemSpeechModule: RCTEventEmitter, AVSpeechSynthesizerDelegate {
     guard let url else { return reject("audio", "The recording could not be read", nil) }
     let request = SFSpeechURLRecognitionRequest(url: url)
     request.requiresOnDeviceRecognition = true
-    request.shouldReportPartialResults = false
+    // Without these, only what was said after the last pause comes back (see HeardSpeech).
+    request.shouldReportPartialResults = true
     if #available(iOS 16.0, *) { request.addsPunctuation = true }
 
     let id = UUID()
     var settled = false
+    var heard = HeardSpeech()
     recognitions[id] = recognizer.recognitionTask(with: request) { [weak self] result, error in
       DispatchQueue.main.async {
-        guard !settled, error != nil || result?.isFinal == true else { return }
+        guard !settled else { return }
+        if let result {
+          heard.add(result.bestTranscription.formattedString,
+                    from: result.bestTranscription.segments.first?.timestamp ?? 0,
+                    finished: result.isFinal || result.speechRecognitionMetadata != nil)
+        }
+        guard error != nil || result?.isFinal == true else { return }
         settled = true
         self?.recognitions[id] = nil
         if let error = error as NSError? {
-          if error.code == Self.noSpeechCode { return resolve("") }
+          if error.code == Self.noSpeechCode { return resolve(heard.text) }
           return reject("recognizer", error.localizedDescription, error)
         }
-        resolve(result?.bestTranscription.formattedString ?? "")
+        resolve(heard.text)
       }
     }
+  }
+}
+
+/// What a recording says, put together from the recognizer's results.
+///
+/// On the phone itself, the recognizer finishes a stretch of speech at a pause and starts its text
+/// over, so its last result can hold only the last sentence. On other versions each result holds
+/// everything so far. A result that starts no later and repeats the earlier words replaces them; any
+/// other follows them, so nothing said is lost.
+struct HeardSpeech {
+  private var stretches: [(start: TimeInterval, text: String)] = []
+  /// The stretch still being worked out. Its times are not reliable yet.
+  private var unfinished = ""
+
+  mutating func add(_ text: String, from start: TimeInterval, finished: Bool) {
+    guard finished else {
+      unfinished = text
+      return
+    }
+    unfinished = ""
+    guard !text.isEmpty else { return }
+    let words = Self.letters(text)
+    stretches.removeAll { $0.start >= start && words.contains(Self.letters($0.text)) }
+    stretches.append((start, text))
+  }
+
+  private static func letters(_ text: String) -> String {
+    String(text.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains))
+  }
+
+  var text: String {
+    (stretches.map(\.text) + [unfinished]).filter { !$0.isEmpty }.joined(separator: " ")
   }
 }
