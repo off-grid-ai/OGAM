@@ -59,6 +59,7 @@ class MainApplication : Application(), ReactApplication {
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
           add(EnginePackPackage())
+          add(ai.offgridmobile.enginehost.EngineHostPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
           add(ai.offgridmobile.playupdate.PlayUpdatePackage())
