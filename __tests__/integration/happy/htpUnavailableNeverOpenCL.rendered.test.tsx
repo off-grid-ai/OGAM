@@ -86,12 +86,12 @@ describe('NPU selected, Hexagon session unavailable → the reply runs on CPU, n
     await h.rtl.waitFor(() => { expect(h.view!.queryAllByText(/running on CPU/i).length).toBeGreaterThan(0); });
   }, 60000);
 
-  it('falsify: with the Hexagon session open the reply runs on HTP0 and no notice shows', async () => {
+  it('falsify: with the Hexagon session open the reply says it ran on the NPU and no notice shows', async () => {
     const h = await npuPhone();
     await chooseNpuAndReply(h);
 
     const meta = await backendShown(h);
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(HTP0\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the NPU( · |$)/);
     expect(h.rtl.within(meta).queryByText(/OpenCL/)).toBeNull();
     expect(h.view!.queryByText(/running on CPU/i)).toBeNull();
   }, 60000);

@@ -14,8 +14,6 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-
-
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
@@ -47,13 +45,10 @@ async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 
 describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloaded (heavy entry point)', () => {
   it('selecting OpenCL + reloading renders a GPU-offloaded backend, not CPU', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
     // Device boundary: an Adreno (Qualcomm) GPU — getOpenCLCapability keys off DeviceInfo.getHardware.
     // The seeded 'unknown' device would (correctly) refuse OpenCL, so seed the real device's SoC family.
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
 
     h.enableGenerationDetailsViaUI(); // real segmented toggle → the details row renders under each reply
     h.render();
@@ -83,11 +78,9 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
   }, 120000); // reload can queue behind the broad push-hook journeys — allow for it under load
 
   it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
+
     h.enableGenerationDetailsViaUI();
     h.render();
 
