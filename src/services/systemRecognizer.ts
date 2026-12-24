@@ -7,7 +7,7 @@ import { transcriptionLanguages, type SpeechLanguage } from '@offgrid/speech';
 import type { MobileWhisperCatalogModel } from '@offgrid/models';
 import { checkSystemRecognition, systemSpeech } from './systemSpeech';
 
-export const SYSTEM_RECOGNIZER_ID = 'system-speech';
+const SYSTEM_RECOGNIZER_ID = 'system-speech';
 
 export const SYSTEM_RECOGNIZER_CARD: MobileWhisperCatalogModel = {
   id: SYSTEM_RECOGNIZER_ID,
