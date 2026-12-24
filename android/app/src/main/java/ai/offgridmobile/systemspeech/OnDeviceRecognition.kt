@@ -7,6 +7,8 @@ import android.icu.util.ULocale
 import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -77,7 +79,9 @@ class OnDeviceRecognition(private val context: Context) {
         fun settle(finish: () -> Unit) {
             if (settled) return
             settled = true
-            recognizer.destroy()
+            // After whatever is already queued for it. Android 13 queues a language download, and crashes
+            // the app when the recognizer is gone by the time it gets there.
+            Handler(Looper.getMainLooper()).post { recognizer.destroy() }
             source.close()
             finish()
         }
