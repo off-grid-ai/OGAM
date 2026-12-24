@@ -10,7 +10,7 @@ import { listDownloadedModels } from './whisperModelFiles';
  * The one engine API running inside this app (Android EngineHost). The app reaches it like any other server, at an
  * address and key that are new on every start. Builds without the engines have no such server.
  */
-export const BUILT_IN_ENGINE_ID = 'this-phone';
+const BUILT_IN_ENGINE_ID = 'this-phone';
 
 interface EngineHost {
   isAvailable(): Promise<boolean>;
