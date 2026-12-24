@@ -15,7 +15,7 @@ export const SYSTEM_RECOGNIZER_CARD: MobileWhisperCatalogModel = {
   size: 0,
   lang: 'multi',
   url: '',
-  description: 'Uses your phone’s own speech recognition. Nothing to download.',
+  description: 'Uses the languages your phone has.',
 };
 
 export const isSystemRecognizer = (modelId: string | null | undefined): boolean =>

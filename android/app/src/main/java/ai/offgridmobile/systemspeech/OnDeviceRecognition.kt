@@ -58,9 +58,11 @@ class OnDeviceRecognition(private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun listen(wav: WavFile, language: String, promise: SafePromise) {
         val (source, sink) = ParcelFileDescriptor.createPipe()
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        // The language alone: also what asks Android to fetch it, which cannot carry the audio pipe.
+        val spoken = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, withRegion(language))
+        val intent = Intent(spoken)
             .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, wav.channels)
@@ -99,7 +101,7 @@ class OnDeviceRecognition(private val context: Context) {
                     settle { promise.resolve(heard.joinToString(" ")) }
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                     // Android can speak it but has not fetched it: ask for it, so the next try works.
-                    runCatching { recognizer.triggerModelDownload(intent) }
+                    runCatching { recognizer.triggerModelDownload(spoken) }
                     settle { promise.reject("language-not-installed", "The phone has not downloaded $language yet") }
                 }
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
