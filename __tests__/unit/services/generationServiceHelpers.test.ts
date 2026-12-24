@@ -211,12 +211,16 @@ describe('getting ready for a reply', () => {
 
   it('clears the reply state when the native conversation reset fails', async () => {
     d = await launchGeneration();
+    // Returning to a chat with a saved state wipes the memory before putting that state back.
+    await d.generationService.generateResponse(d.conversationId, d.ask('first'));
+    await d.llmService.prepareConversationBoundary('another chat');
+    const answered = d.boundary.llama!.calls.completion.length;
     d.nativeContext()!.clearCache.mockRejectedValueOnce(new Error('Conversation preparation failed'));
 
     await expect(d.generationService.generateResponse(d.conversationId, d.ask('hi')))
       .rejects.toThrow('Conversation preparation failed');
 
-    expect(d.boundary.llama!.calls.completion).toHaveLength(0);
+    expect(d.boundary.llama!.calls.completion).toHaveLength(answered);
     expect(d.generationService.getState().isGenerating).toBe(false);
     expect(d.useChatStore.getState().streamingForConversationId).toBeNull();
     expect(d.useChatStore.getState().streamingMessage).toBe('');

@@ -399,6 +399,9 @@ export interface LlamaFake {
   calls: {
     completion: unknown[][];
     clearCache: boolean[];
+    /** What happened to the engine's one chat memory, in order: a prompt was run over it, it was
+     *  copied aside, put back, or wiped. */
+    memory: Array<'run' | 'hold' | 'restore' | 'clear'>;
     /** Every initLlama params object, in order. */
     initLlama: Array<Record<string, unknown>>;
     /** Every context.bench() run, with the backend its context was loaded on. */
@@ -431,6 +434,7 @@ function makeLlamaFake(
   const calls: LlamaFake['calls'] = {
     completion: [],
     clearCache: [],
+    memory: [],
     initLlama: [],
     bench: [],
     saveSession: [],
@@ -515,6 +519,7 @@ function makeLlamaFake(
         }) => void,
       ) => {
         calls.completion.push([params]);
+        calls.memory.push('run');
         const scripted = completionQueue.shift() ?? pending;
         if (completionQueue.length === 0) pending = { text: '' };
         stopRequested = false; // per-completion abort flag — a fresh completion starts un-stopped
@@ -691,6 +696,15 @@ function makeLlamaFake(
     }),
     clearCache: jest.fn(async (clearData: boolean = false) => {
       calls.clearCache.push(clearData);
+      calls.memory.push('clear');
+    }),
+    holdState: jest.fn(async () => {
+      calls.memory.push('hold');
+      return true;
+    }),
+    restoreHeldState: jest.fn(async () => {
+      calls.memory.push('restore');
+      return true;
     }),
     // llama.rn bench(pp, tg, pl, nr): loads nothing new, runs on the context's own backend and reports
     // its speeds plus how many layers actually ran off the CPU.

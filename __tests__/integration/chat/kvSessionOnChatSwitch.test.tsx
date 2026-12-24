@@ -65,6 +65,23 @@ describe('chat switch keeps each chat warm', () => {
     expect(await h.boundary.fs!.exists(savedA)).toBe(true);
   });
 
+  it('CPU: a new chat keeps the shared start loaded; returning to a saved chat starts from its own', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
+    h.render();
+    await sendAndSee(h, 'first chat question', 'Answer one.');
+    const chatA = h.conversationId!;
+    const { memory } = h.boundary.llama!.calls;
+    const beforeNewChat = memory.length;
+    await h.newChatViaHome();
+    await sendAndSee(h, 'second chat question', 'Answer two.');
+    expect(memory.slice(beforeNewChat)).not.toContain('clear');
+
+    const beforeReturn = memory.length;
+    await h.openConversation(chatA);
+    await sendAndSee(h, 'back in the first chat', 'Answer three.');
+    expect(memory.slice(beforeReturn)).toContain('clear');
+  });
+
   it('keeps at most three saved chats on the device', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
     h.render();

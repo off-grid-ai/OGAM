@@ -35,6 +35,11 @@ export async function saveKvSession(context: LlamaContext, dir: string, modelPat
   }
 }
 
+/** Whether this conversation has a saved state for this model. */
+export function hasKvSession(dir: string, modelPath: string, conversationId: string): Promise<boolean> {
+  return RNFS.exists(kvSessionPath(dir, modelPath, conversationId));
+}
+
 /** Restores the conversation's saved state. False when there is none or it cannot be read; the
  *  caller then starts from an empty cache, as before. */
 export async function loadKvSession(context: LlamaContext, dir: string, modelPath: string, conversationId: string): Promise<boolean> {

@@ -401,6 +401,8 @@ export const createMockLlamaContext = (
     Promise.resolve({ vision: false, audio: false }),
   ),
   clearCache: jest.fn(() => Promise.resolve()),
+  holdState: jest.fn(() => Promise.resolve(true)),
+  restoreHeldState: jest.fn(() => Promise.resolve(true)),
   transcribe: jest.fn(() => ({
     promise: Promise.resolve({ result: 'transcribed text' }),
   })),

@@ -40,6 +40,15 @@ describe('suggested next message', () => {
     expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
   });
 
+  it('puts the chat memory back after writing it, so the next message is not read from the start', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    await askWithSuggestion(h);
+    await h.rtl.waitFor(() => h.view!.getByTestId('next-message-suggestion'));
+
+    expect(h.boundary.llama!.calls.memory.slice(-4)).toEqual(['run', 'hold', 'run', 'restore']);
+  });
+
   it('the cross sets it aside and leaves the message box empty', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
     h.render();
