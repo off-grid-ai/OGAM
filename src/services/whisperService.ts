@@ -844,6 +844,7 @@ class WhisperService {
       await engine.release();
       this.currentModelPath = null;
       modelResidencyManager.release(spec.key);
+      if (cancelled?.()) return false;
       await this.loadModel(filePath);
       modelResidencyManager.register(spec, () => this.unloadModel());
       return true;
