@@ -152,6 +152,7 @@ describe('buildThinkingCompletionParams', () => {
     expect(buildThinkingCompletionParams(true, false)).toEqual({
       enable_thinking: true,
       reasoning_format: 'deepseek',
+      thinking_budget_tokens: expect.any(Number),
     });
   });
 
@@ -161,7 +162,16 @@ describe('buildThinkingCompletionParams', () => {
     expect(buildThinkingCompletionParams(true, true)).toEqual({
       enable_thinking: true,
       reasoning_format: 'auto',
+      thinking_budget_tokens: expect.any(Number),
     });
+  });
+
+  it.each([
+    ['unlimited', 0, 512],
+    ['as large as the whole reply', 1024, 512],
+    ['smaller than the reply', 256, 256],
+  ])('ends %s thinking before a 1,024 token reply does (OGAM #253)', (_what, budget, sent) => {
+    expect(buildThinkingCompletionParams(true, false, budget, 1024).thinking_budget_tokens).toBe(sent);
   });
 
   it('uses none format when thinking disabled', () => {

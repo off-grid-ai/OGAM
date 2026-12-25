@@ -26,7 +26,7 @@ export const ThinkingEffortSelector: React.FC = () => {
   const budget = useAppStore(s => s.settings.reasoningBudget) ?? REASONING_BUDGET_AUTO;
   const maxTokens = useAppStore(s => s.settings.maxTokens);
   const updateSettings = useAppStore(s => s.updateSettings);
-  const { support, modelName } = useThinkingSupport();
+  const { support, modelName, keepsAnswerRoom } = useThinkingSupport();
   const levels = thinkingEffortsFor(support, thinkingBudgetSteps(maxTokens));
   const effort = thinkingEffortOf(levels, thinking, budget);
 
@@ -41,11 +41,14 @@ export const ThinkingEffortSelector: React.FC = () => {
       />
     );
   }
+  const hint = effort === 'unlimited' && keepsAnswerRoom
+    ? 'thinks for as long as the reply allows, and always leaves room for the answer.'
+    : effort && THINKING_EFFORT_HINTS[effort];
   return (
     <SegmentedRow<ThinkingEffort>
       label="Thinking effort"
       description={`${modelName} ${
-        effort ? THINKING_EFFORT_HINTS[effort] : `thinks up to ${reasoningBudgetLabel(budget)}, set in Thinking budget.`
+        hint || `thinks up to ${reasoningBudgetLabel(budget)}, set in Thinking budget.`
       }`}
       options={levels.map(level => ({ id: level.effort, label: level.label }))}
       current={(effort ?? '') as ThinkingEffort}
