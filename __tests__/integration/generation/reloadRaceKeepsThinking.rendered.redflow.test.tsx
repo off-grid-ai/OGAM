@@ -59,9 +59,6 @@ describe('reload race — a send during the load window keeps thinking (device 2
   it('renders the thinking block for a turn sent while the reload is still detecting capabilities', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     // Device boundary: an Adreno (Qualcomm) SoC so the OpenCL backend choice is allowed (as on device).
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
     h.render();
 
     // GESTURE: turn Thinking ON the way the user does — quick settings → the Thinking row.

@@ -39,9 +39,6 @@ async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 }
 
 async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
-   
-  const DeviceInfo = require('react-native-device-info');
-  (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // Adreno → OpenCL supported
   await selectBackendViaUI(h, 'opencl');
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
   await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('reload-model-banner')); });

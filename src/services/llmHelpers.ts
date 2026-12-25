@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
 import { Message, INFERENCE_BACKENDS } from '../types';
 import { MultimodalSupport, LLMPerformanceStats } from './llmTypes';
+import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
 import { templateEmitsReasoning } from '../utils/messageContent';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from './llmNativeLog';
@@ -99,10 +100,10 @@ export function effectiveCacheType(backend: string | undefined, requested: strin
 
 export function buildModelParams(
   modelPath: string,
-  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDecoding?: boolean; speculativeDraftMax?: number },
+  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDraftMax?: number },
   /** Facts read from the GGUF header and the device at load time. */
   load: {
-    fileType?: number | null; totalRamGb?: number; mtpHeadPath?: string; stateCacheBudgetMb?: number;
+    fileType?: number | null; totalRamGb?: number; speculative?: SpeculativePlan | null; stateCacheBudgetMb?: number;
     /** Low-memory mode: map the weights from the file and skip the repack, so a model that would not
      *  fit as a copy still loads (slower) and the OS pages it instead of killing the app. */
     lowMemory?: boolean;
@@ -139,17 +140,17 @@ export function buildModelParams(
       // unified KV-cache reuse map ("kv_cache: reusing layers"). The engine's
       // per-arch default (false) handles SWA models correctly and keeps GPU/Metal.
       no_extra_bufts: !!load.lowMemory,
-      // MTP speculative decoding, enabled at CONTEXT CREATION (llama.rn's NativeContextParams) —
+      // Speculative decoding, enabled at CONTEXT CREATION (llama.rn's NativeContextParams) —
       // it changes how the graph is built, so it cannot be toggled per completion. No draft model
       // is named on purpose: MTP models carry their own draft layers, and llama.rn falls back to
       // the target model's embedded ones when `draft` is omitted. A model without MTP weights
       // simply never drafts, so the flag is safe to leave on for models that can't use it.
       // A separately downloaded MTP head is passed as the draft model; llama.cpp's default draft
       // length is 3, and the person may change it.
-      ...(settings.speculativeDecoding ? {
-        speculative: { enabled: true, type: 'mtp' as const },
+      ...(load.speculative ? {
+        speculative: { enabled: true, type: load.speculative.type },
         spec_draft_n_max: settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS,
-        ...(load.mtpHeadPath ? { model_draft: load.mtpHeadPath } : {}),
+        ...(load.speculative.draftPath ? { model_draft: load.speculative.draftPath } : {}),
       } : {}),
       // The cross-turn KV prefix cache (recurrent/hybrid models), sized by free RAM.
       ...(load.stateCacheBudgetMb !== undefined ? { state_cache_budget_mb: load.stateCacheBudgetMb } : {}),

@@ -462,5 +462,6 @@ async function standaloneRaw(
     onStream: onToken ? (data) => { if (typeof (data as { content?: string })?.content === 'string') onToken((data as { content: string }).content); } : () => {},
     disableThinking: true,
     maxTokens: options.maxTokens,
+    sideJob: true,
   }));
 }

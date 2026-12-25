@@ -49,7 +49,7 @@ const SETTING_DEVICE: Record<InferenceBackend, EngineDevice> = {
 };
 
 /** The chat plan for the active text engine, led by the person's backend setting, as every other path is. */
-export function chatPlan(current: PhoneFacts, liteRT: boolean, setting: InferenceBackend | undefined): RoutePlan {
+function chatPlan(current: PhoneFacts, liteRT: boolean, setting: InferenceBackend | undefined): RoutePlan {
   const engine = liteRT ? 'litert-lm' : 'llama.cpp';
   return planRoute(
     {
@@ -89,7 +89,7 @@ const IMAGE_ENGINES = {
   coreml: { runtime: 'coreml', format: 'mlpackage' },
   sd: { runtime: 'sd.cpp', format: 'gguf' },
 } as const;
-export type PhoneImageBackend = keyof typeof IMAGE_ENGINES;
+type PhoneImageBackend = keyof typeof IMAGE_ENGINES;
 
 /**
  * Where one image ran, against the plan. MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. MNN with

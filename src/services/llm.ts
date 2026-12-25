@@ -24,9 +24,8 @@ import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import logger from '../utils/logger';
 import { stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
-import { saveKvSession, loadKvSession } from './kvSessionStore';
+import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
 import { readModelFileType } from './modelHeader';
-import { installedMtpHeadPath } from './mtpHeads';
 import { resolveSpeculative } from './mtpDetection';
 import { copiedLoadEnded, copiedLoadStarted, startsInLowMemory } from './lowMemoryLoads';
 import type { StreamToken } from './llmStreamTypes';
@@ -154,15 +153,14 @@ class LLMService {
     // nThreads === 0 is the "auto" sentinel — substitute the hardware-recommended count.
     // Any explicit user choice (1–12) is respected as-is.
     const effectiveNThreads = settings.nThreads === 0 ? recommendedThreads : settings.nThreads;
-    const speculativeDecoding = await resolveSpeculative(modelPath, settings.speculativeDecoding);
+    const speculative = await resolveSpeculative(modelPath, settings.speculativeDecoding, settings.speculativeMode);
     const fileType = await readModelFileType(modelPath);
     const memory = await hardwareService.getAppMemoryUsage();
     const freeRamMb = memory.available / (1024 * 1024);
-    const mtpHeadPath = speculativeDecoding ? await installedMtpHeadPath(modelPath) : undefined;
     const paramsFor = (lowMemory: boolean) => buildModelParams(
       modelPath,
-      { ...settings, nThreads: effectiveNThreads, speculativeDecoding },
-      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), mtpHeadPath, lowMemory },
+      { ...settings, nThreads: effectiveNThreads },
+      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), speculative, lowMemory },
     );
     // A model that died loading as a copy before starts mapped (lowMemoryLoads).
     let params = paramsFor(await startsInLowMemory(modelPath));
@@ -438,13 +436,13 @@ class LLMService {
     return { lastTruncated: end === 'token-limit', lastEndedEarly: end === 'ended-early' };
   }
   getLoadedModelPath(): string | null { return this.currentModelPath; }
-  async generateResponse(messages: Message[], options?: { onStream?: StreamCallback; onComplete?: CompleteCallback; disableThinking?: boolean; maxTokens?: number }): Promise<string> {
+  async generateResponse(messages: Message[], options?: { onStream?: StreamCallback; onComplete?: CompleteCallback; disableThinking?: boolean; maxTokens?: number; sideJob?: boolean }): Promise<string> {
     const { onStream, onComplete, ...opts } = options ?? {};
     const ctx = this.stopAware(this.usableContext());
     if (this.isGenerating) throw new Error('Generation already in progress');
     this.isGenerating = true;
     this.stopRequested = false;
-    const completionWork = this.trackNativeWork((async () => {
+    const completionWork = this.trackNativeWork(this.keepingChatState(opts.sideJob === true, async () => {
       const managed = await this.manageContextWindow(messages);
       const usable = await this.dropMissingImageAttachments(managed);
       const hasImages = usable.some(m => modelImageAttachments(m.attachments).length > 0);
@@ -494,7 +492,7 @@ class LLMService {
       logger.log(`[LLM][THINKING] Final result — hasContent=${!!result.content}, hasReasoningContent=${!!result.reasoningContent}, reasoningLength=${result.reasoningContent?.length ?? 0}, fullReasoningFromStream=${fullReasoningContent.length}`);
       onComplete?.(result);
       return result.content;
-    })());
+    }));
     this.activeCompletionPromise = completionWork.then(() => { }, () => { });
     try { return await completionWork; } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
   }
@@ -549,6 +547,18 @@ class LLMService {
     if (!this.multimodalInitialized) return false;
     return messages.some(m => modelImageAttachments(m.attachments).length > 0);
   }
+  /**
+   * Run `work` and, for a side job (a suggestion, a summary, tool routing), put the chat's evaluated
+   * state back afterwards. The side prompt replaces it, and the chat's next turn would otherwise read
+   * its whole history again: minutes on a phone's CPU.
+   */
+  private async keepingChatState<T>(sideJob: boolean, work: () => Promise<T>): Promise<T> {
+    const context = this.context;
+    const held = sideJob && context !== null && await context.holdState().catch(() => false);
+    try { return await work(); } finally {
+      if (held && !await context.restoreHeldState().catch(() => false)) logger.warn('[LLM] The chat state could not be put back; the next turn reads its history again');
+    }
+  }
   /** Generate a completion with a hard token cap (used for summarization, not user-facing). */
   async generateWithMaxTokens(messages: Message[], maxTokens: number): Promise<string> {
     const ctx = this.stopAware(this.usableContext());
@@ -557,7 +567,7 @@ class LLMService {
     this.stopRequested = false;
     let fullResponse = '';
     // Registered before the attachment check awaits, so an unload in that gap waits for this call.
-    const completionWork = this.trackNativeWork((async () => {
+    const completionWork = this.trackNativeWork(this.keepingChatState(true, async () => {
       const oaiMessages = this.convertToOAIMessages(
         await this.dropMissingImageAttachments(messages),
       );
@@ -567,7 +577,7 @@ class LLMService {
         (data) => { if (this.isGenerating && data.token) fullResponse += data.token; },
       ), 'generateWithMaxTokens');
       this.recordCompletionEnd(cr);
-    })());
+    }));
     this.activeCompletionPromise = completionWork.then(() => { }, () => { });
     try { await completionWork; return fullResponse.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
   }
@@ -582,7 +592,7 @@ class LLMService {
     this.isGenerating = true;
     this.stopRequested = false;
     let written = '';
-    const completionWork = this.trackNativeWork((async () => {
+    const completionWork = this.trackNativeWork(this.keepingChatState(true, async () => {
       const oaiMessages = this.convertToOAIMessages(await this.dropMissingImageAttachments(messages));
       const chat = await ctx.getFormattedChat(oaiMessages, null, { jinja: true, add_generation_prompt: true, enable_thinking: false });
       const { settings } = useAppStore.getState();
@@ -591,7 +601,7 @@ class LLMService {
         (data) => { if (this.isGenerating && data.token) written += data.token; },
       ), 'continueAfter');
       this.recordCompletionEnd(cr);
-    })());
+    }));
     this.activeCompletionPromise = completionWork.then(() => { }, () => { });
     try { await completionWork; return written.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
   }
@@ -601,12 +611,8 @@ class LLMService {
       { id: 'tool-select-sys', role: 'system', content: systemPrompt, timestamp: 0 },
       { id: 'tool-select-user', role: 'user', content: userText, timestamp: 0 },
     ];
-    try {
-      return await this.generateWithMaxTokens(messages, 64);
-    } finally {
-      // The router is not part of the chat. Remove its prompt and recurrent state.
-      await this.clearKVCache(true);
-    }
+    // The router is not part of the chat: generateWithMaxTokens puts the chat's own state back.
+    return this.generateWithMaxTokens(messages, 64);
   }
   async stopGeneration(): Promise<void> {
     if (this.isGenerating || this.activeCompletionPromise !== null) this.stopRequested = true;
@@ -630,7 +636,11 @@ class LLMService {
     const context = this.context;
     try { await this.trackNativeWork((context as any).clearCache(clearData)); } catch (e) { logger.log('[LLM] Clear cache error:', e); }
   }
-  /** Awaited generation boundary: a new chat never inherits native KV/recurrent state. */
+  /**
+   * Awaited generation boundary. A chat with a saved state gets it back. A new chat keeps what is
+   * loaded: the engine compares it with the new prompt token by token and reuses only the identical
+   * start (the instructions and tools, minutes of reading on a phone), dropping everything after it.
+   */
   async prepareConversationBoundary(conversationId: string): Promise<void> {
     if (this.nativeConversationId === conversationId) return;
     const context = this.usableContext();
@@ -638,10 +648,13 @@ class LLMService {
     await this.trackNativeWork((async () => {
       // Keep the chat we are leaving, so coming back to it skips re-reading its history.
       await this.saveConversationState();
-      await (context as any).clearCache(true);
+      const saved = this.canSaveSessions() && this.currentModelPath !== null &&
+        await hasKvSession(this.sessionCacheDir, this.currentModelPath, conversationId);
+      const keepSharedStart = this.canSaveSessions() && !saved;
+      if (!keepSharedStart) await (context as any).clearCache(true);
       this.nativeConversationId = conversationId;
-      logger.log(`[LLM] Native context reset for conversation ${conversationId}`);
-      if (this.canSaveSessions() && this.currentModelPath) {
+      logger.log(`[LLM] Native context for conversation ${conversationId}: ${saved ? 'restoring its own' : keepSharedStart ? 'reusing the shared start' : 'reset'}`);
+      if (saved && this.currentModelPath) {
         await loadKvSession(context, this.sessionCacheDir, this.currentModelPath, conversationId);
       }
     })());

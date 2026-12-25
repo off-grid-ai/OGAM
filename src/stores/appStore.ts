@@ -6,6 +6,7 @@ import type {
   VideoGenerationRequestContract,
 } from '@offgrid/models';
 import type { VideoModel } from '../services/videoModelFiles';
+import type { SpeculativeMode } from '../types/speculative';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Platform } from 'react-native';
@@ -110,9 +111,11 @@ export type AppSettings = {
   enableGpu: boolean;
   gpuLayers: number;
   flashAttn: boolean;
-  /** MTP speculative decoding: the model drafts several tokens per step and verifies them in one
-   *  pass. Only models carrying MTP draft layers benefit; the engine ignores it on the rest. */
+  /** Speculative decoding: several tokens are drafted per step and verified in one pass. */
   speculativeDecoding: boolean;
+  /** What drafts them: the model's own MTP layers or head, repeated text (n-gram, any model), or a
+   *  draft head file made for the model (DFlash, EAGLE-3). */
+  speculativeMode: SpeculativeMode;
   /** MTP draft tokens per step: the shared, cited default (llama.cpp's own 3). */
   speculativeDraftMax: number;
   /** Aggressive model loading: commit more RAM + a smaller reserve so large models
@@ -352,6 +355,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nThreads: 0,
   nBatch: 0,
   speculativeDecoding: false,
+  speculativeMode: 'mtp' as SpeculativeMode,
   speculativeDraftMax: MOBILE_MTP_DRAFT_TOKENS,
   imageGenerationMode: 'auto' as ImageGenerationMode,
   autoDetectMethod: 'pattern' as AutoDetectMethod,

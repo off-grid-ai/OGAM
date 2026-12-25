@@ -169,6 +169,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     // preference as it is so a later switch to the CPU still gets the fast defaults.
     ...(MOBILE_BACKEND_ROWS[plan.backend].quantizedKv ? { flashAttn: plan.flashAttn, cacheType: plan.kvCacheType } : {}),
     speculativeDecoding: plan.mtp,
+    speculativeMode: 'mtp',
     speculativeDraftMax: plan.mtpDraftTokens,
   });
   // Every other installed modality: measured (search) or decided by what its engine runs here.

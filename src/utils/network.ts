@@ -43,3 +43,8 @@ export async function isOnLocalNetwork(): Promise<boolean> {
     return false;
   }
 }
+
+/** Whether a server address is this phone itself (the engine this app runs), so nothing leaves the device. */
+export function isThisPhone(endpoint: string | undefined): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(endpoint ?? '');
+}

@@ -99,11 +99,11 @@ describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => 
   });
 
   it('MTP passes the draft length (default 3) and a downloaded head as the draft model', () => {
-    const on = buildModelParams('/m.gguf', { speculativeDecoding: true }, { mtpHeadPath: '/head.gguf' }).baseParams as any;
+    const on = buildModelParams('/m.gguf', {}, { speculative: { type: 'mtp', draftPath: '/head.gguf' } }).baseParams as any;
     expect([on.spec_draft_n_max, on.model_draft]).toEqual([3, '/head.gguf']);
-    const five = buildModelParams('/m.gguf', { speculativeDecoding: true, speculativeDraftMax: 5 }).baseParams as any;
+    const five = buildModelParams('/m.gguf', { speculativeDraftMax: 5 }, { speculative: { type: 'ngram-cache' } }).baseParams as any;
     expect([five.spec_draft_n_max, five.model_draft]).toEqual([5, undefined]);
-    const off = buildModelParams('/m.gguf', { speculativeDecoding: false }, { mtpHeadPath: '/head.gguf' }).baseParams as any;
+    const off = buildModelParams('/m.gguf', {}, { speculative: null }).baseParams as any;
     expect([off.speculative, off.model_draft]).toEqual([undefined, undefined]);
   });
 

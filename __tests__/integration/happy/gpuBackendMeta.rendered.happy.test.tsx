@@ -14,8 +14,6 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-
-
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
@@ -51,9 +49,6 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     h.enableGenerationDetailsViaUI();
     // Device boundary: an Adreno (Qualcomm) GPU — getOpenCLCapability keys off DeviceInfo.getHardware.
     // The seeded 'unknown' device would (correctly) refuse OpenCL, so seed the real device's SoC family.
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
 
     h.enableGenerationDetailsViaUI(); // real segmented toggle → the details row renders under each reply
     h.render();
@@ -85,9 +80,7 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
   it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
+
     h.enableGenerationDetailsViaUI();
     h.render();
 
