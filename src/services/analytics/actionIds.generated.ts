@@ -1224,6 +1224,7 @@ export const TEMPLATE_ACTION_IDS: ReadonlyArray<readonly [string, string]> = [
   ["^section-.+$", "section"],
   ["^setting-.+$", "setting"],
   ["^version-.+$", "version"],
+  ["^.+-adjust$", "adjust"],
   ["^.+-delete$", "delete"],
   ["^.+-report$", "report"],
   ["^.+-slider$", "slider"],

@@ -554,9 +554,13 @@ class LLMService {
    */
   private async keepingChatState<T>(sideJob: boolean, work: () => Promise<T>): Promise<T> {
     const context = this.context;
-    const held = sideJob && context !== null && await context.holdState().catch(() => false);
+    // holdState/restoreHeldState arrive with the next @ogai/llama.rn; an older native build has neither,
+    // so treat that as "nothing held" instead of failing the side job.
+    const holder = context as unknown as Partial<{ holdState(): Promise<boolean>; restoreHeldState(): Promise<boolean> }> | null;
+    const held = sideJob && typeof holder?.holdState === 'function' && typeof holder.restoreHeldState === 'function'
+      && await holder.holdState().catch(() => false);
     try { return await work(); } finally {
-      if (held && !await context.restoreHeldState().catch(() => false)) logger.warn('[LLM] The chat state could not be put back; the next turn reads its history again');
+      if (held && !await holder!.restoreHeldState!().catch(() => false)) logger.warn('[LLM] The chat state could not be put back; the next turn reads its history again');
     }
   }
   /** Generate a completion with a hard token cap (used for summarization, not user-facing). */
