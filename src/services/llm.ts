@@ -23,9 +23,9 @@ import { generateWithToolsImpl } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import logger from '../utils/logger';
-import { stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
+import { chatTemplateOverride, stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
 import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
-import { readModelFileType } from './modelHeader';
+import { readModelFileType, readModelHeader } from './modelHeader';
 import { resolveSpeculative } from './mtpDetection';
 import { copiedLoadEnded, copiedLoadStarted, startsInLowMemory } from './lowMemoryLoads';
 import type { StreamToken } from './llmStreamTypes';
@@ -155,12 +155,13 @@ class LLMService {
     const effectiveNThreads = settings.nThreads === 0 ? recommendedThreads : settings.nThreads;
     const speculative = await resolveSpeculative(modelPath, settings.speculativeDecoding, settings.speculativeMode);
     const fileType = await readModelFileType(modelPath);
+    const chatTemplate = chatTemplateOverride((await readModelHeader(modelPath))?.['tokenizer.chat_template']);
     const memory = await hardwareService.getAppMemoryUsage();
     const freeRamMb = memory.available / (1024 * 1024);
     const paramsFor = (lowMemory: boolean) => buildModelParams(
       modelPath,
       { ...settings, nThreads: effectiveNThreads },
-      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), speculative, lowMemory },
+      { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), speculative, lowMemory, chatTemplate },
     );
     // A model that died loading as a copy before starts mapped (lowMemoryLoads).
     let params = paramsFor(await startsInLowMemory(modelPath));
@@ -436,6 +437,8 @@ class LLMService {
     return { lastTruncated: end === 'token-limit', lastEndedEarly: end === 'ended-early' };
   }
   getLoadedModelPath(): string | null { return this.currentModelPath; }
+  /** Billions of parameters, as the engine counts them. Null when it does not say. */
+  getLoadedParamsBillions(): number | null { const n = this.context?.model?.nParams; return n ? n / 1e9 : null; }
   async generateResponse(messages: Message[], options?: { onStream?: StreamCallback; onComplete?: CompleteCallback; disableThinking?: boolean; maxTokens?: number; sideJob?: boolean }): Promise<string> {
     const { onStream, onComplete, ...opts } = options ?? {};
     const ctx = this.stopAware(this.usableContext());

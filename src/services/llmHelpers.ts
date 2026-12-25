@@ -107,6 +107,8 @@ export function buildModelParams(
     /** Low-memory mode: map the weights from the file and skip the repack, so a model that would not
      *  fit as a copy still loads (slower) and the OS pages it instead of killing the app. */
     lowMemory?: boolean;
+    /** Replaces the model's own chat format (chatTemplateOverride). */
+    chatTemplate?: string;
   } = {},
 ): ModelLoadParams {
   const nThreads = settings.nThreads || getOptimalThreadCount();
@@ -140,6 +142,7 @@ export function buildModelParams(
       // unified KV-cache reuse map ("kv_cache: reusing layers"). The engine's
       // per-arch default (false) handles SWA models correctly and keeps GPU/Metal.
       no_extra_bufts: !!load.lowMemory,
+      ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
       // Speculative decoding, enabled at CONTEXT CREATION (llama.rn's NativeContextParams) —
       // it changes how the graph is built, so it cannot be toggled per completion. No draft model
       // is named on purpose: MTP models carry their own draft layers, and llama.rn falls back to

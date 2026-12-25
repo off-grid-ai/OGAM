@@ -101,6 +101,20 @@ describe('LLMService', () => {
       expect(llmService.getLoadedModelPath()).toBe('/models/test.gguf');
     });
 
+    it.each([
+      ["TranslateGemma, whose own format takes no chat, loads with Gemma's (OGAM #189)", 'translategemma', "{{ '<start_of_turn>' + content['source_lang_code'] }}", expect.stringContaining('<start_of_turn>')],
+      ['any other model keeps its own format', 'gemma-3', "{{ '<start_of_turn>' }}", undefined],
+    ])('%s', async (_what, name, own, loadedWith) => {
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext() as any);
+      // The file's header, as the native reader gives it.
+      jest.requireMock('llama.rn').loadLlamaModelInfo = jest.fn(async () => ({ 'tokenizer.chat_template': own }));
+
+      await llmService.loadModel(`/models/${name}.gguf`);
+
+      expect((initLlama as jest.Mock).mock.calls[0][0].chat_template).toEqual(loadedWith);
+    });
+
     it('throws when model file not found', async () => {
       mockedRNFS.exists.mockResolvedValue(false);
 
