@@ -87,6 +87,21 @@ describe('keygenClient', () => {
   });
 
   describe('listMachines / deactivateMachine', () => {
+    it('reads every page, so a device past the first page is still found', async () => {
+      // Keygen pages machines; reading one page made this phone look new on a licence with more devices,
+      // and re-adding it failed with FINGERPRINT_TAKEN ("could not be registered").
+      const machine = (n: number) => ({ id: `m${n}`, attributes: { fingerprint: `fp-${n}`, platform: 'android', created: 't' } });
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce(res({ data: Array.from({ length: 100 }, (_, i) => machine(i)), links: { next: 'page-2' } }))
+        .mockResolvedValueOnce(res({ data: [...Array.from({ length: 9 }, (_, i) => machine(100 + i)), { id: 'phone', attributes: { fingerprint: 'this-phone', platform: 'ios', created: 't' } }], links: {} }));
+      const machines = await listMachines('key/abc', 'lic-1');
+      expect(machines).toHaveLength(110);
+      expect(machines.some(m => m.fingerprint === 'this-phone')).toBe(true);
+      const urls = (global.fetch as jest.Mock).mock.calls.map(([url]) => String(url));
+      expect(urls).toHaveLength(2);
+      expect(urls[1]).toContain('page[number]=2');
+    });
+
     it('maps machine records, keeping the times the eviction rule needs', async () => {
       (global.fetch as jest.Mock).mockResolvedValueOnce(
         res({ data: [{ id: 'm1', attributes: { fingerprint: 'fp-1', platform: 'ios', name: 'Phone', created: 't' } }] }),

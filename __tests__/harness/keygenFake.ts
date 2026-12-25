@@ -239,16 +239,23 @@ export function createKeygenFake(): KeygenFake {
     if (path === '/machines' && request.method === 'POST')
       return activate(request);
 
-    const listing = /^\/licenses\/([^/]+)\/machines$/.exec(path);
+    const listing = /^\/licenses\/([^/?]+)\/machines(?:\?(.*))?$/.exec(path);
     if (listing && request.method === 'GET') {
       const licence = licenceFromAuthorization(request.headers);
       if (!licence || licence.id !== listing[1]) {
         return json(401, { errors: [{ code: 'UNAUTHORIZED' }] });
       }
+      // Pages like Keygen: 10 by default, page[size] up to 100, page[number] from 1, links.next while more remain.
+      const query = new URLSearchParams(listing[2] ?? '');
+      const size = Math.min(Number(query.get('page[size]')) || 10, 100);
+      const page = Math.max(Number(query.get('page[number]')) || 1, 1);
+      const all = [...machines.values()].filter(
+        machine => machine.licenseId === licence.id,
+      );
+      const data = all.slice((page - 1) * size, page * size).map(machineResource);
       return json(200, {
-        data: [...machines.values()]
-          .filter(machine => machine.licenseId === licence.id)
-          .map(machineResource),
+        data,
+        links: page * size < all.length ? { next: `page-${page + 1}` } : {},
       });
     }
 
