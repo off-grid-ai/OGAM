@@ -19,6 +19,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { TouchableOpacity } from './Touchable';
+import { LiftedAboveKeyboard } from './ScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
@@ -503,7 +504,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
           ) : null}
 
           {/* Content */}
-          {children}
+          <LiftedAboveKeyboard.Provider value={true}>{children}</LiftedAboveKeyboard.Provider>
 
           {/* Bottom safe area spacer — hidden when keyboard is up (keyboard height includes it) */}
           {bottomInset > 0 && keyboardHeight === 0 && (
