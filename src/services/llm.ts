@@ -23,6 +23,7 @@ import { generateWithToolsImpl } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import logger from '../utils/logger';
+import { parseModelOutput } from '../utils/messageContent';
 import { chatTemplateOverride, stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
 import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
 import { readModelFileType, readModelHeader } from './modelHeader';
@@ -588,7 +589,12 @@ class LLMService {
       if (held && !await holder!.restoreHeldState!().catch(() => false)) logger.warn('[LLM] The chat state could not be put back; the next turn reads its history again');
     }
   }
-  /** Generate a completion with a hard token cap (used for summarization, not user-facing). */
+  /**
+   * Generate a completion with a hard token cap for a side job (a summary, tool routing). Returns the
+   * answer only, with thinking off: left to the template's default, Gemma 4 spent the whole cap thinking,
+   * so a chat's summary was its raw thoughts and the router never answered (iPhone, 2026-12-25). A model
+   * that thinks anyway and never answers returns '', and each caller keeps what it had.
+   */
   async generateWithMaxTokens(messages: Message[], maxTokens: number): Promise<string> {
     const ctx = this.stopAware(this.usableContext());
     if (this.isGenerating) throw new Error('Generation already in progress');
@@ -602,13 +608,13 @@ class LLMService {
       );
       const { settings } = useAppStore.getState();
       const cr = await safeCompletion(ctx, () => ctx.completion(
-        { messages: oaiMessages, ...buildCompletionParams(settings, { disableCtxShift: this.shouldDisableCtxShift() }), n_predict: maxTokens },
+        { messages: oaiMessages, ...buildCompletionParams(settings, { disableCtxShift: this.shouldDisableCtxShift() }), ...buildThinkingCompletionParams(false), n_predict: maxTokens },
         (data) => { if (this.isGenerating && data.token) fullResponse += data.token; },
       ), 'generateWithMaxTokens');
       this.recordCompletionEnd(cr);
     }));
     this.activeCompletionPromise = completionWork.then(() => { }, () => { });
-    try { await completionWork; return fullResponse.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
+    try { await completionWork; return parseModelOutput(fullResponse).answer.trim(); } finally { this.isGenerating = false; this.activeCompletionPromise = null; }
   }
   /**
    * Carry on an assistant reply whose start is already written: the chat template's prompt with

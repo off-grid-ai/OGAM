@@ -2059,6 +2059,30 @@ describe('LLMService', () => {
       expect(result).toBe('Hello world');
     });
 
+    // Gemma 4 E2B on an iPhone, 2026-12-25: with thinking left to the template it wrote only this.
+    const GEMMA_THOUGHT = '<|channel>thought\nThinking Process:\n\n1.  **Analyze the Request:** The user wants `search_memory`';
+    async function sideJobOn(reply: (thinks: boolean) => string) {
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext({
+        completion: jest.fn().mockImplementation((params, cb) => {
+          cb({ token: reply(params.enable_thinking !== false) });
+          return Promise.resolve({ timings: {} });
+        }),
+      }) as any);
+      await llmService.loadModel('/models/test.gguf');
+      return llmService.generateWithMaxTokens([{ id: '1', role: 'user', content: 'Summarise', timestamp: 0 }], 64);
+    }
+
+    it('asks for no thinking, so the cap goes to the answer', async () => {
+      expect(await sideJobOn(thinks => (thinks ? GEMMA_THOUGHT : 'The secret word is PELICAN.'))).toBe('The secret word is PELICAN.');
+    });
+
+    it('returns only the answer of a model that thinks anyway, and nothing when it never answered', async () => {
+      expect(await sideJobOn(() => `${GEMMA_THOUGHT}<channel|>none`)).toBe('none');
+      await llmService.unloadModel();
+      expect(await sideJobOn(() => GEMMA_THOUGHT)).toBe('');
+    });
+
     it('never releases the context under a completion that was still being set up', async () => {
       mockedRNFS.exists.mockResolvedValue(true);
       const events: string[] = [];
