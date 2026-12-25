@@ -4,7 +4,7 @@ import logger from '../utils/logger';
 // The status classification + DownloadEntry shape live in a PURE util so pure consumers can use
 // them without depending on this store (utils-stay-pure). Re-exported here for back-compat — every
 // existing `from '../stores/downloadStore'` importer of these keeps working unchanged.
-import { DownloadStatus, DownloadEntry, isActiveStatus } from '../utils/downloadStatus';
+import { DownloadStatus, DownloadEntry, isActiveStatus, isLetGoId } from '../utils/downloadStatus';
 import { sampleProgressRate } from '@offgrid/ui';
 import { downloadDropped, downloadEnded, downloadStarted } from '../services/analytics/analytics';
 import { modelRef } from '../services/analytics/values';
@@ -142,6 +142,8 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
         const failed = next.status === 'failed' && existing.status !== 'failed';
         merged = {
           ...existing,
+          ...(isLetGoId(next.downloadId) ? { downloadId: next.downloadId } : {}),
+          ...(isLetGoId(next.mmProjDownloadId) ? { mmProjDownloadId: next.mmProjDownloadId } : {}),
           totalBytes: next.totalBytes || existing.totalBytes,
           combinedTotalBytes: next.combinedTotalBytes || existing.combinedTotalBytes,
           metadataJson: next.metadataJson ?? existing.metadataJson,

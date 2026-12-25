@@ -211,4 +211,45 @@ describe('hydrateDownloadStore', () => {
     const entry = useDownloadStore.getState().downloads['author/big-model/model.gguf'];
     expect(entry.status).toBe('running');      // live native row wins — no false strand (no Android regression)
   });
+
+  // iPhone, 2026-12-25: TranslateGemma got the number an old Gemma entry still held, so Gemma showed
+  // its progress, and pausing TranslateGemma paused Gemma's row.
+  describe('when the interrupted download\'s number now belongs to another model', () => {
+    const old = { ...inflight, mmProjDownloadId: 'dl-sidecar', mmProjStatus: 'running' as const };
+    const live = {
+      ...inflight, modelId: 'author/other', modelKey: 'author/other/other.gguf', fileName: 'other.gguf',
+      bytesDownloaded: 10, createdAt: 2000,
+    };
+    const liveSidecar = {
+      downloadId: 'dl-sidecar', modelId: 'author/other', fileName: 'other-mmproj.gguf', modelType: 'text' as const,
+      status: 'running' as const, bytesDownloaded: 5, totalBytes: 100, createdAt: 2000,
+    };
+    const rowsShown = () => {
+      const { downloads } = useDownloadStore.getState();
+      return { old: downloads[old.modelKey], live: downloads[live.modelKey] };
+    };
+
+    it('gives progress and Pause to the live download', async () => {
+      await lastRunHad(old);
+      await relaunch([live, liveSidecar] as unknown as DownloadRow[]);
+      await hydrateDownloadStore();
+
+      useDownloadStore.getState().updateProgress(live.downloadId, 2_000_000_000, live.totalBytes);
+      useDownloadStore.getState().setStatus(live.downloadId, 'paused');
+
+      expect(rowsShown().live).toMatchObject({ status: 'paused', bytesDownloaded: 2_000_000_000 });
+      expect(rowsShown().old).toMatchObject({ status: 'failed', bytesDownloaded: old.bytesDownloaded });
+    });
+
+    it('does so too when the app only comes back to the front, and removing the old one leaves it alone', async () => {
+      await relaunch([live, liveSidecar] as unknown as DownloadRow[]);
+      useDownloadStore.getState().setAll([live, old] as unknown as Parameters<ReturnType<typeof useDownloadStore.getState>['setAll']>[0]);
+      await hydrateDownloadStore();
+      useDownloadStore.getState().remove(old.modelKey);
+
+      useDownloadStore.getState().updateProgress(live.downloadId, 3_000_000_000, live.totalBytes);
+
+      expect(rowsShown().live.bytesDownloaded).toBe(3_000_000_000);
+    });
+  });
 });

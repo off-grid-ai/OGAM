@@ -1,6 +1,7 @@
 import { backgroundDownloadService } from './backgroundDownloadService';
 import { useDownloadStore, DownloadEntry, DownloadStatus, ModelType, isActiveStatus } from '../stores/downloadStore';
 import { makeModelKey, ModelKey } from '../utils/modelKey';
+import { letGoId } from '../utils/downloadStatus';
 import { BackgroundDownloadStatus } from '../types';
 import { isMMProjFile } from './mmproj';
 import { loadActiveDownloads } from './activeDownloadPersistence';
@@ -85,10 +86,13 @@ function getParentRows(rows: NativeDownloadRow[], mmProjIds: Set<string>): Nativ
   );
 }
 
+const rowKey = (row: NativeDownloadRow): ModelKey =>
+  row.modelKey ?? makeModelKey(row.modelId ?? '', row.fileName);
+
 function getLatestRowsByKey(rows: NativeDownloadRow[]): Map<ModelKey, NativeDownloadRow> {
   const latestByKey = new Map<ModelKey, NativeDownloadRow>();
   for (const row of rows) {
-    const key: ModelKey = row.modelKey ?? makeModelKey(row.modelId ?? '', row.fileName);
+    const key = rowKey(row);
     const existing = latestByKey.get(key);
     if (!existing || (row.createdAt ?? 0) > (existing.createdAt ?? 0)) {
       latestByKey.set(key, row);
@@ -171,9 +175,28 @@ function isVideoPackRow(entry: DownloadEntry): boolean {
  * are separate native downloads), and Resume re-checks the files on disk (device
  * 2026-11-06: a paused Wan 2.1 FP16 vanished from Models and Downloads on every foreground).
  */
+/**
+ * A prior entry whose number now belongs to another model's download lets it go. iOS builds before
+ * takeDownloadId() numbered from 1 again after a relaunch, so an old Gemma entry took TranslateGemma's
+ * progress and its Pause (iPhone, 2026-12-25).
+ */
+function letGoOfReusedIds(prior: DownloadEntry, rows: NativeDownloadRow[]): DownloadEntry {
+  const row = rows.find(r => r.downloadId === prior.downloadId);
+  const reused = !!row && rowKey(row) !== prior.modelKey;
+  const mmProjRow = rows.find(r => r.downloadId === prior.mmProjDownloadId);
+  const mmProjReused = !!mmProjRow && mmProjRow.modelId !== prior.modelId;
+  if (!reused && !mmProjReused) return prior;
+  return {
+    ...prior,
+    ...(reused ? { downloadId: letGoId(prior.modelKey, 'model') } : {}),
+    ...(mmProjReused ? { mmProjDownloadId: letGoId(prior.modelKey, 'mmproj') } : {}),
+  };
+}
+
 function strandInterruptedEntries(
   hydratedKeys: Set<ModelKey>,
   persistedPrior: DownloadEntry[],
+  rows: NativeDownloadRow[],
 ): DownloadEntry[] {
   // Prior in-flight entries come from TWO sources, so an interrupted download is caught after a
   // FOREGROUND resume (in-memory store still populated) AND a cold app-kill (in-memory gone, only the
@@ -183,7 +206,8 @@ function strandInterruptedEntries(
   for (const e of Object.values(useDownloadStore.getState().downloads)) priors.set(e.modelKey, e);
 
   const stranded: DownloadEntry[] = [];
-  for (const prior of priors.values()) {
+  for (const known of priors.values()) {
+    const prior = letGoOfReusedIds(known, rows);
     if (hydratedKeys.has(prior.modelKey)) continue; // still has a live native row (Android WorkManager survives → never stranded)
     if (prior.status === 'failed' || (prior.status === 'paused' && isVideoPackRow(prior))) {
       stranded.push(prior);
@@ -244,7 +268,7 @@ export async function hydrateDownloadStore(): Promise<void> {
     }
   }
   const persistedPrior = await loadActiveDownloads();
-  entries.push(...strandInterruptedEntries(hydratedKeys, persistedPrior));
+  entries.push(...strandInterruptedEntries(hydratedKeys, persistedPrior, rows));
 
   useDownloadStore.getState().hydrate(entries);
 }
