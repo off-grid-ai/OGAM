@@ -55,7 +55,7 @@ async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
 
 describe('GPU fallback notice — a GPU-selected load that lands on CPU is visibly reported (device 18:57)', () => {
   it('shows a CPU-fallback notice in the conversation when the GPU init fails (details OFF)', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();
 
     // A live conversation exists (the user was chatting when they changed the backend, as on device).
@@ -74,7 +74,7 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
   }, 30000);
 
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();
 
     await h.send('hello', { text: 'Hi there.' });
