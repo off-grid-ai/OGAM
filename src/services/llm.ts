@@ -113,6 +113,7 @@ class LLMService {
         return Promise.resolve({ text: '', content: '', interrupted: true, tokens_predicted: 0 });
       }
       let resent = false;
+      let written: { tokens: number; content?: string; reasoning_content?: string } = { tokens: 0 };
       return ctx.completion(params as any, (data: any) => {
         // A Stop that landed while the native completion was starting was cleared by it: send it again.
         if (this.stopRequested && !resent) {
@@ -124,12 +125,17 @@ class LLMService {
             try { await ctx.stopCompletion(); } catch { /* the context is already gone: nothing to stop */ }
           })();
         }
+        if (data.token) written = { tokens: written.tokens + 1, content: data.content ?? written.content, reasoning_content: data.reasoning_content ?? written.reasoning_content };
         onToken?.(data);
       }).catch((error: any) => {
-        // The engine could not run the picture, or the GPU refuses all work after a failed step: nothing
-        // more comes from this context, so the next send loads the model again.
-        if (/failed to evaluate chunks|error state/i.test(String(error?.message ?? error))) this.contextUnusable = true;
-        throw error;
+        const message = String(error?.message ?? error);
+        const chipFailed = message.startsWith('RNLlama: context needs reload');
+        // Nothing more comes from this context, so the next send loads the model again.
+        if (chipFailed || /failed to evaluate chunks|error state/i.test(message)) this.contextUnusable = true;
+        if (!chipFailed || !written.tokens) throw error;
+        // Words are already on screen: they stay, as a reply that ended early.
+        logger.warn(`[LLM] The chip failed after ${written.tokens} tokens; keeping what was written`);
+        return { text: '', content: written.content, reasoning_content: written.reasoning_content, stopped_eos: false, interrupted: this.stopRequested, tokens_predicted: written.tokens };
       });
     };
     return new Proxy(ctx, {
