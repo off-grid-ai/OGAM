@@ -14,6 +14,7 @@ import { isOverridableMemoryError } from '../../services/modelLoadErrors';
 import { loadModelWithOverride, memoryRefusalAlert } from '../../services/loadModelWithOverride';
 import { smallerModelAction } from '../../services/smallerModelOffer';
 import { noteTurnNotGood } from '../../utils/sharePrompt';
+import { loadedWithOldSettings } from './pendingSettings';
 
 type SetState<T> = Dispatch<SetStateAction<T>>;
 
@@ -315,15 +316,16 @@ export async function ensureModelLoadedFn(
   const needsVisionRepair = !isLiteRTModel(activeModel)
     && !!activeModel.mmProjPath
     && !(llmService.getMultimodalSupport()?.vision);
+  const needsReload = needsVisionRepair || loadedWithOldSettings(activeModel);
   // ONE readiness predicate for both engines (engines.isModelReady); vision from the single rule.
-  if (isModelReady(activeModel) && !needsVisionRepair) {
+  if (isModelReady(activeModel) && !needsReload) {
     deps.setSupportsVision(loadedModelVision(activeModel));
     return { ok: true };
   }
   deps.setSupportsVision(loadedModelVision(activeModel)); // LiteRT: known from the flag pre-load
-  // The model is resident without its projector: a plain load returns at once ("already loaded"), so free
-  // it first (keeping the selection) and the load below starts it again with the projector.
-  if (needsVisionRepair && isModelReady(activeModel)) await activeModelService.unloadTextModel(true);
+  // A plain load of a resident model returns at once ("already loaded"), so free it first (keeping the
+  // selection) and the load below starts it again with its projector and the current settings.
+  if (needsReload && isModelReady(activeModel)) await activeModelService.unloadTextModel(true);
   const outcome = await initiateModelLoad(deps, activeModelService.getActiveModels().text.isLoading, onLoadedResume);
   if (!outcome.ok) return outcome;
   // Post-verify against native truth — catches a load that reported ok but left no resident model.

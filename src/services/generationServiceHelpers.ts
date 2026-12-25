@@ -152,7 +152,10 @@ function attachRanOn(meta: GenerationMeta): void {
     return;
   }
   const backend = meta.gpuBackend ?? (meta.gpu === false ? 'CPU' : undefined);
-  const ranOn = chatRanOn(isLiteRTActive(), useAppStore.getState().settings.inferenceBackend, backend);
+  // The plan the model was loaded with: a setting changed since then was never tried, so it did not fail.
+  const { settings, loadedSettings } = useAppStore.getState();
+  const planned = loadedSettings?.inferenceBackend ?? settings.inferenceBackend;
+  const ranOn = chatRanOn(isLiteRTActive(), planned, backend);
   if (ranOn) meta.engine = ranOn;
 }
 function buildBaseGenerationMeta(svc: any): GenerationMeta {

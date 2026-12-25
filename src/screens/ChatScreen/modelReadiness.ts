@@ -18,6 +18,7 @@
 import { AlertState, showAlert } from '../../components';
 import { isModelReady } from '../../services/engines';
 import logger from '../../utils/logger';
+import { loadedWithOldSettings } from './pendingSettings';
 // The error→reason heuristic and reason→copy live in a UI-free module (so the
 // service layer can reuse them without dragging the components barrel in). Re-export
 // for the many call sites that import them from here.
@@ -65,7 +66,8 @@ export async function ensureModelReady(deps: ReadinessDeps, onLoadedResume?: () 
   // ONE readiness predicate for BOTH engines (engines.isModelReady): LiteRT = engine loaded;
   // llama = the SELECTED model's path resident. The old llama fast-path skipped the isModelLoaded
   // check, so a path-set-but-not-resident desync generated against nothing — this closes that.
-  if (isModelReady(deps.activeModel)) { logger.log('[GEN-SM] ensureModelReady → already loaded'); return { ok: true }; }
+  // A setting changed since the load (GPU, NPU, context length) goes on to ensureModelLoaded, which reloads.
+  if (isModelReady(deps.activeModel) && !loadedWithOldSettings(deps.activeModel)) { logger.log('[GEN-SM] ensureModelReady → already loaded'); return { ok: true }; }
   // Thread onLoadedResume for BOTH engines. Without it, a "Load Anyway" force-loaded the model
   // but never resumed the turn (the user's message sat there and they had to hit resend).
   const outcome = await deps.ensureModelLoaded(onLoadedResume);

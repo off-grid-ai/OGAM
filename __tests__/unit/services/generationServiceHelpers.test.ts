@@ -116,6 +116,21 @@ describe('speed details — llama', () => {
     }));
     expect(answer.generationMeta.tokenCount).toBeGreaterThan(0);
   });
+
+  it('does not say the GPU failed when it was only picked after the model loaded on the CPU', async () => {
+    d = await launchGeneration();
+    d.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' });
+    await d.activeModelService.unloadTextModel(true);
+    await d.activeModelService.loadTextModel('m');
+    const { loadPhoneFacts } = require('../../../src/services/ogaiEngine');
+    await loadPhoneFacts();
+    d.useAppStore.getState().updateSettings({ inferenceBackend: 'opencl' });
+    d.boundary.llama!.scriptCompletion({ text: 'Hi there.' });
+
+    await d.generationService.generateResponse(d.conversationId, d.ask('hi'));
+
+    expect(d.answers()[0].generationMeta.engine).toMatchObject({ device: 'cpu', planned: { device: 'cpu' }, fallback_from: [] });
+  });
 });
 
 describe('speed details — LiteRT', () => {

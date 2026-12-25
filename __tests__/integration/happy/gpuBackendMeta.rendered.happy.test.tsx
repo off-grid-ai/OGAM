@@ -77,6 +77,30 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     expect(meta).not.toHaveTextContent(/\bCPU\b/);
   }, 120000); // reload can queue behind the broad push-hook journeys — allow for it under load
 
+  // Test Lab, S25 Ultra: GPU was picked after the model had loaded on the CPU, the banner was not tapped, and
+  // every reply ran on the CPU while its details said the GPU "did not take it". The GPU was never tried.
+  it('selecting OpenCL and just sending reloads the model first, and the reply runs on the GPU', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.enableGenerationDetailsViaUI();
+    h.render();
+    await h.send('first', { text: 'On the CPU.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/On the CPU\./)).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+
+    expect(h.view!.queryByTestId('reload-model-banner')).toBeNull();
+    const toggles = h.view!.getAllByTestId('generation-details-toggle');
+    await h.rtl.act(async () => { pressByWalkingUp(toggles[toggles.length - 1]); });
+    const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/);
+    expect(meta).not.toHaveTextContent(/did not take it/);
+  }, 120000);
+
   it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
