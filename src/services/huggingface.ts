@@ -18,7 +18,7 @@ import {
   searchHuggingFace,
   getModelFiles as listRepoFiles,
   getModelType,
-  isCompanionFile,
+  isNeverOffered,
   collapseSplitGgufParts,
   type HFSearchResult,
   type ModelFileVariant,
@@ -212,7 +212,7 @@ class HuggingFaceService {
         lfs?: { size: number };
       }> = await response.json();
       const allGguf = files.filter(
-        f => f.type === 'file' && f.path.endsWith('.gguf') && !isCompanionFile(f.path),
+        f => f.type === 'file' && f.path.endsWith('.gguf') && !isNeverOffered(f.path),
       );
       const mmProjFiles = allGguf.filter(f => this.isMMProjFile(f.path));
       const modelFiles = allGguf.filter(f => !this.isMMProjFile(f.path));
@@ -257,7 +257,7 @@ class HuggingFaceService {
       `${this.apiUrl}/models/${modelId}${revisionPath}`,
     );
     if (!result.siblings) return [];
-    const allGguf = result.siblings.filter(f => f.rfilename.endsWith('.gguf') && !isCompanionFile(f.rfilename));
+    const allGguf = result.siblings.filter(f => f.rfilename.endsWith('.gguf') && !isNeverOffered(f.rfilename));
     const mmProjFiles = allGguf.filter(f => this.isMMProjFile(f.rfilename));
     const modelFiles = allGguf.filter(f => !this.isMMProjFile(f.rfilename));
     const mmProjForMatch = mmProjFiles.map(f => ({
