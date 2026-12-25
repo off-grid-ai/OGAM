@@ -32,6 +32,11 @@ const SD_CPP_RAM_MULTIPLIER = 1.3;
  */
 const FLAGSHIP_8GEN2 = new Set([8550, 8650, 8735, 8750, 8845, 8850]);
 const FLAGSHIP_8GEN1 = new Set([8450, 8475]);
+// Hexagon NPU version of each Snapdragon the text engine (llama.rn ggml-hexagon) was run on. On v73 the
+// NPU's matrix unit gives wrong answers, so the text NPU starts at v75; a chip not listed here is not
+// offered the NPU until it has been checked.
+const HEXAGON_ARCH: Record<number, number> = { 7675: 73, 8550: 73, 8635: 73, 8650: 75, 8750: 79, 8850: 81 };
+const MIN_TEXT_NPU_ARCH = 75;
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   private cachedSoCInfo: SoCInfo | null = null;
@@ -505,8 +510,13 @@ class HardwareService {
   async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, opencl] = await Promise.all([this.getSoCInfo(), this.getOpenCLCapability()]);
-    // The engine ships no kernel for the 8 Gen 1 generation's NPU (v69) or older flagships.
-    return { hasNpu: HTP_ENABLED && soc.hasNPU && soc.qnnVariant !== '8gen1', hasGpu: opencl.supported };
+    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: opencl.supported };
+  }
+
+  private async getHexagonArch(): Promise<number | undefined> {
+    const match = /^SM(\d+)/.exec((await this.fetchSoCModel()).split('-')[0].toUpperCase());
+    return match ? HEXAGON_ARCH[Number.parseInt(match[1], 10)] : undefined;
   }
 
   async getOpenCLCapability(): Promise<{ supported: boolean; reason?: string }> {

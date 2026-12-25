@@ -1180,9 +1180,19 @@ describe('HardwareService', () => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
       (hardwareService as any).cachedOpenCLCapability = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
-      mockedDeviceInfo.getModel.mockReturnValue('Galaxy S23');
-      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue('SM8550') };
+      mockedDeviceInfo.getModel.mockReturnValue('Galaxy S24');
+      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue('SM8650') };
       expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: true, hasGpu: true });
+    });
+
+    it.each(['SM8550', 'SM8635'])('offers no NPU on %s (Hexagon v73: wrong answers on the NPU), GPU only', async (soc) => {
+      Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+      (hardwareService as any).cachedOpenCLCapability = null;
+      (hardwareService as any).cachedSoCInfo = null;
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getModel.mockReturnValue('Snapdragon phone');
+      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue(soc) };
+      expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: false, hasGpu: true });
     });
 
     it('has no acceleration on a Mali phone with no NPU', async () => {
