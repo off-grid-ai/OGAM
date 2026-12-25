@@ -42,20 +42,20 @@ import {
   toolLimitFinalAnswerInstruction,
   toolPromptChars,
   toolResultCharBudget,
-  DEFAULT_MAX_TOOL_CALLS,
   parseParamCount,
 } from '@offgrid/models';
 import type { ToolCallRecord } from '@offgrid/models';
 /** Tool calls for a tiny on-device model. It rarely stops by itself: on a phone, Llama 3.2 1B searched for
- *  over ten minutes on "what is a llama". A limit the person set is kept. */
+ *  over ten minutes on "what is a llama". The setting is a maximum and syncs between devices, so a high one
+ *  picked for a large model does not raise this; a lower one still applies. */
 const TINY_MODEL_MAX_TOOL_CALLS = 4;
 const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
 const currentMaxToolSteps = (remote = false): number => {
   const limit = normalizeMaxToolCalls(useAppStore.getState().settings.maxToolCalls);
-  if (remote || limit !== DEFAULT_MAX_TOOL_CALLS) return limit;
+  if (remote) return limit;
   const file = llmService.getLoadedModelPath()?.split('/').pop();
   const params = file ? parseParamCount(file) : null;
-  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS ? TINY_MODEL_MAX_TOOL_CALLS : limit;
+  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS ? Math.min(limit, TINY_MODEL_MAX_TOOL_CALLS) : limit;
 };
 // On-device: above this many tools, run a fast routing pass to pick the relevant ones
 // before generating (small models can't fit many schemas in context). Tunable.

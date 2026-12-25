@@ -207,8 +207,11 @@ describe('runToolLoop — tool calls allowed by model size (llama)', () => {
     expect(await sixSearches('Llama-3.2-3B-Instruct-Q4_0')).toBe(6);
   });
 
-  it('keeps a limit the person set, for a tiny model too', async () => {
-    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0', 5)).toBe(5);
+  it.each([
+    ['a limit of 100 synced from another device does not raise it (Nord 5)', 100, 4],
+    ['a lower limit still applies', 2, 2],
+  ])('for a tiny model, %s', async (_what, limit, searches) => {
+    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0', limit)).toBe(searches);
   });
 });
 
