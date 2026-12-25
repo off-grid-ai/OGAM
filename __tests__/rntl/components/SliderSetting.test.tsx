@@ -131,4 +131,39 @@ describe('SliderSetting', () => {
     fireEvent(getByTestId('temp-slider'), 'slidingComplete', 0.72);
     expect(onChange).toHaveBeenCalledWith(0.7);
   });
+
+  describe('with a screen reader', () => {
+    const act = (view: ReturnType<typeof render>, id: string, actionName: string) =>
+      fireEvent(view.getByTestId(id), 'accessibilityAction', { nativeEvent: { actionName } });
+
+    it('says the setting and its value, and saves each move', () => {
+      const onChange = jest.fn();
+      const view = render(<SliderSetting {...baseProps} onChange={onChange} />);
+      const row = view.getByTestId('temp-adjust');
+      expect(row.props.accessibilityLabel).toBe('Temperature');
+      expect(row.props.accessibilityValue).toEqual({ text: '0.70' });
+      act(view, 'temp-adjust', 'increment');
+      expect(onChange).toHaveBeenLastCalledWith(0.8);
+      act(view, 'temp-adjust', 'decrement');
+      expect(onChange).toHaveBeenLastCalledWith(0.6);
+    });
+
+    it('stops at the ends and ignores other actions', () => {
+      const onChange = jest.fn();
+      const view = render(<SliderSetting {...baseProps} value={2} onChange={onChange} />);
+      act(view, 'temp-adjust', 'activate');
+      expect(onChange).not.toHaveBeenCalled();
+      act(view, 'temp-adjust', 'increment');
+      expect(onChange).toHaveBeenLastCalledWith(2);
+    });
+
+    it('crosses a long range in about twenty moves', () => {
+      const onChange = jest.fn();
+      const view = render(
+        <SliderSetting {...baseProps} value={64} min={64} max={32768} step={64} onChange={onChange} />,
+      );
+      act(view, 'temp-adjust', 'increment');
+      expect(onChange).toHaveBeenLastCalledWith(1728);
+    });
+  });
 });
