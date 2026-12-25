@@ -261,13 +261,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
       />;
   };
 
-  return (
-    <View testID="model-detail-screen" style={styles.flex1}>
-      <ScreenHeader
-        title={selectedModel.name}
-        onBack={onBack}
-        testID="model-detail-header"
-      />
+  // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
+  const intro = (
+    <View style={styles.detailIntro}>
       <Card style={styles.modelInfoCard}>
         <View style={styles.authorRow}>
           {selectedModel.author !== 'Unknown' && <Text style={styles.modelAuthor}>{selectedModel.author}</Text>}
@@ -307,28 +303,41 @@ const ModelDetailView: React.FC<DetailProps> = ({
         </Card>
       )}
       <Text style={styles.sectionTitle}>Sizes</Text>
-      {isLoadingFiles ? (
-        <View style={styles.loadingContainer}><LoadingDots color={colors.primary} size={8} /></View>
-      ) : (
-        <FlatList
-          {...LIST_CLIPPING_PROPS}
-          data={showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file)}
-          renderItem={renderFileItem}
-          keyExtractor={item => item.name}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={filesUnreachable ? (
-            <Card style={styles.emptyCard}>
-              <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
-              <Button title="Try again" variant="secondary" onPress={() => handleSelectModel(selectedModel)} testID="model-files-retry" />
-            </Card>
-          ) : <Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>}
-          ListFooterComponent={selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
-            <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
-              <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
-            </TouchableOpacity>
-          ) : null}
-        />
-      )}
+    </View>
+  );
+
+  const shownFiles = showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file);
+  const noFiles = filesUnreachable ? (
+    <Card style={styles.emptyCard}>
+      <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
+      <Button title="Try again" variant="secondary" onPress={() => handleSelectModel(selectedModel)} testID="model-files-retry" />
+    </Card>
+  ) : <Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>;
+  const emptyList = isLoadingFiles
+    ? <View style={styles.loadingContainer}><LoadingDots color={colors.primary} size={8} /></View>
+    : noFiles;
+
+  return (
+    <View testID="model-detail-screen" style={styles.flex1}>
+      <ScreenHeader
+        title={selectedModel.name}
+        onBack={onBack}
+        testID="model-detail-header"
+      />
+      <FlatList
+        {...LIST_CLIPPING_PROPS}
+        ListHeaderComponent={intro}
+        data={isLoadingFiles ? [] : shownFiles}
+        renderItem={renderFileItem}
+        keyExtractor={item => item.name}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={emptyList}
+        ListFooterComponent={!isLoadingFiles && selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
+          <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
+            <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
+          </TouchableOpacity>
+        ) : null}
+      />
       {/* The Models screen shows this view's alerts; a second CustomAlert here opened every alert twice. */}
     </View>
   );

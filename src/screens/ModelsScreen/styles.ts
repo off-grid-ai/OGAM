@@ -55,6 +55,8 @@ const createBaseStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   loadingText: { ...TYPOGRAPHY.body, color: colors.textSecondary },
   // Top padding keeps the first card off the list's clip edge, under the search row.
   listContent: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.sm, paddingBottom: SPACING.xxl },
+  // The list's own padding is taken back: the cards inside bring theirs.
+  detailIntro: { marginHorizontal: -SPACING.xl, marginTop: -SPACING.sm, marginBottom: SPACING.sm },
   // Wide: a model tile in the grid, a card of its own.
   modelTile: { borderRadius: RADIUS.lg },
   tileCell: { paddingHorizontal: SPACING.xs },
