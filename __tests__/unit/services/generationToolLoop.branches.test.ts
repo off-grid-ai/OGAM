@@ -179,6 +179,45 @@ describe('runToolLoop — Gemma text tool calls (llama)', () => {
 });
 
 // ===========================================================================
+// A llama model's tool call written as bare JSON (seen on a Nord 5 with Llama 3.2 1B, OGAM #522)
+// ===========================================================================
+describe('runToolLoop — bare JSON tool calls (llama)', () => {
+  beforeEach(async () => {
+    d = await launchGeneration();
+    search = installWebSearchFake();
+  });
+
+  it.each([
+    ['nested', '{\n"type": "function",\n"function": {\n"name": "web_search",\n"parameters": {\n"query": "llama"\n}\n}\n}'],
+    ['flat', '{"name": "web_search", "parameters": {"query": "llama"}}'],
+  ])('runs a %s call instead of showing it, and answers', async (_shape, text) => {
+    d.boundary.llama!.scriptCompletions([{ text }, { text: 'Final.' }]);
+
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+
+    expect(search!.queries).toEqual(['llama']);
+    expect(answer).toBe('Final.');
+    const saved = d.useChatStore.getState().getConversationMessages(d.conversationId);
+    expect(saved.some((m: Message) => m.role === 'assistant' && m.toolCalls?.[0]?.name === 'web_search')).toBe(true);
+    expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
+  });
+
+  it.each([
+    ['a tool that was not offered', '{"name": "launch_rocket", "parameters": {}}'],
+    ['JSON the person asked for', '{"name": "Ada", "age": 36}'],
+    ['JSON with no name', '{"colour": "green"}'],
+    ['braces that are not JSON', '{ not json at all }'],
+  ])('shows %s as the answer', async (_what, text) => {
+    d.boundary.llama!.scriptCompletions([{ text }]);
+
+    const { finals } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'], onStream: undefined });
+
+    expect(search!.queries).toEqual([]);
+    expect(finals).toEqual([text]);
+  });
+});
+
+// ===========================================================================
 // buildLiteRTHistory
 // ===========================================================================
 describe('buildLiteRTHistory', () => {

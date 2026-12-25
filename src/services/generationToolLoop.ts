@@ -1305,10 +1305,34 @@ function containsToolCallMarkup(text: string): boolean {
   );
 }
 
+/**
+ * A whole reply that is one JSON call to a tool offered this turn, with no markup around it (Llama 3.2 1B
+ * writes `{"type":"function","function":{"name":…,"parameters":{…}}}`). Any other JSON is the answer.
+ */
+function parseBareJsonToolCall(text: string, offered: ReadonlySet<string>): ToolCall | null {
+  const body = text.trim();
+  if (!body.startsWith('{') || !body.endsWith('}')) return null;
+  try {
+    const parsed = parseJsonLenient(body);
+    const inner = parsed?.function;
+    const call = parseToolCallBody(
+      inner && typeof inner === 'object' ? JSON.stringify(inner) : body,
+      0,
+    );
+    return call && offered.has(call.name) ? call : null;
+  } catch {
+    return null;
+  }
+}
+
 /** If no structured tool calls, try parsing tool-call markup (<tool_call>, <invoke>, namespaced
  *  wrappers, <function_call>) or Gemma's native format from text. Also collects tool calls from
  *  any registered extensions and strips their syntax from display text. */
-function resolveToolCalls(fullResponse: string, toolCalls: ToolCall[]) {
+function resolveToolCalls(
+  fullResponse: string,
+  toolCalls: ToolCall[],
+  offered: ReadonlySet<string> = new Set(),
+) {
   let effectiveToolCalls: ToolCall[] =
     toolCalls.length > 0 ? [...toolCalls] : [];
   let displayResponse = fullResponse;
@@ -1334,6 +1358,12 @@ function resolveToolCalls(fullResponse: string, toolCalls: ToolCall[]) {
       if (parsed.toolCalls.length > 0) {
         effectiveToolCalls = parsed.toolCalls;
         displayResponse = parsed.cleanText;
+      }
+    } else {
+      const call = parseBareJsonToolCall(fullResponse, offered);
+      if (call) {
+        effectiveToolCalls = [call];
+        displayResponse = '';
       }
     }
   }
@@ -1609,6 +1639,9 @@ export async function runToolLoop(
   const guard = newToolCallGuard();
   let totalToolCalls = 0;
   let compactionRetries = 0;
+  const offeredNames = new Set<string>(
+    effectiveSchemas.map((schema: any) => schema?.function?.name).filter(Boolean),
+  );
   const state: ToolLoopState = {
     firstTokenFired: false,
     thinkingDoneFired: false,
@@ -1752,7 +1785,10 @@ export async function runToolLoop(
     const { effectiveToolCalls, displayResponse } = resolveToolCalls(
       fullResponse,
       toolCalls,
+      offeredNames,
     );
+    // Calls read out of the text: what streamed was the call itself, so it is not kept as words.
+    if (toolCalls.length === 0 && effectiveToolCalls.length > 0) state.streamedContent = '';
     const cappedToolCalls = callsWithinToolBudget(
       effectiveToolCalls,
       totalToolCalls,
