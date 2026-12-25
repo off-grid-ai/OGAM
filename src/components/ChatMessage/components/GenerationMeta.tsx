@@ -60,7 +60,12 @@ function whereItRan(meta: NonNullable<Message['generationMeta']>): string | unde
   if (ran?.device === 'unknown') return `ran with ${RUNTIME_NAMES[ran.runtime] ?? ran.runtime}, chip not reported`;
   const onGpu = ran ? deviceWord(ran.device) === 'GPU' : meta.gpu ?? Boolean(meta.gpuBackend);
   const detail = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
-  if (ran) return `ran on the ${deviceWord(ran.device)}${detail}`;
+  if (ran) {
+    // A GPU or NPU hands the processor each step its driver can't build; under half a percent is not worth a word.
+    const processor = deviceWord(ran.device) === 'CPU' ? 0 : Math.round((ran.processor_share ?? 0) * 100);
+    const shared = processor > 0 ? `, with ${processor}% of the work on the CPU` : '';
+    return `ran on the ${deviceWord(ran.device)}${detail}${shared}`;
+  }
   if (meta.gpu === undefined && !meta.gpuBackend) return undefined;
   return `ran on the ${onGpu ? 'GPU' : 'CPU'}${detail}`;
 }

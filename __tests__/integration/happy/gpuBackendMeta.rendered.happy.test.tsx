@@ -101,6 +101,38 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     expect(meta).not.toHaveTextContent(/did not take it/);
   }, 120000);
 
+  // Galaxy S24: the engine moves steps the GPU driver can't build to the CPU, while the label still said only GPU.
+  it.each([
+    { work: 'none beside it', beside: false, processorSteps: 12, says: /an on the GPU \(OpenCL\), with 12% of the work on the CPU( · |$)/ },
+    { work: 'every step on the GPU', beside: false, processorSteps: 0, says: /an on the GPU \(OpenCL\)( · |$)/ },
+    { work: 'a document search beside it, so the counts are mixed', beside: true, processorSteps: 12, says: /an on the GPU \(OpenCL\)( · |$)/ },
+  ])('says what the CPU did of a GPU reply ($work)', async ({ beside, processorSteps, says }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.enableGenerationDetailsViaUI();
+    h.render();
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    // The engine's counts since the app started, which grow as each completion runs.
+    const llama = require('llama.rn');
+    const completions = () => h.boundary.llama!.calls.completion.length;
+    llama.getBackendDevicesInfo = jest.fn(async () => [
+      { deviceName: 'GPUOpenCL', type: 'gpu', ops: 500 + completions() * (100 - processorSteps) },
+      { deviceName: 'CPU', type: 'cpu', ops: 9000 + completions() * processorSteps },
+    ]);
+    let searchEnds = () => {};
+    if (beside) {
+      const { besideReplies } = require('../../../src/services/replySteps');
+      besideReplies(() => new Promise<void>(resolve => { searchEnds = resolve; }));
+    }
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+    searchEnds();
+
+    await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
+    expect(await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'))).toHaveTextContent(says);
+  }, 120000);
+
   it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();

@@ -156,7 +156,9 @@ function attachRanOn(meta: GenerationMeta): void {
   const { settings, loadedSettings } = useAppStore.getState();
   const planned = loadedSettings?.inferenceBackend ?? settings.inferenceBackend;
   const ranOn = chatRanOn(isLiteRTActive(), planned, backend);
-  if (ranOn) meta.engine = ranOn;
+  if (!ranOn) return;
+  const share = isLiteRTActive() ? undefined : llmService.getPerformanceStats().lastProcessorShare;
+  meta.engine = share === undefined ? ranOn : { ...ranOn, processor_share: share };
 }
 function buildBaseGenerationMeta(svc: any): GenerationMeta {
   if (svc.isUsingRemoteProvider()) {

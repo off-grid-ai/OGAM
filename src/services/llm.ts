@@ -32,6 +32,7 @@ import { copiedLoadEnded, copiedLoadStarted, startsInLowMemory } from './lowMemo
 import { acceleratorLoadEnded, acceleratorLoadStarted, crashedOnAccelerator } from './acceleratorCrashes';
 import type { StreamToken } from './llmStreamTypes';
 import { loadPhoneFacts } from './ogaiEngine';
+import { startReplySteps } from './replySteps';
 export type { StreamToken };
 type StreamCallback = (data: StreamToken) => void;
 type CompleteCallback = (result: { content: string; reasoningContent: string }) => void;
@@ -93,6 +94,8 @@ class LLMService {
   /** GPU layers the user's settings asked for at load time (pre device-cap/backend resolution).
    *  >0 with activeGpuLayers 0 means the load silently downgraded to CPU — the fallback-notice verdict. */
   private requestedGpuLayers: number = 0;
+  /** The part of the last completion's heavy steps the processor ran, when a GPU or NPU was in use. */
+  private processorShare: number | undefined;
   private sessionCacheDir: string = `${RNFS.CachesDirectoryPath}/llm-sessions`;
   /** Serializes loadModel / unloadModel / reloadWithSettings to prevent concurrent native context init. */
   private contextMutexPromise: Promise<void> = Promise.resolve();
@@ -113,14 +116,16 @@ class LLMService {
   /** The loaded context, or an error when there is none or it is being released. */
   /** The context with a completion that honours a Stop asked for before it started, or as it starts. */
   private stopAware(ctx: LlamaContext): LlamaContext {
-    const complete = (params: unknown, onToken?: (data: any) => void) => {
+    const complete = async (params: unknown, onToken?: (data: any) => void) => {
+      this.processorShare = undefined;
+      const stepsEnd = this.gpuEnabled ? await startReplySteps() : undefined;
       if (this.stopRequested) {
         logger.log('[LLM] Stop arrived before the completion started; not starting it');
-        return Promise.resolve({ text: '', content: '', interrupted: true, tokens_predicted: 0 });
+        return { text: '', content: '', interrupted: true, tokens_predicted: 0 };
       }
       let resent = false;
       let written: { tokens: number; content?: string; reasoning_content?: string } = { tokens: 0 };
-      return ctx.completion(params as any, (data: any) => {
+      const result = await ctx.completion(params as any, (data: any) => {
         // A Stop that landed while the native completion was starting was cleared by it: send it again.
         if (this.stopRequested && !resent) {
           resent = true;
@@ -143,6 +148,8 @@ class LLMService {
         logger.warn(`[LLM] The chip failed after ${written.tokens} tokens; keeping what was written`);
         return { text: '', content: written.content, reasoning_content: written.reasoning_content, stopped_eos: false, interrupted: this.stopRequested, tokens_predicted: written.tokens };
       });
+      this.processorShare = await stepsEnd?.();
+      return result;
     };
     return new Proxy(ctx, {
       get: (target, key) => {
@@ -464,13 +471,13 @@ class LLMService {
    * Read WHY a completion stopped — the ONE place every llama path records it. A reply that ended
    * early marks the context unusable, so the next send reloads the model instead of getting nothing.
    */
-  private recordCompletionEnd(cr: CompletionEndFields | null | undefined): Pick<LLMPerformanceStats, 'lastTruncated' | 'lastEndedEarly'> {
+  private recordCompletionEnd(cr: CompletionEndFields | null | undefined): Pick<LLMPerformanceStats, 'lastTruncated' | 'lastEndedEarly' | 'lastProcessorShare'> {
     const end = completionEnd(cr, this.currentSettings.contextLength);
     if (end === 'ended-early') {
       logger.warn(`[LLM] Completion ended early (no EOS/stop/cap/interrupt): ${JSON.stringify({ model: this.currentModelPath, predicted: cr?.tokens_predicted, evaluated: cr?.tokens_evaluated })} — context marked for reload`);
       this.contextUnusable = true;
     }
-    return { lastTruncated: end === 'token-limit', lastEndedEarly: end === 'ended-early' };
+    return { lastTruncated: end === 'token-limit', lastEndedEarly: end === 'ended-early', lastProcessorShare: this.processorShare };
   }
   getLoadedModelPath(): string | null { return this.currentModelPath; }
   /** Billions of parameters, as the engine counts them. Null when it does not say. */

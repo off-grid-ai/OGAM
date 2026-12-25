@@ -6,6 +6,7 @@ import RNFS from 'react-native-fs';
 import logger from '../../utils/logger';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents/store';
 import { modelResidencyManager } from '../modelResidency';
+import { besideReplies } from '../replySteps';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from '../llmNativeLog';
 import { remoteMediaRuntime } from '../remoteMediaRuntime';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
@@ -364,7 +365,7 @@ class EmbeddingService {
     if (this.remote) return (await this.embedRemote(this.remote, [text], signal))[0];
     if (!this.context) throw new Error('Embedding model not loaded. Call load() first.');
     try {
-      const result = await (this.context as any).embedding(text);
+      const result = await besideReplies<any>(() => (this.context as any).embedding(text));
       // [WIRE] embedding dim + a sample (not the whole vector) so fixtures match the real model's dimensionality.
       logger.log(`[WIRE-EMBED] ${JSON.stringify({ dim: result?.embedding?.length, sample: result?.embedding?.slice?.(0, 8) })}`);
       const vector: unknown = result.embedding;
