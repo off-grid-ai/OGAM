@@ -197,6 +197,8 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
       >
         <Slider
           testID={testID ? `${testID}-slider` : undefined}
+          // Android would stop on this one too, with no name. The labelled control around it is the one to read.
+          importantForAccessibility="no"
           style={[styles.slider, compact && styles.compactSlider]}
           minimumValue={min}
           maximumValue={max}

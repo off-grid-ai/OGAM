@@ -142,6 +142,8 @@ describe('SliderSetting', () => {
       const row = view.getByTestId('temp-adjust');
       expect(row.props.accessibilityLabel).toBe('Temperature');
       expect(row.props.accessibilityValue).toEqual({ text: '0.70' });
+      // Android's TalkBack would stop on the bare slider too, with no name.
+      expect(view.getByTestId('temp-slider').props.importantForAccessibility).toBe('no');
       act(view, 'temp-adjust', 'increment');
       expect(onChange).toHaveBeenLastCalledWith(0.8);
       act(view, 'temp-adjust', 'decrement');
