@@ -293,18 +293,17 @@ jobs:
         with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
       - uses: actions/download-artifact@v4
         with: { name: uat-android, path: android/app/build/outputs }
-      # Play Store upload is switched off for now (Ali, 2026-12-14). Uncomment to upload to Play again.
-      # - name: Decode the Play key
-      #   run: |
-      #     # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both.
-      #     echo "${{ secrets.PLAY_STORE_JSON_KEY }}" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
-      #       || printf '%s' '${{ secrets.PLAY_STORE_JSON_KEY }}' > "$RUNNER_TEMP/play-key.json"
-      #     git checkout -- .bundle/config Gemfile.lock 2>/dev/null || true
-      #     git status --porcelain
-      # - name: Upload to Play (scripts/uat.sh --upload-only --android)
-      #   env:
-      #     PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
-      #   run: bash scripts/uat.sh --upload-only --android
+      - name: Decode the Play key
+        run: |
+          # PLAY_STORE_JSON_KEY may be stored raw-JSON or base64 — handle both.
+          echo "${{ secrets.PLAY_STORE_JSON_KEY }}" | base64 --decode > "$RUNNER_TEMP/play-key.json" \
+            || printf '%s' '${{ secrets.PLAY_STORE_JSON_KEY }}' > "$RUNNER_TEMP/play-key.json"
+          git checkout -- .bundle/config Gemfile.lock 2>/dev/null || true
+          git status --porcelain
+      - name: Upload to Play (scripts/uat.sh --upload-only --android)
+        env:
+          PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
+        run: bash scripts/uat.sh --upload-only --android
 
   upload-ios:
     needs: [plan, build-android, build-ios]

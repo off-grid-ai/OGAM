@@ -306,15 +306,10 @@ if stage upload; then
   [ "$DO_IOS" = 0 ] || [ -f build/OffgridMobile.ipa ] || error "IPA not found: run --build-only first"
 fi
 if stage all upload; then
-# Betas never go to the Play Store (Ali, 2026-12-15). The Play upload below is commented out on purpose
-# and must stay that way: the APK and AAB ride the GitHub prerelease only. uat-dev.yml's Play step is
-# commented out too.
+# A failed Play upload stops the beta, so a run never reports success for a build Play did not get.
 if [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
-  info "Android → no Play upload (switched off). The APK and AAB go on the GitHub prerelease."
-  # if ! bundle exec fastlane android upload_beta; then
-  #   [ "${PLAY_UPLOAD_REQUIRED:-0}" = 1 ] && error "Play upload failed."
-  #   warn "Play upload failed. The APK and AAB still go on the GitHub prerelease."
-  # fi
+  info "Android → Play internal testing (AAB)…"
+  bundle exec fastlane android upload_beta
 fi
 if [ "$DO_IOS" = 1 ];     then info "iOS → TestFlight external…";     bundle exec fastlane ios upload_beta;     fi
 fi
