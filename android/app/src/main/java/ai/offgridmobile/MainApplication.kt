@@ -1,7 +1,7 @@
 package ai.offgridmobile
 
 import android.app.Application
-import android.content.Context
+import android.content.res.Resources
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -30,9 +30,9 @@ import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
 
-  override fun attachBaseContext(base: Context) {
-    super.attachBaseContext(UiScale.wrap(base))
-  }
+  // Every read, because Android resets the metrics when the configuration changes.
+  override fun getResources(): Resources =
+    super.getResources().also { UiScale.applyTo(it, baseContext) }
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(

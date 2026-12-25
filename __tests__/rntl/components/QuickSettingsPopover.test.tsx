@@ -10,6 +10,7 @@
  */
 
 import React from 'react';
+import { Dimensions, StyleSheet } from 'react-native';
 import { render, fireEvent, within } from '@testing-library/react-native';
 import { QuickSettingsPopover } from '../../../src/components/ChatInput/Popovers';
 import { useAppStore } from '../../../src/stores';
@@ -91,5 +92,20 @@ describe('QuickSettingsPopover', () => {
     );
     fireEvent.press(getByTestId('quick-pro-tools'));
     expect(onMcpPress).toHaveBeenCalledTimes(1);
+  });
+
+  // The Nord 5 lays out 360 wide; the gear's right edge sits at 290.
+  it.each([
+    ['at the gear', 70],
+    ['pulled in, for a control too far left to open beside', 200],
+  ])('stays wholly on a 360-wide screen: %s', (_where, anchorX) => {
+    const width = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 360, height: 793, scale: 3, fontScale: 1 });
+    const { getByTestId } = render(<QuickSettingsPopover {...baseProps} anchorX={anchorX} />);
+    let view = getByTestId('quick-pro-tools').parent;
+    while (view && StyleSheet.flatten(view.props.style)?.right === undefined) view = view.parent;
+    const menu = StyleSheet.flatten(view?.props.style);
+    expect(360 - menu.right - menu.width).toBeGreaterThanOrEqual(8);
+    expect(menu.right).toBeGreaterThanOrEqual(8);
+    width.mockRestore();
   });
 });
