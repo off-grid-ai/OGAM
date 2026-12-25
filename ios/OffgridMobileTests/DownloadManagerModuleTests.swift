@@ -82,6 +82,17 @@ final class DownloadManagerModuleTests: XCTestCase {
     waitForExpectations(timeout: 2)
   }
 
+  // MARK: takeDownloadId
+
+  /// Finished downloads are forgotten, so after a relaunch the numbers began at 1 again and a new
+  /// download took an old one's (iPhone, 2026-12-25).
+  func testANumberIsNotUsedAgainAfterARelaunch() {
+    let before = Int64(module.takeDownloadId())!
+    module = DownloadManagerModule()
+    waitForRestore(module)
+    XCTAssertGreaterThan(Int64(module.takeDownloadId())!, before)
+  }
+
   // MARK: getDownloadProgress — unknown id
 
   func testGetDownloadProgressRejectsUnknownId() {

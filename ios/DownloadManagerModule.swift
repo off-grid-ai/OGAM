@@ -247,6 +247,9 @@ class DownloadManagerModule: RCTEventEmitter {
   let queue = DispatchQueue(label: "ai.offgridmobile.downloadmanager", attributes: .concurrent)
   var hasListeners = false
   private let storageKey = "ai.offgridmobile.downloadmanager.state.v1"
+  /// The last number given to a download. Kept apart from the downloads, which are forgotten once
+  /// saved: a number used again after a relaunch gives one model's progress to another.
+  private static let lastIdKey = "ai.offgridmobile.downloadmanager.lastId.v1"
 
   // MARK: - Backup Exclusion
 
@@ -626,8 +629,20 @@ class DownloadManagerModule: RCTEventEmitter {
     }
   }
 
+  /// A number no download on this phone has had before.
+  func takeDownloadId() -> String {
+    queue.sync(flags: .barrier) {
+      let id = nextDownloadId
+      nextDownloadId += 1
+      UserDefaults.standard.set(Int(id), forKey: DownloadManagerModule.lastIdKey)
+      return String(id)
+    }
+  }
+
   private func loadPersistedState() {
     queue.sync(flags: .barrier) {
+      let lastId = Int64(UserDefaults.standard.integer(forKey: DownloadManagerModule.lastIdKey))
+      nextDownloadId = max(lastId + 1, nextDownloadId)
       guard let data = UserDefaults.standard.data(forKey: storageKey) else { return }
       do {
         let payload = try JSONDecoder().decode([PersistedDownloadInfo].self, from: data)
@@ -811,11 +826,7 @@ extension DownloadManagerModule {
     let modelType = (params["modelType"] as? String) ?? "text"
     let combinedTotalBytes = (params["combinedTotalBytes"] as? NSNumber)?.int64Value ?? 0
     let metadataJson = params["metadataJson"] as? String
-    let downloadId = queue.sync(flags: .barrier) { () -> String in
-      let id = String(nextDownloadId)
-      nextDownloadId += 1
-      return id
-    }
+    let downloadId = takeDownloadId()
 
     NSLog("[DownloadManager] Starting download #%@: url=%@, fileName=%@, modelId=%@, totalBytes=%lld, modelType=%@",
           downloadId, urlString, fileName, modelId, totalBytes, modelType)
@@ -890,11 +901,7 @@ extension DownloadManagerModule {
     }
 
     let totalBytes = (params["totalBytes"] as? NSNumber)?.int64Value ?? 0
-    let downloadId = queue.sync(flags: .barrier) { () -> String in
-      let id = String(nextDownloadId)
-      nextDownloadId += 1
-      return id
-    }
+    let downloadId = takeDownloadId()
 
     NSLog("[DownloadManager] Starting multi-file download #%@: %d files, totalBytes=%lld, dest=%@",
           downloadId, filesArray.count, totalBytes, destinationDir)
