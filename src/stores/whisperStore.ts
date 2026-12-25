@@ -1,13 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { whisperService } from '../services/whisperService';
-import { transcriptionResidentSizeMB } from '../services/whisperModels';
+import { languagesForTranscriptionModel, transcriptionResidentSizeMB } from '../services/whisperModels';
 import { modelResidencyManager } from '../services/modelResidency';
 import logger from '../utils/logger';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
 import { resolveLocale } from '@offgrid/i18n';
-import { transcriptionLanguageFor, transcriptionLanguages } from '@offgrid/speech';
-import { isQwenAsrModelId } from '../services/qwenAsrModel';
+import { transcriptionLanguageFor } from '@offgrid/speech';
 import { useLocaleStore } from './localeStore';
 import { systemLanguages } from '../i18n/appLanguage';
 
@@ -73,10 +72,6 @@ type PersistedWhisperState = Pick<WhisperState, 'downloadedModelId' | 'transcrip
 
 /** The app language: the Settings → Language pick, else the phone's language, else English. */
 const appLanguageCode = (): string => resolveLocale(systemLanguages(), useLocaleStore.getState().picked).code;
-
-/** The languages the model accepts as a hint. */
-const modelLanguages = (modelId: string | null) =>
-  transcriptionLanguages(isQwenAsrModelId(modelId) ? 'qwen3-asr' : 'whisper', modelId);
 
 type SetState = (partial: Partial<WhisperState> | ((s: WhisperState) => Partial<WhisperState>)) => void;
 
@@ -185,6 +180,12 @@ export const useWhisperStore = create<WhisperState>()(
           // ensureWhisperForTranscription in ChatInput/Voice) — we do not override
           // the sidecar rule here.
           const loaded = await modelResidencyManager.runExclusive('load:whisper', async () => {
+            if (sizeMB === 0) {
+              // The phone's own recognizer holds none of our memory: nothing has to make room.
+              await whisperService.loadModel(modelPath);
+              modelResidencyManager.release('whisper');
+              return true;
+            }
             const { fits } = await modelResidencyManager.makeRoomFor({ key: 'whisper', type: 'whisper', sizeMB });
             if (!fits) {
               logger.log('[Whisper] Skipping load — no room alongside the active model (single-model rule)');
@@ -307,7 +308,7 @@ export const useWhisperStore = create<WhisperState>()(
         const picked = transcriptionLanguagePicked ?? transcriptionLanguage !== 'en';
         const next = transcriptionLanguageFor(
           appLanguageCode(),
-          modelLanguages(downloadedModelId),
+          languagesForTranscriptionModel(downloadedModelId),
           picked ? transcriptionLanguage : null,
         );
         // Record whether it was a pick. Left unset, a language that only followed the app (German) read as

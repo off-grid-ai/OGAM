@@ -21,6 +21,33 @@ private func makeTempDirectory() -> URL {
   return url
 }
 
+final class HeardSpeechTests: XCTestCase {
+  func testKeepsWhatWasSaidBeforeEachPause() {
+    var heard = HeardSpeech()
+    heard.add("Call the", from: 0, finished: false)
+    heard.add("Call the dentist.", from: 0.4, finished: true)
+    heard.add("We need", from: 0, finished: false)
+    heard.add("We need milk.", from: 5.1, finished: true)
+    heard.add("Send the slides.", from: 9.8, finished: true)
+    XCTAssertEqual(heard.text, "Call the dentist. We need milk. Send the slides.")
+  }
+
+  func testDoesNotRepeatWordsWhenEachResultHoldsEverythingSoFar() {
+    var heard = HeardSpeech()
+    heard.add("call the dentist", from: 0.4, finished: true)
+    heard.add("Call the dentist. We need milk.", from: 0.4, finished: true)
+    heard.add("Call the dentist. We need milk.", from: 0.4, finished: true)
+    XCTAssertEqual(heard.text, "Call the dentist. We need milk.")
+  }
+
+  func testKeepsTheLastWordsWhenTheRecognizerStopsBeforeFinishingThem() {
+    var heard = HeardSpeech()
+    heard.add("Call the dentist.", from: 0.4, finished: true)
+    heard.add("We need milk", from: 0, finished: false)
+    XCTAssertEqual(heard.text, "Call the dentist. We need milk")
+  }
+}
+
 final class MetroBundleResolutionTests: XCTestCase {
   func testConfiguredMetroHostWinsAndPreservesItsPort() {
     let endpoint = ReactNativeDelegate.resolveMetroHostAndPort(

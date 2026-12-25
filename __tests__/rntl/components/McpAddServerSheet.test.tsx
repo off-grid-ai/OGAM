@@ -100,6 +100,25 @@ maybe('McpAddServerSheet', () => {
     expect(props.onAddedPreset).toHaveBeenCalledWith(servers[0].id);
   });
 
+  it('says what Right Suite does before you add it, and adds it from there', () => {
+    const props = baseProps();
+    const { getByTestId, getByText, queryByText } = render(<McpAddServerSheet {...props} />);
+
+    fireEvent.press(getByTestId('mcp-preset-about-right-suite'));
+    expect(getByText('Find where a landing page loses people')).toBeTruthy();
+    expect(getByText(/one free test/)).toBeTruthy();
+    expect(useMcpStore.getState().servers).toHaveLength(0);
+
+    fireEvent.press(getByTestId('mcp-preset-about-back'));
+    expect(queryByText('Find where a landing page loses people')).toBeNull();
+
+    fireEvent.press(getByTestId('mcp-preset-about-right-suite'));
+    fireEvent.press(getByTestId('mcp-preset-about-add'));
+    const servers = useMcpStore.getState().servers;
+    expect(servers[0]).toMatchObject({ name: 'Right Suite', authMode: 'oauth' });
+    expect(props.onAddedPreset).toHaveBeenCalledWith(servers[0].id);
+  });
+
   it('opens the form for Slack instead of connecting, since Slack needs your own app', () => {
     const props = baseProps();
     const { getByTestId } = render(<McpAddServerSheet {...props} />);

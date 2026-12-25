@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
-import { transcriptionLanguages } from '@offgrid/speech';
 import { useWhisperStore } from '../stores/whisperStore';
 import { SettingsOptionSelect } from './SettingsOptionSelect';
 import { callHook, HOOKS } from '../bootstrap/hookRegistry';
-import { isQwenAsrModelId } from '../services/qwenAsrModel';
+import { languagesForTranscriptionModel } from '../services/whisperModels';
 
 interface TranscriptionLanguageSelectProps {
   testID?: string;
@@ -18,7 +17,7 @@ export const TranscriptionLanguageSelect: React.FC<TranscriptionLanguageSelectPr
   const setLanguage = useWhisperStore((state) => state.setTranscriptionLanguage);
   const syncLanguage = useWhisperStore((state) => state.syncTranscriptionLanguage);
   const languages = useMemo(
-    () => transcriptionLanguages(isQwenAsrModelId(downloadedModelId) ? 'qwen3-asr' : 'whisper', downloadedModelId),
+    () => languagesForTranscriptionModel(downloadedModelId),
     [downloadedModelId],
   );
   const options = useMemo(
@@ -50,7 +49,9 @@ export const TranscriptionLanguageSelect: React.FC<TranscriptionLanguageSelectPr
       onChange={selectLanguage}
       description={options.length === 1
         ? 'This model supports English.'
-        : 'Choose a language or use auto-detect.'}
+        : options.some(option => option.value === 'auto')
+        ? 'Choose a language or use auto-detect.'
+        : 'Choose the language you speak.'}
     />
   );
 };

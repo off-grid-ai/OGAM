@@ -72,6 +72,18 @@ describe('QuickSettingsAudioRow', () => {
     expect(getByTestId('tts-icon').props.children).toBe('volume-1');
   });
 
+  it('shows a voice that is on the phone as ready before it is loaded', () => {
+    useTTSStore.setState((s) => ({
+      isReady: false,
+      settings: { ...s.settings, engineId: 'system', modelDownloaded: { system: true }, interfaceMode: 'chat' },
+    }));
+    const { getByText, queryByText } = render(
+      withNavigator(<QuickSettingsAudioRow styles={styles} onClose={jest.fn()} />),
+    );
+    expect(getByText('Chat')).toBeTruthy();
+    expect(queryByText('N/A')).toBeNull();
+  });
+
   it('shows the Audio badge and volume-2 icon when ready in audio mode', () => {
     setTTS(true, 'audio');
     const { getByText, getByTestId } = render(

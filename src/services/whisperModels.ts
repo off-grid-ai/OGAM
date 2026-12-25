@@ -9,7 +9,9 @@
 
 import type { MobileWhisperCatalogModel } from '@offgrid/models';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
-import { qwenAsrCardFor } from './qwenAsrModel';
+import { transcriptionLanguages, type SpeechLanguage } from '@offgrid/speech';
+import { isQwenAsrModelId, qwenAsrCardFor } from './qwenAsrModel';
+import { isSystemRecognizer, SYSTEM_RECOGNIZER_CARD, systemRecognizerLanguages } from './systemRecognizer';
 
 const GGML_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
 
@@ -36,16 +38,24 @@ export function whisperDisplayName(model: { name: string; lang: 'en' | 'multi' }
 // The bundled fallback: read it merged with the remote catalog (withRemoteCatalog('transcription', …)).
 registerBundledCatalog('transcription', WHISPER_MODELS);
 
-/** A local transcription model by id: a Whisper model from `whisperModels`, else Qwen3-ASR. */
+/** A local transcription model by id: the phone's own, a Whisper model from `whisperModels`, else Qwen3-ASR. */
 export function findTranscriptionModel(
   whisperModels: readonly MobileWhisperCatalogModel[],
   modelId: string | null | undefined,
 ): MobileWhisperCatalogModel | undefined {
+  if (isSystemRecognizer(modelId)) return SYSTEM_RECOGNIZER_CARD;
   return whisperModels.find(model => model.id === modelId) ?? qwenAsrCardFor(modelId);
+}
+
+/** The languages this transcription model accepts. */
+export function languagesForTranscriptionModel(modelId: string | null): readonly SpeechLanguage[] {
+  if (isSystemRecognizer(modelId)) return systemRecognizerLanguages();
+  return transcriptionLanguages(isQwenAsrModelId(modelId) ? 'qwen3-asr' : 'whisper', modelId);
 }
 
 /** The name a person knows a transcription model by: "Whisper Tiny (English)", "Qwen3 ASR 0.6B". */
 export function transcriptionModelName(modelId: string): string {
+  if (isSystemRecognizer(modelId)) return SYSTEM_RECOGNIZER_CARD.name;
   const asr = qwenAsrCardFor(modelId);
   if (asr) return asr.name;
   const whisper = withRemoteCatalog('transcription', WHISPER_MODELS).find(model => model.id === modelId);
@@ -58,6 +68,7 @@ const QWEN_ASR_RUNTIME_MB = 512;
 
 /** What a resident transcription model holds in memory, for the residency budget. */
 export function transcriptionResidentSizeMB(modelId: string): number {
+  if (isSystemRecognizer(modelId)) return 0; // it runs in the phone's own process
   const asr = qwenAsrCardFor(modelId);
   if (asr) return asr.size + QWEN_ASR_RUNTIME_MB;
   return withRemoteCatalog('transcription', WHISPER_MODELS).find(model => model.id === modelId)?.size ?? 200;
