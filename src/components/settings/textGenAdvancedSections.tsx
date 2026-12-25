@@ -23,6 +23,7 @@ import {
 } from '../../hooks/useTextGenerationAdvanced';
 import { hardwareService } from '../../services/hardware';
 import { batchForBackend } from '../../services/llmHelpers';
+import { chooseTextHardware } from '../../services/textHardware';
 import {
   REASONING_BUDGET_AUTO,
   REASONING_BUDGET_OPTIONS,
@@ -87,7 +88,7 @@ export const BackendSelector: React.FC = () => {
       description={backends.find(b => b.id === current)?.desc ?? 'Where text models run.'}
       options={backends}
       current={current}
-      onSelect={(id) => updateSettings({ inferenceBackend: id })}
+      onSelect={chooseTextHardware}
       testIdFor={(id) => `backend-${id}-button`}
     >
       {showLayers && (

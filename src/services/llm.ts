@@ -2,7 +2,7 @@ import { LlamaContext, RNLlamaOAICompatibleMessage } from 'llama.rn';
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { statFile } from '../utils/fileStat';
-import { Message, INFERENCE_BACKENDS, type DownloadedModel } from '../types';
+import { Message, INFERENCE_BACKENDS, type InferenceBackend, type DownloadedModel } from '../types';
 import { APP_CONFIG } from '../constants';
 import { useAppStore } from '../stores/appStore';
 import {
@@ -29,6 +29,7 @@ import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
 import { readModelFileType, readModelHeader } from './modelHeader';
 import { resolveSpeculative } from './mtpDetection';
 import { copiedLoadEnded, copiedLoadStarted, startsInLowMemory } from './lowMemoryLoads';
+import { acceleratorLoadEnded, acceleratorLoadStarted, crashedOnAccelerator } from './acceleratorCrashes';
 import type { StreamToken } from './llmStreamTypes';
 import { loadPhoneFacts } from './ogaiEngine';
 export type { StreamToken };
@@ -85,6 +86,8 @@ class LLMService {
   private gpuDevices: string[] = [];
   private activeGpuLayers: number = 0;
   private gpuAttemptFailed: boolean = false;
+  /** The chip this model was kept off, because loading on it closed the app before. */
+  private crashedChip: InferenceBackend | null = null;
   private toolCallingSupported: boolean = false;
   private thinkingSupported: boolean = false;
   /** GPU layers the user's settings asked for at load time (pre device-cap/backend resolution).
@@ -291,10 +294,7 @@ class LLMService {
       this.loadedWithMtp = Boolean((baseParams as { speculative?: unknown }).speculative);
       logger.log(`[LLM] Loading model: ctx=${ctxLen}, threads=${nThreads}, batch=${nBatch}, fileSize=${(fileSize / (1024 * 1024)).toFixed(0)}MB, availRAM=${memCheck.availableMB.toFixed(0)}MB`);
       try {
-        // A copy that kills the app leaves this marker; that model then starts mapped (lowMemoryLoads).
-        if (params.copiesWeights) await copiedLoadStarted(modelPath);
-        const { context, gpuAttemptFailed, actualLength, attemptedGpuLayers } = await this.initConfiguredContext({ baseParams, ctxLen, nGpuLayers, fileSize })
-          .finally(() => params.copiesWeights ? copiedLoadEnded() : undefined);
+        const { context, gpuAttemptFailed, actualLength, attemptedGpuLayers } = await this.initConfiguredContext({ baseParams, ctxLen, nGpuLayers, fileSize, modelPath, copiesWeights: params.copiesWeights });
         this.loadedInLowMemory = params.lowMemory;
         // attemptedGpuLayers (post device-cap/backend resolution) is what the init actually offered the
         // GPU — the truthful layer count for the meta; nGpuLayers is the raw settings request.
@@ -311,7 +311,7 @@ class LLMService {
       mutex.release();
     }
   }
-  private async initConfiguredContext(params: { baseParams: object; ctxLen: number; nGpuLayers: number; fileSize: number }): Promise<{ context: LlamaContext; gpuAttemptFailed: boolean; actualLength: number; attemptedGpuLayers: number }> {
+  private async initConfiguredContext(params: { baseParams: object; ctxLen: number; nGpuLayers: number; fileSize: number; modelPath: string; copiesWeights: boolean }): Promise<{ context: LlamaContext; gpuAttemptFailed: boolean; actualLength: number; attemptedGpuLayers: number }> {
     const deviceInfo = await hardwareService.getDeviceInfo();
     // OGAI-E: read the chip once, so the first reply can already say where it ran.
     loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
@@ -350,10 +350,23 @@ class LLMService {
         logger.log('[LLM] CPU backend selected');
       }
     }
+    const chip = Platform.OS === 'android' && safeGpuLayers > 0 ? useAppStore.getState().settings.inferenceBackend : null;
+    this.crashedChip = chip && await crashedOnAccelerator(chip, params.modelPath) ? chip : null;
+    if (this.crashedChip) {
+      logger.warn(`[LLM] ${chip} closed the app while loading this model before — running on CPU`);
+      safeGpuLayers = 0; fallbackGpuLayers = 0;
+      resolvedBaseParams = params.baseParams;
+    }
+    // A load that kills the app leaves a marker. On a chip, the chip is to blame; a copy into memory
+    // was stopped for memory, and that model then starts mapped (lowMemoryLoads).
+    const onChip = this.crashedChip ? null : chip;
+    if (onChip) await acceleratorLoadStarted(onChip, params.modelPath);
+    else if (params.copiesWeights) await copiedLoadStarted(params.modelPath);
     // The model metadata and the user's setting own context length. Do not impose a
     // second RAM-tier ceiling here. validateAndPrepareModel checks this exact
     // model + cache + selected context against live memory without changing it.
-    return initContextWithFallback(resolvedBaseParams, params.ctxLen, safeGpuLayers, fallbackGpuLayers);
+    return initContextWithFallback(resolvedBaseParams, params.ctxLen, safeGpuLayers, fallbackGpuLayers)
+      .finally(() => onChip ? acceleratorLoadEnded(onChip) : params.copiesWeights ? copiedLoadEnded() : undefined);
   }
   /** Multimodal init on a NOT-YET-PUBLISHED context (the load pipeline) — no instance-state writes. */
   private async deriveMultimodalFromProjector(context: LlamaContext, modelPath: string, mmProjPath: string): Promise<{ initialized: boolean; support: MultimodalSupport }> {
@@ -718,7 +731,7 @@ class LLMService {
    *  offloaded — init failure/timeout, capability refusal, or a RAM cap). Null when nothing to report. */
   getBackendFallbackNotice(): string | null {
     if (!this.context) return null;
-    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed });
+    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, crashedChip: this.crashedChip });
   }
   isCurrentlyGenerating(): boolean { return this.isGenerating; }
   private formatMessages(messages: Message[]): string { return formatLlamaMessages(messages, this.supportsVision(), this.multimodalSupport?.audio ?? false); }

@@ -176,9 +176,10 @@ export interface ContextInitResult {
 /** Timeout for Adreno GPU context init on Android. 8s proved too tight on-device: Adreno 735
  *  first-load OpenCL kernel compilation exceeded it (2026-07-13 20:11 log: "timed out after
  *  8000ms" on a load that succeeded with 24 offloaded layers in an earlier session), silently
- *  downgrading every reload to CPU. The init runs on a native thread (no ANR exposure); 25s
- *  bounds a genuinely hung driver while letting a slow first compile finish. */
-const GPU_INIT_TIMEOUT_MS = 25000;
+ *  downgrading every reload to CPU. 25s was still too tight on an Adreno 750 (S24 Ultra, Test Lab
+ *  2026-12-25). The init runs on a native thread (no ANR exposure); 60s bounds a genuinely hung
+ *  driver while letting a slow first compile finish. */
+const GPU_INIT_TIMEOUT_MS = 60000;
 /** Timeout for HTP/NPU context init -- DSP firmware load takes longer than Adreno. */
 const HTP_INIT_TIMEOUT_MS = 30000;
 /** iOS Metal init timeout. Larger than Android's because a legit large-model
@@ -319,8 +320,12 @@ export function captureGpuInfo(
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; crashedChip?: string | null }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
+  if (info.crashedChip) {
+    const chip = info.crashedChip === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU';
+    return `The ${chip} closed the app while loading this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
+  }
   return info.gpuAttemptFailed
     ? 'GPU unavailable - its initialization failed or timed out. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';

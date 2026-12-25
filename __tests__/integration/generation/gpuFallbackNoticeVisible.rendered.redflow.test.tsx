@@ -70,6 +70,34 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/running on CPU/i)).not.toBeNull(); }, { timeout: 20000 });
   }, 30000);
 
+  // Test Lab, S25 Ultra: the OpenCL driver aborted the whole app while the model loaded, so no fallback ran and
+  // every later load died the same way. A death leaves the marker an earlier launch wrote before native init.
+  it('after a GPU load that closed the app, the model runs on the CPU and says why; picking the GPU again retries it', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom', deferInitialLoad: true });
+    h.render();
+    await selectBackendViaUI(h, 'opencl');
+    await h.settle(50); // picking the chip forgets earlier deaths; this one comes after it
+    const mod = require('@react-native-async-storage/async-storage');
+    const storage = mod.default ?? mod;
+    const { useAppStore } = require('../../../src/stores');
+    const modelPath = useAppStore.getState().downloadedModels[0].filePath;
+    await storage.setItem('offgrid.llm.gpuLoadInFlight', JSON.stringify({ modelPath, launch: 'the launch that died' }));
+    const chatLoads = () => h.boundary.llama!.calls.initLlama.filter((p: { embedding?: boolean }) => !p.embedding);
+
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    expect(chatLoads().map((p: { n_gpu_layers?: number }) => p.n_gpu_layers)).toEqual([0]);
+    expect(h.view!.queryByText(/The GPU closed the app while loading this model, so it runs on the CPU/)).not.toBeNull();
+
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    await h.send('again', { text: 'Back on the chip.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Back on the chip\./)).not.toBeNull(); }, { timeout: 20000 });
+    expect(chatLoads().at(-1)!.n_gpu_layers).toBeGreaterThan(0);
+    // This load came back, so nothing is left to blame the GPU for.
+    expect(await storage.getItem('offgrid.llm.gpuLoadInFlight')).toBeNull();
+  }, 60000);
+
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();
