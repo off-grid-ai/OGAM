@@ -177,6 +177,23 @@ describe('a paired computer lends this phone its gateway', () => {
     expect(remoteServerManager.getServers()).toHaveLength(1);
   }, 60_000);
 
+  it('follows the computer to its new address when it says so over Sync', async () => {
+    const { phoneId } = await pairWithDesktop();
+    lan = installLanProbe(desktopGateway('192.168.1.70'));
+    desktop!.engine.sendApp(phoneId, GATEWAY_ACCESS_CHANNEL, {
+      version: 1, computerId: DESKTOP_ID, name: 'Studio Mac', endpoint: GATEWAY, key: GATEWAY_KEY,
+    });
+    await connectsWithItsKey();
+
+    // The Mac moved from the office to home Wi-Fi and names its new address over its paired session.
+    const moved = 'http://192.168.1.4:7878';
+    desktop!.engine.sendApp(phoneId, GATEWAY_ACCESS_CHANNEL, {
+      version: 1, computerId: DESKTOP_ID, name: 'Studio Mac', endpoint: moved, key: GATEWAY_KEY,
+    });
+    await waitFor(() => expect(pairedServer()).toMatchObject({ endpoint: moved, computerId: DESKTOP_ID }));
+    expect(remoteServerManager.getServers()).toHaveLength(1);
+  }, 60_000);
+
   it('ignores a key that names another computer than the one that sent it', async () => {
     const { phoneId } = await pairWithDesktop();
     // The LAN stands in for every request from here on, so it goes up once the licence has answered.
