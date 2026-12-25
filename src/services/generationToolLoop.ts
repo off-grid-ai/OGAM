@@ -44,6 +44,9 @@ import {
   toolResultCharBudget,
 } from '@offgrid/models';
 import type { ToolCallRecord } from '@offgrid/models';
+/** Tool calls allowed once a model has written one as bare JSON. Such a model (Llama 3.2 1B) rarely stops
+ *  by itself: on a phone it searched for over ten minutes on "what is a llama". */
+const BARE_JSON_MAX_TOOL_CALLS = 4;
 const currentMaxToolSteps = (): number => {
   const configured = useAppStore.getState().settings.maxToolCalls;
   return normalizeMaxToolCalls(configured);
@@ -1340,6 +1343,7 @@ function resolveToolCalls(
   let effectiveToolCalls: ToolCall[] =
     toolCalls.length > 0 ? [...toolCalls] : [];
   let displayResponse = fullResponse;
+  let fromBareJson = false;
 
   if (effectiveToolCalls.length === 0) {
     if (
@@ -1368,6 +1372,7 @@ function resolveToolCalls(
       if (call) {
         effectiveToolCalls = [call];
         displayResponse = '';
+        fromBareJson = true;
       }
     }
   }
@@ -1381,7 +1386,7 @@ function resolveToolCalls(
     displayResponse = ext.stripFromVisibleText(displayResponse);
   }
 
-  return { effectiveToolCalls, displayResponse };
+  return { effectiveToolCalls, displayResponse, fromBareJson };
 }
 
 interface ToolLoopState {
@@ -1662,6 +1667,7 @@ export async function runToolLoop(
     reasoningContent: '',
     successfulToolResults: [],
   };
+  let stepLimit = maxToolSteps;
   for (let iteration = 0; iteration < maxToolSteps; iteration++) {
     if (ctx.isAborted()) {
       break;
@@ -1795,11 +1801,12 @@ export async function runToolLoop(
       });
     }
 
-    const { effectiveToolCalls, displayResponse } = resolveToolCalls(
+    const { effectiveToolCalls, displayResponse, fromBareJson } = resolveToolCalls(
       fullResponse,
       toolCalls,
       offeredNames,
     );
+    if (fromBareJson) stepLimit = Math.min(stepLimit, BARE_JSON_MAX_TOOL_CALLS);
     // Calls read out of the text: what streamed was the call itself, so it is not kept as words.
     if (toolCalls.length === 0 && effectiveToolCalls.length > 0) state.streamedContent = '';
     const cappedToolCalls = callsWithinToolBudget(
@@ -1893,8 +1900,8 @@ export async function runToolLoop(
       });
     }
 
-    if (totalToolCalls >= maxToolSteps) {
-      return emitToolLimitFinalAnswer(ctx, state, loopMessages, maxToolSteps);
+    if (totalToolCalls >= stepLimit) {
+      return emitToolLimitFinalAnswer(ctx, state, loopMessages, stepLimit);
     }
 
     chatStore.setIsThinking(true);

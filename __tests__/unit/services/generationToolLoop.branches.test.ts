@@ -204,6 +204,16 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
   });
 
+  it('stops a model that keeps writing new calls after four, and gives its answer', async () => {
+    const call = (n: number) => ({ text: `{"name": "web_search", "parameters": {"query": "llama ${n}"}}` });
+    d.boundary.llama!.scriptCompletions([call(1), call(2), call(3), call(4), { text: 'A llama is a camelid.' }]);
+
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+
+    expect(search!.queries).toEqual(['llama 1', 'llama 2', 'llama 3', 'llama 4']);
+    expect(answer).toBe('A llama is a camelid.');
+  });
+
   it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
     const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
     d.boundary.llama!.scriptCompletions(Array.from({ length: 12 }, () => ({ text: call })));
