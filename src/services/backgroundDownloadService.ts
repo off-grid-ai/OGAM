@@ -40,6 +40,40 @@ interface QueuedStart {
   reject: (err: unknown) => void;
 }
 
+/** A downloader row with the columns only some callers read. */
+type DownloadRow = BackgroundDownloadInfo & {
+  modelType?: string;
+  quantization?: string;
+  combinedTotalBytes?: number;
+  mmProjDownloadId?: string;
+  createdAt?: number;
+};
+
+/** The picture file (projector) a model's download was started with, by the name it is saved under. */
+function pictureFileOf(row: DownloadRow): string | undefined {
+  try {
+    return row.metadataJson ? JSON.parse(row.metadataJson).mmProjFileName : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Give each model's row the number of its picture file's row. The downloaders do not record it, so
+ * after a restart the model was saved without vision while its finished picture file (812 MB of
+ * TranslateGemma) stayed behind in the staging folder (iPhone, 2026-12-25).
+ */
+function linkPictureFiles(rows: DownloadRow[]): DownloadRow[] {
+  return rows.map(row => {
+    const name = row.mmProjDownloadId ? undefined : pictureFileOf(row);
+    // The newest, when an earlier try left its own row.
+    const picture = name && rows
+      .filter(r => r.fileName === name && r.modelId === row.modelId && r.downloadId !== row.downloadId)
+      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
+    return picture ? { ...row, mmProjDownloadId: picture.downloadId } : row;
+  });
+}
+
 class BackgroundDownloadService {
   private eventEmitter: NativeEventEmitter | null = null;
   private progressListeners: Map<string, DownloadProgressCallback> = new Map();
@@ -429,7 +463,7 @@ class BackgroundDownloadService {
     }
     const downloads = await DownloadManagerModule.getActiveDownloads();
     logger.log(`[WIRE-DOWNLOAD] ${JSON.stringify({ ev: 'getActiveDownloads', downloads })}`); // [WIRE] raw active/queued/parallel download rows (relaunch reconcile)
-    return downloads.map((d: any) => ({
+    return linkPictureFiles(downloads.map((d: any): DownloadRow => ({
       downloadId: d.downloadId ?? d.id,
       fileName: d.fileName,
       modelId: d.modelId,
@@ -448,7 +482,7 @@ class BackgroundDownloadService {
       mmProjDownloadId: d.mmProjDownloadId || undefined,
       metadataJson: d.metadataJson || undefined,
       createdAt: d.createdAt,
-    }));
+    })));
   }
 
   async moveCompletedDownload(

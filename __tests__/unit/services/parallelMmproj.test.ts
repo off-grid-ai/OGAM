@@ -560,6 +560,25 @@ describe('Parallel mmproj download', () => {
       expect(progress.at(-1)).toEqual(expect.objectContaining({ bytesDownloaded: 2_500_000_000 }));
     });
 
+    // iPhone, 2026-12-25: the downloader's rows carry no link between a model and its projector.
+    // TranslateGemma was saved without vision, and its finished 812 MB projector stayed in staging.
+    it('finds the projector by the name the download was started with, and finishes the model with vision', async () => {
+      const download = device.boundary.download!;
+      const { mainId, sidecarId } = await start();
+      expect(download.active().some(row => row.mmProjDownloadId)).toBe(false); // as on a phone
+      device.seedFinishedNativeRow({ downloadId: sidecarId!, fileName: 'vision-mmproj.gguf', modelId: 'test/model', sizeBytes: 500_000_000 });
+      bgContext.clear(); // the app restarts: what it held in memory is gone
+
+      await restoreNow();
+      const { done } = watch(mainId);
+      await device.settle();
+      expect(done).toEqual([]);
+      await device.finishDownload(mainId, 4_000_000_000);
+
+      expect(done).toEqual([expect.objectContaining({ mmProjPath: `${modelsDir()}/vision-mmproj.gguf` })]);
+      expect(await onDisk('vision-mmproj.gguf')).toBe(true);
+    });
+
     it('a projector already in the models folder counts as done: the main alone finishes the model with vision', async () => {
       seedRelaunchRows({ bytes: 2_000_000_000 }, { status: 'completed', bytes: 500_000_000 });
       device.fs.seedFile(`${modelsDir()}/vision-mmproj.gguf`, 500_000_000);
