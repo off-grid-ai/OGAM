@@ -53,6 +53,8 @@ class LLMService {
   private loadedWithMtp: boolean = false;
   /** The model is loaded mapped because a copy would not fit in free RAM: slower, but loaded. */
   private loadedInLowMemory: boolean = false;
+  /** The vision projector loaded beside the model, in bytes (0: none). It is given back with the model. */
+  private loadedProjectorBytes: number = 0;
   private isGenerating: boolean = false;
   private activeCompletionPromise: Promise<void> | null = null;
   /** A Stop asked for during the current turn. llama.rn drops a stop sent before its completion starts
@@ -200,7 +202,10 @@ class LLMService {
       });
       return { ...raw, available: availableMB * 1024 * 1024 };
     };
-    const systemAvailableBytes = Platform.OS === 'ios' ? await hardwareService.getSystemAvailableBytes() : null;
+    // The GPU wires a loaded model's pages, so the one about to be released gives them back here too
+    // (iPhone 17 Pro Max: releasing MiniCPM-V gave 2 GB back, and the switch was refused without it).
+    const freePages = Platform.OS === 'ios' ? await hardwareService.getSystemAvailableBytes() : null;
+    const systemAvailableBytes = freePages ? freePages + reclaimBytes : null;
     // Copied weights are charged in full against what is free right now: no reclaim credit, since
     // the OS kills the app before it reclaims enough (7 GB Android, 0.0.122). Mapped weights are
     // bounded by the fit rule, and only the KV cache must fit in what is free.
@@ -270,8 +275,10 @@ class LLMService {
       // back, since a switch that goes ahead releases it first. A context that stopped answering is
       // replaced the same way, even for the same file.
       const switching = !!this.context && (this.currentModelPath !== modelPath || this.contextUnusable);
-      // A model in low-memory mode holds its weights as file pages, which already count as free.
-      const reclaimBytes = switching && this.currentModelPath && !this.loadedInLowMemory ? await modelBytesOnDisk(this.currentModelPath) : 0;
+      // A model in low-memory mode holds its weights as file pages, which already count as free. Its
+      // vision projector is a copy either way, and can outweigh it (MiniCPM-V 4.6: 0.5 GB and 1.1 GB).
+      const weightsBack = switching && this.currentModelPath && !this.loadedInLowMemory ? await modelBytesOnDisk(this.currentModelPath) : 0;
+      const reclaimBytes = weightsBack + (switching ? this.loadedProjectorBytes : 0);
       const { fileSize, memCheck, params } = await this.validateAndPrepareModel(modelPath, opts?.override, reclaimBytes, mmProjPath);
       if (switching) {
         logger.log('[LLM] Releasing previous context before loading new model');
@@ -293,6 +300,7 @@ class LLMService {
         await this.applyLoadedContext({ context, actualLength, gpuAttemptFailed, nGpuLayers: attemptedGpuLayers, requestedGpuLayers: nGpuLayers, modelPath, mmProjPath });
       } catch (error: any) {
         this.context = null; this.currentModelPath = null; this.nativeConversationId = null; this.multimodalSupport = null;
+        this.loadedProjectorBytes = 0;
         this.toolCallingSupported = false; this.thinkingSupported = false;
         Object.assign(this, { gpuEnabled: false, gpuReason: '', activeGpuLayers: 0, gpuDevices: [], requestedGpuLayers: 0, gpuAttemptFailed: false });
         // Keep the original error: it carries why the load failed (llmHelpers' loadFailure).
@@ -348,9 +356,11 @@ class LLMService {
   }
   /** Multimodal init on a NOT-YET-PUBLISHED context (the load pipeline) — no instance-state writes. */
   private async deriveMultimodalFromProjector(context: LlamaContext, modelPath: string, mmProjPath: string): Promise<{ initialized: boolean; support: MultimodalSupport }> {
+    let projectorBytes = 0;
     try {
       const facts = await statFile(mmProjPath);
       if (!facts) throw new Error('Projector file metadata is unavailable');
+      projectorBytes = facts.size;
       const sizeMB = facts.size / (1024 * 1024);
       logger.log(`[LLM] mmproj file size: ${sizeMB.toFixed(1)} MB`);
       if (sizeMB < 100) console.warn(`[LLM] WARNING: mmproj file seems too small (${sizeMB.toFixed(1)} MB)`);
@@ -358,6 +368,7 @@ class LLMService {
     const devInfo = useAppStore.getState().deviceInfo;
     const useGpuForClip = Platform.OS === 'ios' && !devInfo?.isEmulator && (devInfo?.totalMemory ?? 0) > 4 * BYTES_PER_GB;
     const { initialized, support } = await initMultimodal(context, mmProjPath, useGpuForClip);
+    this.loadedProjectorBytes = initialized ? projectorBytes : 0;
     logger.log(`[WIRE-VISION] ${JSON.stringify({ model: modelPath, mmProjPath, useGpuForClip, initialized, support })}`); // [WIRE] real multimodal init result
     return { initialized, support };
   }
@@ -420,7 +431,7 @@ class LLMService {
       // reload with ~2GB free ground to 0 tok/s then died). Wait (bounded) for the process footprint to drop.
       await awaitMemoryReclaim(() => hardwareService.getProcessMemory());
       useAppStore.getState().setModelMaxContext(null);
-      Object.assign(this, { context: null, contextUnusable: false, currentModelPath: null, nativeConversationId: null, multimodalSupport: null, multimodalInitialized: false, toolCallingSupported: false, thinkingSupported: false, gpuEnabled: false, gpuReason: '', gpuDevices: [], activeGpuLayers: 0, requestedGpuLayers: 0, gpuAttemptFailed: false });
+      Object.assign(this, { context: null, contextUnusable: false, loadedProjectorBytes: 0, currentModelPath: null, nativeConversationId: null, multimodalSupport: null, multimodalInitialized: false, toolCallingSupported: false, thinkingSupported: false, gpuEnabled: false, gpuReason: '', gpuDevices: [], activeGpuLayers: 0, requestedGpuLayers: 0, gpuAttemptFailed: false });
     } finally {
       // Only now: until the context is cleared, a caller must not get the released one.
       this.releasingContext = false;
