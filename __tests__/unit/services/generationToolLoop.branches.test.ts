@@ -179,6 +179,40 @@ describe('runToolLoop — Gemma text tool calls (llama)', () => {
 });
 
 // ===========================================================================
+// How many tool calls one reply gets (Llama 3.2 1B searched for over ten minutes on a Nord 5, OGAM #522)
+// ===========================================================================
+describe('runToolLoop — tool calls allowed by model size (llama)', () => {
+  /** Six new searches, then an answer. The engine parsed each call itself, as on the phone. */
+  const sixSearches = async (modelId: string, limit?: number) => {
+    d = await launchGeneration({ extraModels: [{ id: modelId, name: modelId }] });
+    search = installWebSearchFake();
+    await d.activeModelService.loadTextModel(modelId);
+    if (limit) d.useAppStore.getState().updateSettings({ maxToolCalls: limit });
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 6 }, (_, n) => ({
+        text: '',
+        toolCalls: [{ id: `c${n}`, function: { name: 'web_search', arguments: JSON.stringify({ query: `llama ${n}` }) } }],
+      })),
+      { text: 'A llama is a camelid.' },
+    ] as any); // llama.rn's own shape for a parsed call
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+    return search.queries.length;
+  };
+
+  it('stops a tiny model after four', async () => {
+    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0')).toBe(4);
+  });
+
+  it('lets a larger model make all six', async () => {
+    expect(await sixSearches('Llama-3.2-3B-Instruct-Q4_0')).toBe(6);
+  });
+
+  it('keeps a limit the person set, for a tiny model too', async () => {
+    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0', 5)).toBe(5);
+  });
+});
+
+// ===========================================================================
 // A llama model's tool call written as bare JSON (seen on a Nord 5 with Llama 3.2 1B, OGAM #522)
 // ===========================================================================
 describe('runToolLoop — bare JSON tool calls (llama)', () => {
@@ -202,16 +236,6 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     const saved = d.useChatStore.getState().getConversationMessages(d.conversationId);
     expect(saved.some((m: Message) => m.role === 'assistant' && m.toolCalls?.[0]?.name === 'web_search')).toBe(true);
     expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
-  });
-
-  it('stops a model that keeps writing new calls after four, and gives its answer', async () => {
-    const call = (n: number) => ({ text: `{"name": "web_search", "parameters": {"query": "llama ${n}"}}` });
-    d.boundary.llama!.scriptCompletions([call(1), call(2), call(3), call(4), { text: 'A llama is a camelid.' }]);
-
-    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
-
-    expect(search!.queries).toEqual(['llama 1', 'llama 2', 'llama 3', 'llama 4']);
-    expect(answer).toBe('A llama is a camelid.');
   });
 
   it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
