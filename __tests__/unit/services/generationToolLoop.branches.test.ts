@@ -190,6 +190,8 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
   it.each([
     ['nested', '{\n"type": "function",\n"function": {\n"name": "web_search",\n"parameters": {\n"query": "llama"\n}\n}\n}'],
     ['flat', '{"name": "web_search", "parameters": {"query": "llama"}}'],
+    ['nested, one brace short (Nord 5)', '{\n"type": "function",\n"function": {\n"name": "web_search",\n"parameters": {\n"query": "llama"\n}\n}'],
+    ['flat, cut before its braces', '{"name": "web_search", "parameters": {"query": "llama"'],
   ])('runs a %s call instead of showing it, and answers', async (_shape, text) => {
     d.boundary.llama!.scriptCompletions([{ text }, { text: 'Final.' }]);
 

@@ -1311,18 +1311,22 @@ function containsToolCallMarkup(text: string): boolean {
  */
 function parseBareJsonToolCall(text: string, offered: ReadonlySet<string>): ToolCall | null {
   const body = text.trim();
-  if (!body.startsWith('{') || !body.endsWith('}')) return null;
-  try {
-    const parsed = parseJsonLenient(body);
-    const inner = parsed?.function;
-    const call = parseToolCallBody(
-      inner && typeof inner === 'object' ? JSON.stringify(inner) : body,
-      0,
-    );
-    return call && offered.has(call.name) ? call : null;
-  } catch {
-    return null;
+  if (!body.startsWith('{')) return null;
+  // The model also drops closing braces (seen live: three opened, two closed), so try with up to two added.
+  for (const closing of ['', '}', '}}']) {
+    try {
+      const parsed = parseJsonLenient(body + closing);
+      const inner = parsed?.function;
+      const call = parseToolCallBody(
+        JSON.stringify(inner && typeof inner === 'object' ? inner : parsed),
+        0,
+      );
+      return call && offered.has(call.name) ? call : null;
+    } catch {
+      // Not whole JSON yet.
+    }
   }
+  return null;
 }
 
 /** If no structured tool calls, try parsing tool-call markup (<tool_call>, <invoke>, namespaced
