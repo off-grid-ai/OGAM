@@ -78,7 +78,10 @@ export function toolResultModelContent(
     const cat = result.errorCategory ?? 'internal';
     return boundToolResult(
       result.name,
-      `Tool "${result.name}" failed (${cat}): ${result.error ?? 'unknown error'}. It returned no data — do not assume it succeeded.`,
+      `Tool "${result.name}" failed (${cat}): ${result.error ?? 'unknown error'}. It returned no data — do not assume it succeeded.${
+        // Offline, a small model otherwise stops at "I can't search" for things it knows.
+        result.name === 'web_search' ? ' Answer from what you already know, and say you could not check the web.' : ''
+      }`,
       maxChars,
     );
   }

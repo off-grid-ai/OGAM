@@ -70,6 +70,13 @@ describe('toolResultModelContent', () => {
     expect(text).toContain('do not assume it succeeded');
   });
 
+  it('asks for an answer from memory when the web search fails, and only then', () => {
+    const failed = (name: string) =>
+      toolResultModelContent({ toolCallId: '1', name, content: '', error: 'offline', status: 'error', durationMs: 1 });
+    expect(failed('web_search')).toContain('Answer from what you already know');
+    expect(failed('read_url')).not.toContain('Answer from what you already know');
+  });
+
   it('states empty explicitly so empty is never mistaken for success', () => {
     const text = toolResultModelContent({ name: 'web_search', content: '', status: 'empty', durationMs: 1 });
     expect(text).toContain('no content');
