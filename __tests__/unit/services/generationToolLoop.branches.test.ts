@@ -204,6 +204,16 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
   });
 
+  it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions(Array.from({ length: 12 }, () => ({ text: call })));
+
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+
+    expect(answer).toMatch(/kept using tools and did not write an answer/);
+    expect(answer).not.toContain('{');
+  });
+
   it.each([
     ['a tool that was not offered', '{"name": "launch_rocket", "parameters": {}}'],
     ['JSON the person asked for', '{"name": "Ada", "age": 36}'],

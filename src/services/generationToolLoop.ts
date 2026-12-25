@@ -1417,6 +1417,9 @@ function buildStreamHandler(
 
 /** What a turn with nothing to show is stored as. Not an answer. */
 export const NO_RESPONSE_TEXT = '_(No response)_';
+/** The model still asked for a tool after its last allowed call, instead of answering. */
+const TOOLS_BUT_NO_ANSWER_TEXT =
+  'This model kept using tools and did not write an answer. Try again, or turn tools off for this question.';
 
 function emitFinalResponse(
   ctx: ToolLoopContext,
@@ -1477,12 +1480,15 @@ async function emitToolLimitFinalAnswer(
   if (interrupted || ctx.isAborted()) {
     return { interrupted: true };
   }
-  const { displayResponse } = resolveToolCalls(fullResponse, []);
-  emitFinalResponse(
-    ctx,
-    state,
-    displayResponse,
-  );
+  // Tool use is over: a call here cannot run, so it is never the answer the person reads.
+  const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
+  const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
+  const onlyAskedForTools = effectiveToolCalls.length > 0 && !displayResponse.trim();
+  if (onlyAskedForTools) {
+    ctx.onStreamReset?.();
+    state.streamedContent = '';
+  }
+  emitFinalResponse(ctx, state, onlyAskedForTools ? TOOLS_BUT_NO_ANSWER_TEXT : displayResponse);
   return { interrupted: false };
 }
 
