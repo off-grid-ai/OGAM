@@ -91,7 +91,7 @@ describe('NPU selected, Hexagon session unavailable → the reply runs on CPU, n
     await chooseNpuAndReply(h);
 
     const meta = await backendShown(h);
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(HTP0\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the NPU( · |$)/);
     expect(h.rtl.within(meta).queryByText(/OpenCL/)).toBeNull();
     expect(h.view!.queryByText(/running on CPU/i)).toBeNull();
   }, 60000);

@@ -16,13 +16,14 @@ jest.unmock('@react-navigation/native');
 
 type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string };
 const CONFIGS: Cfg[] = [
-  { label: 'MNN GPU (Android)', backend: 'mnn', platform: 'android', expected: 'MNN (GPU)' },
+  // MNN can drop from OpenCL to the CPU without saying so, so the app names the engine and never claims the GPU.
+  { label: 'MNN with OpenCL (Android)', backend: 'mnn', platform: 'android', expected: 'Ran with MNN, chip not reported' },
   { label: 'Metal (Core ML, iOS)', backend: 'mnn', platform: 'ios', expected: 'Core ML' },
 ];
 
 describe('happy — image generation shows the correct backend label (heavy entry point)', () => {
   it.each(CONFIGS)('$label: produces an image and the details show "$expected"', async (cfg) => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform, deviceHardware: cfg.platform === 'android' ? 'qcom' : undefined });
     h.enableGenerationDetailsViaUI(); // turn details on BEFORE mounting the chat (separate render)
     h.render();
     await h.placeImageModel({ backend: cfg.backend });

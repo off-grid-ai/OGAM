@@ -57,7 +57,7 @@ const REASON_AFTER = 'Post-reload reasoning: seventeen has no divisors below its
 
 describe('reload race — a send during the load window keeps thinking (device 2026-07-13 18:50)', () => {
   it('renders the thinking block for a turn sent while the reload is still detecting capabilities', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     // Device boundary: an Adreno (Qualcomm) SoC so the OpenCL backend choice is allowed (as on device).
      
     const DeviceInfo = require('react-native-device-info');
