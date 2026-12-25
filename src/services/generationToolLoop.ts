@@ -1411,6 +1411,9 @@ function buildStreamHandler(
   };
 }
 
+/** What a turn with nothing to show is stored as. Not an answer. */
+export const NO_RESPONSE_TEXT = '_(No response)_';
+
 function emitFinalResponse(
   ctx: ToolLoopContext,
   state: ToolLoopState,
@@ -1421,7 +1424,7 @@ function emitFinalResponse(
       ctx.onThinkingDone();
       ctx.callbacks?.onFirstToken?.();
     }
-    ctx.onFinalResponse(displayResponse || '_(No response)_');
+    ctx.onFinalResponse(displayResponse || NO_RESPONSE_TEXT);
   }
 }
 

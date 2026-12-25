@@ -226,8 +226,10 @@ interface MessageBubbleProps {
   onMenuOpen: () => void;
 }
 
-/** The note under a reply that did not finish: cut at the token cap, or ended early (a backend fault). */
-function cutoffNoteFor(meta: Message['generationMeta']): string | null {
+/** The note under a reply that did not finish: cut at the token cap, or ended early (a backend fault).
+ *  A reply that was all thinking says so, or the person sees "Work done" and no answer (OGAM #253). */
+function cutoffNoteFor(meta: Message['generationMeta'], hasAnswer: boolean): string | null {
+  if (meta?.truncated && !hasAnswer) return 'Thinking used up the whole reply. Try again with less thinking.';
   if (meta?.truncated) return 'Reply cut off at the token limit. Retry to continue.';
   if (meta?.endedEarly) return 'Reply stopped early. Retry to continue.';
   return null;
@@ -311,7 +313,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   // footer, and retries must not leave one metadata block per empty attempt.
   const showTurnFooter =
     !hideProse && !isUser && !isStreaming && hasVisibleAnswer;
-  const cutoffNote = cutoffNoteFor(message.generationMeta);
+  const cutoffNote = cutoffNoteFor(message.generationMeta, hasVisibleAnswer);
+  const thoughtOnly = !hasVisibleAnswer && Boolean(message.generationMeta?.truncated && parsedContent.thinking);
+  const showCutoffNote = !hideProse && !isUser && !isStreaming && (hasVisibleAnswer || thoughtOnly);
   const routedToolNames = message.generationMeta?.routedToolNames;
   // How the reply was made and the tools it was offered are developer detail: one "Details" in the
   // time row opens both, instead of two rows under every reply (hand test 64).
@@ -451,7 +455,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
         />
       )}
 
-      {showTurnFooter && cutoffNote && (
+      {showCutoffNote && cutoffNote && (
         <View testID="message-cutoff-indicator" style={styles.toolStatusRow}>
           <Icon name="alert-triangle" size={12} color={colors.textMuted} />
           <Text style={styles.toolStatusText}>{cutoffNote}</Text>
@@ -520,6 +524,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   const hasAttachments = Boolean(message.attachments?.length);
   const isSupportingContext =
     !isStreaming &&
+    // Cut off while still thinking is an unfinished reply, not context: it needs the cut-off note.
+    !message.generationMeta?.truncated &&
     !hasAttachments &&
     !message.timeline?.length &&
     !message.toolArtifacts?.length &&

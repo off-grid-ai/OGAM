@@ -11,7 +11,7 @@ import type { MediaStyleKind } from '@offgrid/models';
 
 /** A turn's picture and clip styles, fixed when it was sent. */
 export type MediaStyleIds = Partial<Record<MediaStyleKind, string>>;
-import { runToolLoop } from './generationToolLoop';
+import { NO_RESPONSE_TEXT, runToolLoop } from './generationToolLoop';
 import type { ToolResult } from './tools/types';
 import { providerRegistry } from './providers';
 import { contextCompactionService } from './contextCompaction';
@@ -211,11 +211,21 @@ class GenerationService {
     this.notifyListeners();
   }
 
+  /** The turn's stored reply has an answer and was not cut off: a reply that was all thinking did not work. */
+  private lastReplyAnswered(): boolean {
+    const chat = useChatStore.getState().conversations.find(c => c.id === this.state.conversationId);
+    const reply = chat?.messages[chat.messages.length - 1];
+    if (reply?.role !== 'assistant') return true;
+    const answer = reply.content.trim();
+    if (reply.generationMeta?.truncated || answer === NO_RESPONSE_TEXT) return false;
+    return !!(answer || reply.attachments?.length);
+  }
+
   /** `good`: the reply finished on its own. A stopped one counts for Pro, never toward the rating ask. */
   private checkSharePrompt(delayMs = SHARE_PROMPT_DELAY_MS, good = true): void {
     const s = useAppStore.getState();
     s.incrementTextGenerationCount();
-    if (good) maybeScheduleSharePrompt({ variant: 'text', hasEngaged: s.hasEngagedSharePrompt, delayMs });
+    if (good && this.lastReplyAnswered()) maybeScheduleSharePrompt({ variant: 'text', hasEngaged: s.hasEngagedSharePrompt, delayMs });
     else noteTurnNotGood();
     checkProPromptForText(delayMs);
   }

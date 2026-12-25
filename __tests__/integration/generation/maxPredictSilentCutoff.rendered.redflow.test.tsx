@@ -20,6 +20,7 @@
  * in the assistant bubble.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { resetSharePromptSession, subscribeSharePrompt } from '../../../src/utils/sharePrompt';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -46,5 +47,50 @@ describe('T034 (rendered) — max-predict cutoff must not be silent (DEV-B15)', 
     // SPEC: the user must see that the reply was cut off (a continue/cut-off affordance). RED on HEAD: the app
     // ignores stopped_eos and renders no such surface — the truncation is silent (B15).
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('message-cutoff-indicator')).not.toBeNull(); }, { timeout: 3000 });
+  });
+
+  it('says so when thinking used the whole reply, and does not ask for a rating (OGAM #253)', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const asked = jest.fn();
+    resetSharePromptSession();
+    const unsubscribe = subscribeSharePrompt(asked);
+    h.render();
+    await h.send('one', { text: 'First answer.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/First answer\./)).not.toBeNull(); });
+    await h.send('two', { text: 'Second answer.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Second answer\./)).not.toBeNull(); });
+
+    const { useAppStore } = require('../../../src/stores');
+    await h.rtl.act(async () => {
+      useAppStore.getState().updateSettings({ enabledTools: [], thinkingEnabled: true });
+    });
+    // The Nord 5 shape: all 1024 tokens were reasoning, no content.
+    await h.send('why is the sky blue', {
+      reasoning: 'Analyze the request and check the constraints',
+      text: '',
+      completionMeta: { stopped_eos: false, stopped_limit: 1, tokens_predicted: 1024 },
+    });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Thinking used up the whole reply/)).not.toBeNull(); }, { timeout: 3000 });
+    // The third turn is the one that would ask.
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    expect(asked).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('does not ask for a rating after a reply that came back empty', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const asked = jest.fn();
+    resetSharePromptSession();
+    const unsubscribe = subscribeSharePrompt(asked);
+    h.render();
+    await h.send('one', { text: 'First answer.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/First answer\./)).not.toBeNull(); });
+    await h.send('two', { text: 'Second answer.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Second answer\./)).not.toBeNull(); });
+    await h.send('three', { text: '' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/No response/)).not.toBeNull(); });
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    expect(asked).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });
