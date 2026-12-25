@@ -178,6 +178,23 @@ describe('ensureModelReady — resume-after-Load-Anyway wiring (regression)', ()
     expect(d.llmService.isContextUsable()).toBe(true);
   });
 
+  it.each([
+    ['a picture the engine could not run', 'Failed to evaluate chunks', false],
+    ['a GPU that refuses work after a failed step', 'backend is in error state from a previous command buffer failure', false],
+    ['a refused prompt, which leaves the model fine', 'type must be string, but is array', true],
+  ])('%s: the next send reloads only a model that is broken', async (_what, message, stillUsable) => {
+    const d = await launchGeneration();
+    d.nativeContext()!.completion.mockRejectedValueOnce(new Error(message));
+
+    await expect(d.llmService.generateResponse([{ id: 'u', role: 'user', content: 'hi', timestamp: 0 }])).rejects.toThrow(message);
+    const inits = d.boundary.llama!.calls.initLlama.length;
+    const { deps, ensureModelReady } = chatReadiness(d);
+
+    expect(await ensureModelReady(deps as any)).toEqual({ ok: true });
+    expect(d.boundary.llama!.calls.initLlama).toHaveLength(inits + (stillUsable ? 0 : 1));
+    expect(d.llmService.isContextUsable()).toBe(true);
+  });
+
   it('does not load again when the LiteRT model is already resident', async () => {
     const d = await launchGeneration({ engine: 'litert' });
     const loads = d.boundary.litert.calls.loadModel.length;

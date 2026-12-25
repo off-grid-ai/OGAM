@@ -125,6 +125,11 @@ class LLMService {
           })();
         }
         onToken?.(data);
+      }).catch((error: any) => {
+        // The engine could not run the picture, or the GPU refuses all work after a failed step: nothing
+        // more comes from this context, so the next send loads the model again.
+        if (/failed to evaluate chunks|error state/i.test(String(error?.message ?? error))) this.contextUnusable = true;
+        throw error;
       });
     };
     return new Proxy(ctx, {
