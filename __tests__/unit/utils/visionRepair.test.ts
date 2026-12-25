@@ -48,6 +48,14 @@ describe('visionRepair', () => {
       )).toBe(false);
     });
 
+    it.each([
+      ['MiniCPM-V-4.6-Thinking', true], // OGAM #366
+      ['Qwen2.5VL 3B', true],
+      ['Qwen3-Gemini-Distill', false], // a text model named after the cloud model it learned from
+    ])('%s: %s', (name, repair) => {
+      expect(needsVisionRepair({ name, fileName: 'model.gguf' })).toBe(repair);
+    });
+
     it('detects vision model by fileName containing "vl" when name is generic', () => {
       // Exercises the file.includes('vl') branch in looksLikeVisionByName
       expect(needsVisionRepair({ name: 'Generic Model', fileName: 'qwen2.5-vl-3b-Q4.gguf' })).toBe(true);

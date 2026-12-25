@@ -1,5 +1,6 @@
 import { ModelFile } from '../types';
 import { predictGgufCapabilities } from './ggufCapabilities';
+import { namesOpenVisionModel } from './visionModel';
 
 interface VisionRepairCandidate {
   isVisionModel?: boolean;
@@ -10,14 +11,9 @@ interface VisionRepairCandidate {
 }
 
 function looksLikeVisionByName(model: VisionRepairCandidate): boolean {
-  const name = (model.name ?? '').toLowerCase();
-  const file = (model.fileName ?? '').toLowerCase();
-  return (
-    name.includes('vl') ||
-    name.includes('vision') ||
-    name.includes('smolvlm') ||
-    file.includes('vl') ||
-    file.includes('vision')
+  // "vl" anywhere also catches older records such as "Qwen2.5VL".
+  return [model.name ?? '', model.fileName ?? ''].some(
+    name => namesOpenVisionModel(name) || name.toLowerCase().includes('vl'),
   );
 }
 
