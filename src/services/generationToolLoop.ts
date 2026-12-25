@@ -1444,6 +1444,28 @@ function emitFinalResponse(
   }
 }
 
+/** True when a reply is one or more bare JSON calls to these tools and nothing else. */
+function isOnlyBareJsonCalls(text: string, tools: ReadonlySet<string>): boolean {
+  const opening = /^\s*\{\s*(?:"type"\s*:\s*"function"\s*,\s*)?(?:"function"\s*:\s*\{\s*)?"name"\s*:\s*"([^"]+)"/.exec(text);
+  return !!opening && tools.has(opening[1]) && !/[^\s;,\]]/.test(text.slice(text.lastIndexOf('}') + 1));
+}
+
+/** The conversation as asked, with what the tools found added to the question and none of the calls. */
+function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[] {
+  const last = ctx.messages.map(message => message.role).lastIndexOf('user');
+  const found = results.join('\n\n').slice(0, toolResultCharBudget({
+    contextLength: activeContextTokens(),
+    promptChars: toolPromptChars(ctx.messages),
+    replyReserveTokens: useAppStore.getState().settings.maxTokens,
+  }));
+  const note = found
+    ? `Answer in plain words. Use these notes if they help, and what you know:\n\n${found}`
+    : 'Answer in plain words from what you know.';
+  return ctx.messages.map((message, index) =>
+    index === last ? { ...message, content: `${message.content}\n\n${note}` } : message,
+  );
+}
+
 /** Run one final model pass with completed results and no available tool execution path. */
 async function emitToolLimitFinalAnswer(
   ctx: ToolLoopContext,
@@ -1475,29 +1497,32 @@ async function emitToolLimitFinalAnswer(
     },
     ...loopMessages.filter(message => message.role !== 'system'),
   ];
-  const { fullResponse, interrupted } = await callLLMWithRetry(
-    finalMessages,
-    [],
-    {
+  const answerFrom = (messages: Message[]) =>
+    callLLMWithRetry(messages, [], {
       onStream: buildStreamHandler(ctx, state),
       forceRemote: ctx.forceRemote,
       disableThinking: true,
       conversationId: ctx.conversationId,
       finalAnswerOnly: true,
-    },
-  );
-  if (interrupted || ctx.isAborted()) {
-    return { interrupted: true };
-  }
+    });
   // Tool use is over: a call here cannot run, so it is never the answer the person reads.
   const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
-  const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
-  const onlyAskedForTools = effectiveToolCalls.length > 0 && !displayResponse.trim();
-  if (onlyAskedForTools) {
+  // A small model copies the calls it sees above, so the second try shows it only the question and the results.
+  for (const messages of [finalMessages, questionWithResults(ctx, state.successfulToolResults)]) {
+    const { fullResponse, interrupted } = await answerFrom(messages);
+    if (interrupted || ctx.isAborted()) return { interrupted: true };
+    const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
+    const onlyAskedForTools =
+      (effectiveToolCalls.length > 0 && !displayResponse.trim()) || isOnlyBareJsonCalls(fullResponse, usedTools);
+    if (!onlyAskedForTools) {
+      emitFinalResponse(ctx, state, displayResponse);
+      return { interrupted: false };
+    }
     ctx.onStreamReset?.();
     state.streamedContent = '';
+    state.reasoningContent = '';
   }
-  emitFinalResponse(ctx, state, onlyAskedForTools ? TOOLS_BUT_NO_ANSWER_TEXT : displayResponse);
+  emitFinalResponse(ctx, state, TOOLS_BUT_NO_ANSWER_TEXT);
   return { interrupted: false };
 }
 
