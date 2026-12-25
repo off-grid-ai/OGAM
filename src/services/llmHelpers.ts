@@ -1,5 +1,5 @@
 import { initLlama, LlamaContext } from 'llama.rn';
-import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileUseMmap, type MobileBackend } from '@offgrid/models';
+import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileUbatch, mobileUseMmap, type MobileBackend } from '@offgrid/models';
 import RNFS from 'react-native-fs';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
@@ -131,7 +131,7 @@ export function buildModelParams(
   const useMmap = load.lowMemory || mobileUseMmap(Platform.OS === 'android' ? 'android' : 'ios', load.fileType ?? null, load.totalRamGb);
   return {
     baseParams: {
-      model: modelPath, use_mlock: false, n_batch: nBatch, n_ubatch: nBatch, n_threads: nThreads,
+      model: modelPath, use_mlock: false, n_batch: nBatch, n_ubatch: mobileUbatch((backend as MobileBackend) ?? 'cpu', nBatch, ctxLen), n_threads: nThreads,
       // mmap is off on Android for a quant llama.cpp repacks for ARM (read from the GGUF header):
       // the weights are copied into the repacked layout anyway.
       // Low-memory mode maps them and skips the repack instead (no_extra_bufts below).

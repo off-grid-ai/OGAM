@@ -92,6 +92,15 @@ describe('buildModelParams — mmap from the GGUF header quant type', () => {
 });
 
 describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => {
+  it('a long context on the GPU reads the prompt in smaller steps, so its buffer fits (it fell back to the CPU)', () => {
+    const steps = (inferenceBackend: string) => {
+      const p = buildModelParams('/m.gguf', { nBatch: 1024, contextLength: 16384, inferenceBackend }).baseParams as any;
+      return [p.n_batch, p.n_ubatch];
+    };
+    expect(steps(INFERENCE_BACKENDS.OPENCL)).toEqual([1024, 512]);
+    expect(steps(INFERENCE_BACKENDS.CPU)).toEqual([1024, 1024]);
+  });
+
   it('auto batch is 128 on HTP and 512 on the CPU; a chosen batch wins', () => {
     expect(buildModelParams('/m.gguf', { nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.HTP }).nBatch).toBe(128);
     expect(buildModelParams('/m.gguf', { nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.CPU }).nBatch).toBe(512);
