@@ -789,8 +789,8 @@ function makeLlamaFake(
     })),
   };
   // The service reads context.model.chatTemplates.jinja to decide tool-calling support.
+  // No nParams: a made-up count would make every model here look tiny. A test about size sets its own.
   (context as Record<string, unknown>).model = {
-    nParams: 1_000_000,
     chatTemplates: {
       jinja: {
         defaultCaps: { toolCalls: true },

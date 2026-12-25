@@ -53,8 +53,9 @@ const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
 const currentMaxToolSteps = (remote = false): number => {
   const limit = normalizeMaxToolCalls(useAppStore.getState().settings.maxToolCalls);
   if (remote) return limit;
+  // The engine's own count first: a file name need not carry one (MiniCPM-V-4_6-Q4_K_M, OGAM #366).
   const file = llmService.getLoadedModelPath()?.split('/').pop();
-  const params = file ? parseParamCount(file) : null;
+  const params = llmService.getLoadedParamsBillions() ?? (file ? parseParamCount(file) : null);
   return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS ? Math.min(limit, TINY_MODEL_MAX_TOOL_CALLS) : limit;
 };
 // On-device: above this many tools, run a fast routing pass to pick the relevant ones
@@ -414,10 +415,16 @@ interface ToolCallGuard {
   records: ToolCallRecord[];
   /** Calls per tool whose arguments failed the schema check. */
   invalidArguments: Map<string, number>;
+  /** What the person said no to in this reply: asking again is not a new question. */
+  declined: Set<string>;
 }
 
+/** One thing a card asks about: the tool and the name it would add, save or remove. */
+const askedAbout = (tc: ToolCall): string =>
+  `${tc.name}:${String(tc.arguments.name ?? '').trim().toLowerCase()}`;
+
 function newToolCallGuard(): ToolCallGuard {
-  return { records: [], invalidArguments: new Map() };
+  return { records: [], invalidArguments: new Map(), declined: new Set() };
 }
 
 type ScreenedToolCall =
@@ -452,6 +459,9 @@ function screenToolCall(
   }
   tc.arguments = checked.args;
   const key = toolCallKey(tc.name, tc.arguments);
+  if (guard.declined.has(askedAbout(tc))) {
+    return { action: 'note', content: 'The person already said no to this. Do not ask again: answer them now.' };
+  }
   const repeat = repeatedToolCallDecision(guard.records, tc.name, key);
   if (repeat.action === 'stop') {
     return {
@@ -533,6 +543,7 @@ async function executeToolCalls(
     ctx.callbacks?.onToolCallStart?.(tc.name, tc.arguments);
     const result = await executeToolCallSafely(tc, ctx.enabledToolIds, ctx.assistantEnabled);
     ctx.callbacks?.onToolCallComplete?.(tc.name, result);
+    if (result.declined) guard.declined.add(askedAbout(tc));
     guard.records.push({
       key: screened.key,
       outcome: result.status === 'error' ? 'failed' : 'completed',
@@ -865,6 +876,7 @@ function buildLiteRTToolCallHandler(
     // mistake it for a successful answer.
     const result = await executeToolCallSafely(toolCall, ctx.enabledToolIds, ctx.assistantEnabled);
     ctx.callbacks?.onToolCallComplete?.(name, result);
+    if (result.declined) guard.declined.add(askedAbout(toolCall));
     guard.records.push({
       key: screened.key,
       outcome: result.status === 'error' ? 'failed' : 'completed',

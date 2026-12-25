@@ -183,10 +183,14 @@ describe('runToolLoop — Gemma text tool calls (llama)', () => {
 // ===========================================================================
 describe('runToolLoop — tool calls allowed by model size (llama)', () => {
   /** Six new searches, then an answer. The engine parsed each call itself, as on the phone. */
-  const sixSearches = async (modelId: string, limit?: number) => {
+  const sixSearches = async (modelId: string, limit?: number, engineCount?: number) => {
     d = await launchGeneration({ extraModels: [{ id: modelId, name: modelId }] });
     search = installWebSearchFake();
     await d.activeModelService.loadTextModel(modelId);
+    if (engineCount) {
+      const loads = require('llama.rn').initLlama.mock.results;
+      (await loads[loads.length - 1].value).model.nParams = engineCount;
+    }
     if (limit) d.useAppStore.getState().updateSettings({ maxToolCalls: limit });
     d.boundary.llama!.scriptCompletions([
       ...Array.from({ length: 6 }, (_, n) => ({
@@ -201,6 +205,10 @@ describe('runToolLoop — tool calls allowed by model size (llama)', () => {
 
   it('stops a tiny model after four', async () => {
     expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0')).toBe(4);
+  });
+
+  it("knows a tiny model by the engine's count when its name has no size (iPhone, OGAM #366)", async () => {
+    expect(await sixSearches('MiniCPM-V-4_6-Q4_K_M', undefined, 752_161_600)).toBe(4);
   });
 
   it('lets a larger model make all six', async () => {
@@ -440,6 +448,45 @@ describe('runToolLoop — a llama model without native tool calling', () => {
 
     const sent = (d.boundary.llama!.calls.completion[0][0] as any).messages as Array<{ role: string; content: any }>;
     expect(String(sent.find(m => m.role === 'system')!.content)).toContain('<mcp_tool_call>');
+  });
+});
+
+// ===========================================================================
+// Not now on a setup card (MiniCPM-V asked again straight after it on an iPhone, OGAM #366)
+// ===========================================================================
+describe('runToolLoop — the person taps Not now on a setup card', () => {
+  /** The model asks for each skill in turn, then answers. Every card gets Not now. Returns the cards shown. */
+  const cardsShown = async (names: string[]) => {
+    d = await launchGeneration();
+    const { registerToolExtension } = require('../../../src/services/tools/extensions');
+    const { selfSetupExtension } = require('../../../src/services/selfSetup/selfSetupExtension');
+    const { answerSetupAsk, useSetupAsks } = require('../../../src/services/selfSetup/setupAsks');
+    unregister = registerToolExtension(selfSetupExtension);
+    const shown: string[] = [];
+    const stop = useSetupAsks.subscribe((state: { asks: { id: string; title: string }[] }) => {
+      const ask = state.asks[0];
+      if (!ask) return;
+      shown.push(ask.title);
+      setTimeout(() => answerSetupAsk(ask.id, false), 0);
+    });
+    d.boundary.llama!.scriptCompletions([
+      ...names.map((name, n) => ({
+        text: '',
+        toolCalls: [{ id: `s${n}`, function: { name: 'save_skill', arguments: JSON.stringify({ name, description: `Shapes ${n}`, instructions: `Look ${n}.` }) } }],
+      })),
+      { text: 'A red circle and a blue square.' },
+    ] as any); // llama.rn's own shape for a parsed call
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+    stop();
+    return shown;
+  };
+
+  it('does not show the same card again in that reply, even when the model rewords it', async () => {
+    expect(await cardsShown(['Shapes', 'shapes'])).toHaveLength(1);
+  });
+
+  it('still shows a card about something else', async () => {
+    expect(await cardsShown(['Shapes', 'Colours'])).toHaveLength(2);
   });
 });
 

@@ -169,7 +169,7 @@ jest.mock('llama.rn', () => ({
     gpu: false,
     reasonNoGPU: 'Test environment',
     model: {
-      nParams: 1000000,
+      nParams: 4_000_000_000,
     },
     release: jest.fn(() => Promise.resolve()),
     completion: jest.fn(() => Promise.resolve({
