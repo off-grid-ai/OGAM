@@ -1444,10 +1444,12 @@ function emitFinalResponse(
   }
 }
 
-/** True when a reply is one or more bare JSON calls to these tools and nothing else. */
-function isOnlyBareJsonCalls(text: string, tools: ReadonlySet<string>): boolean {
-  const opening = /^\s*\{\s*(?:"type"\s*:\s*"function"\s*,\s*)?(?:"function"\s*:\s*\{\s*)?"name"\s*:\s*"([^"]+)"/.exec(text);
-  return !!opening && tools.has(opening[1]) && !/[^\s;,\]]/.test(text.slice(text.lastIndexOf('}') + 1));
+/** True when a reply is one or more bare JSON tool calls and nothing else, whatever tool they name: a small
+ *  model also invents tools. */
+function isOnlyBareJsonCalls(text: string): boolean {
+  const opensWithCall =
+    /^\s*\{\s*(?:"type"\s*:\s*"function"\s*,\s*)?(?:"function"\s*:\s*\{\s*)?"name"\s*:\s*"[^"]+"\s*,\s*"(?:parameters|arguments)"\s*:/;
+  return opensWithCall.test(text) && !/[^\s;,\]]/.test(text.slice(text.lastIndexOf('}') + 1));
 }
 
 /** The conversation as asked, with what the tools found added to the question and none of the calls. */
@@ -1512,8 +1514,9 @@ async function emitToolLimitFinalAnswer(
     const { fullResponse, interrupted } = await answerFrom(messages);
     if (interrupted || ctx.isAborted()) return { interrupted: true };
     const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
+    // Read after the markup is gone: Llama 3.2 1B writes a call bare, then again inside <tool_call>.
     const onlyAskedForTools =
-      (effectiveToolCalls.length > 0 && !displayResponse.trim()) || isOnlyBareJsonCalls(fullResponse, usedTools);
+      (effectiveToolCalls.length > 0 && !displayResponse.trim()) || isOnlyBareJsonCalls(displayResponse);
     if (!onlyAskedForTools) {
       emitFinalResponse(ctx, state, displayResponse);
       return { interrupted: false };

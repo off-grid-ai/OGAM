@@ -241,11 +241,15 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
   });
 
-  it('asks again without the earlier calls when the last reply only repeats them (Nord 5)', async () => {
+  it.each([
+    ['repeats a call', '{"name": "web_search", "parameters": {"query": "llama"}}; {"name": "web_search", "parameters": {"query": "llama"}}'],
+    ['writes one call bare and again in markup, for a tool that does not exist (Nord 5)',
+      '{"name": "text_create", "parameters": {"input_text": "What is a llama?"}}\n<tool_call>{"name":"text_create","arguments":{"input_text": "What is a llama?"}}'],
+  ])('asks again without the earlier calls when the last reply only %s', async (_what, last) => {
     const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
     d.boundary.llama!.scriptCompletions([
       ...Array.from({ length: 3 }, () => ({ text: call })),
-      { text: `${call}; ${call}` },
+      { text: last },
       { text: 'A llama is a camelid.' },
     ]);
 
