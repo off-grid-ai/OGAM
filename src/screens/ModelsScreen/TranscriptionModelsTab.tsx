@@ -47,6 +47,8 @@ import { uniformDownloadId } from '../../services/modelDownloadService/uniformId
 import { picksAmong } from '../../services/devicePicks';
 import { hardwareService } from '../../services/hardware';
 import { PicksRow, type PickState } from '../../components/models/PicksRow';
+import { isSystemRecognizer, SYSTEM_RECOGNIZER_CARD } from '../../services/systemRecognizer';
+import { checkSystemRecognition, useSystemRecognition } from '../../services/systemSpeech';
 import { isQwenAsrOffered, qwenAsrCardFor, QWEN_ASR_MODEL_ID } from '../../services/qwenAsrModel';
 
 const formatSize = (mb: number): string =>
@@ -99,7 +101,8 @@ const WhisperCard: React.FC<WhisperCardProps> = ({
   onResume,
   onCancel,
 }) => {
-  const present = presentModelIds.includes(model.id);
+  const builtIn = isSystemRecognizer(model.id);
+  const present = builtIn || presentModelIds.includes(model.id);
   const active = downloadedModelId === model.id;
   // WHISPER_MODELS sizes are in MB. Surface bytes so the STT card matches the
   // Text/Image cards ("X MB / Y MB"); for a queued model this reads "0 B / 142 MB".
@@ -118,7 +121,7 @@ const WhisperCard: React.FC<WhisperCardProps> = ({
       model={{
         id: model.id,
         name: whisperDisplayName(model),
-        author: formatSize(model.size),
+        author: builtIn ? 'On device' : formatSize(model.size),
         description: model.description,
       }}
       isDownloaded={present && !downloading && !queued}
@@ -145,7 +148,7 @@ const WhisperCard: React.FC<WhisperCardProps> = ({
       onPause={canPause ? () => onPause(model.id) : undefined}
       onResume={canResume ? () => onResume(model.id) : undefined}
       onCancel={canCancel ? () => onCancel(model.id) : undefined}
-      onDelete={present ? () => onDelete(model.id) : undefined}
+      onDelete={present && !builtIn ? () => onDelete(model.id) : undefined}
     />
   );
 };
@@ -203,6 +206,9 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
   // Download Manager shows "failed" — the model just becomes downloadable again. Disk probes
   // are deferred until nothing is downloading so an in-flight file isn't mistaken for absent.
   const { stateFor: downloadStateFor, anyDownloading } = useSttDownloadState();
+
+  const hasSystemRecognizer = useSystemRecognition(state => state.available);
+  useEffect(() => { checkSystemRecognition(); }, []);
 
   // Probe disk on mount and whenever downloads finish, so every on-disk model
   // (not just the active one) shows as downloaded.
@@ -390,6 +396,15 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         sizeBytes: item.size * 1e6,
         state: speechPickState(item.id),
       }))} />
+
+      {hasSystemRecognizer ? (
+        <>
+          <Text style={styles.sectionLabel}>Built into your phone</Text>
+          <ModelGrid style={styles.group}>
+            {renderWhisperCard(SYSTEM_RECOGNIZER_CARD, whisperModels.length + 1, 'transcription-model-card-system')}
+          </ModelGrid>
+        </>
+      ) : null}
 
       <Text style={styles.sectionLabel}>English only</Text>
       <ModelGrid style={styles.group}>{englishModels.map((m, i) => renderWhisperCard(m, i))}</ModelGrid>

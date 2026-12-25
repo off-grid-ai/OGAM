@@ -8,6 +8,8 @@
 import RNFS from 'react-native-fs';
 import { statFile } from '../utils/fileStat';
 import logger from '../utils/logger';
+import { checkSystemRecognition } from './systemSpeech';
+import { isSystemRecognizer } from './systemRecognizer';
 import { qwenAsrFiles, QWEN_ASR_MODEL_ID, type QwenAsrFiles } from './qwenAsrModel';
 
 /**
@@ -27,6 +29,7 @@ export async function ensureModelsDirExists(): Promise<void> {
 }
 
 export function getModelPath(modelId: string): string {
+  if (isSystemRecognizer(modelId)) return modelId; // the phone's own recognizer has no file
   // A Qwen3-ASR model is its weights plus an audio projector; the weights path names it.
   const asr = qwenAsrFiles(modelId, getModelsDir());
   return asr ? asr.primary.path : `${getModelsDir()}/ggml-${modelId}.bin`;
@@ -39,6 +42,7 @@ export function getModelFilePaths(modelId: string): string[] {
 }
 
 export async function isModelDownloaded(modelId: string): Promise<boolean> {
+  if (isSystemRecognizer(modelId)) return checkSystemRecognition();
   const present = await Promise.all(getModelFilePaths(modelId).map(path => RNFS.exists(path)));
   return present.every(Boolean);
 }

@@ -32,6 +32,12 @@ function parseQwenAsrText(raw: string): string {
 }
 
 export class QwenAsrEngine {
+  readonly name = 'Qwen3-ASR';
+  readonly analytics = {
+    model: QWEN_ASR_MODEL_ID,
+    engine: 'qwen3-asr',
+    backend: Platform.OS === 'ios' ? 'metal' : 'cpu',
+  };
   private context: LlamaContext | null = null;
 
   isLoaded(): boolean {
