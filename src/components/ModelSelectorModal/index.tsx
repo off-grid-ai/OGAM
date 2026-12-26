@@ -37,6 +37,7 @@ import { ImageTab } from './ImageTab';
 import {
   isSuspiciousRecoveredImageModel,
   isSuspiciousRecoveredTextModel,
+  isRerankerModel,
   isUnsupportedJetsamImageModel,
 } from '../../utils/modelSelectorFilters';
 import logger from '../../utils/logger';
@@ -154,7 +155,7 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
 
   const filteredDownloadedModels = useMemo(
     () =>
-      downloadedModels.filter(model => !isSuspiciousRecoveredTextModel(model)),
+      downloadedModels.filter(model => !isSuspiciousRecoveredTextModel(model) && !isRerankerModel(model)),
     [downloadedModels],
   );
   const filteredDownloadedImageModels = useMemo(

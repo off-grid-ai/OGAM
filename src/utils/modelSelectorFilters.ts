@@ -27,6 +27,11 @@ function isWhisperTextModel(model: DownloadedModel): boolean {
   );
 }
 
+/** A model that scores a pair of texts and writes nothing. Kept in the store: the Gateway ranks with it. */
+export function isRerankerModel(model: DownloadedModel): boolean {
+  return /rerank/i.test(`${model.id} ${model.name} ${model.filePath}`);
+}
+
 export function isExcludedTextModel(model: DownloadedModel): boolean {
   return isSuspiciousRecoveredTextModel(model) || isWhisperTextModel(model);
 }

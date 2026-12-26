@@ -6,6 +6,7 @@ import { initLlama, type LlamaContext } from 'llama.rn';
 import { useAppStore } from '../stores';
 import type { DownloadedModel } from '../types';
 import logger from '../utils/logger';
+import { isRerankerModel } from '../utils/modelSelectorFilters';
 import { modelResidencyManager } from './modelResidency';
 import { readModelHeader } from './modelHeader';
 import { besideReplies } from './replySteps';
@@ -25,7 +26,7 @@ export class RerankTooLongError extends Error {}
 
 /** The reranker on this phone, by its name: no other model scores a pair of texts. */
 export function installedReranker(): DownloadedModel | undefined {
-  return useAppStore.getState().downloadedModels.find(model => /rerank/i.test(`${model.id} ${model.name} ${model.filePath}`));
+  return useAppStore.getState().downloadedModels.find(isRerankerModel);
 }
 
 export const rerankerLoaded = (): boolean => loaded !== null;

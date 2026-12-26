@@ -83,4 +83,21 @@ describe('recovered downloaded models', () => {
       picker.queryByTestId(`text-model-row-recovered_${partialFile}`),
     ).toBeNull();
   });
+
+  it('does not offer an imported reranker for chat: it scores texts and writes nothing', async () => {
+    installNativeBoundary({ fs: true });
+    const React = require('react');
+    const rtl = requireRTL();
+    const { ModelSelectorModal } = require('../../../src/components/ModelSelectorModal');
+    const { useAppStore } = require('../../../src/stores');
+    useAppStore.setState({ downloadedModels: [
+      createDownloadedModel({ id: 'qwen', name: 'Qwen 3.5 0.8B' }),
+      createDownloadedModel({ id: 'bge', name: 'bge-reranker-v2-m3' }),
+    ] });
+    const picker = rtl.render(withNavigator(React.createElement(ModelSelectorModal, {
+      visible: true, onClose: () => {}, onSelectModel: () => {}, onUnloadModel: () => {}, isLoading: false,
+    })));
+    await rtl.waitFor(() => expect(picker.getByTestId('text-model-row-qwen')).not.toBeNull());
+    expect(picker.queryByTestId('text-model-row-bge')).toBeNull();
+  });
 });
