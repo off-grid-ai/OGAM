@@ -9,6 +9,7 @@
 import type TcpSocketModule from 'react-native-tcp-socket';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
+import RNFS from 'react-native-fs';
 import { getIpAddress } from 'react-native-device-info';
 import {
   GATEWAY_DEFAULT_PORT,
@@ -32,6 +33,7 @@ import {
   type EngineDevice,
   type EngineRanOn,
   type EngineRequest,
+  type GatewayChatTurn,
   type GatewayHttpRequest,
   type GatewayModelEntry,
   type GatewayRunRoute,
@@ -39,15 +41,16 @@ import {
 import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
+import { extractImageUris } from './llmMessages';
 import { chatRanOn, loadPhoneFacts } from './ogaiEngine';
 import { GATEWAY_RUNNERS, gatewayRunModels, phoneIsMaking } from './phoneGatewayRuns';
-import { getActiveEngineService } from './engines';
+import { activeLocalTextCapabilities, getActiveEngineService, isModelReady } from './engines';
 import { generationService } from './generationService';
 import { activeModelService } from './activeModelService';
 import { holdBackgroundResidency, releaseBackgroundResidency } from './backgroundResidency';
 import { useAppStore } from '../stores';
 import { usePhoneGatewayStore } from '../stores/phoneGatewayStore';
-import type { Message } from '../types';
+import type { DownloadedModel, MediaAttachment, Message } from '../types';
 import {
   maxPartialTagSuffix,
   parseModelOutput,
@@ -117,10 +120,14 @@ let cachedKey: string | null = null;
 
 /** The name other devices see in /v1/models: the chosen text model. */
 function servedModelName(): string | null {
+  const { activeModelId, loadedTextModelId } = useAppStore.getState();
+  return chosenModel()?.name ?? activeModelId ?? loadedTextModelId;
+}
+
+/** The text model the person chose. The one in memory can still be the model they used before it. */
+function chosenModel(): DownloadedModel | undefined {
   const { downloadedModels, activeModelId, loadedTextModelId } = useAppStore.getState();
-  const id = loadedTextModelId ?? activeModelId;
-  if (!id) return null;
-  return downloadedModels.find(m => m.id === id)?.name ?? id;
+  return downloadedModels.find(m => m.id === (activeModelId ?? loadedTextModelId));
 }
 
 function send(socket: Socket, text: string): void {
@@ -166,7 +173,11 @@ function textEngine() {
   const lite = getActiveEngineService() === liteRTService;
   return {
     lite,
-    loaded: (): boolean => (lite ? liteRTService.isModelLoaded() : llmService.isModelLoaded()),
+    loaded: (): boolean => {
+      const model = chosenModel();
+      if (model) return isModelReady(model);
+      return lite ? liteRTService.isModelLoaded() : llmService.isModelLoaded();
+    },
     // LiteRT keeps no busy flag of its own; while it is the chat's engine, a chat reply means busy.
     busy: (): boolean => (lite ? generationService.getState().isGenerating : llmService.isCurrentlyGenerating()),
     stop: (): Promise<void> => (lite ? liteRTService.stopGeneration() : llmService.stopGeneration()),
@@ -188,7 +199,9 @@ function textEngine() {
       const history = talk.slice(0, -1).map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
       await liteRTService.prepareConversation(`${CONVERSATION}-${Date.now()}`, system, { history });
       let reasoning = '';
-      const content = await liteRTService.generateRaw(last?.content ?? '', undefined, {
+      // Its history holds words only, so pictures from earlier turns go in again with the question.
+      const imageUris = extractImageUris(talk);
+      const content = await liteRTService.generateRaw(last?.content ?? '', imageUris.length ? { imageUris } : undefined, {
         onToken: token => options.onToken?.(token, ''),
         onReasoning: token => { reasoning += token; options.onToken?.('', token); },
       });
@@ -253,6 +266,16 @@ async function answerRun(socket: Socket, route: GatewayRunRoute, request: Gatewa
   finish(socket, bytes);
 }
 
+/** The engines read pictures from files: each one sent is kept in the cache until its reply is done. */
+async function savePictures(turns: GatewayChatTurn[], stamp: number): Promise<MediaAttachment[][]> {
+  return Promise.all(turns.map((turnItem, i) => Promise.all((turnItem.images ?? []).map(async (picture, k) => {
+    const id = `gateway-${stamp}-${i}-${k}`;
+    const uri = `${RNFS.CachesDirectoryPath}/${id}.${picture.mimeType === 'image/png' ? 'png' : 'jpg'}`;
+    await RNFS.writeFile(uri, picture.base64, 'base64');
+    return { id, type: 'image' as const, uri, mimeType: picture.mimeType };
+  }))));
+}
+
 async function answerChat(socket: Socket, route: GatewayRunRoute, request: EngineRequest, isOpen: () => boolean): Promise<void> {
   const chat = readGatewayChat({ ...request.input, stream: request.stream });
   if (!chat.ok) return reply(socket, 400, gatewayError(chat.error));
@@ -274,20 +297,41 @@ async function answerChat(socket: Socket, route: GatewayRunRoute, request: Engin
     return reply(socket, 503, gatewayError(t('The model on this phone could not be loaded.'), 'model_not_ready'));
   }
   if (!isOpen()) return;
+  // Asked once it is loaded: a GGUF model sees only when its vision file loaded with it.
+  if (chat.turns.some(turnItem => turnItem.images) && !activeLocalTextCapabilities(chosenModel()).vision) {
+    return reply(socket, 400, gatewayError(t('{0} cannot look at pictures. Choose a model with vision on the phone.', servedModelName() ?? t('This model')), 'model_has_no_vision'));
+  }
   const now = Date.now();
+  const pictures = await savePictures(chat.turns, now);
   const messages: Message[] = chat.turns.map((turnItem, i) => ({
     id: `gateway-${now}-${i}`,
     role: turnItem.role,
     content: turnItem.content,
     timestamp: now,
+    ...(pictures[i].length ? { attachments: pictures[i] } : {}),
   }));
+  try {
+    await sendChat(socket, engine, { chat, messages, moved: placed.moved, now }, isOpen);
+  } finally {
+    await Promise.all(pictures.flat().map(picture => RNFS.unlink(picture.uri).catch(() => undefined)));
+  }
+}
+
+interface ChatWork {
+  chat: { stream: boolean; maxTokens?: number };
+  messages: Message[];
+  moved: EngineRanOn['fallback_from'];
+  now: number;
+}
+
+async function sendChat(socket: Socket, engine: ReturnType<typeof textEngine>, { chat, messages, moved, now }: ChatWork, isOpen: () => boolean): Promise<void> {
   const meta = { id: `chatcmpl-${now.toString(36)}`, model: servedModelName() ?? 'off-grid-ai', created: Math.floor(now / 1000) };
   counted();
   if (!chat.stream) {
     const result = await engine.run(messages, { maxTokens: chat.maxTokens });
     // The same split the chat screen makes: no raw <think> tags or control tokens leave the phone.
     const out = parseModelOutput(result.content, result.reasoning);
-    return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop', ranOn: chatReport(engine.lite, placed.moved) }));
+    return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop', ranOn: chatReport(engine.lite, moved) }));
   }
   send(socket, GATEWAY_SSE_HEAD);
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: { role: 'assistant' } })));
@@ -326,7 +370,7 @@ async function answerChat(socket: Socket, route: GatewayRunRoute, request: Engin
   });
   // The model has finished: whatever was held back as a possible tag is plain text after all.
   if (isOpen()) flush(rawContent, rawReasoning);
-  send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop', ranOn: chatReport(engine.lite, placed.moved) })));
+  send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop', ranOn: chatReport(engine.lite, moved) })));
   finish(socket, GATEWAY_SSE_DONE);
 }
 

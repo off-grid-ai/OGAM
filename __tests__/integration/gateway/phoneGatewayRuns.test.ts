@@ -44,10 +44,10 @@ function call(path: string, body: unknown, opts: { key?: string; method?: string
   });
 }
 
-async function setup(deviceHardware?: string) {
+async function setup(deviceHardware?: string, llamaVision = false) {
   (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
   const boundary = installNativeBoundary({
-    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware,
+    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision,
   });
   fakeTcp();
   const fs = boundary.fs!;
@@ -162,6 +162,63 @@ it.each([
   expect(boundary.diffusion.calls.generateImage[0]).toMatchObject({ useOpenCL: asked });
   expect(answer.json().ran_on).toMatchObject({ runtime: 'mnn', device: drewOn, planned: { device: asked ? 'opencl' : 'cpu' } });
   expect(answer.json().ran_on.fallback_from).toHaveLength(moved);
+});
+
+describe('a chat with a picture in it', () => {
+  const PNG = 'iVBORw0KGgo=';
+  const ask = (url: string) => ({ messages: [{ role: 'user', content: [
+    { type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: { url } },
+  ] }] });
+
+  async function withModel(sees: boolean) {
+    const ready = await setup(undefined, sees);
+    const { fs, docs, useAppStore } = ready;
+    const filePath = `${docs}/models/look.gguf`;
+    const mmProjPath = `${docs}/models/look-mmproj.gguf`;
+    fs.seedFile(filePath, 500 * 1024 * 1024);
+    fs.seedFile(mmProjPath, 100 * 1024 * 1024);
+    const model = createDownloadedModel({ id: 'look', name: 'Look 1B', filePath, fileSize: 500 * 1024 * 1024, engine: 'llama', ...(sees ? { isVisionModel: true, mmProjPath } : {}) });
+    useAppStore.setState({ downloadedModels: [model], activeModelId: 'look' });
+    return ready;
+  }
+
+  it.each(['/v1/run', '/v1/chat/completions'])('%s shows the model the picture that was sent, then deletes it', async path => {
+    const { boundary, fs } = await withModel(true);
+    boundary.llama!.scriptCompletion({ text: 'A red fox.' });
+    const chat = ask(`data:image/png;base64,${PNG}`);
+    const answer = await call(path, path === '/v1/run' ? { type: 'chat', input: chat } : chat);
+    expect([answer.status, answer.status === 200 ? '' : answer.body.toString()]).toEqual([200, '']);
+    expect(answer.json().choices[0].message.content).toBe('A red fox.');
+    const sent = (boundary.llama!.calls.completion[0][0] as any).messages.find((m: any) => m.role === 'user').content;
+    expect(sent.map((part: any) => part.type)).toEqual(['image_url', 'text']);
+    const file = sent[0].image_url.url.replace('file://', '');
+    expect(file).toMatch(/\.png$/);
+    await new Promise(resolve => setImmediate(resolve)); // it goes once the reply has left
+    expect(await fs.module.exists(file)).toBe(false);
+  });
+
+  it('answers with the model chosen now, not the one still in memory from before', async () => {
+    const { boundary, fs, docs, useAppStore } = await withModel(false);
+    await call('/v1/run', { type: 'chat', input: { messages: [{ role: 'user', content: 'hi' }] } });
+    const filePath = `${docs}/models/next.gguf`;
+    fs.seedFile(filePath, 500 * 1024 * 1024);
+    const next = createDownloadedModel({ id: 'next', name: 'Next 1B', filePath, fileSize: 500 * 1024 * 1024, engine: 'llama' });
+    useAppStore.setState({ downloadedModels: [...useAppStore.getState().downloadedModels, next], activeModelId: 'next' });
+    const listed = (await call('/v1/models', undefined, { method: 'GET' })).json().data[0];
+    expect(listed).toMatchObject({ id: 'Next 1B', loaded: false });
+    const answer = await call('/v1/run', { type: 'chat', model: 'Next 1B', input: { messages: [{ role: 'user', content: 'hi' }] } });
+    expect([answer.status, answer.json().model]).toEqual([200, 'Next 1B']);
+    const opened = boundary.llama!.calls.initLlama.map(params => String(params.model)).filter(path => !path.includes('MiniLM'));
+    expect(opened.at(-1)).toContain('next.gguf');
+  });
+
+  it('a model without vision says so instead of answering blind', async () => {
+    const { boundary } = await withModel(false);
+    const answer = await call('/v1/run', { type: 'chat', input: ask(`data:image/png;base64,${PNG}`) });
+    expect(answer.status).toBe(400);
+    expect(answer.json().error).toMatchObject({ type: 'model_has_no_vision', message: expect.stringContaining('look cannot look at pictures') });
+    expect(boundary.llama!.calls.completion).toHaveLength(0);
+  });
 });
 
 it('writes down a recording sent as a form', async () => {
