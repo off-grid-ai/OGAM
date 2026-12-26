@@ -1,5 +1,5 @@
 diff --git a/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift b/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
-index 05304e1..6e0bd16 100644
+index 05304e1..7f85eae 100644
 --- a/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
 +++ b/node_modules/@react-native-documents/picker/ios/swift/PickerBase.swift
 @@ -13,11 +13,17 @@ import React
@@ -14,13 +14,13 @@ index 05304e1..6e0bd16 100644
                             reject: @escaping RCTPromiseRejectBlock) {
 +    // A picker that is not on screen can never settle its promise. Left pending, it refused every later
 +    // pick until the app was restarted.
-+    if promiseWrapper.isPending && shownPicker?.presentingViewController == nil {
++    if promiseWrapper.isPending && !(shownPicker.map(Self.isOnItsWay) ?? false) {
 +      promiseWrapper.rejectAsUserCancelledOperation()
 +    }
      guard promiseWrapper.trySetPromiseRejectingIncoming(resolve, rejecter: reject) else {
        return
      }
-@@ -42,10 +48,28 @@ public class PickerBase: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentat
+@@ -42,13 +48,43 @@ public class PickerBase: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentat
      documentPicker.delegate = self
      documentPicker.presentationController?.delegate = self
  
@@ -35,13 +35,18 @@ index 05304e1..6e0bd16 100644
 +  /// chosen from), so wait for that to finish.
 +  @MainActor
 +  private func show(_ documentPicker: UIDocumentPickerViewController, attemptsLeft: Int) {
++    // Already shown or on its way. iOS 27 links the picker to its presenter only after the present()
++    // call returns; presenting it a second time (or on itself) raised an exception that closed the app.
++    if Self.isOnItsWay(documentPicker) { return }
 +    guard let viewController = RCTPresentedViewController() else {
        promiseWrapper.takeCallbacks()?.reject("RCTPresentedViewController was nil", withCode: "NULL_PRESENTER", withError: nil)
 +      return
 +    }
-+    if !viewController.isBeingDismissed && !viewController.isBeingPresented {
++    if viewController !== documentPicker
++      && viewController.presentedViewController == nil
++      && !viewController.isBeingDismissed && !viewController.isBeingPresented {
 +      viewController.present(documentPicker, animated: true, completion: nil)
-+      if documentPicker.presentingViewController != nil { return }
++      if Self.isOnItsWay(documentPicker) { return }
 +    }
 +    guard attemptsLeft > 0 else {
 +      promiseWrapper.takeCallbacks()?.reject("The file picker could not be shown", withCode: "NULL_PRESENTER", withError: nil)
@@ -52,6 +57,16 @@ index 05304e1..6e0bd16 100644
      }
    }
  
++  @MainActor
++  private static func isOnItsWay(_ documentPicker: UIViewController) -> Bool {
++    return documentPicker.presentingViewController != nil
++      || documentPicker.isBeingPresented
++      || documentPicker.viewIfLoaded?.window != nil
++  }
++
+   public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+     promiseWrapper.rejectAsUserCancelledOperation()
+   }
 diff --git a/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift b/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift
 index 0e65936..d91981e 100644
 --- a/node_modules/@react-native-documents/picker/ios/swift/PromiseWrapper.swift

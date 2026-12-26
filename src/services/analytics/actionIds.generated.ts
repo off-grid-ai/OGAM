@@ -73,6 +73,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "auto-setup-what-we-share",
   "awaiting-speech-hint",
   "back-button",
+  "backend-wrong-answers",
   "batch-size-stepper",
   "boost-promo",
   "boost-promo-claim",
