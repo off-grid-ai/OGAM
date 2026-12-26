@@ -64,6 +64,8 @@ const TOOL_SELECTION_THRESHOLD = 5;
 // MCP enabled: how many MCP/ext tools the hybrid router keeps for the prompt.
 // Small enough to keep prefill fast, large enough to cover a multi-step request.
 const MCP_TOOL_ROUTE_TOPK = 12;
+// How many of a message's best matches must be in the chat's tool list for the list to stay as it is.
+const STRONGEST_MATCHES = 3;
 // LiteRT runs the tool loop natively, but it must use the same product limit as
 // the JS loop. One limit means the two engines cannot stop at different counts.
 type StreamChunk = string | StreamToken;
@@ -1541,6 +1543,23 @@ async function emitToolLimitFinalAnswer(
   return { interrupted: false };
 }
 
+/** The routed tools each chat was last offered, by conversation, since the app opened. */
+const routedInChat = new Map<string, Set<string>>();
+
+/**
+ * The routed tools a message is offered: the chat's own list, plus any of this message's strongest matches
+ * it lacks. The tool list opens the prompt, so a list picked afresh for every message makes the model read
+ * the whole chat again before its first word (OGAM #187). Past two routed lists the chat starts over from
+ * this message's, so the prompt stays small.
+ */
+function routedForChat(conversationId: string, extSchemas: any[], routed: string[], strongest = routed): any[] {
+  const before = routedInChat.get(conversationId);
+  const grown = before ? new Set([...before, ...strongest]) : new Set(routed);
+  const names = grown.size > MCP_TOOL_ROUTE_TOPK * 2 ? new Set(routed) : grown;
+  routedInChat.set(conversationId, names);
+  return extSchemas.filter(schema => names.has(schema.function.name));
+}
+
 /**
  * On-device two-pass tool routing. Built-in tools (few, tiny) are ALWAYS kept; the
  * routing pass only decides which of the many MCP/ext tools to include, so a small
@@ -1604,15 +1623,14 @@ async function selectEffectiveSchemas(
               : (s, u) => llmService.generateToolSelection(s, u),
           );
           if (chosen !== null) {
-            return [...builtInSchemas, ...shortlist.filter(s =>
-              chosen.includes(s.function.name),
-            )];
+            const names = shortlist.map(s => s.function.name).filter(name => chosen.includes(name));
+            return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, names)];
           }
         } catch (error) {
           logger.warn(`[ToolLoop] tool selection failed; using embedding shortlist: ${String(error)}`);
         }
       }
-      return [...builtInSchemas, ...shortlist];
+      return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, selected, selected.slice(0, STRONGEST_MATCHES))];
     } catch (e) {
       logger.warn(
         `[ToolLoop] embedding tool routing failed; using all tools: ${String(
@@ -1641,14 +1659,8 @@ async function selectEffectiveSchemas(
       uniqueExtSchemas,
       generate,
     );
-    if (!selected || selected.length === 0) {
-      // No MCP tool named (router said "none" OR just didn't name one) → built-in only.
-      return builtInSchemas;
-    }
-    const filteredExt = uniqueExtSchemas.filter(s =>
-      selected.includes(s.function.name),
-    );
-    return [...builtInSchemas, ...filteredExt];
+    // No MCP tool named (router said "none" OR just didn't name one) → built-in, and what the chat already has.
+    return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, selected ?? [])];
   } catch (e) {
     logger.warn(
       `[ToolLoop] tool selection failed; using all tools: ${String(e)}`,
