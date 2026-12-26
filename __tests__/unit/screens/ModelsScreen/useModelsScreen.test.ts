@@ -182,6 +182,21 @@ describe('importing from Files', () => {
     expect(current().downloadedModels.map(m => m.fileName)).toEqual(inLibrary);
   });
 
+  // A Pixel 10's "Recent files" listed this model beside a .gguf, and picking there ended in "Invalid File".
+  it('imports a LiteRT model Android gave no file name for', async () => {
+    await mount('android');
+    const uri = 'content://com.android.providers.media.documents/document/document%3A1000043';
+    device.fs.seedTextFile(uri, 'LITERTLM and the rest of it', 4000);
+    // The system dialog asking whether the model sees pictures: "Text Only".
+    jest.spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation((...args: any[]) => args[2][0].onPress());
+
+    await importPicked([{ uri, name: null, size: 4000 }]);
+
+    expect(current().alertState.title).toBe('Success');
+    expect(current().downloadedModels.map(m => [m.fileName, m.engine])).toEqual([['document-1000043.litertlm', 'litert']]);
+  });
+
   it('opens the picker once while an import is still copying', async () => {
     await mount();
     device.fs.seedFile('/picked/test.gguf', 4000);

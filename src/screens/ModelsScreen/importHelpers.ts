@@ -4,6 +4,7 @@ import { modelManager } from '../../services';
 import { showAlert, AlertState } from '../../components/CustomAlert';
 import { DownloadedModel } from '../../types';
 import { isLiteRTFileName } from '../../utils/modelHelpers';
+import logger from '../../utils/logger';
 
 export type GgufFileRef = { uri: string; name: string; size: number };
 
@@ -15,18 +16,31 @@ export type GgufImportDeps = {
 
 const IMPORTABLE = /\.(gguf|litertlm|zip)$/i;
 
+/** What each kind of model file starts with. */
+const SIGNATURES = [
+  { start: 'GGUF', extension: '.gguf' },
+  { start: 'LITERTLM', extension: '.litertlm' },
+  { start: 'PK\x03\x04', extension: '.zip' },
+];
+const LONGEST_SIGNATURE = Math.max(...SIGNATURES.map(({ start }) => start.length));
+
 /**
  * The name a picked file is imported under. Android does not always give the picker a file's name, and
- * then only its document id is known ("msf:1000042"). A file whose name says nothing is a model when it
- * starts with "GGUF", as every .gguf does.
+ * then only its document id is known ("msf:1000042"). A file whose name says nothing is told by what it
+ * starts with.
  */
 export async function importName(file: { uri: string; name: string | null }): Promise<string> {
   const known = file.name?.trim() || decodeURIComponent(file.uri.split('/').pop() ?? '');
   const name = known.split('/').pop() || 'unknown';
   if (IMPORTABLE.test(name)) return name;
   const source = file.uri.startsWith('content://') ? file.uri : decodeURIComponent(file.uri);
-  const start = await RNFS.read(source, 4, 0, 'ascii').catch(() => '');
-  return start === 'GGUF' ? `${name.replace(/[^\w.-]+/g, '-')}.gguf` : name;
+  const start = await RNFS.read(source, LONGEST_SIGNATURE, 0, 'ascii').catch(error => {
+    logger.warn('[ModelImport] could not read the picked file:', error);
+    return '';
+  });
+  const kind = SIGNATURES.find(signature => start.startsWith(signature.start));
+  logger.log(`[ModelImport] no model extension in "${name}"; its contents say ${kind?.extension ?? 'not a model'}`);
+  return kind ? `${name.replace(/[^\w.-]+/g, '-')}${kind.extension}` : name;
 }
 
 export function isMmProj(name: string): boolean {
