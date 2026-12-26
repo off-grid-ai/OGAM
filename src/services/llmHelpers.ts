@@ -11,6 +11,7 @@ import { templateEmitsReasoning } from '../utils/messageContent';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from './llmNativeLog';
 
 import { HTP_ENABLED } from '../config/featureFlags';
+import { cpuDevice } from './llmDeviceLimits';
 
 const RESPONSE_RESERVE = 512;
 /** Prompt compaction target. Output length is the user's model-aware maxTokens setting. */
@@ -243,7 +244,7 @@ export async function initContextWithFallback(
   let gpuAttemptFailed = false;
   try {
     logger.log(`[LLM] Attempt 1/2: ${isHtp ? 'HTP' : 'GPU'} init (ctx=${contextLength}, gpu_layers=${nGpuLayers})`);
-    const gpuInitPromise = initLlama({ ...params, n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
+    const gpuInitPromise = initLlama({ ...params, ...cpuDevice(nGpuLayers), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
     const context = await tryGpuInit(gpuInitPromise, nGpuLayers, isHtp);
     if (isHtp && nGpuLayers > 0 && !contextUsesHtp(context)) {
       // The NPU was asked for but no HTP device was registered, so llama.rn resolved the list to
@@ -280,7 +281,7 @@ export async function initContextWithFallback(
       // Strip devices — HTP requires n_gpu_layers > 0; CPU fallback must not request it
       const cpuParams = { ...(params as Record<string, unknown>) };
       delete cpuParams.devices;
-      const context = await initLlama({ ...cpuParams, n_ctx: contextLength, n_gpu_layers: 0 } as any);
+      const context = await initLlama({ ...cpuParams, ...cpuDevice(0), n_ctx: contextLength, n_gpu_layers: 0 } as any);
       logger.log('[LLM] CPU init succeeded');
       return { context, gpuAttemptFailed, actualLength: contextLength, attemptedGpuLayers: 0 };
     } catch (cpuError: any) {

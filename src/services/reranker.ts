@@ -9,6 +9,7 @@ import logger from '../utils/logger';
 import { isRerankerModel } from '../utils/modelSelectorFilters';
 import { modelResidencyManager } from './modelResidency';
 import { readModelHeader } from './modelHeader';
+import { cpuDevice } from './llmDeviceLimits';
 import { besideReplies } from './replySteps';
 
 const RESIDENT_KEY = 'rerank';
@@ -48,7 +49,7 @@ async function contextFor(model: DownloadedModel): Promise<Loaded> {
     const spec = { key: RESIDENT_KEY, type: 'embedding' as const, sizeMB: Math.ceil(model.fileSize / (1024 * 1024)) + 128 };
     if (!(await modelResidencyManager.makeRoomFor(spec)).fits) throw new Error('Not enough free memory for the reranking model.');
     const context = await initLlama({
-      model: model.filePath, embedding: true, pooling_type: 'rank', n_gpu_layers: 0,
+      model: model.filePath, embedding: true, pooling_type: 'rank', n_gpu_layers: 0, ...cpuDevice(0),
       n_ctx: size, n_batch: size, n_ubatch: size, use_mlock: false, use_mmap: true,
     });
     // The engine's one-off rerank() samples a next word that a reranker does not have, and aborts the app

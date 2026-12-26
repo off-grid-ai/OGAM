@@ -2387,9 +2387,7 @@ describe('LLMService', () => {
       // inferenceBackend defaults to 'cpu' from testHelpers resetStores
       await llmService.loadModel('/models/test.gguf');
 
-      expect(mockedInitLlama).not.toHaveBeenCalledWith(
-        expect.objectContaining({ devices: expect.anything() }),
-      );
+      expect(mockedInitLlama.mock.calls.at(-1)![0]).toMatchObject({ devices: ['CPU'], n_gpu_layers: 0 });
     });
 
     it('does not use HTP on iOS', async () => {

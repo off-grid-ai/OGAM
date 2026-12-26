@@ -18,6 +18,15 @@ const ANDROID_GPU_LAYERS_FALLBACK = 24;
  */
 const GPU_RESERVE_BYTES = 1.6 * BYTES_PER_GB;
 
+/**
+ * Names the CPU for an Android load that puts no layers elsewhere. With no device named, llama.rn offers
+ * every GPU but the NPU, and where there is no GPU driver llama.cpp then takes the NPU by itself. 0.0.136
+ * did that on a OnePlus 10T: the NPU crashed and no text model loaded, with the CPU chosen.
+ */
+export function cpuDevice(gpuLayers: number): { devices?: string[] } {
+  return Platform.OS === 'android' && gpuLayers <= 0 ? { devices: ['CPU'] } : {};
+}
+
 /** Safe GPU layer count for the device + model. Skips GPU on ≤4 GB to prevent abort();
  *  caps iOS Metal offload to what fits free RAM so the buffer alloc can't overflow. */
 export function getGpuLayersForDevice(

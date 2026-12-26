@@ -374,6 +374,8 @@ export interface LlamaFake {
   scriptCompletions(results: LlamaCompletionScript[]): void;
   /** Release a stream held via scriptCompletion({ pauseAfter }). No-op if not paused. */
   releaseStream(): void;
+  /** No GPU driver opened but the NPU did: a load that names no device goes to the NPU, and hangs. */
+  scriptNoGpuDriver(): void;
   /** Make every GPU/HTP context init (initLlama with n_gpu_layers > 0) REJECT, as a real hung/timed-out
    *  accelerator init does — so initContextWithFallback falls back to the CPU attempt (n_gpu_layers:0).
    *  Models B24 (GPU init timeout → CPU/partial fallback). Persistent until cleared. */
@@ -475,6 +477,7 @@ function makeLlamaFake(
   let stopRequested = false;
   const tokenCallbackErrors: unknown[] = [];
   let htpUnavailable = false; // when true, the registry has no HTP device (session probe failed)
+  let noGpuDriver = false; // when true, the phone's OpenCL did not open but its NPU did
   let gpuInitFails = false; // when true, initLlama with n_gpu_layers>0 rejects (GPU/HTP init timeout → CPU fallback)
   let initFails = false; // when true, EVERY initLlama attempt rejects (a model that fails to load on any backend)
   let initFailMessage = 'Failed to load model: unsupported architecture'; // what llama.cpp says when it does
@@ -851,6 +854,9 @@ function makeLlamaFake(
       // names that are registered, minus 'CPU' (always the fallback, never an offload target). An
       // empty result counts as a CPU-only list only when 'CPU' was named; otherwise the request is
       // treated as absent and the platform default applies (Android: the OpenCL GPU).
+      // With no device named llama.rn offers every GPU but the NPU; with no GPU either, llama.cpp picks the
+      // NPU by itself, whatever n_gpu_layers says. 0.0.136, OnePlus 10T: it crashed and the load hung.
+      if (noGpuDriver && requested.length === 0) throw new Error('Text model loading timed out after 120s.');
       const registered = (d: string) => d === 'CPU' || !(htpUnavailable && d.startsWith('HTP'));
       const selected = requested.filter(d => d !== 'CPU' && registered(d));
       const cpuOnlyList = requested.length > 0 && selected.length === 0 && requested.includes('CPU');
@@ -898,6 +904,9 @@ function makeLlamaFake(
     },
     scriptHtpUnavailable: (unavailable = true) => {
       htpUnavailable = unavailable;
+    },
+    scriptNoGpuDriver: () => {
+      noGpuDriver = true;
     },
     scriptGpuInitFailure: (fail = true) => {
       gpuInitFails = fail;
