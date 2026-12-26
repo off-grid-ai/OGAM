@@ -183,11 +183,11 @@ it('speaks as WAV and makes clips through Pro, and says so when Pro is off', asy
   const videoPath = `${docs}/generated-videos/c.mp4`;
   fs.seedFile(videoPath, 1000);
   useAppStore.setState({ downloadedVideoModels: [{ id: 'wan', name: 'Wan 1.3B' }], activeVideoModelId: 'wan' });
-  hooks.registerHook(hooks.HOOKS.videoPlace, () => ({ runtime: 'sd.cpp', device: 'vulkan' }));
+  hooks.registerHook(hooks.HOOKS.videoPlace, () => ({ runtime: 'sd.cpp', device: 'opencl' }));
   hooks.registerHook(hooks.HOOKS.videoMake, async () => ({ clip: { videoPath, width: 480, height: 320, seed: 3 }, device: 'cpu' }));
   const clip = await call('/v1/run', { type: 'video', input: { prompt: 'a fox' } });
   expect(clip.status).toBe(200);
-  expect(clip.json()).toMatchObject({ model: 'Wan 1.3B', size: '480x320', ran_on: { device: 'cpu', planned: { device: 'vulkan' } } });
+  expect(clip.json()).toMatchObject({ model: 'Wan 1.3B', size: '480x320', ran_on: { device: 'cpu', planned: { device: 'opencl' }, fallback_from: [{ device: 'opencl' }] } });
 
   const { data } = (await call('/v1/models', undefined, { method: 'GET' })).json();
   expect(data.map((m: any) => m.type).sort()).toEqual(['embed', 'tts', 'video']);

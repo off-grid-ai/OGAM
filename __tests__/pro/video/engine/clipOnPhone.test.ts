@@ -151,3 +151,22 @@ it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and 
   expect(await sizeOn(16 * GB)).toEqual([832, 480, 8]);
   expect(await sizeOn(12 * GB)).toEqual([320, 192, 3]);
 });
+
+it('draws on the GPU of an Adreno phone, also after Fastest settings once saved the CPU for video', async () => {
+  const { phone, chat } = await ready();
+  const deviceInfo = require('react-native-device-info');
+  const info = deviceInfo.default ?? deviceInfo;
+  info.getHardware = deviceInfo.getHardware = jest.fn(async () => 'qcom');
+  await require('../../../../src/services/ogaiEngine').loadPhoneFacts();
+
+  // Fastest settings places video on the GPU now; an earlier version saved the CPU on every Adreno phone.
+  const placed = await require('../../../../src/services/modalityPlacement').placeOtherModalities();
+  expect(placed.find((item: { modality: string }) => item.modality === 'video')).toMatchObject({ place: 'gpu' });
+  phone.app().updateSettings({ modalityBackends: { video: 'cpu' } });
+  await phone.seam.generate({ prompt: 'a fox in snow', conversationId: chat });
+  expect(phone.engine.generations[0].backend).toBeUndefined();
+
+  // The Gateway names that route: OpenCL, which Wan takes on Adreno, not Vulkan.
+  const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'opencl' });
+});

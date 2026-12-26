@@ -232,6 +232,7 @@ async function answerRun(socket: Socket, route: GatewayRunRoute, request: Gatewa
   if (!read.ok) return reply(socket, 400, gatewayError(read.error));
   const { type } = read.value;
   if (type === 'chat') return answerChat(socket, route, read.value, isOpen);
+  await loadPhoneFacts(); // names the chip each engine takes on this phone
   const runner = GATEWAY_RUNNERS[type];
   const model = runner.model();
   if ('missing' in model) return reply(socket, model.status ?? 409, gatewayError(model.missing, 'model_not_ready'));

@@ -414,7 +414,9 @@ public:
         params.vae_tiling_params.tile_size_h = 128;
         params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
       }
-      conditioning(preferred.empty() ? "cpu" : "npu");
+      // Where the clip is drawn, not where its prompt is read: Wan on Adreno draws on the GPU with its
+      // text encoder on the CPU, and was reported as "cpu".
+      conditioning(lastLoadOnCpu ? "cpu" : preferred.empty() ? "gpu" : "npu");
 #else
       // Wan's stateful decoder retains causal feature caches between temporal
       // chunks. Bound the graph without dropping frames or changing resolution.

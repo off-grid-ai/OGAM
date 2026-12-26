@@ -45,16 +45,11 @@ async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement>
 }
 
 /**
- * Video (sd.cpp). iOS runs it on the GPU (Metal). On Android the documented exception holds: the
- * Hexagon NPU returns a constant Wan output and the Adreno GPU crashes in the same graph, so Wan
- * runs on the CPU there; other Android GPUs use Vulkan.
+ * Video (sd.cpp) draws on the GPU: Metal on iOS, OpenCL for Wan on Adreno, Vulkan on other Android
+ * GPUs. The native runtime picks between them and moves to the CPU itself if the GPU cannot load it.
  */
-async function placeVideo(): Promise<ModalityPlacement> {
-  if (Platform.OS === 'ios') return { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
-  const adreno = (await hardwareService.getOpenCLCapability()).supported;
-  return adreno
-    ? { modality: 'video', place: 'cpu', engine: 'sd.cpp', reason: 'This phone’s NPU and GPU give wrong video output, so video runs on the CPU.' }
-    : { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
+function placeVideo(): ModalityPlacement {
+  return { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
 }
 
 /** Image runs where its installed variant was built for: Core ML or QNN on the NPU, MNN on the CPU. */
@@ -78,7 +73,7 @@ export async function placeOtherModalities(signal?: AbortSignal): Promise<Modali
   const app = useAppStore.getState();
   const placements: ModalityPlacement[] = [];
   placements.push(await placeEmbeddings(signal).catch(() => ({ modality: 'embeddings' as const, place: 'cpu' as const, engine: 'llama.cpp' })));
-  if (app.downloadedVideoModels.length) placements.push(await placeVideo());
+  if (app.downloadedVideoModels.length) placements.push(placeVideo());
   const image = placeImage();
   if (image) placements.push(image);
   if (useWhisperStore.getState().presentModelIds.length)
