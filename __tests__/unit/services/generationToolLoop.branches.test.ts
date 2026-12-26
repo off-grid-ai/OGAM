@@ -270,6 +270,25 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(sent).not.toContain('You already called');
   });
 
+  it('asks for the last answer in the same prompt, so the model does not read the whole chat again', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 3 }, () => ({ text: call })),
+      { text: 'A llama is a camelid.' },
+    ]);
+
+    const { answer } = await runTurn({ messages: [msg({ content: 'what is a llama' })], enabledToolIds: ['web_search'] });
+
+    expect(answer).toBe('A llama is a camelid.');
+    const [before, last] = d.boundary.llama!.calls.completion.slice(-2).map((entry: any) => entry[0] ?? entry);
+    expect(last.tools).toEqual(before.tools);
+    expect(last.tools).not.toHaveLength(0);
+    expect(last.messages.slice(0, before.messages.length)).toEqual(before.messages);
+    expect(last.tool_choice).toBe('none');
+    expect(last.messages).toHaveLength(before.messages.length + 2);
+    expect(last.messages.at(-1).content).toContain('Do not call');
+  });
+
   it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
     const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
     d.boundary.llama!.scriptCompletions(Array.from({ length: 12 }, () => ({ text: call })));

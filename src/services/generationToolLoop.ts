@@ -730,7 +730,7 @@ async function callRemoteLLMWithTools(
 async function callLocalWithRetry(
   messages: Message[],
   tools: any[],
-  onStream?: (data: StreamToken) => void,
+  { onStream, toolChoice }: Pick<CallLLMOptions, 'onStream' | 'toolChoice'>,
 ): Promise<{
   fullResponse: string;
   toolCalls: ToolCall[];
@@ -741,6 +741,7 @@ async function callLocalWithRetry(
     try {
       return await llmService.generateResponseWithTools(messages, {
         tools,
+        toolChoice,
         onStream,
       });
     } catch (e: any) {
@@ -1239,6 +1240,8 @@ interface CallLLMOptions {
   conversationId?: string;
   ctx?: ToolLoopContext;
   finalAnswerOnly?: boolean;
+  /** 'none' keeps the tools in an on-device prompt and lets the model call none of them. */
+  toolChoice?: 'auto' | 'none';
 }
 
 /** Call LLM with retry+backoff for transient native context errors. */
@@ -1252,6 +1255,7 @@ async function callLLMWithRetry(
     conversationId,
     ctx,
     finalAnswerOnly,
+    toolChoice,
   }: CallLLMOptions = {},
 ): Promise<{
   fullResponse: string;
@@ -1315,7 +1319,7 @@ async function callLLMWithRetry(
       throw new Error(e?.message || String(e) || 'Remote LLM error');
     }
   }
-  return callLocalWithRetry(augmentedMessages, tools, onStream);
+  return callLocalWithRetry(augmentedMessages, tools, { onStream, toolChoice });
 }
 
 /** Detect if text contains any tool call pattern (various model formats). */
@@ -1413,6 +1417,8 @@ interface ToolLoopState {
   streamedContent: string;
   reasoningContent: string;
   successfulToolResults: string[];
+  /** The tools every request of this reply carries. */
+  tools: any[];
 }
 
 function buildStreamHandler(
@@ -1482,6 +1488,13 @@ function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[]
   );
 }
 
+/** The conversation with a note at the end of its last message, the newest tool result: everything before it
+ *  stays as the model read it, and no extra turn is added (some chat templates refuse two in a row). */
+function withLastResultNote(messages: Message[], note: string): Message[] {
+  const last = messages[messages.length - 1];
+  return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${note}` }];
+}
+
 /** Run one final model pass with completed results and no available tool execution path. */
 async function emitToolLimitFinalAnswer(
   ctx: ToolLoopContext,
@@ -1504,28 +1517,32 @@ async function emitToolLimitFinalAnswer(
   state.streamedContent = '';
   state.reasoningContent = '';
   state.firstTokenFired = false;
-  const finalMessages: Message[] = [
-    {
-      id: `tool-limit-final-${Date.now()}`,
-      role: 'system',
-      content: completed.instruction ?? toolLimitFinalAnswerInstruction(maximum),
-      timestamp: Date.now(),
-    },
-    ...loopMessages.filter(message => message.role !== 'system'),
+  const instruction = completed.instruction ?? toolLimitFinalAnswerInstruction(maximum);
+  const options: CallLLMOptions = {
+    onStream: buildStreamHandler(ctx, state),
+    forceRemote: ctx.forceRemote,
+    disableThinking: true,
+    conversationId: ctx.conversationId,
+  };
+  const withoutTools = (messages: Message[]) =>
+    callLLMWithRetry(messages, [], { ...options, finalAnswerOnly: true });
+  // On the phone's own llama engine the tools stay in the prompt and only calling them is off. They open the
+  // prompt, so dropping them made the model read the whole chat again (3.5 minutes on a Galaxy A52s), and
+  // small models then answered worse, asking for one more tool instead.
+  const answerAttempts = [
+    () => isUsingRemote(ctx.forceRemote) || isLiteRTActive()
+      ? withoutTools([
+          { id: `tool-limit-final-${Date.now()}`, role: 'system', content: instruction, timestamp: Date.now() },
+          ...loopMessages.filter(message => message.role !== 'system'),
+        ])
+      : callLLMWithRetry(withLastResultNote(loopMessages, instruction), state.tools, { ...options, ctx, toolChoice: 'none' }),
+    // A small model copies the calls it sees above, so the second try shows it only the question and the results.
+    () => withoutTools(questionWithResults(ctx, state.successfulToolResults)),
   ];
-  const answerFrom = (messages: Message[]) =>
-    callLLMWithRetry(messages, [], {
-      onStream: buildStreamHandler(ctx, state),
-      forceRemote: ctx.forceRemote,
-      disableThinking: true,
-      conversationId: ctx.conversationId,
-      finalAnswerOnly: true,
-    });
   // Tool use is over: a call here cannot run, so it is never the answer the person reads.
   const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
-  // A small model copies the calls it sees above, so the second try shows it only the question and the results.
-  for (const messages of [finalMessages, questionWithResults(ctx, state.successfulToolResults)]) {
-    const { fullResponse, interrupted } = await answerFrom(messages);
+  for (const attempt of answerAttempts) {
+    const { fullResponse, interrupted } = await attempt();
     if (interrupted || ctx.isAborted()) return { interrupted: true };
     const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
     // Read after the markup is gone: Llama 3.2 1B writes a call bare, then again inside <tool_call>.
@@ -1722,6 +1739,7 @@ export async function runToolLoop(
     streamedContent: '',
     reasoningContent: '',
     successfulToolResults: [],
+    tools: effectiveSchemas,
   };
   for (let iteration = 0; iteration < maxToolSteps; iteration++) {
     if (ctx.isAborted()) {
