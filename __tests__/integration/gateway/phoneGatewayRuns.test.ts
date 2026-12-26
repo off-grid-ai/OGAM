@@ -58,16 +58,27 @@ async function setup() {
   require('react-native-audio-api').decodeAudioData = jest.fn(async (_path: string, sampleRate: number) => ({
     numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1),
   }));
-  // A reranking context scores a text by how many of the question's words it holds.
+  // A reranking context, as llama.rn behaves: the one-off rerank() aborts the app; the parallel route scores a
+  // text (here: how many of the question's words it holds) once it is turned on.
   const llama = require('llama.rn');
   const open = llama.initLlama;
   llama.initLlama = jest.fn(async (params: any) => {
     const context = await open(params);
     if (params.pooling_type !== 'rank') return context;
+    let parallel = false;
     return Object.assign(context, {
-      rerank: async (query: string, documents: string[]) => documents
-        .map((document, index) => ({ index, document, score: query.split(' ').filter(word => document.includes(word)).length }))
-        .sort((a, b) => b.score - a.score),
+      rerank: () => { throw new Error('GGML_ASSERT(logits != nullptr) failed'); },
+      tokenize: async (text: string) => ({ tokens: text.split(' ') }),
+      parallel: {
+        enable: async () => { parallel = true; },
+        rerank: async (query: string, documents: string[]) => {
+          if (!parallel) throw new Error('Parallel mode is not enabled');
+          const promise = Promise.resolve(documents
+            .map((document, index) => ({ index, document, score: query.split(' ').filter(word => document.includes(word)).length }))
+            .sort((x, y) => y.score - x.score));
+          return { requestId: 1, promise };
+        },
+      },
     });
   });
   const gateway = require('../../../src/services/phoneGateway');
@@ -112,6 +123,10 @@ it('names the reranker to get, then ranks with it once it is imported', async ()
   const ranked = await call('/v1/rerank', ask);
   expect(ranked.status).toBe(200);
   expect(ranked.json().results.map((r: any) => r.index)).toEqual([1, 2]);
+
+  const tooLong = await call('/v1/rerank', { query: 'foxes', documents: ['short', 'word '.repeat(5000)] });
+  expect(tooLong.status).toBe(400);
+  expect(tooLong.json().error.message).toContain('Text 2 is too long');
 });
 
 it('draws a picture at the size asked and returns the picture itself', async () => {

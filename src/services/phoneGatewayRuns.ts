@@ -42,7 +42,7 @@ import { savedPlace } from './modalityBackends';
 import { imageRanOn, loadPhoneFacts } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
-import { installedReranker, rerank, rerankerLoaded } from './reranker';
+import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
 import { whisperService } from './whisperService';
 
 export type GatewayRunType = Exclude<EngineType, 'chat'>;
@@ -112,8 +112,13 @@ const rerankRunner: Runner = {
     if (!input.ok) return refuse(input.error);
     const model = installedReranker();
     if (!model) return refuse(t('The reranking model is gone.'), 409);
-    const results = await rerank(model, input.value.query, input.value.documents);
-    return { status: 200, json: gatewayRerank(name, results.slice(0, input.value.topN), gatewayRanOn(place, moved)) };
+    try {
+      const results = await rerank(model, input.value.query, input.value.documents);
+      return { status: 200, json: gatewayRerank(name, results.slice(0, input.value.topN), gatewayRanOn(place, moved)) };
+    } catch (error) {
+      if (error instanceof RerankTooLongError) return refuse(error.message);
+      throw error;
+    }
   },
 };
 
