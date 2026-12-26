@@ -412,6 +412,8 @@ export interface LlamaFake {
     saveSession: string[];
     loadSession: string[];
   };
+  /** Files saveSession also writes beside the state: 'meta' for a chat with pictures, 'ckpt' for a hybrid model. */
+  sessionSidecars: string[];
   /** The OS changed the app's state. iOS forbids Metal command buffers in background: a completion in
    *  flight on a Metal context when the app goes to 'background' ends where it is (llama.rn sets
    *  has_next_token=false: no EOS, no stop word, no cap, not interrupted), and the backend error STICKS
@@ -444,6 +446,7 @@ function makeLlamaFake(
     saveSession: [],
     loadSession: [],
   };
+  const sessionSidecars: string[] = [];
   // bench(): the backend the context was last initialised on decides what it reports.
   let benchOutcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>> = {};
   let benchAnswers: Partial<Record<LlamaBenchBackend, string>> = {};
@@ -743,6 +746,7 @@ function makeLlamaFake(
       calls.saveSession.push(path);
       sessionTokens += 16;
       fs?.seedFile(path, 4 * 1024 * 1024);
+      for (const sidecar of sessionSidecars) fs?.seedFile(`${path}.${sidecar}`, 1024);
       return sessionTokens;
     }),
     loadSession: jest.fn(async (path: string) => {
@@ -881,6 +885,7 @@ function makeLlamaFake(
   return {
     module,
     calls,
+    sessionSidecars,
     tokenCallbackErrors,
     osAppStateChanged: state => {
       // iOS refuses Metal command buffers once the app is in background; 'inactive' keeps the GPU.

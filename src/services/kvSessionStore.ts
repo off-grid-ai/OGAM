@@ -18,10 +18,21 @@ function kvSessionPath(dir: string, modelPath: string, conversationId: string): 
   return `${dir}/kv-${key}.bin`;
 }
 
+/** The saved chat a file belongs to. The engine writes more files beside the state, named after it: which
+ *  pictures it holds (.meta), a hybrid model's snapshots (.ckpt). */
+const sessionOf = (fileName: string): string => fileName.replace(/\.bin\..+$/, '.bin');
+
+/** Remove every file of the saved chats `keep` turns down. */
+async function removeSessions(dir: string, keep: (session: string) => boolean): Promise<void> {
+  const files = (await RNFS.readDir(dir)).filter(entry => entry.isFile() && entry.name.startsWith('kv-'));
+  await Promise.all(files.filter(file => !keep(sessionOf(file.name))).map(file => RNFS.unlink(file.path).catch(() => {})));
+}
+
 async function pruneOldSessions(dir: string): Promise<void> {
-  const entries = (await RNFS.readDir(dir)).filter(entry => entry.isFile() && entry.name.startsWith('kv-'));
-  const newestFirst = entries.sort((a, b) => (b.mtime?.getTime() ?? 0) - (a.mtime?.getTime() ?? 0));
-  await Promise.all(newestFirst.slice(MAX_SAVED_SESSIONS).map(entry => RNFS.unlink(entry.path).catch(() => {})));
+  const states = (await RNFS.readDir(dir)).filter(entry => entry.isFile() && /^kv-.*\.bin$/.test(entry.name));
+  const newestFirst = states.sort((a, b) => (b.mtime?.getTime() ?? 0) - (a.mtime?.getTime() ?? 0));
+  const kept = new Set(newestFirst.slice(0, MAX_SAVED_SESSIONS).map(entry => entry.name));
+  await removeSessions(dir, session => kept.has(session));
 }
 
 export async function saveKvSession(context: LlamaContext, dir: string, modelPath: string, conversationId: string): Promise<void> {
@@ -51,7 +62,8 @@ export async function loadKvSession(context: LlamaContext, dir: string, modelPat
     return true;
   } catch (error) {
     logger.warn('[KV-SESSION] restore failed, starting empty:', error);
-    await RNFS.unlink(path).catch(() => {});
+    const broken = path.slice(dir.length + 1);
+    await removeSessions(dir, session => session !== broken).catch(() => {});
     return false;
   }
 }

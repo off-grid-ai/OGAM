@@ -99,6 +99,22 @@ describe('chat switch keeps each chat warm', () => {
     expect(onDisk).toHaveLength(3);
   });
 
+  it('keeps three whole chats when each one has more files beside its state, and leaves none behind', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
+    h.boundary.llama!.sessionSidecars.push('meta', 'ckpt');
+    h.render();
+    await sendAndSee(h, 'chat 1', 'Reply 1.');
+    for (let chat = 2; chat <= 5; chat++) {
+      await h.newChatViaHome();
+      await sendAndSee(h, `chat ${chat}`, `Reply ${chat}.`);
+    }
+    const saved = h.boundary.llama!.calls.saveSession;
+    const cacheDir = saved[0].slice(0, saved[0].lastIndexOf('/'));
+    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).map(e => e.name).filter(name => name.startsWith('kv-'));
+    const newest = saved.slice(-3).map(path => path.slice(cacheDir.length + 1));
+    expect(onDisk.sort()).toEqual(newest.flatMap(name => [name, `${name}.ckpt`, `${name}.meta`]).sort());
+  });
+
   it('MTP on: no session is saved or restored', async () => {
     const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama',
