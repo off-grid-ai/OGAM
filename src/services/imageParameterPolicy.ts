@@ -30,6 +30,7 @@ export interface MobileImageParameterSettings {
 export interface MobileImageParameterRequest {
   steps?: number;
   guidanceScale?: number;
+  size?: number;
 }
 
 const positiveFinite = (value: number | null | undefined): number | undefined =>
@@ -61,6 +62,6 @@ export function resolveMobileImageParameters(
       positiveFinite(request.guidanceScale),
       resolved.cfgScale,
     ),
-    size: Math.min(mobileImageSizeLimit(model), Math.max(SWEET_SPOT_SIZE, resolved.size)),
+    size: Math.min(mobileImageSizeLimit(model), positiveFinite(request.size) ?? Math.max(SWEET_SPOT_SIZE, resolved.size)),
   };
 }

@@ -1,6 +1,6 @@
 /**
- * The phone's Gateway: other devices on the same Wi-Fi use this phone's text model through the
- * OpenAI-compatible API, with a key. The wire format lives in @offgrid/models (gateway-wire); this
+ * The phone's Gateway: other devices on the same Wi-Fi use this phone's models through the
+ * OpenAI-compatible API, with a key. This file answers chat; the other types run in phoneGatewayRuns. The wire format lives in @offgrid/models (gateway-wire); this
  * file is the phone's side of it: the socket, the model, the key and the switch.
  *
  * Android keeps it running with the screen off through the same foreground service Sync uses. iOS
@@ -12,23 +12,35 @@ import * as Keychain from 'react-native-keychain';
 import { getIpAddress } from 'react-native-device-info';
 import {
   GATEWAY_DEFAULT_PORT,
+  GATEWAY_PATHS,
   GATEWAY_SSE_DONE,
   GATEWAY_SSE_HEAD,
   gatewayBearerMatches,
+  gatewayBytesHead,
   gatewayChatChunk,
   gatewayChatCompletion,
   gatewayError,
   gatewayModelList,
+  gatewayPlacement,
+  gatewayRanHeaders,
   gatewayResponse,
   gatewaySseEvent,
   parseGatewayRequest,
-  readGatewayChatRequest,
+  readGatewayChat,
+  readGatewayRun,
   routeGatewayRequest,
+  type EngineDevice,
+  type EngineRanOn,
+  type EngineRequest,
   type GatewayHttpRequest,
+  type GatewayModelEntry,
+  type GatewayRunRoute,
 } from '@offgrid/models';
 import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
+import { chatRanOn, loadPhoneFacts } from './ogaiEngine';
+import { GATEWAY_RUNNERS, gatewayRunModels, phoneIsMaking } from './phoneGatewayRuns';
 import { getActiveEngineService } from './engines';
 import { generationService } from './generationService';
 import { activeModelService } from './activeModelService';
@@ -120,7 +132,7 @@ function send(socket: Socket, text: string): void {
 }
 
 /** Write and close in one call: a write followed at once by end() can close before the bytes leave. */
-function finish(socket: Socket, text: string): void {
+function finish(socket: Socket, text: string | Uint8Array): void {
   try {
     socket.end(text);
   } catch {
@@ -153,6 +165,7 @@ type EngineRun = {
 function textEngine() {
   const lite = getActiveEngineService() === liteRTService;
   return {
+    lite,
     loaded: (): boolean => (lite ? liteRTService.isModelLoaded() : llmService.isModelLoaded()),
     // LiteRT keeps no busy flag of its own; while it is the chat's engine, a chat reply means busy.
     busy: (): boolean => (lite ? generationService.getState().isGenerating : llmService.isCurrentlyGenerating()),
@@ -184,20 +197,76 @@ function textEngine() {
   };
 }
 
-async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: () => boolean): Promise<void> {
-  // A client that left while it waited its turn gets nothing: the phone's model stays free.
+const BACKEND_DEVICE = { cpu: 'cpu', opencl: 'opencl', htp: 'hexagon', metal: 'metal' } as const satisfies Record<string, EngineDevice>;
+
+/** Where the chosen text model runs: as it was loaded, else as the person set it. */
+function chatPlace(lite: boolean) {
+  const { settings, loadedSettings } = useAppStore.getState();
+  const backend = loadedSettings?.inferenceBackend ?? settings.inferenceBackend ?? 'cpu';
+  return { runtime: lite ? 'litert-lm' as const : 'llama.cpp' as const, device: BACKEND_DEVICE[backend] };
+}
+
+/** Where the reply that just finished ran, by the engine's own report, plus any preference it could not keep. */
+function chatReport(lite: boolean, moved: EngineRanOn['fallback_from']): EngineRanOn | undefined {
+  const { settings, loadedSettings } = useAppStore.getState();
+  const reported = lite ? liteRTService.getActiveBackend()?.toUpperCase() : llmService.getGpuInfo().gpuBackend;
+  const ran = chatRanOn(lite, loadedSettings?.inferenceBackend ?? settings.inferenceBackend, reported ?? undefined);
+  if (!ran) return undefined;
+  const share = lite ? undefined : llmService.getPerformanceStats().lastProcessorShare;
+  return { ...ran, fallback_from: [...moved, ...ran.fallback_from], ...(share === undefined ? {} : { processor_share: share }) };
+}
+
+const busyReply = (socket: Socket): void =>
+  reply(socket, 503, gatewayError(t('This phone is answering something else. Try again in a moment.'), 'busy'));
+
+/** On /v1/run a model named by the caller must be the one this phone runs; the OpenAI paths use the chosen one. */
+function wrongModel(route: GatewayRunRoute, asked: string, names: (string | null)[]): string | null {
+  if (route !== 'run' || !asked || names.includes(asked)) return null;
+  return t('This phone runs {0} for that. Send its name, or leave "model" out.', names[0] ?? t('no model'));
+}
+
+async function answerRun(socket: Socket, route: GatewayRunRoute, request: GatewayHttpRequest, isOpen: () => boolean): Promise<void> {
+  // A client that left while it waited its turn gets nothing: the phone's models stay free.
   if (!isOpen()) return;
-  const chat = readGatewayChatRequest(request.body);
+  const read = readGatewayRun(route, request);
+  if (!read.ok) return reply(socket, 400, gatewayError(read.error));
+  const { type } = read.value;
+  if (type === 'chat') return answerChat(socket, route, read.value, isOpen);
+  const runner = GATEWAY_RUNNERS[type];
+  const model = runner.model();
+  if ('missing' in model) return reply(socket, model.status ?? 409, gatewayError(model.missing, 'model_not_ready'));
+  const wrong = wrongModel(route, read.value.model, [model.name, model.id]);
+  if (wrong) return reply(socket, 409, gatewayError(wrong, 'model_not_active'));
+  const placed = gatewayPlacement(read.value, model.place);
+  if (!placed.ok) return reply(socket, 409, gatewayError(placed.reason, 'engine_pin_not_met'));
+  if (phoneIsMaking() || textEngine().busy()) return busyReply(socket);
+  counted();
+  const made = await runner.run(read.value.input, {
+    name: model.name, place: model.place, moved: placed.moved, created: Math.floor(Date.now() / 1000),
+  });
+  if ('error' in made) return reply(socket, made.status, gatewayError(made.error, made.status < 500 ? undefined : 'server_error'));
+  if ('json' in made) return reply(socket, 200, made.json);
+  const text = 'text' in made;
+  const bytes = text ? new TextEncoder().encode(made.text) : made.bytes;
+  send(socket, gatewayBytesHead(text ? 'text/plain; charset=utf-8' : made.contentType, bytes.length, gatewayRanHeaders(made.ranOn)));
+  finish(socket, bytes);
+}
+
+async function answerChat(socket: Socket, route: GatewayRunRoute, request: EngineRequest, isOpen: () => boolean): Promise<void> {
+  const chat = readGatewayChat({ ...request.input, stream: request.stream });
   if (!chat.ok) return reply(socket, 400, gatewayError(chat.error));
   const modelId = useAppStore.getState().activeModelId;
   const engine = textEngine();
   if (!engine.loaded() && !modelId) {
     return reply(socket, 503, gatewayError(t('No text model is chosen on this phone yet.'), 'model_not_ready'));
   }
-  if (engine.busy()) {
-    return reply(socket, 503, gatewayError(t('This phone is answering something else. Try again in a moment.'), 'busy'));
-  }
+  const wrong = wrongModel(route, request.model, [servedModelName(), modelId]);
+  if (wrong) return reply(socket, 409, gatewayError(wrong, 'model_not_active'));
+  const placed = gatewayPlacement(request, chatPlace(engine.lite));
+  if (!placed.ok) return reply(socket, 409, gatewayError(placed.reason, 'engine_pin_not_met'));
+  if (engine.busy()) return busyReply(socket);
   try {
+    await loadPhoneFacts();
     if (!engine.loaded() && modelId) await activeModelService.loadTextModel(modelId);
   } catch (error) {
     logger.warn(`[GATEWAY] model not ready: ${String(error)}`);
@@ -217,7 +286,7 @@ async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: (
     const result = await engine.run(messages, { maxTokens: chat.maxTokens });
     // The same split the chat screen makes: no raw <think> tags or control tokens leave the phone.
     const out = parseModelOutput(result.content, result.reasoning);
-    return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop' }));
+    return reply(socket, 200, gatewayChatCompletion({ ...meta, content: out.answer, reasoning: out.reasoning ?? '', finishReason: 'stop', ranOn: chatReport(engine.lite, placed.moved) }));
   }
   send(socket, GATEWAY_SSE_HEAD);
   send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: { role: 'assistant' } })));
@@ -256,7 +325,7 @@ async function answerChat(socket: Socket, request: GatewayHttpRequest, isOpen: (
   });
   // The model has finished: whatever was held back as a possible tag is plain text after all.
   if (isOpen()) flush(rawContent, rawReasoning);
-  send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop' })));
+  send(socket, gatewaySseEvent(gatewayChatChunk({ ...meta, delta: {}, finishReason: 'stop', ranOn: chatReport(engine.lite, placed.moved) })));
   finish(socket, GATEWAY_SSE_DONE);
 }
 
@@ -264,7 +333,7 @@ async function answer(socket: Socket, request: GatewayHttpRequest, isOpen: () =>
   const route = routeGatewayRequest(request.method, request.path);
   if (route === 'preflight') return reply(socket, 204);
   if (route === 'health') return reply(socket, 200, { ok: true, app: 'Off Grid AI', model: servedModelName() });
-  if (route === 'not-found') return reply(socket, 404, gatewayError(t('This phone serves /v1/models and /v1/chat/completions.')));
+  if (route === 'not-found') return reply(socket, 404, gatewayError(t('This phone serves {0}.', GATEWAY_PATHS.join(', '))));
   if (route === 'method-not-allowed') return reply(socket, 405, gatewayError(t('That method is not used on this path.')));
   const key = cachedKey ?? (cachedKey = await phoneGatewayKey());
   if (!gatewayBearerMatches(request.headers.authorization, key)) {
@@ -273,15 +342,17 @@ async function answer(socket: Socket, request: GatewayHttpRequest, isOpen: () =>
   if (route === 'models') {
     const name = servedModelName();
     counted();
-    return reply(socket, 200, gatewayModelList(name ? [{ id: name }] : [], Math.floor(Date.now() / 1000)));
+    const chat: GatewayModelEntry[] = name ? [{ id: name, type: 'chat', loaded: textEngine().loaded() }] : [];
+    return reply(socket, 200, gatewayModelList([...chat, ...gatewayRunModels()], Math.floor(Date.now() / 1000)));
   }
-  const work = turn.then(() => answerChat(socket, request, isOpen));
+  const work = turn.then(() => answerRun(socket, route, request, isOpen));
   turn = work.catch(() => undefined);
   try {
     await work;
   } catch (error) {
-    logger.warn(`[GATEWAY] chat failed: ${String(error)}`);
-    reply(socket, 500, gatewayError(t('The model stopped before it finished.'), 'server_error'));
+    logger.warn(`[GATEWAY] run failed: ${String(error)}`);
+    const reason = error instanceof Error ? ` ${error.message}` : '';
+    reply(socket, 500, gatewayError(`${t('The model stopped before it finished.')}${reason}`, 'server_error'));
   }
 }
 

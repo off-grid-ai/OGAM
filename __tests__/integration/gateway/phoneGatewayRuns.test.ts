@@ -1,0 +1,186 @@
+/**
+ * The phone's Gateway answers every model type, over a real HTTP exchange: the real gateway, runners,
+ * services and shared wire code run; the socket library, llama.rn, whisper.rn, the diffusion module and the
+ * audio decoder are the fakes.
+ */
+import { installNativeBoundary, GB } from '../../harness/nativeBoundary';
+import { createDownloadedModel, createONNXImageModel } from '../../utils/factories';
+
+type Answer = { status: number; head: string; body: Buffer; json: () => any };
+let connect: (socket: any) => void;
+let key = '';
+
+function fakeTcp() {
+  jest.doMock('react-native-tcp-socket', () => ({
+    createServer: (_: unknown, onConnection: (socket: any) => void) => {
+      connect = onConnection;
+      return { on: jest.fn(), listen: (_o: unknown, done: () => void) => done(), close: jest.fn() };
+    },
+  }), { virtual: true });
+}
+
+function call(path: string, body: unknown, opts: { key?: string; method?: string; raw?: Buffer; type?: string } = {}): Promise<Answer> {
+  const payload = opts.raw ?? Buffer.from(body === undefined ? '' : JSON.stringify(body));
+  const head = `${opts.method ?? 'POST'} ${path} HTTP/1.1\r\nAuthorization: Bearer ${opts.key ?? key}\r\n`
+    + `Content-Type: ${opts.type ?? 'application/json'}\r\nContent-Length: ${payload.length}\r\n\r\n`;
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    const on: Record<string, (value?: any) => void> = {};
+    const add = (value?: string | Uint8Array) => { if (value) chunks.push(Buffer.from(value as any)); };
+    connect({
+      on: (event: string, fn: (value?: any) => void) => { on[event] = fn; },
+      write: add,
+      destroy: jest.fn(),
+      end: (value?: string | Uint8Array) => {
+        add(value);
+        const all = Buffer.concat(chunks);
+        const cut = all.indexOf('\r\n\r\n');
+        const headText = all.subarray(0, cut).toString();
+        const bytes = all.subarray(cut + 4);
+        resolve({ status: Number(headText.split(' ')[1]), head: headText, body: bytes, json: () => JSON.parse(bytes.toString()) });
+      },
+    });
+    on.data(Buffer.concat([Buffer.from(head), payload]));
+  });
+}
+
+async function setup() {
+  (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
+  const boundary = installNativeBoundary({
+    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true,
+  });
+  fakeTcp();
+  const fs = boundary.fs!;
+  const docs = fs.module.DocumentDirectoryPath;
+  fs.seedFile(`${docs}/nsfw_384_xnnpack_fp32.pte`, 23 * 1024 * 1024);
+  fs.seedFile(`${docs}/all-MiniLM-L6-v2-Q8_0.gguf`, 25 * 1024 * 1024); // copied out of the app at first use
+  // The recording decoder: half a second of a stereo tone, whatever file it is given.
+  require('react-native-audio-api').decodeAudioData = jest.fn(async (_path: string, sampleRate: number) => ({
+    numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1),
+  }));
+  // A reranking context scores a text by how many of the question's words it holds.
+  const llama = require('llama.rn');
+  const open = llama.initLlama;
+  llama.initLlama = jest.fn(async (params: any) => {
+    const context = await open(params);
+    if (params.pooling_type !== 'rank') return context;
+    return Object.assign(context, {
+      rerank: async (query: string, documents: string[]) => documents
+        .map((document, index) => ({ index, document, score: query.split(' ').filter(word => document.includes(word)).length }))
+        .sort((a, b) => b.score - a.score),
+    });
+  });
+  const gateway = require('../../../src/services/phoneGateway');
+  const { useAppStore } = require('../../../src/stores');
+  const { useWhisperStore } = require('../../../src/stores/whisperStore');
+  await gateway.setPhoneGatewayEnabled(true);
+  key = await gateway.phoneGatewayKey();
+  return { boundary, fs, docs, useAppStore, useWhisperStore, hooks: require('../../../src/bootstrap/hookRegistry') };
+}
+
+afterEach(() => { delete (globalThis as any).__nsfwClassifier; });
+
+it('makes embeddings, one for each text, and says where', async () => {
+  await setup();
+  const answer = await call('/v1/embeddings', { input: ['a fox', 'a tax form'] });
+  expect([answer.status, answer.status === 200 ? '' : answer.body.toString()]).toEqual([200, '']);
+  const { data, ran_on: ranOn } = answer.json();
+  expect(data).toHaveLength(2);
+  expect(data[1].embedding.length).toBeGreaterThan(0);
+  expect(ranOn).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', fallback_from: [] });
+});
+
+it('refuses a chip the model does not run on, and moves only when told it may', async () => {
+  await setup();
+  const pinned = await call('/v1/run', { type: 'embed', device: 'hexagon', input: { input: 'a fox' } });
+  expect(pinned.status).toBe(409);
+  expect(pinned.json().error).toMatchObject({ type: 'engine_pin_not_met', message: expect.stringContaining('llama.cpp on cpu') });
+  const moved = await call('/v1/run', { type: 'embed', device: 'hexagon', provider: { allow_fallbacks: true }, input: { input: 'a fox' } });
+  expect(moved.json().ran_on).toMatchObject({ device: 'cpu', fallback_from: [{ device: 'hexagon' }] });
+});
+
+it('names the reranker to get, then ranks with it once it is imported', async () => {
+  const { useAppStore, fs, docs } = await setup();
+  const ask = { query: 'what do foxes eat', documents: ['tax forms are due', 'foxes eat mice', 'foxes nap'], top_n: 2 };
+  const without = await call('/v1/rerank', ask);
+  expect(without.status).toBe(409);
+  expect(without.json().error.message).toContain('bge-reranker-v2-m3');
+
+  const filePath = `${docs}/models/bge-reranker-v2-m3-Q4_K_M.gguf`;
+  fs.seedFile(filePath, 400 * 1024 * 1024);
+  useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'bge', name: 'bge-reranker-v2-m3', filePath, fileSize: 400 * 1024 * 1024 })] });
+  const ranked = await call('/v1/rerank', ask);
+  expect(ranked.status).toBe(200);
+  expect(ranked.json().results.map((r: any) => r.index)).toEqual([1, 2]);
+});
+
+it('draws a picture at the size asked and returns the picture itself', async () => {
+  const { boundary, useAppStore } = await setup();
+  expect((await call('/v1/images/generations', { prompt: 'a fox' })).status).toBe(409);
+  const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
+  useAppStore.getState().updateSettings({ imageUseOpenCL: false, enhanceImagePrompts: false });
+  boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);
+  await require('../../../src/services/localDreamGenerator').localDreamGeneratorService.loadModel(model.modelPath, 4, {});
+  const answer = await call('/v1/images/generations', { prompt: 'a red fox', size: '256x256', steps: 4 });
+  expect([answer.status, answer.status === 200 ? '' : answer.body.toString()]).toEqual([200, '']);
+  expect(boundary.diffusion.calls.generateImage[0]).toMatchObject({ width: 256, height: 256, steps: 4 });
+  expect(answer.json()).toMatchObject({ size: '256x256', ran_on: { runtime: 'mnn', device: 'cpu' } });
+  expect(typeof answer.json().data[0].b64_json).toBe('string');
+  expect((await call('/v1/images/generations', { prompt: 'a red fox', size: '2048x2048' })).status).toBe(400);
+});
+
+it('writes down a recording sent as a form', async () => {
+  const { boundary, fs, docs, useWhisperStore } = await setup();
+  fs.seedFile(`${docs}/whisper-models/ggml-base.en.bin`, 148 * 1024 * 1024);
+  useWhisperStore.setState({ downloadedModelId: 'base.en', presentModelIds: ['base.en'] });
+  boundary.whisper!.setFileTranscript('the quick brown fox');
+  const form = (extra: string) => Buffer.concat([
+    Buffer.from('--B\r\nContent-Disposition: form-data; name="file"; filename="note.m4a"\r\n\r\n'),
+    Buffer.from([0, 255, 13, 10]),
+    Buffer.from(`\r\n${extra}--B--\r\n`),
+  ]);
+  const type = 'multipart/form-data; boundary=B';
+  const answer = await call('/v1/audio/transcriptions', undefined, { raw: form(''), type });
+  expect([answer.status, answer.status === 200 ? '' : answer.body.toString()]).toEqual([200, '']);
+  expect(answer.json()).toMatchObject({ text: 'the quick brown fox', ran_on: { runtime: 'whisper.cpp', device: 'cpu' } });
+
+  boundary.whisper!.setFileTranscript('the quick brown fox');
+  const plain = await call('/v1/audio/transcriptions', undefined, {
+    raw: form('--B\r\nContent-Disposition: form-data; name="response_format"\r\n\r\ntext\r\n'), type,
+  });
+  expect(plain.head).toContain('x-ogai-ran-runtime: whisper.cpp');
+  expect(plain.body.toString()).toBe('the quick brown fox');
+});
+
+it('speaks as WAV and makes clips through Pro, and says so when Pro is off', async () => {
+  const { fs, docs, hooks, useAppStore } = await setup();
+  expect((await call('/v1/audio/speech', { input: 'hello' })).status).toBe(402);
+  expect((await call('/v1/run', { type: 'video', input: { prompt: 'a fox' } })).status).toBe(402);
+
+  hooks.registerHook(hooks.HOOKS.audioVoice, () => ({ name: 'Kokoro', voice: 'af', runtime: 'executorch', loaded: true, missing: null }));
+  hooks.registerHook(hooks.HOOKS.audioSynthesize, async () => ({ samples: new Float32Array(2400), sampleRate: 24000 }));
+  const spoken = await call('/v1/audio/speech', { input: 'hello' });
+  expect(spoken.head).toContain('Content-Type: audio/wav');
+  expect(spoken.head).toContain('x-ogai-ran-runtime: executorch');
+  expect([spoken.body.toString('latin1', 0, 4), spoken.body.length]).toEqual(['RIFF', 44 + 4800]);
+
+  const videoPath = `${docs}/generated-videos/c.mp4`;
+  fs.seedFile(videoPath, 1000);
+  useAppStore.setState({ downloadedVideoModels: [{ id: 'wan', name: 'Wan 1.3B' }], activeVideoModelId: 'wan' });
+  hooks.registerHook(hooks.HOOKS.videoPlace, () => ({ runtime: 'sd.cpp', device: 'vulkan' }));
+  hooks.registerHook(hooks.HOOKS.videoMake, async () => ({ clip: { videoPath, width: 480, height: 320, seed: 3 }, device: 'cpu' }));
+  const clip = await call('/v1/run', { type: 'video', input: { prompt: 'a fox' } });
+  expect(clip.status).toBe(200);
+  expect(clip.json()).toMatchObject({ model: 'Wan 1.3B', size: '480x320', ran_on: { device: 'cpu', planned: { device: 'vulkan' } } });
+
+  const { data } = (await call('/v1/models', undefined, { method: 'GET' })).json();
+  expect(data.map((m: any) => m.type).sort()).toEqual(['embed', 'tts', 'video']);
+});
+
+it('asks for the key on every path that runs a model', async () => {
+  await setup();
+  for (const path of ['/v1/run', '/v1/embeddings', '/v1/rerank', '/v1/images/generations', '/v1/audio/transcriptions', '/v1/audio/speech']) {
+    expect((await call(path, {}, { key: 'wrong' })).status).toBe(401);
+  }
+});

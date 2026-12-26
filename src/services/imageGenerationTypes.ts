@@ -56,6 +56,8 @@ export interface GenerateImageParams {
   steps?: number;
   guidanceScale?: number;
   seed?: number;
+  /** Pixels on each side. Absent: the size the person chose. */
+  size?: number;
   previewInterval?: number;
 }
 

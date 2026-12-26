@@ -106,6 +106,10 @@ export const HOOKS = {
   /** () => Record<string, number> — Pro counts for the daily analytics `usage_snapshot`, raw (core
    *  buckets them): films, models_tts, mcp_servers, paired_devices. */
   analyticsProUsage: 'analytics.proUsage',
+  /** () => GatewayVoice — the voice this phone speaks with, or why it cannot speak now. */
+  audioVoice: 'audio.voice',
+  /** (text: string) => Promise<{ samples: Float32Array; sampleRate: number }> — make speech with nothing played. */
+  audioSynthesize: 'audio.synthesize',
   /** Video is Pro. Core asks these through `videoSeam`; free builds register none of them. */
   /** () => boolean — a video job (clip or film) is running. */
   videoIsBusy: 'video.isBusy',
@@ -116,6 +120,10 @@ export const HOOKS = {
   /** (input: { prompt: string; conversationId: string; initImagePath?: string }) => Promise<unknown>
    *  — make one clip in the chat. */
   videoGenerate: 'video.generate',
+  /** () => GatewayPlace — the engine and chip this phone makes clips with. */
+  videoPlace: 'video.place',
+  /** (input: GatewayVideoInput) => Promise<GatewayClip | undefined> — make one clip on this phone, outside any chat. */
+  videoMake: 'video.make',
   /** (conversationId: string, input: { prompt: string; film?: boolean; startImage?: 'last_image' })
    *  => void — the model asked for a clip (generate_video) or a film (make_film); start it after
    *  this reply. */

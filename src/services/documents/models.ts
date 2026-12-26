@@ -1,6 +1,7 @@
 // EmbedPort for the phone: the built-in MiniLM-L6 model on llama.rn (the same family desktop
 // indexes documents with), or the embedding model the person chose instead. Vectors are normalised so the shared ranking can
-// compare them by dot product. The phone has no reranker; keyword + vector ranking answers.
+// compare them by dot product. Document search ranks by keywords and vectors; an imported
+// reranker (services/reranker.ts) answers only the Gateway.
 
 import type { EmbedPort } from '@offgrid/rag/documents';
 import { embeddingService } from '../rag/embedding';
