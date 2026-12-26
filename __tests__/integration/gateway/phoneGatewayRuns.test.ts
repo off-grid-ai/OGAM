@@ -298,8 +298,8 @@ describe('while the phone is answering a chat', () => {
   it('says it is busy when a chat starts while its model is still loading', async () => {
     const { boundary, generationService, id, shown } = await withChat();
     const { activeModelService } = require('../../../src/services/activeModelService');
+    const { llmService } = require('../../../src/services/llm');
     await activeModelService.unloadTextModel(true);
-    const load = activeModelService.loadTextModel.bind(activeModelService);
     const loading = later();
     const reading = later();
     let chat: Promise<unknown> = Promise.resolve();
@@ -309,10 +309,12 @@ describe('while the phone is answering a chat', () => {
       { text: '<tool_call>{"name": "read_url", "arguments": {"url": "https://example.com"}}</tool_call>' },
       { text: 'It is an example page.' },
     ]);
-    const spy = jest.spyOn(activeModelService, 'loadTextModel').mockImplementationOnce(async (model: any) => {
-      await load(model);
+    // The person sends as soon as the app shows the model as loaded: the request is still finishing its load.
+    let sent = false;
+    const stopWatching = activeModelService.subscribe((info: any) => {
+      if (sent || info.text.isLoading || !llmService.isModelLoaded()) return;
+      sent = true;
       chat = generationService.generateWithTools(id, shown(), { enabledToolIds: ['read_url'] });
-      await reading.wait;
     });
     try {
       const answer = await call('/v1/chat/completions', HI);
@@ -321,7 +323,7 @@ describe('while the phone is answering a chat', () => {
       await chat;
       expect(shown().at(-1)).toMatchObject({ role: 'assistant', content: 'It is an example page.' });
     } finally {
-      spy.mockRestore();
+      stopWatching();
       globalThis.fetch = realFetch;
     }
   });
