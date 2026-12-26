@@ -48,11 +48,11 @@ import { whisperService } from './whisperService';
 export type GatewayRunType = Exclude<EngineType, 'chat'>;
 
 /** The model a type runs on here, or why this phone cannot run it now. */
-export type GatewayModel =
+type GatewayModel =
   | { id: string; name: string; loaded: boolean; place: GatewayPlace }
   | { missing: string; status?: number };
 
-export type GatewayRunReply =
+type GatewayRunReply =
   | { status: number; error: string }
   | { status: 200; json: unknown }
   | { status: 200; text: string; ranOn: EngineRanOn }
