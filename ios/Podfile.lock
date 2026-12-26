@@ -9,7 +9,7 @@ PODS:
   - hermes-engine (0.14.0):
     - hermes-engine/Pre-built (= 0.14.0)
   - hermes-engine/Pre-built (0.14.0)
-  - llama-rn (0.13.0-b13705.7):
+  - llama-rn (0.13.0-b13705.8):
     - boost
     - DoubleConversion
     - fast_float
@@ -4078,7 +4078,7 @@ SPEC CHECKSUMS:
   fmt: a40bb5bd0294ea969aaaba240a927bd33d878cdd
   glog: 5683914934d5b6e4240e497e0f4a3b42d1854183
   hermes-engine: f85e00f9677c37fbf39c61d75ec89a2d30350643
-  llama-rn: cf67de6ab9f136c425fdc89619b389079f8c3419
+  llama-rn: f5b83df20909390981f3fe9cc67ad478a552919a
   MMKV: 86859fdfa2b0b21db1fd6e48788474a6416a2c77
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   OffgridFilm: d93b098e7b123a8f4b3d10145a3736cf38ff1481
