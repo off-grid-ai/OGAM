@@ -418,9 +418,6 @@ function App() {
           startNetworkReconnectWatcher();
         });
 
-      // The Gateway comes back on if the person left it on. Never blocks the home screen.
-      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
-
       // Check if passphrase is set and lock app if needed
       logger.log('[BOOT] auth passphrase check');
       const hasPassphrase = await authService.hasPassphrase();
@@ -443,6 +440,10 @@ function App() {
       } catch (proError) {
         logger.error('[App] Pro feature load failed, continuing without Pro:', proError);
       }
+
+      // The Gateway comes back on if the person left it on. After Pro, or its first callers
+      // hear that video and speech need Pro. Never blocks the home screen.
+      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
 
       // Show the UI immediately
       logger.log('[BOOT] startup complete');
