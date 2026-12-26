@@ -52,6 +52,22 @@ async function resolveLiteRTBackend(modelPath: string, requested: LiteRTBackend)
   return backend;
 }
 
+interface ReplySpeeds { ttft?: number; decodeTokensPerSecond?: number; prefillTokensPerSecond?: number }
+
+/**
+ * The speeds a LiteRT reply shows: the engine's own (getBenchmarkInfo) where it measured one, else the
+ * app's wall clock. A missing or zero engine figure (a tool-call turn, an engine that did not measure)
+ * never shows as 0 while the clock has a number; 0 means neither measured it, and the chat hides it.
+ */
+export function liteRtReplySpeeds(engine: ReplySpeeds, clock: ReplySpeeds): Required<ReplySpeeds> {
+  const measured = (value: number | undefined): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);
+  return {
+    ttft: measured(engine.ttft) ?? measured(clock.ttft) ?? 0,
+    decodeTokensPerSecond: measured(engine.decodeTokensPerSecond) ?? measured(clock.decodeTokensPerSecond) ?? 0,
+    prefillTokensPerSecond: measured(engine.prefillTokensPerSecond) ?? measured(clock.prefillTokensPerSecond) ?? 0,
+  };
+}
+
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
   onToolCall?: (name: string, args: Record<string, unknown>) => Promise<string>;
@@ -427,9 +443,11 @@ class LiteRTService {
         // Parse native benchmark stats for accurate token counts
         let nativePrefillCount = 0;
         let nativeDecodeCount = jsDecodeTokenCount;
+        // The engine's own speeds (LiteRT-LM getBenchmarkInfo), when it measured them.
+        let native: Record<string, number> = {};
         if (benchmarkJson) {
           try {
-            const native = JSON.parse(benchmarkJson) as Record<string, number>;
+            native = JSON.parse(benchmarkJson) as Record<string, number>;
             nativePrefillCount = native.prefillTokenCount ?? 0;
             nativeDecodeCount = native.decodeTokenCount ?? jsDecodeTokenCount;
           } catch { /* use JS fallback counts */ }
@@ -451,10 +469,13 @@ class LiteRTService {
         }
         const decodeTokensPerSecond = writingSpeed(jsDecodeTokenCount, decodeElapsed ?? 0);
 
+        const clock = { ttft, decodeTokensPerSecond, prefillTokensPerSecond: undefined };
+        const speeds = liteRtReplySpeeds(native, clock);
+        logger.log(`[LITERT-SPEED] ${JSON.stringify({ engine: { ttft: native.ttft, decode: native.decodeTokensPerSecond, prefill: native.prefillTokensPerSecond }, clock: { ttft, decode: decodeTokensPerSecond }, shown: speeds })}`);
         const wallClockStats: LiteRTBenchmarkStats = {
-          ttft: ttft ?? 0,
-          decodeTokensPerSecond,
-          prefillTokensPerSecond: 0,
+          ttft: speeds.ttft,
+          decodeTokensPerSecond: speeds.decodeTokensPerSecond,
+          prefillTokensPerSecond: speeds.prefillTokensPerSecond,
           prefillTokenCount: nativePrefillCount || jsDecodeTokenCount,
           decodeTokenCount: nativeDecodeCount,
           maxNumTokens: this.configuredMaxTokens,

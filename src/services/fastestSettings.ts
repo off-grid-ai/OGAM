@@ -6,6 +6,7 @@ import {
   MOBILE_DEVICE_ROWS,
   classifyMobileDevice,
   fastestBenchedBackend,
+  liteRtNpuSocOf,
   planMobileFastestSettings,
   wrongBenchedBackends,
   type BackendBenchResult,
@@ -14,7 +15,7 @@ import {
 } from '@offgrid/models';
 import logger from '../utils/logger';
 import { useAppStore } from '../stores/appStore';
-import type { InferenceBackend } from '../types';
+import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
@@ -22,6 +23,7 @@ import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
 import { savePlacements, type ModalityPlacement } from './modalityBackends';
+import { measureTensorNpu, tensorVerdictLine } from './tensorNpuBench';
 
 /**
  * "Use fastest settings" on a phone: gather the device facts, measure each backend the device
@@ -146,6 +148,39 @@ export interface FastestSettingsOutcome {
   applied: boolean;
   /** Where every installed modality runs now, for the one-line summary. */
   placements: ModalityPlacement[];
+  /** Each chip's measured speed, when a Tensor NPU build was measured against the CPU. */
+  detail?: string;
+}
+
+/** A Tensor NPU load maps a 1-3 GB file (about a minute on a Pixel 8), then two replies; the CPU leg the same. */
+const TENSOR_LEG_BUDGET_MS = 120_000;
+
+/**
+ * Fastest settings for a model compiled for this phone's Tensor NPU: it runs on the NPU or nowhere,
+ * so the run measures it there against the same base model on the CPU and reports both. Nothing
+ * about llama.cpp changes; the other modalities are placed as on any phone.
+ */
+async function applyTensorNpuFastest(model: DownloadedModel, signal?: AbortSignal): Promise<FastestSettingsOutcome> {
+  const backend = (useAppStore.getState().settings.inferenceBackend ?? 'cpu') as MobileBackend;
+  await activeModelService.unloadTextModel(true);
+  const verdict = await modelResidencyManager.runExclusive('benchmark:tensor-npu', async () =>
+    measureTensorNpu(
+      model,
+      useAppStore.getState().downloadedModels,
+      async twin => benchOne(twin.filePath, 'cpu', await readModelFileType(twin.filePath), TENSOR_LEG_BUDGET_MS, signal),
+      signal,
+    ));
+  if (signal?.aborted) return { backend, applied: false, placements: [] };
+  const detail = tensorVerdictLine(verdict);
+  const others = await placeOtherModalities(signal);
+  if (!signal?.aborted) savePlacements(others);
+  // The text model runs on the NPU or nowhere (its file is NPU bytecode). Say so only when the NPU
+  // leg ran there and answered right; otherwise the card shows the measured line alone.
+  const npuLeg = verdict.results.find(result => result.backend === 'npu');
+  const npuRan = npuLeg?.ranOn === 'npu' && npuLeg.tokensPerSecond !== null && !verdict.wrong.includes('npu');
+  const llm: ModalityPlacement[] = npuRan ? [{ modality: 'llm', place: 'npu', engine: 'litert-lm', reason: detail }] : [];
+  logger.log(`[SPEED] fastest settings applied: llm=${npuRan ? 'npu' : 'not placed'} (${detail}) ${others.map(item => [item.modality, item.place].join('=')).join(' ')}`);
+  return { backend, applied: true, placements: [...llm, ...others], detail };
 }
 
 /**
@@ -154,6 +189,9 @@ export interface FastestSettingsOutcome {
  * can change any of them afterwards, and a later run is again their own explicit choice.
  */
 export async function applyFastestSettings(opts: { modelPath?: string; signal?: AbortSignal } = {}): Promise<FastestSettingsOutcome> {
+  const { downloadedModels, activeModelId } = useAppStore.getState();
+  const active = downloadedModels.find(model => model.id === activeModelId);
+  if (active?.engine === 'litert' && liteRtNpuSocOf(active.fileName) !== null) return applyTensorNpuFastest(active, opts.signal);
   const device = await readMobileDevice();
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;

@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
@@ -34,6 +35,17 @@ import android.graphics.BitmapFactory
 
 class LiteRTModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
+
+    init {
+        enableEngineBenchmark()
+    }
+
+    // The engine's own prefill/decode speeds (getBenchmarkInfo) for "Use fastest settings": without
+    // the flag every conversation answers "Benchmark is not enabled" and JS falls back to wall-clock.
+    @OptIn(ExperimentalApi::class)
+    private fun enableEngineBenchmark() {
+        ExperimentalFlags.enableBenchmark = true
+    }
 
     companion object {
         private const val TAG = "LiteRTModule"

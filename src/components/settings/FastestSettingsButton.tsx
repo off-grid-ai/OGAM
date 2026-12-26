@@ -13,6 +13,9 @@ const MODALITY_LABEL: Record<ModalityPlacement['modality'], string> = {
   grounding: 'Grounding', decision: 'Decision',
 };
 import { createTextGenAdvancedStyles } from './textGenAdvancedStyles';
+import { liteRtBenchLegs, liteRtNpuSocOf } from '@offgrid/models';
+import { cpuTwinOf } from '../../services/tensorNpuBench';
+import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 
 const SUMMARY_GAP = { marginTop: SPACING.sm };
 
@@ -24,12 +27,20 @@ const SUMMARY_GAP = { marginTop: SPACING.sm };
  */
 export const FastestSettingsButton: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
-  const modelPath = useAppStore(s => s.downloadedModels.find(m => m.id === s.activeModelId)?.filePath);
+  const activeModel = useAppStore(s => s.downloadedModels.find(m => m.id === s.activeModelId));
+  const modelPath = activeModel?.filePath;
+  const downloadedModels = useAppStore(s => s.downloadedModels);
+  const liteRtPhone = useLiteRtPhone();
+  // An NPU build is measured on its NPU against a CPU twin the person already has. Any other LiteRT
+  // model is not measured here yet (gpuUsable: false), so the button shows only with two legs to compare.
+  const tensorBuild = activeModel ? liteRtNpuSocOf(activeModel.fileName) !== null : false;
+  const liteRtLegs = activeModel && tensorBuild
+    ? liteRtBenchLegs(activeModel.fileName, liteRtPhone, { cpuTwinDownloaded: cpuTwinOf(activeModel, downloadedModels) !== null, gpuUsable: false })
+    : null;
   const [running, setRunning] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
-  // A LiteRT text model picks its own backend; there is nothing to measure.
   const isLiteRT = useAppStore(selectIsLiteRT);
 
   const run = async (): Promise<void> => {
@@ -37,20 +48,26 @@ export const FastestSettingsButton: React.FC = () => {
     setRunning(true);
     try {
       const outcome = await applyFastestSettings({ modelPath, signal: abort.current.signal });
-      if (outcome.applied)
-        setSummary(outcome.placements.map(item => `${MODALITY_LABEL[item.modality]}: ${PLACE_LABEL[item.place]}`).join(' · '));
+      if (outcome.applied) {
+        const places = outcome.placements.map(item => `${MODALITY_LABEL[item.modality]}: ${PLACE_LABEL[item.place]}`).join(' · ');
+        setSummary(outcome.detail ? `${places}\n${outcome.detail}` : places);
+      }
     } finally {
       abort.current = null;
       setRunning(false);
     }
   };
 
-  if (isLiteRT) return null;
+  if (isLiteRT && liteRtLegs === null) return null;
   return (
     <View style={styles.container}>
       <View style={styles.info}>
         <Text style={styles.label}>Fastest settings</Text>
-        <Text style={styles.desc}>Measures this phone with your model in about a minute. You can still change each setting.</Text>
+        <Text style={styles.desc}>
+          {tensorBuild
+            ? 'Measures the NPU against the CPU with this model in about 2 minutes.'
+            : 'Measures this phone with your model in about a minute. You can still change each setting.'}
+        </Text>
       </View>
       <View style={styles.buttons}>
         <TouchableOpacity

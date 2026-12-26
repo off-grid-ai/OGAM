@@ -105,6 +105,8 @@ export interface LiteRTTurn {
   reasoning?: string;
   /** Final content tokens emitted on litert_token before litert_complete. Empty ⇒ the model said nothing. */
   content?: string;
+  /** What the engine's getBenchmarkInfo reports with litert_complete (native buildBenchmarkJson). */
+  benchmark?: Record<string, number>;
 }
 
 export interface LiteRTFake {
@@ -184,7 +186,7 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   const emitCompletion = (turn: LiteRTTurn) => {
     if (turn.reasoning) handle.emit('litert_thinking', turn.reasoning);
     if (turn.content) handle.emit('litert_token', turn.content);
-    handle.emit('litert_complete', '{}');
+    handle.emit('litert_complete', turn.benchmark ? JSON.stringify(turn.benchmark) : '{}');
   };
 
   const onSend = () => {
