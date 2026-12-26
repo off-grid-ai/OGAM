@@ -222,6 +222,12 @@ describe('buildImageGenMeta: where the image ran (OGAI-E)', () => {
     expect(meta.engine).toMatchObject({ runtime: 'mnn', device: 'unknown', planned: { device: 'opencl' } });
   });
 
+  it('MNN is reported on the chip the engine says drew it, also when it moved to the CPU on its own', () => {
+    const drawn = (device: string) => buildImageGenMeta({ ...model, backend: 'mnn' }, { ...opts, useOpenCL: true, result: { ...opts.result, device } as any });
+    expect(drawn('opencl')).toMatchObject({ gpu: true, gpuBackend: 'MNN (GPU)', engine: { device: 'opencl' } });
+    expect(drawn('cpu')).toMatchObject({ gpu: false, gpuBackend: 'MNN (CPU)', engine: { device: 'cpu', planned: { device: 'opencl' } } });
+  });
+
   it('QNN is reported on the Hexagon NPU only on a phone that has one', () => {
     const meta = buildImageGenMeta({ ...model, backend: 'qnn' }, opts);
     if (phoneFacts()?.hexagon) expect(meta.engine).toMatchObject({ runtime: 'qnn', device: 'hexagon' });

@@ -92,11 +92,20 @@ const IMAGE_ENGINES = {
 type PhoneImageBackend = keyof typeof IMAGE_ENGINES;
 
 /**
- * Where one image ran, against the plan. MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. MNN with
- * OpenCL drops to the CPU on its own when OpenCL fails, and Core ML and sd.cpp choose in native code: none of
- * those report it, so they say unknown rather than claim the GPU.
+ * Whether an MNN picture asks for the GPU: the person's setting, on a phone whose GPU is known to draw. Qualcomm
+ * only: Adreno 735, 3.5 s a step on the GPU and 15.6 s on the CPU (26 Dec 2026). Other GPUs are unmeasured, so they
+ * stay on the CPU. False until loadPhoneFacts() finishes. (iOS has no MNN; its setting passes through.)
  */
-export function imageRanOn(backend: string, useOpenCL: boolean): EngineRanOn | undefined {
+export function mnnUsesGpu(setting: boolean | undefined): boolean {
+  return (setting ?? true) && (Platform.OS === 'ios' || facts?.opencl === true);
+}
+
+/**
+ * Where one image ran, against the plan. `reported` is the engine's own word: MNN names the chip that drew it,
+ * because it can drop to the CPU on its own. MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. Core ML
+ * and sd.cpp choose in native code and do not report it, so they say unknown rather than claim the GPU.
+ */
+export function imageRanOn(backend: string, useOpenCL: boolean, reported?: EngineDevice): EngineRanOn | undefined {
   if (!facts || !(backend in IMAGE_ENGINES)) return undefined;
   const engine = IMAGE_ENGINES[backend as PhoneImageBackend];
   const plan = planRoute(
@@ -106,6 +115,6 @@ export function imageRanOn(backend: string, useOpenCL: boolean): EngineRanOn | u
   const step = plan.steps[0];
   if (!step) return undefined;
   const ran: EngineDevice | undefined =
-    backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined;
+    reported ?? (backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined);
   return engineRanOn(step, undefined, ran);
 }

@@ -8,7 +8,7 @@ import { SliderSetting } from '../../components/SliderSetting';
 import { Button } from '../../components/Button';
 import { useThemedStyles } from '../../theme';
 import { useAppStore } from '../../stores';
-import { useClearGpuCache, useImageParameterSettings } from '../../hooks/useImageGenerationSettings';
+import { useClearGpuCache, useImageGpu, useImageParameterSettings } from '../../hooks/useImageGenerationSettings';
 import {
   MAX_IMAGE_STEPS,
   SWEET_SPOT_SIZE,
@@ -50,9 +50,9 @@ const EnhanceImageToggle: React.FC = () => {
 
 const ImageGpuSection: React.FC = () => {
   const styles = useThemedStyles(createStyles);
-  const { settings, updateSettings } = useAppStore();
+  const { offered, on: isOpenCL, setOn } = useImageGpu();
   const { clearing, handleClearCache } = useClearGpuCache();
-  const isOpenCL = settings?.imageUseOpenCL ?? true;
+  if (!offered) return null;
 
   return (
     <>
@@ -65,7 +65,7 @@ const ImageGpuSection: React.FC = () => {
         </View>
         <AppSwitch
           value={isOpenCL}
-          onValueChange={(value) => updateSettings({ imageUseOpenCL: value })}
+          onValueChange={setOn}
         />
       </View>
       {isOpenCL && (

@@ -1,8 +1,8 @@
 /**
  * HAPPY-PATH (UI, BEHAVIORAL) — image generation across compute backends via the REAL ChatScreen: the user
  * turns on the image-mode toggle (ON/force) and sends; the generated image's details show the correct
- * engine: MNN with the GPU on → "MNN, chip not reported" (MNN drops to the CPU on its own when OpenCL fails
- * and does not say so, so the app does not claim the GPU) · iOS → "Core ML".
+ * chip: MNN names the chip that drew it, so a Snapdragon phone says GPU, or CPU when the GPU failed there; a phone
+ * whose GPU is unproven draws on the CPU and says so · iOS → "Core ML".
  *
  * Only the native diffusion + LiteRT leaves are faked. The image model is DOWNLOADED (boundary) and ACTIVATED
  * by the real toggle gesture (not setState). Generation details are turned on via the real toggle.
@@ -15,15 +15,20 @@ import { setupChatScreen } from '../../harness/chatHarness';
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string };
+type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string; hardware?: string; drewOn?: string };
 const CONFIGS: Cfg[] = [
-  { label: 'MNN GPU (Android)', backend: 'mnn', platform: 'android', expected: 'ran with MNN, chip not reported' },
+  { label: 'MNN on a Snapdragon GPU', backend: 'mnn', platform: 'android', expected: 'ran on the GPU', hardware: 'qcom', drewOn: 'opencl' },
+  { label: 'MNN when that GPU fails', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'qcom', drewOn: 'cpu' },
+  { label: 'MNN on another GPU', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'mt6989', drewOn: 'cpu' },
   { label: 'Metal (Core ML, iOS)', backend: 'mnn', platform: 'ios', expected: 'Core ML' },
 ];
 
 describe('happy — image generation shows the correct backend label (heavy entry point)', () => {
   it.each(CONFIGS)('$label: produces an image and the details show "$expected"', async (cfg) => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform, deviceHardware: cfg.hardware });
+    const { generateImage } = h.boundary.diffusion.module;
+    const draw = generateImage.getMockImplementation()!;
+    if (cfg.drewOn) generateImage.mockImplementation(async (params: unknown) => ({ ...(await draw(params)), device: cfg.drewOn }));
     h.enableGenerationDetailsViaUI(); // turn details on BEFORE mounting the chat (separate render)
     h.render();
     await h.placeImageModel({ backend: cfg.backend });

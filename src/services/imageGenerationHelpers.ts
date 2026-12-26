@@ -27,7 +27,7 @@ export function generationProgressStatus(
   isFirstRun: boolean,
 ): string {
   if (displayStep <= 1 && isFirstRun) {
-    return 'Optimizing GPU for your device (~120s, one-time)...';
+    return 'Optimizing GPU for your device (a few minutes, one-time)...';
   }
   const optimization = isFirstRun ? ' (optimizing GPU, one-time)' : '';
   return `Generating image (${displayStep}/${totalSteps})...${optimization}`;
@@ -192,7 +192,7 @@ export function buildImageGenMeta(
   const isGpu =
     Platform.OS === 'ios' ||
     backend === 'qnn' ||
-    (backend === 'mnn' && opts.useOpenCL);
+    (backend === 'mnn' && (opts.result.device ? opts.result.device !== 'cpu' : opts.useOpenCL));
   const gpuBackend =
     isSD
       ? 'SD runtime'
@@ -203,7 +203,7 @@ export function buildImageGenMeta(
       : isGpu
       ? 'MNN (GPU)'
       : 'MNN (CPU)';
-  const engine = imageRanOn(backend, opts.useOpenCL);
+  const engine = imageRanOn(backend, opts.useOpenCL, opts.result.device);
   return {
     gpu: isSD ? undefined : isGpu,
     gpuBackend,

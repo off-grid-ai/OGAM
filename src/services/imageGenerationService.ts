@@ -40,7 +40,7 @@ import {
 import { featureUsed, generationStarted, type ModelFacts } from './analytics/analytics';
 import { imageModelFacts, REMOTE_MODEL_FACTS } from './analytics/modelFacts';
 import { noteTurnNotGood } from '../utils/sharePrompt';
-import { loadPhoneFacts } from './ogaiEngine';
+import { loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
 
 export { isInFlight } from './imageGenerationTypes';
 export type {
@@ -327,13 +327,14 @@ class ImageGenerationService {
       useOpenCL,
     } = opts;
 
-    // The first generation for a model compiles/warms the backend and takes ~120s.
+    // The first generation for a model compiles/warms the backend and takes minutes (4 on an Adreno 735).
     // This is platform-agnostic: on iOS the CoreML model compiles on first use, on
     // Android the OpenCL kernels compile. The persisted `warmedImageModels` flag is
     // the single cross-platform signal (so the notice shows once on every device);
     // the OpenCL kernel-cache check is an extra Android signal in case the cache was
     // cleared after the flag was set.
-    let isFirstRun = activeImageModel.backend !== 'sd' && !useAppStore
+    const onCpu = activeImageModel.backend === 'mnn' && !useOpenCL;
+    let isFirstRun = activeImageModel.backend !== 'sd' && !onCpu && !useAppStore
       .getState()
       .warmedImageModels.includes(activeImageModel.id);
     if (useOpenCL && activeImageModel.backend !== 'sd') {
@@ -351,11 +352,9 @@ class ImageGenerationService {
     this.updateFor(job, {
       phase: 'generating',
       status: activeImageModel.backend === 'sd' ? 'Processing image prompt...' : isFirstRun
-        ? 'Optimizing GPU for your device (~120s, one-time)...'
+        ? 'Optimizing GPU for your device (a few minutes, one-time)...'
         : 'Starting image generation...',
     });
-    // OGAI-E: the image record says where it ran once the phone facts are known; an image takes seconds.
-    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     const startTime = Date.now();
     try {
       const result = await onnxImageGeneratorService.generateImage(
@@ -612,6 +611,8 @@ class ImageGenerationService {
       { ...opts, desiredThreads: settings.imageThreads ?? 4 },
     );
     if (!loaded) return null;
+    // Which chip may draw it, and what the picture's record says about where it ran.
+    await loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     if (!this.isLive(job)) return this.resetFor(job);
 
     return this._runGenerationAndSave(job, {
@@ -622,7 +623,7 @@ class ImageGenerationService {
       guidanceScale,
       imageWidth,
       imageHeight,
-      useOpenCL: settings.imageUseOpenCL ?? true,
+      useOpenCL: mnnUsesGpu(settings.imageUseOpenCL),
     });
   }
 

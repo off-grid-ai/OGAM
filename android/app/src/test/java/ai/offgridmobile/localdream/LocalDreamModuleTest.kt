@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Base64
+import com.facebook.react.bridge.JavaOnlyMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,6 +31,33 @@ class LocalDreamModuleTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
+
+    // ── buildGenerationBody ───────────────────────────────────────────────────
+
+    @Test
+    fun `an MNN picture asks the engine for the GPU when the app does, and only then`() {
+        val on = JavaOnlyMap.of("prompt", "a fox", "useOpenCL", true)
+        assertTrue(LocalDreamModule.buildGenerationBody(on, "mnn").getBoolean("use_opencl"))
+        assertFalse(LocalDreamModule.buildGenerationBody(on, "qnn").has("use_opencl"))
+        val off = JavaOnlyMap.of("prompt", "a fox", "useOpenCL", false)
+        assertFalse(LocalDreamModule.buildGenerationBody(off, "mnn").has("use_opencl"))
+    }
+
+    // ── reportedDevice (lines copied from the engine on a Nord 5) ─────────────
+
+    @Test
+    fun `reportedDevice reads the chip that drew the picture, not the one asked for`() {
+        val codes = "(0=CPU,3=OpenCL,5=Vulkan)"
+        assertEquals("opencl", LocalDreamModule.reportedDevice("[UNET] Requested: OpenCL-NORMAL-BUFFER | Actual backend: 3 $codes"))
+        assertEquals("cpu", LocalDreamModule.reportedDevice("[UNET] Requested: OpenCL-NORMAL-BUFFER | Actual backend: 0 $codes"))
+        assertEquals("cpu", LocalDreamModule.reportedDevice("[UNET] Requested: CPU | Actual backend: 0 $codes"))
+    }
+
+    @Test
+    fun `reportedDevice ignores the text reader and other lines`() {
+        assertNull(LocalDreamModule.reportedDevice("[CLIP] Actual backend: 0 (0=CPU,3=OpenCL,5=Vulkan)"))
+        assertNull(LocalDreamModule.reportedDevice("UNET step 0 dur: 19226ms"))
+    }
 
     // ── isNpuSupportedInternal ────────────────────────────────────────────────
 

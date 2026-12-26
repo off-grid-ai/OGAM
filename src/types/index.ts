@@ -1,3 +1,4 @@
+import type { EngineDevice } from '@offgrid/models';
 import type {
   RecordProvenance,
   SyncedAssistantTimelineEntry,
@@ -499,6 +500,8 @@ export interface GeneratedImage {
   height: number;
   steps: number;
   seed: number;
+  /** The chip the engine says drew it, when it says so. */
+  device?: EngineDevice;
   modelId: string;
   createdAt: string;
   conversationId?: string;

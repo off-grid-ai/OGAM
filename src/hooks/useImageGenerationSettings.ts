@@ -1,9 +1,20 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Alert, Platform } from 'react-native';
 import { useAppStore } from '../stores';
 import { setImageParameterOverride } from '@offgrid/models';
 import { mobileImageParameterDefaults, mobileImageSizeLimit, resolveMobileImageParameters } from '../services/imageParameterPolicy';
 import { localDreamGeneratorService } from '../services/localDreamGenerator';
+import { loadPhoneFacts, phoneFacts } from '../services/ogaiEngine';
+
+/** The picture GPU switch: offered only on a phone whose GPU can draw. Elsewhere it would change nothing. */
+export function useImageGpu() {
+  const { settings, updateSettings } = useAppStore();
+  const [offered, setOffered] = useState(phoneFacts()?.opencl === true);
+  useEffect(() => {
+    loadPhoneFacts().then(facts => setOffered(facts.opencl), () => undefined);
+  }, []);
+  return { offered, on: settings?.imageUseOpenCL ?? true, setOn: (value: boolean) => updateSettings({ imageUseOpenCL: value }) };
+}
 
 export function useClearGpuCache() {
   const { downloadedImageModels, activeImageModelId } = useAppStore();

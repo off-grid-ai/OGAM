@@ -44,10 +44,10 @@ function call(path: string, body: unknown, opts: { key?: string; method?: string
   });
 }
 
-async function setup() {
+async function setup(deviceHardware?: string) {
   (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
   const boundary = installNativeBoundary({
-    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true,
+    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware,
   });
   fakeTcp();
   const fs = boundary.fs!;
@@ -143,6 +143,25 @@ it('draws a picture at the size asked and returns the picture itself', async () 
   expect(answer.json()).toMatchObject({ size: '256x256', ran_on: { runtime: 'mnn', device: 'cpu' } });
   expect(typeof answer.json().data[0].b64_json).toBe('string');
   expect((await call('/v1/images/generations', { prompt: 'a red fox', size: '2048x2048' })).status).toBe(400);
+});
+
+it.each([
+  { phone: 'a Snapdragon phone', hardware: 'qcom', drewOn: 'opencl', asked: true, moved: 0 },
+  { phone: 'a Snapdragon phone whose GPU failed', hardware: 'qcom', drewOn: 'cpu', asked: true, moved: 1 },
+  { phone: 'a phone whose GPU is unproven', hardware: 'mt6989', drewOn: 'cpu', asked: false, moved: 0 },
+])('a picture on $phone says which chip drew it', async ({ hardware, drewOn, asked, moved }) => {
+  const { boundary, useAppStore } = await setup(hardware);
+  const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
+  useAppStore.getState().updateSettings({ imageUseOpenCL: true, enhanceImagePrompts: false });
+  boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);
+  const draw = boundary.diffusion.module.generateImage.getMockImplementation()!;
+  boundary.diffusion.module.generateImage.mockImplementation(async (params: unknown) => ({ ...(await draw(params)), device: drewOn }));
+  await require('../../../src/services/localDreamGenerator').localDreamGeneratorService.loadModel(model.modelPath, 4, {});
+  const answer = await call('/v1/images/generations', { prompt: 'a red fox', size: '256x256', steps: 4 });
+  expect(boundary.diffusion.calls.generateImage[0]).toMatchObject({ useOpenCL: asked });
+  expect(answer.json().ran_on).toMatchObject({ runtime: 'mnn', device: drewOn, planned: { device: asked ? 'opencl' : 'cpu' } });
+  expect(answer.json().ran_on.fallback_from).toHaveLength(moved);
 });
 
 it('writes down a recording sent as a form', async () => {

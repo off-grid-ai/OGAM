@@ -39,7 +39,7 @@ import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import { imageGenerationService } from './imageGenerationService';
 import { mobileImageSizeLimit } from './imageParameterPolicy';
 import { savedPlace } from './modalityBackends';
-import { imageRanOn, loadPhoneFacts } from './ogaiEngine';
+import { imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
 import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
@@ -123,7 +123,7 @@ const rerankRunner: Runner = {
 };
 
 const IMAGE_PLACE: Record<string, () => GatewayPlace> = {
-  mnn: () => ({ runtime: 'mnn', device: useAppStore.getState().settings.imageUseOpenCL ?? true ? 'opencl' : 'cpu' }),
+  mnn: () => ({ runtime: 'mnn', device: mnnUsesGpu(useAppStore.getState().settings.imageUseOpenCL) ? 'opencl' : 'cpu' }),
   qnn: () => ({ runtime: 'qnn', device: 'hexagon' }),
   coreml: () => ({ runtime: 'coreml', device: 'ane' }),
   sd: (): GatewayPlace => ({ runtime: 'sd.cpp', device: Platform.OS === 'ios' ? 'metal' : 'cpu' }),
@@ -156,8 +156,7 @@ const image: Runner = {
     const result = await imageGenerationService.generateImage({ prompt, negativePrompt, steps, guidanceScale: guidance, seed, size: size?.width });
     if (!result) return refuse(imageGenerationService.getState().error ?? t('The picture was stopped.'), 500);
     const base64 = await RNFS.readFile(resolveDocumentPath(result.imagePath), 'base64');
-    // MNN asked for OpenCL can move to the CPU without saying so: then the chip is "unknown", never a claim.
-    const ran = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl')?.device;
+    const ran = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl', result.device)?.device;
     return {
       status: 200,
       json: gatewayMedia({
