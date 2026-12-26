@@ -48,6 +48,25 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
         "The model you have selected may exceed your device's memory and might not run reliably. For the best experience, try a smaller model.",
     },
   },
+  // Builds compiled ahead of time for one Google Tensor generation's NPU (TPU). Each is listed only on
+  // a phone with that chip (@offgrid/models liteRtFileRunsHere) and loads on the NPU only (litert.ts
+  // resolveLiteRTBackend): no CPU or GPU tier can run TPU bytecode. Their KV cache is compiled in at
+  // 4096 tokens.
+  //
+  // Gemma 4 E2B for Tensor G5 (Pixel 10): Google's own build, the model its Pixel 10 TPU sample runs:
+  // https://github.com/google-ai-edge/litert-samples/tree/main/samples/litert/google/sample_app_tpu
+  // Pinned to the 2026-12 upload (sha256 72d05606…2984191).
+  {
+    fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm',
+    hfRepoId: 'litert-community/gemma-4-E2B-it-litert-lm',
+    commitHash: 'c6a1202a829ddd234650c1adaebfa7215c935c8b',
+    sizeBytes: 3206299658,
+    displayName: 'Gemma 4 E2B (Tensor NPU)',
+    highlight: 'Runs on the Pixel 10 Tensor NPU',
+    liteRTVision: true,
+    liteRTAudio: false,
+    maxContextTokens: 4096,
+  },
 ];
 registerBundledCatalog('litert', CURATED_LITERT_ENTRIES);
 

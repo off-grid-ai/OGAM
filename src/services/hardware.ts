@@ -3,11 +3,12 @@ import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
 import { getBackendDevicesInfo } from 'llama.rn';
 import logger from '../utils/logger';
-import { IPHONE_INFERENCE_THREADS } from '@offgrid/models';
+import { IPHONE_INFERENCE_THREADS, type LiteRtPhone } from '@offgrid/models';
 import { readPerformanceCoreCount } from './cpuTopologyReader';
 // Access NativeModules.LocalDreamModule dynamically (not destructured)
 // so it can be mocked in tests after module import.
 const getLocalDreamModule = () => NativeModules.LocalDreamModule;
+const getLiteRTModule = () => NativeModules.LiteRTModule;
 import {
   DeviceInfo as DeviceInfoType,
   ModelRecommendation,
@@ -56,6 +57,7 @@ class HardwareService {
   private cachedSoCInfo: SoCInfo | null = null;
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
   private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
+  private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
     if (this.cachedDeviceInfo) {
       return this.cachedDeviceInfo;
@@ -537,6 +539,30 @@ class HardwareService {
   private async getHexagonArch(): Promise<number | undefined> {
     const chip = await this.getSnapdragonNumber();
     return chip === undefined ? undefined : HEXAGON_ARCH[chip];
+  }
+
+  /**
+   * This phone's chip and whether a vendor NPU runtime the app ships passed its native checks, for
+   * the LiteRT NPU rules in @offgrid/models (which .litertlm runs here, where it loads). The Tensor
+   * probe checks the SoC, Android 16+, the build, that LiteRT's dispatch library shipped in the APK,
+   * and past crashes. Separate from getAccelerationCapability: llama.rn has no path to these NPUs.
+   */
+  getLiteRtPhone(): Promise<LiteRtPhone> {
+    this.cachedLiteRtPhone ??= this.probeLiteRtNpu();
+    return this.cachedLiteRtPhone;
+  }
+
+  private async probeLiteRtNpu(): Promise<LiteRtPhone> {
+    const none: LiteRtPhone = { soc: null, npuUsable: false };
+    const mod = getLiteRTModule();
+    if (Platform.OS !== 'android' || !mod?.getNpuSupport) return none;
+    try {
+      const res: { supported: boolean; soc?: string | null; reason: string | null } = await mod.getNpuSupport();
+      logger.log(`[WIRE-TPU] ${JSON.stringify(res)}`); // [WIRE] real NPU probe (gates NPU routing + the NPU model cards)
+      return { soc: res.soc ?? null, npuUsable: res.supported };
+    } catch {
+      return none;
+    }
   }
 
   /** 8650 on an SM8650-AB. */

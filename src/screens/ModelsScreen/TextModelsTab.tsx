@@ -38,6 +38,8 @@ import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRT
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { liteRTFileMeta, liteRTRecommendedModel, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
 import { modelManager } from '../../services';
+import { liteRtFileRunsHere, liteRtNpuSocOf } from '@offgrid/models';
+import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { fetchModelFiles, preferredDownloadQuants } from '../../services/modelCatalogFiles';
@@ -124,6 +126,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const [showAllFiles, setShowAllFiles] = useState(false);
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
+  const liteRtPhone = useLiteRtPhone();
+  // A build for THIS phone's NPU is listed.
+  const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
 
   // Pre-set the next pending (Download Manager icon) so it fires regardless of
   // how the user dismisses step 9 (button or backdrop tap).
@@ -175,7 +180,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Every file this phone can run, best first for this phone (the recommended quant leads). A vision
   // file's projector downloads and loads with it, so the fit counts both, as the picks and load check do.
   const runnableFiles = modelFiles
-    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
+    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && liteRtFileRunsHere(f.name, liteRtPhone) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
     .sort((a, b) => {
       if (selectedModel.id === LITERT_PARENT_ID) return a.size - b.size; // curated: small-first
       // Tier: the preferred download quant (Q4_0 on Android CPU/NPU, else Q4_K_M) → GPU/NPU
@@ -299,7 +304,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
       {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && DeviceInfo.getModel().toLowerCase().includes('pixel 10') && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
-          <Text style={styles.deviceBannerText}>{'GPU acceleration is not yet supported on Pixel 10. Models will run on CPU. Support coming soon.'}</Text>
+          <Text style={styles.deviceBannerText}>{!tpuBuildListed
+            ? 'GPU acceleration is not yet supported on Pixel 10. Models will run on CPU. Support coming soon.'
+            : "Pixel 10 can't run LiteRT models on its GPU. Tensor NPU builds run on the NPU; the other files run on the CPU."}</Text>
         </Card>
       )}
       <Text style={styles.sectionTitle}>Sizes</Text>
@@ -441,6 +448,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const { wide, width } = useWideLayout();
   // A tile is at least ~380pt wide, so a DeX window or an iPad in landscape gets three or more.
   const modelColumns = Math.max(2, Math.floor(width / MODEL_TILE_MIN));
+  const liteRtPhone = useLiteRtPhone();
 
   const downloadRecommendedFile = async (item: ModelInfo) => {
     const files = await fetchModelFiles([item]);
@@ -454,7 +462,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
 
   // The LiteRT card shows only when one of its files fits this phone: on a 4 GB phone both are too big,
   // and the card opened onto "No compatible files found" with nothing to do there.
-  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
+  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
   const listData = hasSearched ? filteredResults : [...(!onboarding && Platform.OS === 'android' && liteRTFits ? [liteRTModel] : []), ...moreModels];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
@@ -476,7 +484,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   };
 
   const onboardingLiteRTCards = onboarding && Platform.OS === 'android'
-    ? buildCuratedLiteRTFiles(liteRTEntries).map((file, index) => {
+    ? buildCuratedLiteRTFiles(liteRTEntries).filter(file => liteRtFileRunsHere(file.name, liteRtPhone)).map((file, index) => {
         const entry = getCuratedLiteRTEntry(file.name);
         const model = { ...liteRTModel, name: entry?.displayName ?? file.name };
         const proceedDownload = () => { handleDownload(model, file); };

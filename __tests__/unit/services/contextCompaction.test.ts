@@ -40,6 +40,11 @@ describe('isContextFullError', () => {
     'Failed: context is full, cannot continue',
     'context window exceeded',
     'context length exceeded',
+    // LiteRT-LM 0.21.0 native messages (strings in its arm64 library), the last two from the Tensor NPU
+    'INVALID_ARGUMENT: Context window out of bounds',
+    'Input is exceeding the maximum number of tokens allowed',
+    'Reached maximum number of tokens: 4096',
+    'Prefill length (128) plus current step (3990) exceeds max sequence length (4096).',
   ])('"%s" is a context-full error', msg => {
     expect(compaction.isContextFullError(new Error(msg))).toBe(true);
   });

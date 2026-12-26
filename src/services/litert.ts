@@ -12,7 +12,9 @@
 import { NativeModules, NativeEventEmitter, EmitterSubscription } from 'react-native';
 import logger from '../utils/logger';
 import { writingSpeed } from '../utils/writingSpeed';
+import { liteRtBackendFor, liteRtNpuSocOf } from '@offgrid/models';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
+import { hardwareService } from './hardware';
 
 const TAG = '[LiteRTService]';
 
@@ -32,6 +34,23 @@ const SUMMARY_SESSION_RESERVE_TOKENS = 260;
 const MIN_USABLE_CONTEXT_TOKENS = 1024;
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
+
+/**
+ * The backend a load asks native for. A file compiled for this phone's NPU (…_Google_Tensor_G5.litertlm
+ * on a Pixel 10) runs there: that build exists only for that chip. The same file on any other phone,
+ * or on a phone whose NPU failed its checks, is refused before native: no CPU or GPU can run it.
+ * Any other NPU request loads on the GPU instead (@offgrid/models liteRtBackendFor).
+ */
+async function resolveLiteRTBackend(modelPath: string, requested: LiteRTBackend): Promise<LiteRTBackend> {
+  const fileName = modelPath.split('/').pop() ?? modelPath;
+  const phone = await hardwareService.getLiteRtPhone();
+  const backend = liteRtBackendFor(fileName, phone, requested);
+  if (backend === null) {
+    logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, refused: liteRtNpuSocOf(fileName), phone: phone.soc, npuUsable: phone.npuUsable, path: modelPath })}`);
+    throw new Error("This model runs only on an NPU this phone can't use. Pick another model.");
+  }
+  return backend;
+}
 
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
@@ -74,6 +93,13 @@ class LiteRTService {
   /** The file the engine holds, so "is this model ready" means this model, not any LiteRT model. */
   private loadedModelPath: string | null = null;
   private modelSupportsAudio = false;
+  /** What the engine came up with: a TPU load can drop vision and run text-only. */
+  private modelSupportsVision = false;
+  /** The load asked for vision or audio and the engine came up without it (an NPU load that dropped it). */
+  private visionDropped = false;
+  private audioDropped = false;
+  /** The backend this load asked native for, after the Tensor routing: what ran_on is checked against. */
+  private requestedBackend: LiteRTBackend | null = null;
   private activeBackend: LiteRTBackend | null = null;
   private readonly emitter: NativeEventEmitter | null = null;
   private subscriptions: EmitterSubscription[] = [];
@@ -114,12 +140,8 @@ class LiteRTService {
   async loadModel(modelPath: string, preferredBackend: LiteRTBackend, opts: { supportsVision?: boolean; supportsAudio?: boolean; maxNumTokens?: number } = {}): Promise<void> {
     if (!this.isAvailable()) throw new Error('LiteRT is not available on this platform');
     const requestedBackend = preferredBackend;
-    // NPU was exposed in a test build, but is not part of this release.
-    // Keep saved selections usable without attempting an unsupported native load.
-    if (preferredBackend === 'npu') {
-      logger.warn(TAG, 'LiteRT NPU is disabled in this release; trying GPU, then CPU.');
-      preferredBackend = 'gpu';
-    }
+    preferredBackend = await resolveLiteRTBackend(modelPath, preferredBackend);
+    this.requestedBackend = preferredBackend;
     const { supportsVision = false, supportsAudio = false, maxNumTokens = 4096 } = opts;
     this.configuredMaxTokens = maxNumTokens;
     logger.log(TAG, `loadModel — path=${modelPath} backend=${preferredBackend} supportsVision=${supportsVision} supportsAudio=${supportsAudio} maxNumTokens=${maxNumTokens}`);
@@ -129,7 +151,7 @@ class LiteRTService {
       // budget after the native RAM clamp (may be < requested). Adopt it so compaction
       // thresholds + the context-usage bar aren't stale. Tolerate a bare string from an
       // older native build (backward-compatible).
-      const res: string | { backend: string; maxNumTokens?: number } =
+      const res: string | { backend: string; maxNumTokens?: number; vision?: boolean; audio?: boolean } =
         await LiteRTModule.loadModel(modelPath, preferredBackend, supportsVision, supportsAudio, maxNumTokens);
       logger.log(`[WIRE-LITERT-LOAD] ${JSON.stringify({ requested: requestedBackend, attempted: preferredBackend, supportsVision, supportsAudio, maxNumTokens, res })}`); // [WIRE]
       const actualBackend = typeof res === 'string' ? res : res.backend;
@@ -150,15 +172,28 @@ class LiteRTService {
       }
       this.activeBackend = actualBackend as LiteRTBackend;
       this.loaded = true;
+      // Native reports what the engine came up with: a TPU load can drop to text-only.
+      this.modelSupportsVision = typeof res === 'object' && typeof res.vision === 'boolean' ? res.vision : supportsVision;
+      this.visionDropped = supportsVision && !this.modelSupportsVision;
+      this.modelSupportsAudio = typeof res === 'object' && typeof res.audio === 'boolean' ? res.audio : supportsAudio;
+      this.audioDropped = supportsAudio && !this.modelSupportsAudio;
       this.loadedModelPath = modelPath;
-      this.modelSupportsAudio = supportsAudio;
       logger.log(TAG, `loadModel — loaded on ${this.activeBackend}`);
     } catch (e) {
       this.loaded = false;
       this.loadedModelPath = null;
       this.activeBackend = null;
       this.modelSupportsAudio = false;
+      this.modelSupportsVision = false;
+      this.visionDropped = false;
+      this.audioDropped = false;
       logger.log(TAG, `loadModel — failed: ${String(e)}`);
+      // A Tensor build runs on the NPU or nowhere: no CPU or GPU tier can run its TPU bytecode, so
+      // say where it failed instead of a bare "All backends failed".
+      if (preferredBackend === 'npu') {
+        logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, failed_on: 'npu', path: modelPath, error: String(e) })}`);
+        throw new Error('The Tensor NPU did not start, and this model runs only there. Pick another model.');
+      }
       throw e;
     }
   }
@@ -166,6 +201,12 @@ class LiteRTService {
   /** Whether the currently loaded model accepts audio input directly. */
   supportsAudio(): boolean {
     return this.loaded && this.modelSupportsAudio;
+  }
+
+  /** True when `modelPath` is the loaded model and its engine came up without vision: a TPU load
+   *  whose vision executor could not start dropped to text-only, so native would discard images. */
+  loadedTextOnly(modelPath: string): boolean {
+    return this.loaded && this.loadedModelPath === modelPath && !this.modelSupportsVision;
   }
 
   // ---------------------------------------------------------------------------
@@ -328,6 +369,23 @@ class LiteRTService {
     media?: { imageUris?: string[]; audioUris?: string[] },
   ): Promise<void> {
     if (!this.isAvailable() || !this.loaded) { callbacks.onError(new Error('No LiteRT model loaded')); return; }
+    // An engine without vision or audio (a TPU load that dropped to text-only) would have native
+    // discard the media without a word — an audio-only turn would even reach the model as empty
+    // text. Every generation path sends through here, after any lazy load, so refuse it once, here.
+    if (media?.imageUris?.some(Boolean) && !this.modelSupportsVision) {
+      logger.log(TAG, 'sendMessage — refused images: the loaded engine has no vision');
+      callbacks.onError(new Error(this.visionDropped
+        ? "This model can't read pictures on this phone's chip. Remove the picture to send."
+        : "This model can't read pictures. Remove the picture to send."));
+      return;
+    }
+    if (media?.audioUris?.some(Boolean) && !this.modelSupportsAudio) {
+      logger.log(TAG, 'sendMessage — refused audio: the loaded engine has no audio input');
+      callbacks.onError(new Error(this.audioDropped
+        ? "This model can't hear audio on this phone's chip. Remove the recording to send."
+        : "This model can't hear audio. Remove the recording to send."));
+      return;
+    }
 
     // Reset accumulators
     this.currentContent = '';
@@ -408,6 +466,10 @@ class LiteRTService {
       this.emitter!.addListener(EVENT_ERROR, (message: string) => {
         logger.log(TAG, `sendMessage — error: ${message}`);
         this.clearSubscriptions();
+        // The native conversation keeps the failed turn (and, on the TPU, the prefill that ran
+        // before the limit), so the next prepareConversation must rebuild it — e.g. the
+        // compaction retry after a full context.
+        this.invalidateConversation();
 
         this.currentToolCallHandler = null;
         callbacks.onError(new Error(message));
@@ -447,6 +509,7 @@ class LiteRTService {
       }
     } catch (e) {
       this.clearSubscriptions();
+      this.invalidateConversation();
       const err = e instanceof Error ? e : new Error(String(e));
       logger.log(TAG, `sendMessage — native error: ${err.message}`);
       callbacks.onError(err);
@@ -549,6 +612,7 @@ class LiteRTService {
       this.loaded = false;
       this.loadedModelPath = null;
       this.modelSupportsAudio = false;
+      this.modelSupportsVision = false;
       this.activeBackend = null;
     }
   }
@@ -571,6 +635,11 @@ class LiteRTService {
 
   getActiveBackend(): LiteRTBackend | null {
     return this.activeBackend;
+  }
+
+  /** The backend the current load asked for (the NPU for a Tensor build), or null with nothing loaded. */
+  getRequestedBackend(): LiteRTBackend | null {
+    return this.loaded ? this.requestedBackend : null;
   }
 
   getLastBenchmarkStats(): LiteRTBenchmarkStats | undefined {
