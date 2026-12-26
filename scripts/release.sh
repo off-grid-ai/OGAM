@@ -27,6 +27,9 @@ if [ -n "$(git status --porcelain)" ]; then
   error "Working tree is dirty. Commit or stash changes first."
 fi
 
+# The published Android engine updates must fit the engine this release carries.
+node scripts/check-engine-packs.mjs HEAD || error "The published engine packs do not fit this release (see above)."
+
 # ── 1. Bump version ────────────────────────────────────────────────
 info "Bumping patch version..."
 npm version patch --no-git-tag-version

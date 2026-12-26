@@ -1,5 +1,6 @@
 import nacl from 'tweetnacl';
-import { decodeBase64, decodeUTF8 } from 'tweetnacl-util';
+// The default import: Node loads this file as it is in the release check (scripts/check-engine-packs.mjs).
+import encoding from 'tweetnacl-util';
 
 /**
  * The signed list of Android llama.cpp engine packs that off-grid-ai/llama.rn publishes with each
@@ -26,6 +27,12 @@ export interface EnginePack {
   /** Path inside the pack → sha256, for every file the pack holds and nothing else. */
   files: Record<string, string>;
 }
+
+/** Where the signed manifest lives, and the ed25519 key the fork signs it with (raw 32 bytes, base64). */
+export const ENGINE_PACK_SOURCE = {
+  manifestUrl: 'https://mobile-runtime.getoffgridai.co/android/manifest.json',
+  publicKey: 'c4nGAstb9RSHmeFnP8n+4kEoR85a2V01N34jQKzl/iQ=',
+};
 
 // The fork's npm name, and the name its first signed manifests carry.
 const PACKAGES = ['@ogai/llama.rn', '@offgrid/llama.rn'];
@@ -92,7 +99,7 @@ function toPack(raw: RawPack | null, top: Omit<EnginePack, 'abi' | 'url' | 'sha2
 export function verifyManifest(body: string, signatureBase64: string, publicKeyBase64: string): EnginePack[] {
   let valid = false;
   try {
-    valid = nacl.sign.detached.verify(decodeUTF8(body), decodeBase64(signatureBase64.trim()), decodeBase64(publicKeyBase64));
+    valid = nacl.sign.detached.verify(encoding.decodeUTF8(body), encoding.decodeBase64(signatureBase64.trim()), encoding.decodeBase64(publicKeyBase64));
   } catch {
     valid = false;
   }

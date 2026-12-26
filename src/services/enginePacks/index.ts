@@ -7,7 +7,7 @@ import logger from '../../utils/logger';
 import { useAppStore } from '../../stores/appStore';
 import { isLiteRTModel } from '../../types';
 import { modelResidencyManager } from '../modelResidency';
-import { choosePack, packId, verifyManifest, type EnginePack } from './manifest';
+import { choosePack, ENGINE_PACK_SOURCE, packId, verifyManifest, type EnginePack } from './manifest';
 import { runningLlamaBuild, setLoadedPackBuild } from './running';
 
 /**
@@ -23,11 +23,6 @@ import { runningLlamaBuild, setLoadedPackBuild } from './running';
  *     its test is dropped by the native store after two launches.
  */
 
-/** Where the signed manifest lives, and the ed25519 key the fork signs it with (raw 32 bytes, base64). */
-export const ENGINE_PACK_SOURCE = {
-  manifestUrl: 'https://mobile-runtime.getoffgridai.co/android/manifest.json',
-  publicKey: 'c4nGAstb9RSHmeFnP8n+4kEoR85a2V01N34jQKzl/iQ=',
-};
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 const LAST_CHECK_KEY = '@enginePacks/lastCheck';
 const TEST_PROMPT = 'The capital of France is';
