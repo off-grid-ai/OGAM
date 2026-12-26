@@ -524,9 +524,19 @@ class HardwareService {
   async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability()]);
-    const chip = soc.vendor === 'qualcomm' ? await this.getSnapdragonNumber() : undefined;
-    const arch = chip === undefined ? undefined : HEXAGON_ARCH[chip];
+    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
     return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: gpu.supported };
+  }
+
+  /** Whether this chip's NPU is known to get text wrong. Released apps offered it there, so it may still be the saved choice. */
+  async textNpuAnswersWrong(): Promise<boolean> {
+    const arch = await this.getHexagonArch();
+    return arch !== undefined && arch < MIN_TEXT_NPU_ARCH;
+  }
+
+  private async getHexagonArch(): Promise<number | undefined> {
+    const chip = await this.getSnapdragonNumber();
+    return chip === undefined ? undefined : HEXAGON_ARCH[chip];
   }
 
   /** 8650 on an SM8650-AB. */
