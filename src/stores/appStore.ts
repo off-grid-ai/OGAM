@@ -321,7 +321,9 @@ export interface AppState extends ProAccessSlice {
   hasEngagedSharePrompt: boolean;
   /** The backend the "Use fastest settings" benchmark measured fastest on this device. */
   speedBenchmarkBackend: InferenceBackend | null;
-  setSpeedBenchmarkBackend: (backend: InferenceBackend | null) => void;
+  /** The chips that answered it wrongly where the CPU was right: the picker does not let them be chosen. */
+  wrongAnswerBackends: InferenceBackend[];
+  setSpeedBenchmark: (fastest: InferenceBackend, wrong: InferenceBackend[]) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
   /** The Boost promo version the person closed; a newer version shows the promo once more. */
@@ -710,7 +712,8 @@ export const useAppStore = create<AppState>()(
       },
       hasEngagedSharePrompt: false,
       speedBenchmarkBackend: null,
-      setSpeedBenchmarkBackend: backend => set({ speedBenchmarkBackend: backend }),
+      wrongAnswerBackends: [],
+      setSpeedBenchmark: (fastest, wrong) => set({ speedBenchmarkBackend: fastest, wrongAnswerBackends: wrong }),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
@@ -762,6 +765,7 @@ function persistedAppState(state: AppState) {
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
+    wrongAnswerBackends: state.wrongAnswerBackends,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
     proDeviceAdmission: state.proDeviceAdmission,

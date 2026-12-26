@@ -58,7 +58,7 @@ const HTP_BACKEND: BackendOption = {
 
 export const BackendSelector: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
-  const { settings, updateSettings } = useAppStore();
+  const { settings, updateSettings, wrongAnswerBackends } = useAppStore();
   const { gpuLayersEffective } = useTextGenerationAdvanced();
   const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
 
@@ -77,6 +77,7 @@ export const BackendSelector: React.FC = () => {
   const backends = Platform.OS === 'ios'
     ? IOS_BACKENDS
     : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === current);
+  const wrong = backends.filter(b => wrongAnswerBackends.includes(b.id));
   const showLayers = current !== INFERENCE_BACKENDS.CPU;
   const layersLabel = current === INFERENCE_BACKENDS.HTP
     ? 'NPU layers'
@@ -90,7 +91,13 @@ export const BackendSelector: React.FC = () => {
       current={current}
       onSelect={chooseTextHardware}
       testIdFor={(id) => `backend-${id}-button`}
+      isDisabled={(id) => wrongAnswerBackends.includes(id)}
     >
+      {wrong.length > 0 && (
+        <Text style={styles.warning} testID="backend-wrong-answers">
+          {`The ${wrong.map(b => b.label).join(' and ')} answered wrongly when this phone was measured. Measure again to give it another try.`}
+        </Text>
+      )}
       {showLayers && (
         <View style={styles.layersInline}>
           <SliderSetting

@@ -10,6 +10,8 @@
  * Product rules pinned (the user's view, on the Inference Backend control):
  *  - On a phone with an NPU, the button measures CPU, NPU and GPU and selects the fastest (here NPU).
  *  - A backend that fails, or that silently runs on the CPU, does not win: the phone stays on the CPU.
+ *  - A chip that answers a simple question wrongly does not win, however fast, and cannot be chosen until a
+ *    later run gets the right answer from it.
  *  - Cancel stops the run and changes nothing.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
@@ -100,6 +102,30 @@ describe('Use fastest settings', () => {
     expect(screen.queryByText(CPU_DESC)).not.toBeNull();
     expect(screen.queryByText('GPU layers')).toBeNull();
     expect(screen.queryByText('NPU layers')).toBeNull();
+  });
+
+  it('a fast GPU that answers wrongly does not win, and cannot be chosen until it answers right', async () => {
+    const h = await npuPhone();
+    const llama = h.boundary.llama!;
+    llama.scriptBench({ cpu: 9, htp: 'fail', opencl: 40 });
+    llama.scriptBenchAnswers({ opencl: ' </function> </map>' });
+    const screen = await openModelSettingsAdvanced(h);
+    const measure = async () => {
+      h.rtl.fireEvent.press(screen.getByTestId('fastest-settings-button'));
+      await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-cancel')).not.toBeNull());
+      await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-button')).not.toBeNull(), { timeout: 8000 });
+    };
+
+    await measure();
+    expect(screen.queryByText(CPU_DESC)).not.toBeNull();
+    expect(screen.getByText(/The GPU answered wrongly when this phone was measured/)).toBeTruthy();
+    h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
+    expect(screen.queryByText('GPU layers')).toBeNull();
+
+    llama.scriptBenchAnswers({});
+    await measure();
+    expect(screen.queryByText('GPU layers')).not.toBeNull();
+    expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
   });
 
   it('a phone under 6 GB goes to the CPU without measuring anything', async () => {

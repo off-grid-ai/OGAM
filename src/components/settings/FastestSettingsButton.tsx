@@ -18,7 +18,7 @@ const SUMMARY_GAP = { marginTop: SPACING.sm };
 
 /**
  * "Fastest settings": one action that measures this phone's backends on the selected model
- * (about 30 seconds, cancellable) and writes the shared table's answer. Every setting below stays
+ * (about a minute, cancellable) and writes the shared table's answer. Every setting below stays
  * editable afterwards. It is a setting like the others in the card (a name, one line, a full-width
  * button), not a lone button above it (Mac, 2026-11-08: a component hanging on the left looked wrong).
  */
@@ -50,7 +50,7 @@ export const FastestSettingsButton: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.info}>
         <Text style={styles.label}>Fastest settings</Text>
-        <Text style={styles.desc}>Measures this phone with your model in about 30 seconds. You can still change each setting.</Text>
+        <Text style={styles.desc}>Measures this phone with your model in about a minute. You can still change each setting.</Text>
       </View>
       <View style={styles.buttons}>
         <TouchableOpacity

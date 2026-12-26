@@ -1,11 +1,13 @@
 import { Platform } from 'react-native';
 import { initLlama, type LlamaContext } from 'llama.rn';
 import {
+  BENCH_QUESTION,
   MOBILE_BACKEND_ROWS,
   MOBILE_DEVICE_ROWS,
   classifyMobileDevice,
   fastestBenchedBackend,
   planMobileFastestSettings,
+  wrongBenchedBackends,
   type BackendBenchResult,
   type MobileBackend,
   type MobileDevice,
@@ -28,11 +30,12 @@ import { savePlacements, type ModalityPlacement } from './modalityBackends';
  */
 
 /** The whole benchmark stops after this long; a backend not reached by then counts as failed. */
-const BENCHMARK_BUDGET_MS = 30_000;
+const BENCHMARK_BUDGET_MS = 60_000;
 /** A short prompt read and a short generation: enough to rank backends, cheap enough to repeat. */
 const BENCH_PROMPT_TOKENS = 64;
 const BENCH_GENERATED_TOKENS = 16;
-const BENCH_CONTEXT = 512;
+/** Room for BENCH_QUESTION, a page of about 450 tokens. */
+const BENCH_CONTEXT = 1024;
 
 async function readMobileDevice(): Promise<MobileDevice> {
   const [info, acceleration] = await Promise.all([
@@ -64,8 +67,9 @@ function withDeadline<T>(promise: Promise<T>, ms: number, signal?: AbortSignal):
   });
 }
 
-/** Load the model on one backend, measure generation speed, release it. Null on any failure. */
-async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<number | null> {
+/** Load the model on one backend, measure generation speed, ask it one question, release it. No speed on any failure. */
+async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<BackendBenchResult> {
+  const failed: BackendBenchResult = { backend, tokensPerSecond: null };
   const { baseParams } = buildModelParams(
     modelPath,
     { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: BENCH_CONTEXT },
@@ -77,24 +81,29 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     n_gpu_layers: backend === 'cpu' ? 0 : 99,
     ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
   };
-  const started = Date.now();
+  const deadline = Date.now() + remainingMs;
   const contextPromise = initLlama(params as Parameters<typeof initLlama>[0]);
   let context: LlamaContext | null = null;
   try {
     context = await withDeadline(contextPromise, remainingMs, signal);
     const result = await withDeadline(
       context.bench(BENCH_PROMPT_TOKENS, BENCH_GENERATED_TOKENS, 1, 1),
-      Math.max(1, remainingMs - (Date.now() - started)),
+      Math.max(1, deadline - Date.now()),
       signal,
     );
     // A backend that silently fell back to the CPU did not run where we asked.
-    if (backend !== 'cpu' && result.nGpuLayers <= 0) return null;
-    return result.speedTg;
+    if (backend !== 'cpu' && result.nGpuLayers <= 0) return failed;
+    const reply = await withDeadline(
+      context.completion({ prompt: BENCH_QUESTION.prompt, n_predict: BENCH_QUESTION.tokens, temperature: 0 }),
+      Math.max(1, deadline - Date.now()),
+      signal,
+    );
+    return { backend, tokensPerSecond: result.speedTg, answer: reply.text };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
     // A load still in flight after the deadline is released when it lands.
     if (!context) contextPromise.then(late => late.release()).catch(() => {});
-    return null;
+    return failed;
   } finally {
     if (context) await context.release().catch(() => {});
   }
@@ -121,10 +130,10 @@ async function benchmarkBackends(
         results.push({ backend, tokensPerSecond: null });
         continue;
       }
-      const tokensPerSecond = await benchOne(modelPath, backend, fileType, remaining, signal);
-      const measured = tokensPerSecond === null ? 'failed' : `${tokensPerSecond.toFixed(1)} tok/s`;
+      const result = await benchOne(modelPath, backend, fileType, remaining, signal);
+      const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, answered ${JSON.stringify(result.answer)}`;
       logger.log(`[SPEED] ${backend}: ${measured}`);
-      results.push({ backend, tokensPerSecond });
+      results.push(result);
     }
     return results;
   });
@@ -151,7 +160,10 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     const results = await benchmarkBackends(opts.modelPath, row.benchBackends, opts.signal);
     if (opts.signal?.aborted) return { backend: row.defaultBackend, applied: false, placements: [] };
     benched = fastestBenchedBackend(results, row.defaultBackend);
-    useAppStore.getState().setSpeedBenchmarkBackend(benched as InferenceBackend);
+    const { wrongAnswerBackends, setSpeedBenchmark } = useAppStore.getState();
+    // A chip this run got no answer from keeps the verdict it had.
+    const unanswered = wrongAnswerBackends.filter(id => !results.some(r => r.backend === id && r.answer !== undefined));
+    setSpeedBenchmark(benched as InferenceBackend, [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])]);
   }
   const plan = planMobileFastestSettings({
     device,

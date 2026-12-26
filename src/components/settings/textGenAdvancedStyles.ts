@@ -63,6 +63,9 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
+  buttonDisabled: {
+    opacity: 0.4,
+  },
   warning: {
     ...TYPOGRAPHY.bodySmall,
     color: colors.warning,

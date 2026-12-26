@@ -419,6 +419,8 @@ export interface LlamaFake {
   osAppStateChanged(state: 'active' | 'background' | 'inactive'): void;
   /** Script what context.bench() reports per backend (default: 10 tok/s on every backend). */
   scriptBench(outcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>>): void;
+  /** Script what each backend says to the "Use fastest settings" question (default: the right answer). */
+  scriptBenchAnswers(answers: Partial<Record<LlamaBenchBackend, string>>): void;
   /** Release every bench() held by a 'hang' outcome (it then reports 1 tok/s). */
   releaseBench(): void;
 }
@@ -442,6 +444,7 @@ function makeLlamaFake(
   };
   // bench(): the backend the context was last initialised on decides what it reports.
   let benchOutcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>> = {};
+  let benchAnswers: Partial<Record<LlamaBenchBackend, string>> = {};
   let initBackend: LlamaBenchBackend = 'cpu';
   const heldBenches: Array<() => void> = [];
   const backendOf = (params?: Record<string, unknown>): LlamaBenchBackend => {
@@ -518,6 +521,9 @@ function makeLlamaFake(
           reasoning_content?: string;
         }) => void,
       ) => {
+        // The page "Use fastest settings" reads; not a chat turn, so it takes no scripted reply.
+        if (/^The secret word is Lisbon\..*The secret word is$/.test(String((params as { prompt?: unknown })?.prompt)))
+          return { text: benchAnswers[initBackend] ?? ' Lisbon. In the morning' };
         calls.completion.push([params]);
         calls.memory.push('run');
         const scripted = completionQueue.shift() ?? pending;
@@ -916,6 +922,9 @@ function makeLlamaFake(
     multimodalHoldActive: () => mmHoldEngaged,
     scriptBench: outcomes => {
       benchOutcomes = { ...outcomes };
+    },
+    scriptBenchAnswers: answers => {
+      benchAnswers = { ...answers };
     },
     releaseBench: () => {
       heldBenches.splice(0).forEach(release => release());
