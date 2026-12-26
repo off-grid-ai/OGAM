@@ -21,7 +21,7 @@ import { initialFilterState } from './constants';
 import { getDirectorySize } from './utils';
 import { useTextModels } from './useTextModels';
 import { useImageModels } from './useImageModels';
-import { importGgufFiles, getErrorMessage } from './importHelpers';
+import { importGgufFiles, importName, getErrorMessage } from './importHelpers';
 import { isPickerStuck } from '../../utils/pickerErrorUtils';
 import { isLiteRTFileName } from '../../utils/modelHelpers';
 import { flowStarted } from '../../services/analytics/analytics';
@@ -161,10 +161,7 @@ export function useModelsScreen() {
 
       if (!result || result.length === 0) return;
 
-      const resolvedFiles = result.map(f => ({
-        ...f,
-        name: (f.name?.trim() || decodeURIComponent(f.uri.split('/').pop() ?? '') || 'unknown').split('/').pop() || 'unknown',
-      }));
+      const resolvedFiles = await Promise.all(result.map(async f => ({ ...f, name: await importName(f) })));
 
       const validationError = validateImportFiles(resolvedFiles);
       if (validationError === 'litert_unsupported') {

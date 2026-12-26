@@ -1,4 +1,5 @@
 import { Alert } from 'react-native';
+import RNFS from 'react-native-fs';
 import { modelManager } from '../../services';
 import { showAlert, AlertState } from '../../components/CustomAlert';
 import { DownloadedModel } from '../../types';
@@ -11,6 +12,22 @@ export type GgufImportDeps = {
   setImportProgress: (p: { fraction: number; fileName: string } | null) => void;
   addDownloadedModel: (model: DownloadedModel) => void;
 };
+
+const IMPORTABLE = /\.(gguf|litertlm|zip)$/i;
+
+/**
+ * The name a picked file is imported under. Android does not always give the picker a file's name, and
+ * then only its document id is known ("msf:1000042"). A file whose name says nothing is a model when it
+ * starts with "GGUF", as every .gguf does.
+ */
+export async function importName(file: { uri: string; name: string | null }): Promise<string> {
+  const known = file.name?.trim() || decodeURIComponent(file.uri.split('/').pop() ?? '');
+  const name = known.split('/').pop() || 'unknown';
+  if (IMPORTABLE.test(name)) return name;
+  const source = file.uri.startsWith('content://') ? file.uri : decodeURIComponent(file.uri);
+  const start = await RNFS.read(source, 4, 0, 'ascii').catch(() => '');
+  return start === 'GGUF' ? `${name.replace(/[^\w.-]+/g, '-')}.gguf` : name;
+}
 
 export function isMmProj(name: string): boolean {
   const lower = name.toLowerCase();
