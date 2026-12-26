@@ -4,7 +4,7 @@
  */
 
 import { Platform } from 'react-native';
-import { mobileUseMmap } from '@offgrid/models';
+import { mobileCopiesWeights } from '@offgrid/models';
 import { DownloadedModel, ONNXImageModel } from '../../types';
 import { readModelFileType, readModelHeader } from '../modelHeader';
 import { buildModelParams } from '../llmHelpers';
@@ -89,7 +89,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
  *  fastest as a copy, and loads mapped when the copy will not fit in free RAM. */
 export async function textPrefersCopy(model: DownloadedModel): Promise<boolean> {
   if (Platform.OS !== 'android' || model.engine !== 'llama') return false;
-  return !mobileUseMmap('android', await readModelFileType(model.filePath), hardwareService.getTotalMemoryGB());
+  return mobileCopiesWeights('android', await readModelFileType(model.filePath));
 }
 
 async function estimateModelMemoryGB(

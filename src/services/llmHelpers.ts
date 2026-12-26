@@ -1,5 +1,5 @@
 import { initLlama, LlamaContext } from 'llama.rn';
-import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileUbatch, mobileUseMmap, type MobileBackend } from '@offgrid/models';
+import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileCopiesWeights, mobileUbatch, mobileUseMmap, type MobileBackend } from '@offgrid/models';
 import RNFS from 'react-native-fs';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
@@ -135,7 +135,8 @@ export function buildModelParams(
   // OpenCL init on affected Adreno devices can fail when cache_type_k/v are passed.
   // effectiveCacheType coerces OpenCL/HTP to f16 (single source shared with the UI).
   const cacheType = effectiveCacheType(backend, requestedCache);
-  const useMmap = load.lowMemory || mobileUseMmap(Platform.OS === 'android' ? 'android' : 'ios', load.fileType ?? null, load.totalRamGb);
+  const os = Platform.OS === 'android' ? 'android' : 'ios';
+  const useMmap = load.lowMemory || mobileUseMmap(os, load.fileType ?? null, load.totalRamGb);
   return {
     baseParams: {
       model: modelPath, use_mlock: false, n_batch: nBatch, n_ubatch: mobileUbatch((backend as MobileBackend) ?? 'cpu', nBatch, ctxLen), n_threads: nThreads,
@@ -170,7 +171,9 @@ export function buildModelParams(
     // cacheType is already coerced to 'f16' above for OpenCL/HTP; OpenCL also omits the
     // explicit cache params and llama.cpp defaults to f16 — both are captured here.
     usesF16Cache: cacheType === 'f16',
-    copiesWeights: !useMmap,
+    // Not the same as mmap being off: a phone under 6 GB maps the file and still repacks a copy of it. A Galaxy
+    // A52s was killed that way on a 1.8 GB model its check had counted as mapped (Test Lab, 26 Dec 2026).
+    copiesWeights: !load.lowMemory && mobileCopiesWeights(os, load.fileType ?? null),
     lowMemory: !!load.lowMemory,
   };
 }

@@ -18,18 +18,20 @@ jest.unmock('@react-navigation/native');
 
 /** GGUF general.file_type for Q4_K_M: a quant llama.cpp repacks for ARM. */
 const Q4_K_M = 15;
+/** GGUF general.file_type for Q4_0, repacked as well. */
+const Q4_0 = 2;
 const MODEL_FILE = '/docs/models/ggml-small.gguf';
 
-async function sendOnSevenGbPhone(availBytes: number) {
+async function send(phone: { total: number; avail: number; model: number; fileType: number }) {
   const h = await setupChatScreen({ navigation: 'real',
     engine: 'llama',
     platform: 'android',
     deferInitialLoad: true,
-    modelFileSizeBytes: 3.16 * GB,
-    ram: { platform: 'android', totalBytes: 7.3 * GB, availBytes },
-    llamaModelInfo: { 'general.architecture': 'llama', 'general.file_type': Q4_K_M },
+    modelFileSizeBytes: phone.model,
+    ram: { platform: 'android', totalBytes: phone.total, availBytes: phone.avail },
+    llamaModelInfo: { 'general.architecture': 'llama', 'general.file_type': phone.fileType },
   });
-  h.boundary.fs!.seedFile(MODEL_FILE, Math.round(3.16 * GB));
+  h.boundary.fs!.seedFile(MODEL_FILE, Math.round(phone.model));
   h.render();
   await h.send('hello', { text: 'Hi there.' });
   await h.rtl.waitFor(() => {
@@ -38,6 +40,7 @@ async function sendOnSevenGbPhone(availBytes: number) {
   const inits = h.boundary.llama!.calls.initLlama;
   return { h, params: inits[inits.length - 1] as Record<string, unknown> };
 }
+const sendOnSevenGbPhone = (avail: number) => send({ total: 7.3 * GB, avail, model: 3.16 * GB, fileType: Q4_K_M });
 
 describe('a chat model too big to copy into free RAM', () => {
   it('7 GB Android with 1.9 GB free: loads mapped without the repack, answers, and says it is in low-memory mode', async () => {
@@ -51,6 +54,21 @@ describe('a chat model too big to copy into free RAM', () => {
   it('7 GB Android with 4 GB free: copies and repacks as before, at full speed, with no notice', async () => {
     const { h, params } = await sendOnSevenGbPhone(4 * GB);
     expect(params.use_mmap).toBe(false);
+    expect(params.no_extra_bufts).toBe(false);
+    expect(h.view!.queryByText(/low-memory mode/)).toBeNull();
+  });
+
+  // Test Lab, 26 Dec 2026: a Galaxy A52s (5.4 GB, 2.1 GB free) mapped a 1.8 GB Q4_0 and repacked a copy of it as
+  // well, and Android killed the app on every try: its check had counted the model as mapped.
+  it('5.4 GB Android with 2.1 GB free and a 1.8 GB model: loads mapped without the repack', async () => {
+    const { h, params } = await send({ total: 5.4 * GB, avail: 2.1 * GB, model: 1.8 * GB, fileType: Q4_0 });
+    expect(params.use_mmap).toBe(true);
+    expect(params.no_extra_bufts).toBe(true);
+    expect(h.view!.queryByText('Running in low-memory mode. Close other apps for full speed.')).not.toBeNull();
+  });
+
+  it('5.4 GB Android with 2.1 GB free and a 0.5 GB model: still repacks, at full speed, with no notice', async () => {
+    const { h, params } = await send({ total: 5.4 * GB, avail: 2.1 * GB, model: 0.5 * GB, fileType: Q4_0 });
     expect(params.no_extra_bufts).toBe(false);
     expect(h.view!.queryByText(/low-memory mode/)).toBeNull();
   });

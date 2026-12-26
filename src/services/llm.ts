@@ -24,7 +24,7 @@ import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import logger from '../utils/logger';
 import { parseModelOutput } from '../utils/messageContent';
-import { chatTemplateOverride, stateCacheBudgetMb, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
+import { chatTemplateOverride, stateCacheBudgetMb, LOW_RAM_ANDROID_GB, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
 import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
 import { readModelFileType, readModelHeader } from './modelHeader';
 import { resolveSpeculative } from './mtpDetection';
@@ -46,8 +46,11 @@ async function modelBytesOnDisk(modelPath: string): Promise<number> {
 
 /** What Android frees by closing background apps before it kills the app in front. 7 GB phones
  *  loaded K2 Horizon 3.7B as a copy (about 4.4 GB with its KV cache) with a median 3.0 GB free,
- *  and crashed with 1.9 GB free (0.0.122, in-app analytics). */
-const COPY_RECLAIM_BYTES = 1024 * 1024 * 1024;
+ *  and crashed with 1.9 GB free (0.0.122, in-app analytics). A phone under 6 GB has nothing to spare:
+ *  a Galaxy A52s closed every background app and still killed ours 1.2 GB into a copy, with 2.1 GB
+ *  free at the start (Test Lab, 26 Dec 2026). */
+const copyReclaimBytes = (totalBytes: number): number =>
+  totalBytes / 1024 ** 3 < LOW_RAM_ANDROID_GB ? 0 : 1024 ** 3;
 
 class LLMService {
   private context: LlamaContext | null = null;
@@ -201,7 +204,7 @@ class LLMService {
     // A copy also gets what Android frees by closing background apps.
     const getFreeMem = async (): Promise<{ available: number; total: number; used: number }> => {
       const raw = await getReleasedMem();
-      return { ...raw, available: raw.available + COPY_RECLAIM_BYTES };
+      return { ...raw, available: raw.available + copyReclaimBytes(raw.total) };
     };
     // Mapped weights may count pages the OS can reclaim (Android: up to the physical budget).
     // Policy comes from the residency manager (the authoritative owner).
