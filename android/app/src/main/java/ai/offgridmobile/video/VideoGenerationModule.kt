@@ -259,6 +259,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
     private external fun nativeLoadImage(path: String, weight: String, vae: String, llm: String, threads: Int, cpuOnly: Boolean, family: String, sampler: String, scheduler: String)
     private external fun nativeUnloadImage()
     private external fun nativeImagePath(): String
+    private external fun nativeImageDevice(): String
     private external fun nativeGenerateImage(prompt: String, negative: String, width: Int, height: Int, steps: Int, guidance: Double, seed: Double, previewInterval: Int): ByteArray
     private var imagePreviewFile: File? = null
     private var imageSteps = 0
@@ -329,6 +330,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
                 check(!cancelled.get()) { "Image generation stopped." }
                 promise.resolve(Arguments.createMap().apply {
                     putString("imagePath", output.path); putInt("width", width); putInt("height", height); putDouble("seed", input.getDouble("seed")); putString("id", input.getString("id"))
+                    nativeImageDevice().ifEmpty { null }?.let { putString("device", it) }
                 })
             } catch (error: Throwable) { discard(output); promise.reject("IMAGE_FAILED", error.message, error) }
             finally { discard(imagePreviewFile); imagePreviewFile = null; VideoGenerationService.cancel = null; context.stopService(Intent(context, VideoGenerationService::class.java)); busy.set(false) }

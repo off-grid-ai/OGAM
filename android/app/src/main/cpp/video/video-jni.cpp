@@ -164,6 +164,9 @@ extern "C" JNIEXPORT void JNICALL Java_ai_offgridmobile_video_VideoGenerationMod
 extern "C" JNIEXPORT jstring JNICALL Java_ai_offgridmobile_video_VideoGenerationModule_nativeImagePath(JNIEnv *env, jobject) {
   return env->NewStringUTF(runtime.loadedImagePath().c_str());
 }
+extern "C" JNIEXPORT jstring JNICALL Java_ai_offgridmobile_video_VideoGenerationModule_nativeImageDevice(JNIEnv *env, jobject) {
+  return env->NewStringUTF(runtime.imageDevice().c_str());
+}
 extern "C" JNIEXPORT void JNICALL Java_ai_offgridmobile_video_VideoGenerationModule_nativeUnloadImage(JNIEnv *env, jobject) {
   try { runtime.unloadImage(); }
   catch (const std::exception &error) {

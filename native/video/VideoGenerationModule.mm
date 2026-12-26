@@ -395,12 +395,13 @@ RCT_REMAP_METHOD(generateImage, generateImage:(NSDictionary *)input resolver:(RC
           failure = @(error.what()); [[NSFileManager defaultManager] removeItemAtPath:output error:nil];
         }
         failure = [self finishImageDiagnostics:failure];
+        NSString *drawnOn = @(self->_runtime.imageDevice().c_str());
         dispatch_async(dispatch_get_main_queue(), ^{
           self->_busy = NO;
           [self restoreScreenIdleTimer];
           [[NSFileManager defaultManager] removeItemAtPath:[output stringByAppendingString:@".preview.png"] error:nil];
           if (failure) reject(@"IMAGE_FAILED", failure, nil);
-          else resolve(@{@"id":input[@"id"], @"imagePath":output, @"width":input[@"width"], @"height":input[@"height"], @"seed":input[@"seed"]});
+          else resolve(@{@"id":input[@"id"], @"imagePath":output, @"width":input[@"width"], @"height":input[@"height"], @"seed":input[@"seed"], @"device":drawnOn});
         });
       }
     });

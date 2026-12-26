@@ -39,7 +39,7 @@ import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import { imageGenerationService } from './imageGenerationService';
 import { mobileImageSizeLimit } from './imageParameterPolicy';
 import { savedPlace } from './modalityBackends';
-import { imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
+import { imagePlace, imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
 import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
@@ -122,13 +122,6 @@ const rerankRunner: Runner = {
   },
 };
 
-const IMAGE_PLACE: Record<string, () => GatewayPlace> = {
-  mnn: () => ({ runtime: 'mnn', device: mnnUsesGpu(useAppStore.getState().settings.imageUseOpenCL) ? 'opencl' : 'cpu' }),
-  qnn: () => ({ runtime: 'qnn', device: 'hexagon' }),
-  coreml: () => ({ runtime: 'coreml', device: 'ane' }),
-  sd: (): GatewayPlace => ({ runtime: 'sd.cpp', device: Platform.OS === 'ios' ? 'metal' : 'cpu' }),
-};
-
 function activeImageModel() {
   const { activeImageModelId, downloadedImageModels } = useAppStore.getState();
   return downloadedImageModels.find(model => model.id === activeImageModelId);
@@ -140,8 +133,9 @@ const image: Runner = {
     if (server) return elsewhere(server.name);
     const model = activeImageModel();
     if (!model) return { missing: t('This phone has no image model chosen. Choose one in Models.') };
-    const place = IMAGE_PLACE[model.backend ?? 'mnn'] ?? IMAGE_PLACE.mnn;
-    return { id: model.id, name: model.name, loaded: useAppStore.getState().loadedImageModelId === model.id, place: place() };
+    const onGpu = mnnUsesGpu(useAppStore.getState().settings.imageUseOpenCL);
+    const place = imagePlace(model.backend ?? 'mnn', onGpu) ?? imagePlace('mnn', onGpu)!;
+    return { id: model.id, name: model.name, loaded: useAppStore.getState().loadedImageModelId === model.id, place };
   },
   run: async (body, { name, place, moved, created }) => {
     const input = readImageInput(body);
@@ -156,12 +150,14 @@ const image: Runner = {
     const result = await imageGenerationService.generateImage({ prompt, negativePrompt, steps, guidanceScale: guidance, seed, size: size?.width });
     if (!result) return refuse(imageGenerationService.getState().error ?? t('The picture was stopped.'), 500);
     const base64 = await RNFS.readFile(resolveDocumentPath(result.imagePath), 'base64');
-    const ran = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl', result.device)?.device;
+    const drew = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl', result);
+    // A chip the engine names is compared in gatewayRanOn; Core ML names none, so what it was asked for is told here.
+    const askedElsewhere = drew?.device === 'unknown' ? drew.fallback_from : [];
     return {
       status: 200,
       json: gatewayMedia({
         model: name, created, base64, mimeType: 'image/png', width: result.width, height: result.height, seed: result.seed,
-        ranOn: gatewayRanOn(place, moved, ran),
+        ranOn: gatewayRanOn(place, [...moved, ...askedElsewhere], drew?.device),
       }),
     };
   },

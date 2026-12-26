@@ -274,6 +274,21 @@ public:
     if (imageContext) free_sd_ctx(imageContext);
     imageContext = nullptr; imagePath.clear();
   }
+  // The chip the image model is on, after any fallback: read it once image() has returned.
+  std::string imageDevice() {
+    std::lock_guard<std::mutex> guard(contextMutex);
+    if (!imageContext) return "";
+    if (imagePlace == ImagePlace::npu) return "hexagon";
+    if (imagePlace == ImagePlace::cpu) return "cpu";
+#ifdef __ANDROID__
+    return "vulkan";
+#else
+    // The Apple build has no ggml headers; the engine lists its devices by the same names.
+    char devices[1024] = {};
+    sd_list_devices(devices, sizeof devices);
+    return std::string(devices).find("MTL0") != std::string::npos ? "metal" : "cpu";
+#endif
+  }
   std::string loadedImagePath() {
     std::lock_guard<std::mutex> guard(contextMutex);
     return imageContext ? imagePath : "";

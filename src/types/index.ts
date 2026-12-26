@@ -502,6 +502,8 @@ export interface GeneratedImage {
   seed: number;
   /** The chip the engine says drew it, when it says so. */
   device?: EngineDevice;
+  /** The chip Core ML was asked for: it does not say which one it used. */
+  requestedDevice?: EngineDevice;
   modelId: string;
   createdAt: string;
   conversationId?: string;

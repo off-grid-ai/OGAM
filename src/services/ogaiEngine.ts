@@ -7,11 +7,13 @@ import {
   unsizedModel,
   type EngineDevice,
   type EngineRanOn,
+  type EngineRuntime,
   type PhoneFacts,
   type RoutePlan,
 } from '@offgrid/models';
-import type { InferenceBackend } from '../types';
+import type { GeneratedImage, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
+import { sdCppRunsOnCpu } from './sdCppPlacement';
 import logger from '../utils/logger';
 
 /**
@@ -100,21 +102,43 @@ export function mnnUsesGpu(setting: boolean | undefined): boolean {
   return (setting ?? true) && (Platform.OS === 'ios' || facts?.opencl === true);
 }
 
+/** The engine and chip the app asks for when it draws with this backend: the plan every picture is held against.
+ *  `mnnOnGpu` is mnnUsesGpu() for the person's setting. */
+export function imagePlace(backend: string, mnnOnGpu: boolean): { runtime: EngineRuntime; device: EngineDevice } | undefined {
+  if (!(backend in IMAGE_ENGINES)) return undefined;
+  const ask: Record<PhoneImageBackend, () => EngineDevice> = {
+    mnn: () => (mnnOnGpu ? 'opencl' : 'cpu'),
+    qnn: () => 'hexagon',
+    coreml: () => (hardwareService.preferGpuForImageGen() ? 'metal' : 'ane'),
+    sd: () => (Platform.OS === 'ios' ? 'metal' : sdCppRunsOnCpu(Platform.OS, facts?.vendor) ? 'cpu' : 'vulkan'),
+  };
+  const key = backend as PhoneImageBackend;
+  return { runtime: IMAGE_ENGINES[key].runtime, device: ask[key]() };
+}
+
 /**
- * Where one image ran, against the plan. `reported` is the engine's own word: MNN names the chip that drew it,
- * because it can drop to the CPU on its own. MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. Core ML
- * and sd.cpp choose in native code and do not report it, so they say unknown rather than claim the GPU.
+ * Where one image ran, against the plan. MNN and sd.cpp name the chip that drew it, because both can move on their
+ * own; MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. Core ML never says which chip it used, so it
+ * stays "unknown" beside the chip it was asked for, and a load that moved from the GPU to the Neural Engine is named.
  */
-export function imageRanOn(backend: string, useOpenCL: boolean, reported?: EngineDevice): EngineRanOn | undefined {
-  if (!facts || !(backend in IMAGE_ENGINES)) return undefined;
+export function imageRanOn(
+  backend: string,
+  useOpenCL: boolean,
+  drawn: Pick<GeneratedImage, 'device' | 'requestedDevice'> = {},
+): EngineRanOn | undefined {
+  const place = imagePlace(backend, useOpenCL);
+  if (!facts || !place) return undefined;
   const engine = IMAGE_ENGINES[backend as PhoneImageBackend];
   const plan = planRoute(
-    { type: 'image', model: '', engine: engine.runtime, input: {}, provider: { allow_fallbacks: true, prefer_devices: [useOpenCL ? 'opencl' : 'cpu'] } },
+    { type: 'image', model: '', engine: engine.runtime, input: {}, provider: { allow_fallbacks: true, prefer_devices: [place.device] } },
     { ...phoneEngines(facts), model: unsizedModel('image', '', engine.format) },
   );
   const step = plan.steps[0];
   if (!step) return undefined;
   const ran: EngineDevice | undefined =
-    reported ?? (backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined);
-  return engineRanOn(step, undefined, ran);
+    drawn.device ?? (backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined);
+  const askedElsewhere = drawn.requestedDevice && drawn.requestedDevice !== step.device
+    ? `The model did not load on ${step.device}, so ${drawn.requestedDevice} was asked for.`
+    : undefined;
+  return engineRanOn(step, undefined, ran, undefined, askedElsewhere);
 }

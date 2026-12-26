@@ -57,7 +57,13 @@ const RUNTIME_NAMES: Record<string, string> = { mnn: 'MNN', coreml: 'Core ML', q
  */
 function whereItRan(meta: NonNullable<Message['generationMeta']>): string | undefined {
   const ran = meta.engine;
-  if (ran?.device === 'unknown') return `ran with ${RUNTIME_NAMES[ran.runtime] ?? ran.runtime}, chip not reported`;
+  if (ran?.device === 'unknown') {
+    const engine = RUNTIME_NAMES[ran.runtime] ?? ran.runtime;
+    // Core ML never says which chip it used, only which it was asked for (when that load did not move).
+    return ran.runtime === 'coreml' && !ran.fallback_from.length
+      ? `ran with ${engine}, asked for the ${deviceWord(ran.planned.device)}`
+      : `ran with ${engine}, chip not reported`;
+  }
   const onGpu = ran ? deviceWord(ran.device) === 'GPU' : meta.gpu ?? Boolean(meta.gpuBackend);
   const detail = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
   if (ran) {

@@ -203,7 +203,7 @@ export function buildImageGenMeta(
       : isGpu
       ? 'MNN (GPU)'
       : 'MNN (CPU)';
-  const engine = imageRanOn(backend, opts.useOpenCL, opts.result.device);
+  const engine = imageRanOn(backend, opts.useOpenCL, opts.result);
   return {
     gpu: isSD ? undefined : isGpu,
     gpuBackend,
