@@ -30,7 +30,6 @@ import {
   readGatewayChat,
   readGatewayRun,
   routeGatewayRequest,
-  type EngineDevice,
   type EngineRanOn,
   type EngineRequest,
   type GatewayChatTurn,
@@ -42,7 +41,7 @@ import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
 import { extractImageUris } from './llmMessages';
-import { chatRanOn, loadPhoneFacts } from './ogaiEngine';
+import { chatRanOn, loadPhoneFacts, settingDevice } from './ogaiEngine';
 import { GATEWAY_RUNNERS, gatewayRunModels, phoneIsMaking } from './phoneGatewayRuns';
 import { activeLocalTextCapabilities, getActiveEngineService, isModelReady } from './engines';
 import { generationService } from './generationService';
@@ -211,13 +210,11 @@ function textEngine() {
   };
 }
 
-const BACKEND_DEVICE = { cpu: 'cpu', opencl: 'opencl', htp: 'hexagon', metal: 'metal' } as const satisfies Record<string, EngineDevice>;
-
 /** Where the chosen text model runs: as it was loaded, else as the person set it. */
 function chatPlace(lite: boolean) {
   const { settings, loadedSettings } = useAppStore.getState();
   const backend = loadedSettings?.inferenceBackend ?? settings.inferenceBackend ?? 'cpu';
-  return { runtime: lite ? 'litert-lm' as const : 'llama.cpp' as const, device: BACKEND_DEVICE[backend] };
+  return { runtime: lite ? 'litert-lm' as const : 'llama.cpp' as const, device: settingDevice(backend, lite) };
 }
 
 /** Where the reply that just finished ran, by the engine's own report, plus any preference it could not keep. */
@@ -287,11 +284,11 @@ async function answerChat(socket: Socket, route: GatewayRunRoute, request: Engin
   }
   const wrong = wrongModel(route, request.model, [servedModelName(), modelId]);
   if (wrong) return reply(socket, 409, gatewayError(wrong, 'model_not_active'));
+  await loadPhoneFacts(); // before placing: the GPU's name differs between phones
   const placed = gatewayPlacement(request, chatPlace(engine.lite));
   if (!placed.ok) return reply(socket, 409, gatewayError(placed.reason, 'engine_pin_not_met'));
   if (engine.busy()) return busyReply(socket);
   try {
-    await loadPhoneFacts();
     if (!engine.loaded() && modelId) await activeModelService.loadTextModel(modelId);
   } catch (error) {
     logger.warn(`[GATEWAY] model not ready: ${String(error)}`);

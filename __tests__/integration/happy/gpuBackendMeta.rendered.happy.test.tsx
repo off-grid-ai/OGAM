@@ -47,7 +47,7 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
   it('selecting OpenCL + reloading renders a GPU-offloaded backend, not CPU', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
-    // Device boundary: an Adreno (Qualcomm) GPU — getOpenCLCapability keys off DeviceInfo.getHardware.
+    // Device boundary: an Adreno (Qualcomm) GPU — getGpuCapability keys off DeviceInfo.getHardware.
     // The seeded 'unknown' device would (correctly) refuse OpenCL, so seed the real device's SoC family.
 
     h.enableGenerationDetailsViaUI(); // real segmented toggle → the details row renders under each reply
@@ -79,8 +79,13 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
 
   // Test Lab, S25 Ultra: GPU was picked after the model had loaded on the CPU, the banner was not tapped, and
   // every reply ran on the CPU while its details said the GPU "did not take it". The GPU was never tried.
-  it('selecting OpenCL and just sending reloads the model first, and the reply runs on the GPU', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+  // Off Snapdragon the GPU is the one the engine lists through Vulkan, and the load has to name it.
+  it.each([
+    { phone: 'a Snapdragon', deviceHardware: 'qcom', gpu: 'GPUOpenCL' },
+    { phone: 'an Exynos phone', deviceHardware: 's5e9945', gpu: 'Vulkan0' },
+  ])('selecting the GPU and just sending reloads the model first, and the reply runs on it ($phone)', async ({ deviceHardware, gpu }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware,
+      engineDevices: [{ deviceName: gpu, type: 'gpu', description: 'Samsung Xclipse 940' }, { deviceName: 'CPU', type: 'cpu' }] });
     h.enableGenerationDetailsViaUI();
     h.render();
     await h.send('first', { text: 'On the CPU.' });
@@ -97,7 +102,7 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     const toggles = h.view!.getAllByTestId('generation-details-toggle');
     await h.rtl.act(async () => { pressByWalkingUp(toggles[toggles.length - 1]); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(GPUOpenCL\)( · |$)/);
+    expect(meta).toHaveTextContent(new RegExp(`(^R| · r)an on the GPU \\(${gpu}\\)( · |$)`));
     expect(meta).not.toHaveTextContent(/did not take it/);
   }, 120000);
 

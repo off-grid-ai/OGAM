@@ -12,6 +12,7 @@ import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFai
 
 import { HTP_ENABLED } from '../config/featureFlags';
 import { loadDevices } from './llmDeviceLimits';
+import { hardwareService } from './hardware';
 
 const RESPONSE_RESERVE = 512;
 /** Prompt compaction target. Output length is the user's model-aware maxTokens setting. */
@@ -249,7 +250,7 @@ export async function initContextWithFallback(
   let gpuAttemptFailed = false;
   try {
     logger.log(`[LLM] Attempt 1/2: ${isHtp ? 'HTP' : 'GPU'} init (ctx=${contextLength}, gpu_layers=${nGpuLayers})`);
-    const gpuInitPromise = initLlama({ ...params, ...(isHtp && nGpuLayers > 0 ? {} : loadDevices(nGpuLayers)), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
+    const gpuInitPromise = initLlama({ ...params, ...(isHtp && nGpuLayers > 0 ? {} : await hardwareService.loadDevices(nGpuLayers)), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
     const context = await tryGpuInit(gpuInitPromise, nGpuLayers, isHtp);
     if (nGpuLayers > 0 && chipMissing(context, isHtp)) {
       // The chip asked for was not there, so llama.rn resolved the list to its CPU entry. The context
@@ -274,7 +275,7 @@ export async function initContextWithFallback(
       delete gpuParams.cache_type_v;
       try {
         logger.warn('[LLM] NPU initialization failed; trying the supported GPU backend');
-        const context = await tryGpuInit(initLlama({ ...gpuParams, ...loadDevices(fallbackGpuLayers), n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
+        const context = await tryGpuInit(initLlama({ ...gpuParams, ...await hardwareService.loadDevices(fallbackGpuLayers), n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
         return { context, gpuAttemptFailed: false, actualLength: contextLength, attemptedGpuLayers: fallbackGpuLayers };
       } catch (fallbackError) {
         logger.warn('[LLM] GPU fallback failed:', fallbackError);

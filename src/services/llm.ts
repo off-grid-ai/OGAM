@@ -340,7 +340,7 @@ class LLMService {
       const settings = useAppStore.getState().settings;
       const backend = settings?.inferenceBackend ?? INFERENCE_BACKENDS.CPU;
       if (backend === INFERENCE_BACKENDS.HTP) {
-        const gpuCapability = await hardwareService.getOpenCLCapability();
+        const gpuCapability = await hardwareService.getGpuCapability();
         fallbackGpuLayers = gpuCapability.supported ? safeGpuLayers : 0;
         // HTP routes to the Hexagon NPU — not subject to Adreno GPU layer caps,
         // but we still respect the RAM-based safeGpuLayers floor (0 on ≤4GB devices).
@@ -349,13 +349,13 @@ class LLMService {
         const socInfo = await hardwareService.getSoCInfo();
         logger.log(`[LLM] HTP backend — offloading ${safeGpuLayers} layers to NPU (${socInfo.qnnVariant ?? 'unknown'})`);
       } else if (backend === INFERENCE_BACKENDS.OPENCL) {
-        const capability = await hardwareService.getOpenCLCapability();
+        const capability = await hardwareService.getGpuCapability();
         if (!capability.supported) {
-          logger.warn(`[LLM] OpenCL requested but not supported (${capability.reason}), falling back to CPU`);
+          logger.warn(`[LLM] GPU requested but not supported (${capability.reason}), falling back to CPU`);
           safeGpuLayers = 0;
         } else {
           // Respect the Adreno-specific RAM cap — safeGpuLayers already has it applied.
-          logger.log(`[LLM] OpenCL backend — offloading ${safeGpuLayers} layers to GPU`);
+          logger.log(`[LLM] GPU backend (${capability.device}) — offloading ${safeGpuLayers} layers`);
         }
       } else {
         safeGpuLayers = 0;

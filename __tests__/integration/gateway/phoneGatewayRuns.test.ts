@@ -170,8 +170,8 @@ describe('a chat with a picture in it', () => {
     { type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: { url } },
   ] }] });
 
-  async function withModel(sees: boolean) {
-    const ready = await setup(undefined, sees);
+  async function withModel(sees: boolean, deviceHardware?: string) {
+    const ready = await setup(deviceHardware, sees);
     const { fs, docs, useAppStore } = ready;
     const filePath = `${docs}/models/look.gguf`;
     const mmProjPath = `${docs}/models/look-mmproj.gguf`;
@@ -181,6 +181,24 @@ describe('a chat with a picture in it', () => {
     useAppStore.setState({ downloadedModels: [model], activeModelId: 'look' });
     return ready;
   }
+
+  // Off Snapdragon the engine reaches the GPU through Vulkan: a request for that GPU was refused, because the
+  // Gateway knew every Android GPU as OpenCL.
+  it.each([
+    { phone: 'a Snapdragon', hardware: 'qcom', gpu: 'GPUOpenCL', device: 'opencl', other: 'vulkan' },
+    { phone: 'an Exynos phone', hardware: 's5e9945', gpu: 'Vulkan0', device: 'vulkan', other: 'opencl' },
+  ])('a chat asked to run on the GPU runs there, by the name that GPU has ($phone)', async ({ hardware, gpu, device, other }) => {
+    const { boundary, useAppStore } = await withModel(false, hardware);
+    const llama = boundary.llama!;
+    llama.module.getBackendDevicesInfo.mockResolvedValue([{ deviceName: gpu, type: 'gpu', description: 'Samsung Xclipse 940' }, { deviceName: 'CPU', type: 'cpu' }]);
+    useAppStore.getState().updateSettings({ inferenceBackend: 'opencl', enableGpu: true, gpuLayers: 99 });
+    const chat = { type: 'chat', input: { messages: [{ role: 'user', content: 'Hi' }] } };
+    llama.scriptCompletion({ text: 'Hello.' });
+    const ran = await call('/v1/run', { ...chat, device });
+    expect([ran.status, ran.status === 200 ? '' : ran.body.toString()]).toEqual([200, '']);
+    expect(ran.json().ran_on).toMatchObject({ runtime: 'llama.cpp', device, fallback_from: [] });
+    expect((await call('/v1/run', { ...chat, device: other })).status).toBe(409);
+  });
 
   it.each(['/v1/run', '/v1/chat/completions'])('%s shows the model the picture that was sent, then deletes it', async path => {
     const { boundary, fs } = await withModel(true);

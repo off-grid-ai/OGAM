@@ -1217,12 +1217,12 @@ describe('LLMService', () => {
     const { hardwareService: hw } = require('../../../src/services/hardware');
 
     beforeEach(() => {
-      (hw as any).cachedOpenCLCapability = null;
+      (hw as any).cachedGpuCapability = null;
       (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // a Snapdragon with an Adreno GPU
     });
 
     afterEach(() => {
-      (hw as any).cachedOpenCLCapability = null;
+      (hw as any).cachedGpuCapability = null;
     });
 
     it('a GPU choice saved earlier loads on the CPU where the engine has no GPU', async () => {

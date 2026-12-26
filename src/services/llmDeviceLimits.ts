@@ -24,9 +24,9 @@ const GPU_RESERVE_BYTES = 1.6 * BYTES_PER_GB;
  * out only when the app was built on a machine with Qualcomm's Hexagon SDK. 0.0.136 was not: on a OnePlus
  * 10T the NPU crashed and no text model loaded, and on a Galaxy S23 GPU replies used the NPU too.
  */
-export function loadDevices(gpuLayers: number): { devices?: string[] } {
+export function loadDevices(gpuLayers: number, gpuDevice = 'GPUOpenCL'): { devices?: string[] } {
   if (Platform.OS !== 'android') return {};
-  return { devices: gpuLayers <= 0 ? ['CPU'] : ['GPUOpenCL', 'CPU'] };
+  return { devices: gpuLayers <= 0 ? ['CPU'] : [gpuDevice, 'CPU'] };
 }
 
 /** Safe GPU layer count for the device + model. Skips GPU on ≤4 GB to prevent abort();

@@ -19,7 +19,7 @@ import { MODEL_RECOMMENDATIONS, RECOMMENDED_MODELS } from '../constants';
 import { withRemoteCatalog } from '../stores/modelCatalogStore';
 import { HTP_ENABLED } from '../config/featureFlags';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
-import { getGpuLayersForDevice } from './llmDeviceLimits';
+import { getGpuLayersForDevice, loadDevices } from './llmDeviceLimits';
 
 /** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
 const SD_CPP_RAM_MULTIPLIER = 1.3;
@@ -39,11 +39,15 @@ const FLAGSHIP_8GEN1 = new Set([8450, 8475]);
 // offered the NPU until it has been checked.
 const HEXAGON_ARCH: Record<number, number> = { 7675: 73, 8550: 73, 8635: 73, 8650: 75, 8750: 79, 8850: 81 };
 const MIN_TEXT_NPU_ARCH = 75;
+// The GPUs whose replies through Vulkan matched the same phone's CPU, by the name their driver gives. A GPU not
+// listed here is not offered until it has been checked: a Pixel 10's PowerVR answered "The capital of France
+// is88888888" without any error, where a Galaxy S24's Xclipse 940 was right (Test Lab, 26 Dec 2026).
+const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   private cachedSoCInfo: SoCInfo | null = null;
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
-  private cachedOpenCLCapability: { supported: boolean; reason?: string } | null = null;
+  private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
     if (this.cachedDeviceInfo) {
       return this.cachedDeviceInfo;
@@ -505,16 +509,16 @@ class HardwareService {
   /**
    * The device's llama.rn hardware-acceleration options, composed ONCE from the same
    * probes the Inference-Backend settings use: NPU/HTP (Qualcomm Hexagon, gated by the
-   * HTP feature flag) and GPU/OpenCL (Adreno/Mali). This is the single source for "can
+   * HTP feature flag) and the GPU (OpenCL on Adreno, Vulkan elsewhere). This is the single source for "can
    * this device go faster than CPU?", so the settings screen and the chat acceleration
    * tip agree instead of each re-deriving it.
    */
   async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
-    const [soc, opencl] = await Promise.all([this.getSoCInfo(), this.getOpenCLCapability()]);
+    const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability()]);
     const chip = soc.vendor === 'qualcomm' ? await this.getSnapdragonNumber() : undefined;
     const arch = chip === undefined ? undefined : HEXAGON_ARCH[chip];
-    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: opencl.supported };
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: gpu.supported };
   }
 
   /** 8650 on an SM8650-AB. */
@@ -523,30 +527,38 @@ class HardwareService {
     return match ? Number.parseInt(match[1], 10) : undefined;
   }
 
-  /** Whether chat can really run on the GPU here: the engine found one, and this phone has the memory for it. */
-  async getOpenCLCapability(): Promise<{ supported: boolean; reason?: string }> {
-    if (this.cachedOpenCLCapability) return this.cachedOpenCLCapability;
+  /**
+   * The GPU chat can really run on here, by the name the engine lists it under: OpenCL on a Snapdragon, Vulkan
+   * on another chip whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the
+   * CPU and lost the device mid-run (OnePlus Nord 5, 26 Dec 2026).
+   */
+  async getGpuCapability(): Promise<{ supported: boolean; device?: string; reason?: string }> {
+    if (this.cachedGpuCapability) return this.cachedGpuCapability;
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
-      const hardware = (await DeviceInfo.getHardware()).toLowerCase();
-      // llama.rn's OpenCL backend runs on Qualcomm Adreno only (llama.rn README); Mali is not
-      // supported, so a Mali phone stays on the CPU.
-      const hasCompatibleGpu = hardware.includes('qcom');
-      if (!hasCompatibleGpu) return (this.cachedOpenCLCapability = { supported: false, reason: 'no_compatible_gpu' });
+      const chip = await this.getSnapdragonNumber();
+      const snapdragon = chip !== undefined || (await DeviceInfo.getHardware()).toLowerCase().includes('qcom');
       // Their GPU (Adreno 730) gives wrong answers: garbled replies on a OnePlus 10T and a Galaxy S22 Ultra
       // that the same phones' CPU got right (Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly.
-      const chip = await this.getSnapdragonNumber();
-      if (chip !== undefined && FLAGSHIP_8GEN1.has(chip)) return (this.cachedOpenCLCapability = { supported: false, reason: 'wrong_answers' });
+      if (chip !== undefined && FLAGSHIP_8GEN1.has(chip)) return (this.cachedGpuCapability = { supported: false, reason: 'wrong_answers' });
       const { totalMemory } = await this.getDeviceInfo();
-      if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedOpenCLCapability = { supported: false, reason: 'not_enough_memory' });
-      // The engine has an OpenCL build only for chips with i8mm: a Snapdragon without it (6 Gen 3, 778G)
-      // loads one that has no GPU. Its own device list is what says so.
+      if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedGpuCapability = { supported: false, reason: 'not_enough_memory' });
+      // The engine has a GPU build only for some chips: a Snapdragon without i8mm (6 Gen 3, 778G) loads one
+      // that has no GPU. Its own device list is what says so.
       const devices = await getBackendDevicesInfo();
       if (!devices.length) return { supported: false, reason: 'detection_failed' };
-      return (this.cachedOpenCLCapability = devices.some(device => /opencl/i.test(device.deviceName))
-        ? { supported: true }
+      const vulkan = (device: { deviceName: string; description?: string }) =>
+        /^vulkan/i.test(device.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(device.description ?? '');
+      const gpu = devices.find(device => (snapdragon ? /opencl/i.test(device.deviceName) : vulkan(device)));
+      return (this.cachedGpuCapability = gpu
+        ? { supported: true, device: gpu.deviceName }
         : { supported: false, reason: 'engine_has_no_gpu' });
-    } catch { return (this.cachedOpenCLCapability = { supported: false, reason: 'detection_failed' }); }
+    } catch { return (this.cachedGpuCapability = { supported: false, reason: 'detection_failed' }); }
+  }
+
+  /** The chips an Android load names (see loadDevices), with this phone's own GPU when layers go to it. */
+  async loadDevices(gpuLayers: number): Promise<{ devices?: string[] }> {
+    return loadDevices(gpuLayers, gpuLayers > 0 ? (await this.getGpuCapability()).device : undefined);
   }
 }
 export const hardwareService = new HardwareService();

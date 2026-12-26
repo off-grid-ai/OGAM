@@ -97,6 +97,8 @@ export interface ChatHarnessOptions {
   /** Device identity leaves (see InstallOpts): getHardware() and the SoC model. */
   deviceHardware?: string;
   socModel?: string;
+  /** (llama) The devices the engine lists on this phone; an Adreno GPU and the CPU when left out. */
+  engineDevices?: { deviceName: string; type: string; description?: string }[];
 }
 
 /**
@@ -223,6 +225,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     whisper: opts.whisper,
     download: opts.download,
   });
+  if (opts.engineDevices) boundary.llama!.module.getBackendDevicesInfo.mockResolvedValue(opts.engineDevices);
   // The storage read must fail before any store is required: a store reads its saved state as it is created.
   if (opts.failFirstReadOf) failFirstStorageRead(opts.failFirstReadOf);
 

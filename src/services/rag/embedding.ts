@@ -8,7 +8,7 @@ import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents
 import { modelResidencyManager } from '../modelResidency';
 import { besideReplies } from '../replySteps';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from '../llmNativeLog';
-import { loadDevices } from '../llmDeviceLimits';
+import { hardwareService } from '../hardware';
 import { remoteMediaRuntime } from '../remoteMediaRuntime';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
 
@@ -262,12 +262,12 @@ class EmbeddingService {
       ensureNativeLogCapture();
       resetNativeLogCapture();
       // The GPU when Fastest settings found it correct here; the CPU otherwise, and as the fallback.
-      const open = (gpuLayers: number) => withTimeout(
+      const open = async (gpuLayers: number) => withTimeout(
         initLlama({
           model: modelPath,
           embedding: true,
           n_gpu_layers: gpuLayers,
-          ...loadDevices(gpuLayers),
+          ...await hardwareService.loadDevices(gpuLayers),
           n_ctx: contextSize,
           n_batch: contextSize,
           n_threads: 2,
@@ -319,7 +319,7 @@ class EmbeddingService {
       let context: LlamaContext | null = null;
       try {
         context = await withTimeout(
-          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, ...loadDevices(place === 'gpu' ? 99 : 0), n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
+          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, ...await hardwareService.loadDevices(place === 'gpu' ? 99 : 0), n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
           { ms: EMBEDDING_LOAD_TIMEOUT_MS, message: 'Embedding benchmark load timed out', onOrphan: orphan => { (orphan as LlamaContext)?.release?.().catch(() => {}); } },
         ) as LlamaContext;
         const started = Date.now();

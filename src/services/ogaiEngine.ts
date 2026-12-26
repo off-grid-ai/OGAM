@@ -30,8 +30,8 @@ export function loadPhoneFacts(): Promise<PhoneFacts> {
   loading ??= (async () => {
     const soc = await hardwareService.getSoCInfo();
     const os = Platform.OS === 'ios' ? 'ios' : 'android';
-    const opencl = os === 'android' ? (await hardwareService.getOpenCLCapability()).supported : false;
-    facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl };
+    const gpu = (await hardwareService.getGpuCapability()).device ?? '';
+    facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl: /opencl/i.test(gpu), vulkan: /vulkan/i.test(gpu) };
     logger.log(`[OGAI-E] phone facts ${JSON.stringify(facts)}`);
     return facts;
   })();
@@ -50,6 +50,12 @@ const SETTING_DEVICE: Record<InferenceBackend, EngineDevice> = {
   metal: 'metal',
 };
 
+/** The chip a chat setting means on this phone. The setting is saved as 'opencl' for "GPU"; llama.cpp reaches
+ *  some phones' GPU through Vulkan instead, known once loadPhoneFacts() has finished. */
+export function settingDevice(setting: InferenceBackend, liteRT: boolean): EngineDevice {
+  return setting === 'opencl' && !liteRT && facts?.vulkan ? 'vulkan' : SETTING_DEVICE[setting];
+}
+
 /** The chat plan for the active text engine, led by the person's backend setting, as every other path is. */
 function chatPlan(current: PhoneFacts, liteRT: boolean, setting: InferenceBackend | undefined): RoutePlan {
   const engine = liteRT ? 'litert-lm' : 'llama.cpp';
@@ -59,7 +65,7 @@ function chatPlan(current: PhoneFacts, liteRT: boolean, setting: InferenceBacken
       model: '',
       engine,
       input: {},
-      provider: { allow_fallbacks: true, ...(setting ? { prefer_devices: [SETTING_DEVICE[setting]] } : {}) },
+      provider: { allow_fallbacks: true, ...(setting ? { prefer_devices: [settingDevice(setting, liteRT)] } : {}) },
     },
     { ...phoneEngines(current), model: unsizedModel('chat', '', liteRT ? 'litertlm' : 'gguf') },
   );

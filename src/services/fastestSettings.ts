@@ -17,7 +17,6 @@ import { useAppStore } from '../stores/appStore';
 import type { InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
-import { loadDevices } from './llmDeviceLimits';
 import { readModelFileType } from './modelHeader';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
@@ -47,7 +46,7 @@ async function readMobileDevice(): Promise<MobileDevice> {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     totalRamGb: info.totalMemory / 1024 ** 3,
     hasNpu: acceleration.hasNpu,
-    // After the Mali fix, the OpenCL capability means an Adreno GPU.
+    // Any GPU the engine can use: Adreno, or another through Vulkan. Both are measured the same way.
     hasAdreno: acceleration.hasGpu,
   };
 }
@@ -80,7 +79,7 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     ...baseParams,
     n_ctx: BENCH_CONTEXT,
     n_gpu_layers: backend === 'cpu' ? 0 : 99,
-    ...loadDevices(backend === 'cpu' ? 0 : 99),
+    ...await hardwareService.loadDevices(backend === 'cpu' ? 0 : 99),
     ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
   };
   const deadline = Date.now() + remainingMs;

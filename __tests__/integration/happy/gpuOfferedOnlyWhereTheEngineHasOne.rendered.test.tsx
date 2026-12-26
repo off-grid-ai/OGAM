@@ -9,17 +9,19 @@ import { setupChatScreen } from '../../harness/chatHarness';
 
 const CPU = { deviceName: 'CPU', type: 'cpu' };
 const ADRENO = { deviceName: 'GPUOpenCL', type: 'gpu' };
+const vulkan = (description?: string) => ({ deviceName: 'Vulkan0', type: 'igpu', description });
+const XCLIPSE = 'Samsung Xclipse 940';
 
-async function hardwareChoices(engineDevices: object[], socModel?: string) {
+async function hardwareChoices(engineDevices: { deviceName: string; type: string; description?: string }[], socModel?: string, deviceHardware = 'qcom') {
   const h = await setupChatScreen({
     engine: 'llama',
     platform: 'android',
     deferInitialLoad: true,
-    deviceHardware: 'qcom',
+    deviceHardware,
     socModel,
+    engineDevices,
     modelFileName: 'Llama-3.2-1B-Instruct-Q4_0.gguf',
   });
-  require('llama.rn').getBackendDevicesInfo.mockResolvedValue(engineDevices);
   const { BackendSelector } = require('../../../src/components/settings/textGenAdvancedSections');
   const s = h.rtl.render(h.React.createElement(BackendSelector, {}));
   await h.rtl.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
@@ -45,5 +47,22 @@ describe('Text model hardware: the GPU only where the engine has one', () => {
   it('is offered on a Snapdragon 8 Gen 2 (SM8550), whose GPU answers correctly', async () => {
     const s = await hardwareChoices([ADRENO, CPU], 'SM8550');
     expect(await s.findByTestId('backend-opencl-button')).toBeTruthy();
+  });
+
+  it('is offered on a Galaxy S24 with an Exynos chip, whose GPU answers correctly through Vulkan', async () => {
+    const s = await hardwareChoices([vulkan(XCLIPSE), CPU], 's5e9945', 's5e9945');
+    expect(await s.findByTestId('backend-opencl-button')).toBeTruthy();
+  });
+
+  // Test Lab, 26 Dec 2026: a Pixel 10's GPU wrote "The capital of France is88888888", with no error.
+  it.each(['PowerVR D-Series DXT-48-1536', 'A GPU nobody has checked', undefined])(
+    'is not offered through Vulkan on a GPU that is not known to answer correctly (%s)', async name => {
+      const s = await hardwareChoices([vulkan(name), CPU], 'Tensor G5', 'frankel');
+      expect(s.queryByTestId('backend-opencl-button')).toBeNull();
+    });
+
+  it.each(['SM8635', undefined])('is not offered through Vulkan on a Snapdragon (%s)', async chip => {
+    const s = await hardwareChoices([vulkan(XCLIPSE), CPU], chip);
+    expect(s.queryByTestId('backend-opencl-button')).toBeNull();
   });
 });

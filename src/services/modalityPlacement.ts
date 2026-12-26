@@ -32,7 +32,7 @@ function cosine(a: number[], b: number[]): number {
 
 /** The GPU only when it gives the same vectors as the CPU (cosine >= 0.99) and is faster. */
 async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement> {
-  const gpuPossible = Platform.OS === 'ios' || (await hardwareService.getOpenCLCapability()).supported;
+  const gpuPossible = Platform.OS === 'ios' || (await hardwareService.getGpuCapability()).supported;
   if (!gpuPossible || signal?.aborted) return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp' };
   const cpu = await embeddingService.measure('cpu');
   if (!cpu || signal?.aborted) return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp' };
