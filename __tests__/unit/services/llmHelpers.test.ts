@@ -78,6 +78,20 @@ describe('getGpuLayersForDevice', () => {
       expect(getGpuLayersForDevice(12 * GB, 16)).toBe(16);
     });
 
+    it('puts a model that fits in free memory on the GPU whole (Galaxy S24: 6.9GB, 3.3GB free)', () => {
+      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 3.3 * GB })).toBe(99);
+      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 6 * GB })).toBe(99);
+    });
+
+    it('keeps the cap for a model that does not fit in free memory', () => {
+      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 2 * GB, availableBytes: 3.3 * GB })).toBe(12);
+      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 3.3 * GB })).toBe(24);
+    });
+
+    it('keeps a 6GB phone on the CPU even when the model fits', () => {
+      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 4 * GB })).toBe(0);
+    });
+
     it('passes through 0 GPU layers unchanged on Android', () => {
       expect(getGpuLayersForDevice(8 * GB, 0)).toBe(0);
     });

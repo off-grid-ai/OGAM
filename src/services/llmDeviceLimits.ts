@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 /** Pure hardware sizing rules used by the native GPU adapters. */
 
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
-// Android Adreno GPU caps (≤4GB/≤6GB→0, ≤8GB→12, >8GB→24).
+// Android layer caps for a model that does not fit in free memory (≤6GB→0, ≤8GB→12, >8GB→24).
 const ANDROID_GPU_LAYER_CAPS: { maxGB: number; layers: number }[] = [{ maxGB: 4, layers: 0 }, { maxGB: 6, layers: 0 }, { maxGB: 8, layers: 12 }];
 const ANDROID_GPU_LAYERS_FALLBACK = 24;
 
@@ -16,7 +16,7 @@ const ANDROID_GPU_LAYERS_FALLBACK = 24;
  * for the compute graph + KV + the app/OS. RESERVE is the tuning knob: raise it if
  * crashes persist on a device, lower it to claw back GPU speed.
  */
-const IOS_METAL_RESERVE_BYTES = 1.6 * BYTES_PER_GB;
+const GPU_RESERVE_BYTES = 1.6 * BYTES_PER_GB;
 
 /** Safe GPU layer count for the device + model. Skips GPU on ≤4 GB to prevent abort();
  *  caps iOS Metal offload to what fits free RAM so the buffer alloc can't overflow. */
@@ -28,16 +28,21 @@ export function getGpuLayersForDevice(
   const totalGB = totalMemoryBytes / BYTES_PER_GB;
   if (totalGB <= 4) return 0;
 
-  // Android / Adreno-specific caps to prevent GPU ANRs
+  // A model split between the GPU and the CPU is no faster than the CPU alone (Galaxy S24, 12 of
+  // 24 layers), so one that fits goes on the GPU whole. The caps hold back only what does not fit;
+  // they came from freezes on Adreno phones, and a phone they give 0 stays on the CPU.
   if (Platform.OS === 'android') {
     const tier = ANDROID_GPU_LAYER_CAPS.find(t => totalGB <= t.maxGB);
     const maxLayers = tier ? tier.layers : ANDROID_GPU_LAYERS_FALLBACK;
+    const fits = !!opts?.modelBytes && !!opts.availableBytes
+      && opts.modelBytes <= opts.availableBytes - GPU_RESERVE_BYTES;
+    if (maxLayers > 0 && fits) return requestedLayers;
     return Math.min(requestedLayers, maxLayers);
   }
 
-  // iOS: cap Metal offload by free RAM vs model size (see IOS_METAL_RESERVE_BYTES).
+  // iOS: cap Metal offload by free RAM vs model size (see GPU_RESERVE_BYTES).
   if (Platform.OS === 'ios' && opts?.modelBytes && opts?.availableBytes) {
-    const weightBudget = opts.availableBytes - IOS_METAL_RESERVE_BYTES;
+    const weightBudget = opts.availableBytes - GPU_RESERVE_BYTES;
     if (weightBudget <= 0) return 0; // no headroom → run on CPU rather than crash
     if (opts.modelBytes <= weightBudget) return requestedLayers; // fits → full offload
     return Math.max(0, Math.floor(requestedLayers * (weightBudget / opts.modelBytes)));
