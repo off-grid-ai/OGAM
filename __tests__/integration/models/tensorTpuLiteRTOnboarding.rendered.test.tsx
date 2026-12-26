@@ -23,10 +23,17 @@ async function renderOnboarding(tpu: { supported: boolean; soc: string; tensorGe
 }
 
 describe('Tensor NPU LiteRT builds in onboarding', () => {
-  it('offers the Tensor G5 build on a Pixel 10 whose NPU LiteRT can reach', async () => {
+  it('offers the Tensor G5 builds on a Pixel 10 whose NPU LiteRT can reach', async () => {
     const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
     expect(view.getByText('Gemma 4 E2B (Tensor NPU)')).toBeTruthy();
-    expect(view.queryByTestId('onboarding-litert-model-3')).toBeNull();
+    expect(view.getByText('Gemma 3 1B (Tensor NPU)')).toBeTruthy();
+    expect(view.queryByTestId('onboarding-litert-model-4')).toBeNull();
+  }, 60000);
+
+  it('offers only the Gemma 3 1B build on a Pixel 9: Google compiled Gemma 4 E2B for G5 and G6 only', async () => {
+    const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G4', tensorGeneration: 4, reason: null });
+    expect(view.getByText('Gemma 3 1B (Tensor NPU)')).toBeTruthy();
+    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 
   it('offers none on a phone without a usable Tensor NPU', async () => {
