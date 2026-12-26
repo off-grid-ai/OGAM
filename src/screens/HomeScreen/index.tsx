@@ -439,7 +439,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {/* Wide (iPad, DeX): two columns that fill the window, what you do on the left and your places on
               the right, never a phone column with blank bands beside it. A phone keeps the one stack. */}
-          <View style={wide ? styles.wideColumns : styles.stack}>
+          {/* The key lays the columns out afresh when the window crosses the breakpoint (an open Fold turned
+              sideways, an iPad rotated): reshaped in place, the left column kept the stacked layout's
+              measurements and its grid was crushed to a sliver beside a full-width side column. */}
+          <View key={wide ? 'wide' : 'stack'} style={wide ? styles.wideColumns : styles.stack}>
           <View style={wide ? styles.wideMain : styles.stack}>
           {/* What you picked in onboarding comes next, one tap from each. */}
           {picksBeside ? null : <HomePicks />}
