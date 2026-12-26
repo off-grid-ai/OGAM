@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- cohesive native-bridge service; splitting it would scatter tightly-coupled session state. */
 /**
  * LiteRTService — JS bridge to the native LiteRTModule (Android).
  *
@@ -12,6 +11,7 @@
 
 import { NativeModules, NativeEventEmitter, EmitterSubscription } from 'react-native';
 import logger from '../utils/logger';
+import { writingSpeed } from '../utils/writingSpeed';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
 
 const TAG = '[LiteRTService]';
@@ -391,13 +391,11 @@ class LiteRTService {
           ttft = (firstTokenTime - sendStart) / 1000;
           decodeElapsed = (completeTime - firstTokenTime) / 1000;
         }
-        const decodeTokensPerSecond = decodeElapsed && decodeElapsed > 0 && jsDecodeTokenCount > 1
-          ? jsDecodeTokenCount / decodeElapsed
-          : undefined;
+        const decodeTokensPerSecond = writingSpeed(jsDecodeTokenCount, decodeElapsed ?? 0);
 
         const wallClockStats: LiteRTBenchmarkStats = {
           ttft: ttft ?? 0,
-          decodeTokensPerSecond: decodeTokensPerSecond ?? 0,
+          decodeTokensPerSecond,
           prefillTokensPerSecond: 0,
           prefillTokenCount: nativePrefillCount || jsDecodeTokenCount,
           decodeTokenCount: nativeDecodeCount,

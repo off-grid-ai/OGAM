@@ -7,6 +7,7 @@ import { Message, INFERENCE_BACKENDS } from '../types';
 import { MultimodalSupport, LLMPerformanceStats } from './llmTypes';
 import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
+import { writingSpeed } from '../utils/writingSpeed';
 import { templateEmitsReasoning } from '../utils/messageContent';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from './llmNativeLog';
 
@@ -553,7 +554,7 @@ export function recordGenerationStats(
   const tokensPerSec = elapsed > 0 ? tokenCount / elapsed : 0;
   const ttft = firstTokenMs / 1000;
   const decodeTime = elapsed - ttft;
-  const decodeTokensPerSec = decodeTime > 0 && tokenCount > 1 ? (tokenCount - 1) / decodeTime : 0;
+  const decodeTokensPerSec = writingSpeed(tokenCount, decodeTime);
   logger.log(`[LLM] Generated ${tokenCount} tokens in ${elapsed.toFixed(1)}s (${tokensPerSec.toFixed(1)} tok/s, TTFT ${ttft.toFixed(2)}s)`);
   return {
     lastTokensPerSecond: tokensPerSec,

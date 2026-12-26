@@ -344,6 +344,14 @@ describe('recordGenerationStats', () => {
     expect(stats.lastDecodeTokensPerSecond).toBeCloseTo(6);
   });
 
+  // Seen on Test Lab: a 7-token reply that arrived in one piece was shown as "wrote 6000.0 tokens a second".
+  it('gives no writing speed for a short reply that arrived all at once', () => {
+    Date.now = jest.fn(() => 1501);
+    const stats = recordGenerationStats(1000, 500, 7);
+    expect(stats.lastTokenCount).toBe(7);
+    expect(stats.lastDecodeTokensPerSecond).toBe(0);
+  });
+
   it('reports 0 rates when elapsed is 0 and tokenCount is 1 (guard branches)', () => {
     const start = 5000;
     Date.now = jest.fn(() => 5000); // elapsed = 0

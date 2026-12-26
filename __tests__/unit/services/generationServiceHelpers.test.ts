@@ -66,7 +66,7 @@ async function liteRTReply(dev: GenerationDevice, tokens: string[], complete: Re
   await until(() => nativeSends(dev) === before + 1, 'the native send');
   for (const t of tokens) {
     dev.boundary.litertEvents.emit('litert_token', t);
-    await tick(15);
+    await tick(60);
   }
   dev.boundary.litertEvents.emit('litert_complete', JSON.stringify(complete));
   await reply;
