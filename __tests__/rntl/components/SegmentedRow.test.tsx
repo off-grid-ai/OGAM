@@ -36,7 +36,8 @@ describe('SegmentedRow', () => {
       expect(text.props.numberOfLines).toBe(1);
       expect(text.props.adjustsFontSizeToFit).toBe(true);
       expect(text.props.minimumFontScale).toBe(0.8);
-      expect(StyleSheet.flatten(text.props.style).textAlign).toBe('center');
+      // It fits the button's width, not its own: iOS shrank "Off" to 4 points against its own width.
+      expect(StyleSheet.flatten(text.props.style)).toMatchObject({ textAlign: 'center', alignSelf: 'stretch' });
     }
   });
 

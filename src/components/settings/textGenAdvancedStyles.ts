@@ -52,6 +52,8 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
     textAlign: 'center' as const,
+    // As wide as its button. At its own width, iOS shrank "Off" and "On" to 4 points to fit them.
+    alignSelf: 'stretch' as const,
   },
   buttonTextActive: {
     color: colors.primary,
