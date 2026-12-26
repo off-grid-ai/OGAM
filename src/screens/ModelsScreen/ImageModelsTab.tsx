@@ -271,7 +271,8 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
           </View>
         )}
 
-        {!hfModelsLoading && !hfModelsError && listedModels.length > 0 && (
+        {/* A failed search of Hugging Face does not hide the matches the phone already knows. */}
+        {!hfModelsLoading && listedModels.length > 0 && (
           <ModelGrid>
             {listedModels.map((model, index) => (
               <ImageModelCardItem

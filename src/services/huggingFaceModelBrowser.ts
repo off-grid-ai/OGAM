@@ -274,15 +274,16 @@ export async function searchSDImageModels(query: string, signal?: AbortSignal): 
   const catalogModels = getSDImageModels();
   const template = catalogModels.find(model => model.repo === 'leejet/Qwen-Image-2.1-GGUF')!;
   const companion = template.huggingFaceFiles!.filter(file => file.path !== template.fileName);
-  const models: HFImageModel[] = [];
   let readableRepos = 0;
-  for (const repo of repositories) {
-    if (signal?.aborted) throw new Error('Image search cancelled.');
+  // Side by side: one after another took longer than the search may last. A search stopped at its time limit
+  // keeps what was read by then.
+  const found = await Promise.all(repositories.map(async repo => {
+    const models: HFImageModel[] = [];
     try {
       const response = await fetch(`https://huggingface.co/api/models/${repo.id}?blobs=true`, { signal });
-      if (!response.ok) continue;
+      if (!response.ok) return models;
       const data = await response.json() as { sha: string; siblings?: { rfilename: string; size?: number; lfs?: { size: number; sha256?: string } }[] };
-      if (!/^[a-f0-9]{40}$/i.test(data.sha)) continue;
+      if (!/^[a-f0-9]{40}$/i.test(data.sha)) return models;
       readableRepos++;
       // Bound header work per repo. Unsupported files remain absent from downloads.
       // Root-level weights only: a pack is read from the top of its folder, so a nested checkpoint
@@ -307,10 +308,11 @@ export async function searchSDImageModels(query: string, signal?: AbortSignal): 
           downloadUrl, size: parts.reduce((sum, part) => sum + part.size, 0), huggingFaceFiles: parts });
       }
     } catch { /* One inaccessible repository must not hide other supported results. */ }
-  }
+    return models;
+  }));
   if (repositories.length && !readableRepos) throw new Error('Could not read image model files from Hugging Face. Try again.');
   // No supported checkpoint (Flux ships split files) is an empty result, not an error.
-  return models;
+  return found.flat();
 }
 
 export async function resolveSDImagePack(_modelId: string, modelPath: string) {
