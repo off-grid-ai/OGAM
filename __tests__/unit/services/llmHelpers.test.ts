@@ -505,6 +505,18 @@ describe('initContextWithFallback — HTP device stripping and timeout', () => {
     );
   });
 
+  it('says a GPU load ran on the CPU when an Android phone has no GPU driver', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      mockedInitLlama.mockResolvedValueOnce({ gpu: false, devices: [], release: jest.fn() } as any);
+      const result = await initContextWithFallback({ model: '/model.gguf' }, 2048, 24);
+      expect(result).toMatchObject({ gpuAttemptFailed: true, attemptedGpuLayers: 0 });
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
   it('strips devices from params on CPU fallback (attempt 2)', async () => {
     mockedInitLlama.mockRejectedValueOnce(new Error('HTP init failed'));
     const mockCtx = { gpu: false, release: jest.fn() };

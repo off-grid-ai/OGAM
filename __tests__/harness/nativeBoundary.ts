@@ -857,13 +857,15 @@ function makeLlamaFake(
       // With no device named llama.rn offers every GPU but the NPU; with no GPU either, llama.cpp picks the
       // NPU by itself, whatever n_gpu_layers says. 0.0.136, OnePlus 10T: it crashed and the load hung.
       if (noGpuDriver && requested.length === 0) throw new Error('Text model loading timed out after 120s.');
-      const registered = (d: string) => d === 'CPU' || !(htpUnavailable && d.startsWith('HTP'));
+      const registered = (d: string) => d === 'CPU' || (d.startsWith('HTP') ? !htpUnavailable : !noGpuDriver);
       const selected = requested.filter(d => d !== 'CPU' && registered(d));
       const cpuOnlyList = requested.length > 0 && selected.length === 0 && requested.includes('CPU');
       const usedDefault = requested.length > 0 && selected.length === 0 && !cpuOnlyList;
       const onDevice = n > 0 && !cpuOnlyList;
       (context as Record<string, unknown>).gpu = onDevice;
-      (context as Record<string, unknown>).devices = onDevice && !usedDefault ? selected : [];
+      // Built without the Hexagon SDK, llama.rn's own choice on Android holds the NPU too (Galaxy S23, 26 Dec 2026).
+      const unnamed = requested.length === 0 && require('react-native').Platform.OS === 'android' ? ['GPUOpenCL', 'HTP0'] : [];
+      (context as Record<string, unknown>).devices = !onDevice || usedDefault ? [] : [...selected, ...unnamed];
       (context as Record<string, unknown>).reasonNoGPU =
         onDevice ? '' : 'gpu layers not requested';
       initBackend = cpuOnlyList ? 'cpu' : backendOf(usedDefault ? { n_gpu_layers: n } : params);

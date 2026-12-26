@@ -8,7 +8,7 @@ import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents
 import { modelResidencyManager } from '../modelResidency';
 import { besideReplies } from '../replySteps';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from '../llmNativeLog';
-import { cpuDevice } from '../llmDeviceLimits';
+import { loadDevices } from '../llmDeviceLimits';
 import { remoteMediaRuntime } from '../remoteMediaRuntime';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
 
@@ -267,7 +267,7 @@ class EmbeddingService {
           model: modelPath,
           embedding: true,
           n_gpu_layers: gpuLayers,
-          ...cpuDevice(gpuLayers),
+          ...loadDevices(gpuLayers),
           n_ctx: contextSize,
           n_batch: contextSize,
           n_threads: 2,
@@ -319,7 +319,7 @@ class EmbeddingService {
       let context: LlamaContext | null = null;
       try {
         context = await withTimeout(
-          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, ...cpuDevice(place === 'gpu' ? 99 : 0), n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
+          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, ...loadDevices(place === 'gpu' ? 99 : 0), n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
           { ms: EMBEDDING_LOAD_TIMEOUT_MS, message: 'Embedding benchmark load timed out', onOrphan: orphan => { (orphan as LlamaContext)?.release?.().catch(() => {}); } },
         ) as LlamaContext;
         const started = Date.now();

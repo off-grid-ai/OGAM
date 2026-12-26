@@ -72,7 +72,7 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     // — the layers reached the GPU, not a silent CPU fallback.
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(GPUOpenCL\)( · |$)/);
     // And it is NOT running on CPU.
     expect(meta).not.toHaveTextContent(/\bCPU\b/);
   }, 120000); // reload can queue behind the broad push-hook journeys — allow for it under load
@@ -97,15 +97,15 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     const toggles = h.view!.getAllByTestId('generation-details-toggle');
     await h.rtl.act(async () => { pressByWalkingUp(toggles[toggles.length - 1]); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(GPUOpenCL\)( · |$)/);
     expect(meta).not.toHaveTextContent(/did not take it/);
   }, 120000);
 
   // Galaxy S24: the engine moves steps the GPU driver can't build to the CPU, while the label still said only GPU.
   it.each([
-    { work: 'none beside it', beside: false, processorSteps: 12, says: /an on the GPU \(OpenCL\), with 12% of the work on the CPU( · |$)/ },
-    { work: 'every step on the GPU', beside: false, processorSteps: 0, says: /an on the GPU \(OpenCL\)( · |$)/ },
-    { work: 'a document search beside it, so the counts are mixed', beside: true, processorSteps: 12, says: /an on the GPU \(OpenCL\)( · |$)/ },
+    { work: 'none beside it', beside: false, processorSteps: 12, says: /an on the GPU \(GPUOpenCL\), with 12% of the work on the CPU( · |$)/ },
+    { work: 'every step on the GPU', beside: false, processorSteps: 0, says: /an on the GPU \(GPUOpenCL\)( · |$)/ },
+    { work: 'a document search beside it, so the counts are mixed', beside: true, processorSteps: 12, says: /an on the GPU \(GPUOpenCL\)( · |$)/ },
   ])('says what the CPU did of a GPU reply ($work)', async ({ beside, processorSteps, says }) => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();

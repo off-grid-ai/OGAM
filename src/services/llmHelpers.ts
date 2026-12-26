@@ -11,7 +11,7 @@ import { templateEmitsReasoning } from '../utils/messageContent';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from './llmNativeLog';
 
 import { HTP_ENABLED } from '../config/featureFlags';
-import { cpuDevice } from './llmDeviceLimits';
+import { loadDevices } from './llmDeviceLimits';
 
 const RESPONSE_RESERVE = 512;
 /** Prompt compaction target. Output length is the user's model-aware maxTokens setting. */
@@ -32,6 +32,11 @@ export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
 function contextUsesHtp(context: LlamaContext): boolean {
   const devices = (context as unknown as { devices?: unknown }).devices;
   return Array.isArray(devices) && devices.some(d => typeof d === 'string' && d.startsWith('HTP'));
+}
+
+/** Whether a load that asked for the NPU, or for the GPU on Android, came back without it. */
+function chipMissing(context: LlamaContext, isHtp: boolean): boolean {
+  return isHtp ? !contextUsesHtp(context) : Platform.OS === 'android' && context.gpu === false;
 }
 
 export const CONTEXT_PROMPT_BUDGET_RATIO = 0.55;
@@ -244,13 +249,12 @@ export async function initContextWithFallback(
   let gpuAttemptFailed = false;
   try {
     logger.log(`[LLM] Attempt 1/2: ${isHtp ? 'HTP' : 'GPU'} init (ctx=${contextLength}, gpu_layers=${nGpuLayers})`);
-    const gpuInitPromise = initLlama({ ...params, ...cpuDevice(nGpuLayers), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
+    const gpuInitPromise = initLlama({ ...params, ...(isHtp && nGpuLayers > 0 ? {} : loadDevices(nGpuLayers)), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
     const context = await tryGpuInit(gpuInitPromise, nGpuLayers, isHtp);
-    if (isHtp && nGpuLayers > 0 && !contextUsesHtp(context)) {
-      // The NPU was asked for but no HTP device was registered, so llama.rn resolved the list to
-      // its CPU entry. The context works, on the CPU: report it as the failed accelerator attempt
-      // it is, so the chat says so instead of claiming NPU layers.
-      logger.warn(`[LLM] HTP requested but no HTP device was available (context devices: ${JSON.stringify((context as unknown as { devices?: unknown }).devices ?? [])}) — running on CPU`);
+    if (nGpuLayers > 0 && chipMissing(context, isHtp)) {
+      // The chip asked for was not there, so llama.rn resolved the list to its CPU entry. The context
+      // works, on the CPU: report it as the failed accelerator attempt it is, so the chat says so.
+      logger.warn(`[LLM] ${isHtp ? 'HTP' : 'GPU'} requested but no such device was available (context devices: ${JSON.stringify((context as unknown as { devices?: unknown }).devices ?? [])}) — running on CPU`);
       return { context, gpuAttemptFailed: true, actualLength: contextLength, attemptedGpuLayers: 0 };
     }
     logger.log('[LLM] GPU init succeeded');
@@ -270,7 +274,7 @@ export async function initContextWithFallback(
       delete gpuParams.cache_type_v;
       try {
         logger.warn('[LLM] NPU initialization failed; trying the supported GPU backend');
-        const context = await tryGpuInit(initLlama({ ...gpuParams, n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
+        const context = await tryGpuInit(initLlama({ ...gpuParams, ...loadDevices(fallbackGpuLayers), n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
         return { context, gpuAttemptFailed: false, actualLength: contextLength, attemptedGpuLayers: fallbackGpuLayers };
       } catch (fallbackError) {
         logger.warn('[LLM] GPU fallback failed:', fallbackError);
@@ -281,7 +285,7 @@ export async function initContextWithFallback(
       // Strip devices — HTP requires n_gpu_layers > 0; CPU fallback must not request it
       const cpuParams = { ...(params as Record<string, unknown>) };
       delete cpuParams.devices;
-      const context = await initLlama({ ...cpuParams, ...cpuDevice(0), n_ctx: contextLength, n_gpu_layers: 0 } as any);
+      const context = await initLlama({ ...cpuParams, ...loadDevices(0), n_ctx: contextLength, n_gpu_layers: 0 } as any);
       logger.log('[LLM] CPU init succeeded');
       return { context, gpuAttemptFailed, actualLength: contextLength, attemptedGpuLayers: 0 };
     } catch (cpuError: any) {

@@ -17,7 +17,7 @@ import { useAppStore } from '../stores/appStore';
 import type { InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
-import { cpuDevice } from './llmDeviceLimits';
+import { loadDevices } from './llmDeviceLimits';
 import { readModelFileType } from './modelHeader';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
@@ -80,7 +80,7 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     ...baseParams,
     n_ctx: BENCH_CONTEXT,
     n_gpu_layers: backend === 'cpu' ? 0 : 99,
-    ...cpuDevice(backend === 'cpu' ? 0 : 99),
+    ...loadDevices(backend === 'cpu' ? 0 : 99),
     ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
   };
   const deadline = Date.now() + remainingMs;
