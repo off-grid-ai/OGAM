@@ -12,6 +12,7 @@ import {
   type ReplyEnd,
   type StreamingSnapshot,
 } from './chatStoreReplyFinalization';
+import { keepReplyDraft } from './replyDraft';
 import { callHook, HOOKS } from '../bootstrap/hookRegistry';
 import {
   CHAT_STORAGE_VERSION,
@@ -626,3 +627,5 @@ chatStorage.attach(useChatStore);
 /** Wait until the latest persisted chat projection is durable. */
 export const waitForChatPersistence = (): Promise<void> =>
   chatStorage.waitForWrites();
+
+keepReplyDraft(useChatStore, waitForChatPersistence);
