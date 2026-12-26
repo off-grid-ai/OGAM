@@ -49,6 +49,29 @@ describe('suggested next message', () => {
     expect(h.boundary.llama!.calls.memory.slice(-4)).toEqual(['run', 'hold', 'run', 'restore']);
   });
 
+  // Lift this once a real Adreno phone has answered right from a restored state (OGAI-E engine check, case 8).
+  it('on the graphics chip (OpenCL) the chat memory is not put back, so a wrong restore can never answer', async () => {
+    const h = await setupChatScreen({
+      navigation: 'real',
+      engine: 'llama',
+      deviceHardware: 'qcom',
+      deferInitialLoad: true,
+      nextMessageSuggestions: true,
+    });
+    const { GeneralGenerationControls } = require('../../../src/components/settings/GeneralGenerationControls');
+    const section = h.renderAside(h.React.createElement(GeneralGenerationControls));
+    h.rtl.fireEvent.press(await section.findByTestId('backend-opencl-button'));
+    section.unmount();
+    h.render();
+    await askWithSuggestion(h);
+    await h.rtl.waitFor(() => h.view!.getByTestId('next-message-suggestion'));
+
+    const { initLlama, memory } = h.boundary.llama!.calls;
+    expect(Number(initLlama[initLlama.length - 1].n_gpu_layers)).toBeGreaterThan(0);
+    expect(memory.slice(-2)).toEqual(['run', 'run']);
+    expect(memory).not.toContain('hold');
+  });
+
   it('the cross sets it aside and leaves the message box empty', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
     h.render();

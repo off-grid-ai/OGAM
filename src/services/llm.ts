@@ -57,6 +57,7 @@ class LLMService {
   private currentModelPath: string | null = null;
   private nativeConversationId: string | null = null; // owns native KV/recurrent state
   private loadedWithMtp: boolean = false;
+  private loadedBackend: MobileBackend = 'cpu';
   /** The model is loaded mapped because a copy would not fit in free RAM: slower, but loaded. */
   private loadedInLowMemory: boolean = false;
   /** The vision projector loaded beside the model, in bytes (0: none). It is given back with the model. */
@@ -302,6 +303,7 @@ class LLMService {
       const { baseParams, nThreads, nBatch, ctxLen, nGpuLayers } = params;
       this.currentSettings = { nThreads, nBatch, contextLength: ctxLen };
       this.loadedWithMtp = Boolean((baseParams as { speculative?: unknown }).speculative);
+      this.loadedBackend = (useAppStore.getState().settings.inferenceBackend ?? 'cpu') as MobileBackend;
       logger.log(`[LLM] Loading model: ctx=${ctxLen}, threads=${nThreads}, batch=${nBatch}, fileSize=${(fileSize / (1024 * 1024)).toFixed(0)}MB, availRAM=${memCheck.availableMB.toFixed(0)}MB`);
       try {
         const { context, gpuAttemptFailed, actualLength, attemptedGpuLayers } = await this.initConfiguredContext({ baseParams, ctxLen, nGpuLayers, fileSize, projectorFileSize, modelPath, copiesWeights: params.copiesWeights });
@@ -615,7 +617,8 @@ class LLMService {
     // holdState/restoreHeldState arrive with the next @ogai/llama.rn; an older native build has neither,
     // so treat that as "nothing held" instead of failing the side job.
     const holder = context as unknown as Partial<{ holdState(): Promise<boolean>; restoreHeldState(): Promise<boolean> }> | null;
-    const held = sideJob && typeof holder?.holdState === 'function' && typeof holder.restoreHeldState === 'function'
+    // On OpenCL no restored state has been shown to answer right yet, so the next turn reads its history again.
+    const held = sideJob && this.canSaveSessions() && typeof holder?.holdState === 'function' && typeof holder.restoreHeldState === 'function'
       && await holder.holdState().catch(() => false);
     try { return await work(); } finally {
       if (held && !await holder!.restoreHeldState!().catch(() => false)) logger.warn('[LLM] The chat state could not be put back; the next turn reads its history again');
@@ -729,8 +732,7 @@ class LLMService {
   /** Saved KV state needs a backend llama.rn can save from (not OpenCL without kv_unified), and no
    *  MTP: the draft shares the KV cache and is reprocessed each turn anyway. */
   private canSaveSessions(): boolean {
-    const configured = (useAppStore.getState().settings.inferenceBackend ?? 'cpu') as MobileBackend;
-    const backend: MobileBackend = this.activeGpuLayers > 0 ? configured : 'cpu';
+    const backend: MobileBackend = this.activeGpuLayers > 0 ? this.loadedBackend : 'cpu';
     return (MOBILE_BACKEND_ROWS[backend] ?? MOBILE_BACKEND_ROWS.cpu).sessionSave && !this.loadedWithMtp;
   }
   /** Save the active conversation's KV state (chat switch, app to background). A no-op mid-reply. */
