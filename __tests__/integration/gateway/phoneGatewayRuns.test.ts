@@ -221,6 +221,112 @@ describe('a chat with a picture in it', () => {
   });
 });
 
+describe('while the phone is answering a chat', () => {
+  const HI = { messages: [{ role: 'user', content: 'hi' }] };
+  const later = () => { let done!: (value?: any) => void; const wait = new Promise<any>(resolve => { done = resolve; }); return { wait, done }; };
+
+  async function withChat() {
+    const ready = await setup();
+    const filePath = `${ready.docs}/models/small.gguf`;
+    ready.fs.seedFile(filePath, 500 * 1024 * 1024);
+    ready.useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'small', name: 'Small 1B', filePath, fileSize: 500 * 1024 * 1024, engine: 'llama' })], activeModelId: 'small' });
+    await require('../../../src/services/activeModelService').activeModelService.loadTextModel('small');
+    const { useChatStore } = require('../../../src/stores');
+    const { generationService } = require('../../../src/services/generationService');
+    const id = useChatStore.getState().createConversation('small');
+    useChatStore.getState().addMessage(id, { role: 'user', content: 'What does example.com say?' });
+    const shown = () => useChatStore.getState().getConversationMessages(id);
+    return { ...ready, generationService, id, shown };
+  }
+
+  it('says it is busy between the chat\'s tool steps, and leaves the chat\'s memory alone', async () => {
+    const { boundary, generationService, id, shown } = await withChat();
+    const llama = boundary.llama!;
+    const reading = later();
+    const page = later();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => { reading.done(); return page.wait; }) as any;
+    try {
+      llama.scriptCompletions([
+        { text: '<tool_call>{"name": "read_url", "arguments": {"url": "https://example.com"}}</tool_call>' },
+        { text: 'It is an example page.' },
+      ]);
+      const chat = generationService.generateWithTools(id, shown(), { enabledToolIds: ['read_url'] });
+      await reading.wait; // the model has stopped to read the page: the engine is idle, the reply is not done
+      const before = [llama.calls.completion.length, [...llama.calls.memory]];
+      for (const path of ['/v1/chat/completions', '/v1/run']) {
+        const answer = await call(path, path === '/v1/run' ? { type: 'chat', input: HI } : HI);
+        expect([answer.status, answer.json().error.type]).toEqual([503, 'busy']);
+      }
+      expect([llama.calls.completion.length, llama.calls.memory]).toEqual(before);
+      page.done({ ok: true, status: 200, text: async () => '<p>Example Domain</p>' });
+      await chat;
+      expect(shown().at(-1)).toMatchObject({ role: 'assistant', content: 'It is an example page.' });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    llama.scriptCompletion({ text: 'Hello.' });
+    const answer = await call('/v1/chat/completions', HI);
+    expect([answer.status, answer.json().choices?.[0].message.content]).toEqual([200, 'Hello.']);
+  });
+
+  it('still answers while the chat is being answered by another computer', async () => {
+    const { boundary, generationService, id, shown } = await withChat();
+    const { providerRegistry } = require('../../../src/services/providers');
+    const { OpenAICompatibleProvider } = require('../../../src/services/providers/openAICompatibleProvider');
+    const { useRemoteServerStore } = require('../../../src/stores');
+    const asked = later();
+    const reply = later();
+    const desk = new OpenAICompatibleProvider('desk', { endpoint: 'http://192.168.1.50:7878', modelId: 'big' });
+    jest.spyOn(desk, 'generate').mockImplementation(async (...args: any[]) => {
+      asked.done();
+      await reply.wait;
+      args[2].onComplete({ content: 'From the computer.', meta: {} });
+    });
+    providerRegistry.registerProvider('desk', desk);
+    useRemoteServerStore.setState({ activeServerId: 'desk', activeRemoteTextModelId: 'big' });
+    const chat = generationService.generateResponse(id, shown());
+    await asked.wait;
+    expect(generationService.getState().isGenerating).toBe(true);
+    boundary.llama!.scriptCompletion({ text: 'Hello.' });
+    const answer = await call('/v1/chat/completions', HI);
+    expect([answer.status, answer.json().choices?.[0].message.content]).toEqual([200, 'Hello.']);
+    reply.done();
+    await chat;
+  });
+
+  it('says it is busy when a chat starts while its model is still loading', async () => {
+    const { boundary, generationService, id, shown } = await withChat();
+    const { activeModelService } = require('../../../src/services/activeModelService');
+    await activeModelService.unloadTextModel(true);
+    const load = activeModelService.loadTextModel.bind(activeModelService);
+    const loading = later();
+    const reading = later();
+    let chat: Promise<unknown> = Promise.resolve();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => { reading.done(); return loading.wait; }) as any;
+    boundary.llama!.scriptCompletions([
+      { text: '<tool_call>{"name": "read_url", "arguments": {"url": "https://example.com"}}</tool_call>' },
+      { text: 'It is an example page.' },
+    ]);
+    const spy = jest.spyOn(activeModelService, 'loadTextModel').mockImplementationOnce(async (model: any) => {
+      await load(model);
+      chat = generationService.generateWithTools(id, shown(), { enabledToolIds: ['read_url'] });
+      await reading.wait;
+    });
+    try {
+      const answer = await call('/v1/chat/completions', HI);
+      expect([answer.status, answer.json().error?.type]).toEqual([503, 'busy']);
+      loading.done({ ok: true, status: 200, text: async () => '<p>Example Domain</p>' });
+      await chat;
+      expect(shown().at(-1)).toMatchObject({ role: 'assistant', content: 'It is an example page.' });
+    } finally {
+      spy.mockRestore();
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
 it('writes down a recording sent as a form', async () => {
   const { boundary, fs, docs, useWhisperStore } = await setup();
   fs.seedFile(`${docs}/whisper-models/ggml-base.en.bin`, 148 * 1024 * 1024);

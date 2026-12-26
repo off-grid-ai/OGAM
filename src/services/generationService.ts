@@ -194,6 +194,11 @@ class GenerationService {
     return { ...this.state };
   }
 
+  /** A chat reply is using this phone's model, from its first step to its last: tool steps count too. */
+  replyRunsOnThisPhone(): boolean {
+    return this.state.isGenerating && !this.isUsingRemoteProvider();
+  }
+
   isGeneratingFor(conversationId: string): boolean {
     return this.state.isGenerating && this.state.conversationId === conversationId;
   }

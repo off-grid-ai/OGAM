@@ -178,8 +178,9 @@ function textEngine() {
       if (model) return isModelReady(model);
       return lite ? liteRTService.isModelLoaded() : llmService.isModelLoaded();
     },
-    // LiteRT keeps no busy flag of its own; while it is the chat's engine, a chat reply means busy.
-    busy: (): boolean => (lite ? generationService.getState().isGenerating : llmService.isCurrentlyGenerating()),
+    // A chat reply holds the model for the whole turn: between its tool steps the engine is idle, but a
+    // request then would clear the chat's place in the model's memory. LiteRT has no busy flag of its own.
+    busy: (): boolean => generationService.replyRunsOnThisPhone() || (!lite && llmService.isCurrentlyGenerating()),
     stop: (): Promise<void> => (lite ? liteRTService.stopGeneration() : llmService.stopGeneration()),
     run: async (messages: Message[], options: EngineRun): Promise<{ content: string; reasoning: string }> => {
       if (!lite) {
@@ -311,6 +312,7 @@ async function answerChat(socket: Socket, route: GatewayRunRoute, request: Engin
     ...(pictures[i].length ? { attachments: pictures[i] } : {}),
   }));
   try {
+    if (engine.busy()) return busyReply(socket); // a chat may have started while the model loaded
     await sendChat(socket, engine, { chat, messages, moved: placed.moved, now }, isOpen);
   } finally {
     await Promise.all(pictures.flat().map(picture => RNFS.unlink(picture.uri).catch(() => undefined)));
