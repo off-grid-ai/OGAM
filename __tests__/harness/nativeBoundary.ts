@@ -813,6 +813,7 @@ function makeLlamaFake(
     // The native libraries load here on device; nothing to load in node.
     installJsi: jest.fn(async () => {}),
     loadLlamaModelInfo: jest.fn(async () => modelInfo ?? {}),
+    getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
     toggleNativeLog: jest.fn(async (enabled: boolean) => {
       nativeLogOn = enabled;
     }),

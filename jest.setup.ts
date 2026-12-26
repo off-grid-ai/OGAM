@@ -190,6 +190,7 @@ jest.mock('llama.rn', () => ({
   // GGUF header read (no model load). Per-test control: the MTP probe reads what a model declares
   // about itself, so a test serves real metadata rather than a hand-authored guess.
   loadLlamaModelInfo: jest.fn(() => Promise.resolve({})),
+  getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
   releaseContext: jest.fn(() => Promise.resolve()),
   completion: jest.fn(() => Promise.resolve({
     text: 'Test completion response',

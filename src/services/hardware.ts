@@ -1,6 +1,7 @@
 import { Platform, NativeModules } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
+import { getBackendDevicesInfo } from 'llama.rn';
 import logger from '../utils/logger';
 import { IPHONE_INFERENCE_THREADS } from '@offgrid/models';
 import { readPerformanceCoreCount } from './cpuTopologyReader';
@@ -18,6 +19,7 @@ import { MODEL_RECOMMENDATIONS, RECOMMENDED_MODELS } from '../constants';
 import { withRemoteCatalog } from '../stores/modelCatalogStore';
 import { HTP_ENABLED } from '../config/featureFlags';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
+import { getGpuLayersForDevice } from './llmDeviceLimits';
 
 /** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
 const SD_CPP_RAM_MULTIPLIER = 1.3;
@@ -510,15 +512,18 @@ class HardwareService {
   async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, opencl] = await Promise.all([this.getSoCInfo(), this.getOpenCLCapability()]);
-    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
+    const chip = soc.vendor === 'qualcomm' ? await this.getSnapdragonNumber() : undefined;
+    const arch = chip === undefined ? undefined : HEXAGON_ARCH[chip];
     return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: opencl.supported };
   }
 
-  private async getHexagonArch(): Promise<number | undefined> {
+  /** 8650 on an SM8650-AB. */
+  private async getSnapdragonNumber(): Promise<number | undefined> {
     const match = /^SM(\d+)/.exec((await this.fetchSoCModel()).split('-')[0].toUpperCase());
-    return match ? HEXAGON_ARCH[Number.parseInt(match[1], 10)] : undefined;
+    return match ? Number.parseInt(match[1], 10) : undefined;
   }
 
+  /** Whether chat can really run on the GPU here: the engine found one, and this phone has the memory for it. */
   async getOpenCLCapability(): Promise<{ supported: boolean; reason?: string }> {
     if (this.cachedOpenCLCapability) return this.cachedOpenCLCapability;
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
@@ -528,7 +533,19 @@ class HardwareService {
       // supported, so a Mali phone stays on the CPU.
       const hasCompatibleGpu = hardware.includes('qcom');
       if (!hasCompatibleGpu) return (this.cachedOpenCLCapability = { supported: false, reason: 'no_compatible_gpu' });
-      return (this.cachedOpenCLCapability = { supported: true });
+      // Their GPU (Adreno 730) gives wrong answers: garbled replies on a OnePlus 10T and a Galaxy S22 Ultra
+      // that the same phones' CPU got right (Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly.
+      const chip = await this.getSnapdragonNumber();
+      if (chip !== undefined && FLAGSHIP_8GEN1.has(chip)) return (this.cachedOpenCLCapability = { supported: false, reason: 'wrong_answers' });
+      const { totalMemory } = await this.getDeviceInfo();
+      if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedOpenCLCapability = { supported: false, reason: 'not_enough_memory' });
+      // The engine has an OpenCL build only for chips with i8mm: a Snapdragon without it (6 Gen 3, 778G)
+      // loads one that has no GPU. Its own device list is what says so.
+      const devices = await getBackendDevicesInfo();
+      if (!devices.length) return { supported: false, reason: 'detection_failed' };
+      return (this.cachedOpenCLCapability = devices.some(device => /opencl/i.test(device.deviceName))
+        ? { supported: true }
+        : { supported: false, reason: 'engine_has_no_gpu' });
     } catch { return (this.cachedOpenCLCapability = { supported: false, reason: 'detection_failed' }); }
   }
 }

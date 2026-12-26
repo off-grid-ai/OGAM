@@ -11,6 +11,7 @@ import { Platform, NativeModules } from 'react-native';
 import { hardwareService } from '../../../src/services/hardware';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
+import { getBackendDevicesInfo } from 'llama.rn';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
 const mockedRNFS = RNFS as jest.Mocked<typeof RNFS>;
@@ -239,6 +240,22 @@ describe('HardwareService — branch coverage', () => {
         supported: false,
         reason: 'no_compatible_gpu',
       });
+    });
+
+    it('has no GPU to offer where memory allows it no layers (a 6 GB phone)', async () => {
+      Platform.OS = 'android';
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getTotalMemory.mockResolvedValue(5.2 * 1024 * 1024 * 1024);
+      expect(await hardwareService.getOpenCLCapability()).toEqual({ supported: false, reason: 'not_enough_memory' });
+    });
+
+    it('asks the engine again when it could not say which chips it has', async () => {
+      Platform.OS = 'android';
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
+      (getBackendDevicesInfo as jest.Mock).mockResolvedValueOnce([]);
+      expect(await hardwareService.getOpenCLCapability()).toEqual({ supported: false, reason: 'detection_failed' });
+      expect(await hardwareService.getOpenCLCapability()).toEqual({ supported: true });
     });
 
     it('returns detection_failed when getHardware throws', async () => {

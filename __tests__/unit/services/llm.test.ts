@@ -1225,6 +1225,21 @@ describe('LLMService', () => {
       (hw as any).cachedOpenCLCapability = null;
     });
 
+    it('a GPU choice saved earlier loads on the CPU where the engine has no GPU', async () => {
+      const originalOS = Platform.OS;
+      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext({ gpu: false, devices: [] }) as any);
+      require('llama.rn').getBackendDevicesInfo.mockResolvedValueOnce([{ deviceName: 'CPU', type: 'cpu' }]);
+      useAppStore.getState().updateSettings({ inferenceBackend: 'opencl' as const, gpuLayers: 99 });
+
+      await llmService.loadModel('/models/test.gguf');
+
+      expect(mockedInitLlama.mock.calls.at(-1)![0]).toMatchObject({ n_gpu_layers: 0 });
+      expect(llmService.getGpuInfo().gpu).toBe(false);
+      Object.defineProperty(Platform, 'OS', { get: () => originalOS });
+    });
+
     it('returns OpenCL when OpenCL backend selected on Android with no devices', async () => {
       const originalOS = Platform.OS;
       Object.defineProperty(Platform, 'OS', { get: () => 'android' });

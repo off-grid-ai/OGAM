@@ -111,15 +111,20 @@ describe('Use fastest settings', () => {
       ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2.5 * GB },
       modelFileSizeBytes: 400 * MB,
     });
+    // Chosen before the app stopped offering the GPU where memory allows it no layers.
+    const { useAppStore } = require('../../../src/stores/appStore');
+    useAppStore.getState().updateSettings({ inferenceBackend: 'opencl' });
     const screen = await openModelSettingsAdvanced(h);
-    h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
-    await h.rtl.waitFor(() => expect(screen.queryByText('GPU layers')).not.toBeNull());
+    // The choice made earlier still shows, so it can be changed back.
+    expect(screen.queryByTestId('backend-opencl-button')).not.toBeNull();
 
     await h.rtl.act(async () => {
       h.rtl.fireEvent.press(screen.getByTestId('fastest-settings-button'));
     });
     await h.rtl.waitFor(() => expect(screen.queryByText(CPU_DESC)).not.toBeNull());
     expect(screen.queryByText('GPU layers')).toBeNull();
+    expect(useAppStore.getState().settings.inferenceBackend).toBe('cpu');
+    expect(screen.queryByTestId('backend-opencl-button')).toBeNull();
     expect(h.boundary.llama!.calls.bench).toHaveLength(0);
     expect(h.boundary.llama!.calls.initLlama).toHaveLength(0);
   });
