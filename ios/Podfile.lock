@@ -9,7 +9,35 @@ PODS:
   - hermes-engine (0.14.0):
     - hermes-engine/Pre-built (= 0.14.0)
   - hermes-engine/Pre-built (0.14.0)
-  - llama-rn (0.13.0-b12973):
+  - HotUpdater (1.2.0):
+    - boost
+    - DoubleConversion
+    - fast_float
+    - fmt
+    - glog
+    - hermes-engine
+    - RCT-Folly
+    - RCT-Folly/Fabric
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - SocketRocket
+    - Yoga
+  - llama-rn (0.13.0-b13705.3):
     - boost
     - DoubleConversion
     - fast_float
@@ -3713,6 +3741,7 @@ DEPENDENCIES:
   - fmt (from `../node_modules/react-native/third-party-podspecs/fmt.podspec`)
   - glog (from `../node_modules/react-native/third-party-podspecs/glog.podspec`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
+  - "HotUpdater (from `../node_modules/@hot-updater/react-native`)"
   - llama-rn (from `../node_modules/llama.rn`)
   - OffgridFilm (from `../pro/native/film`)
   - OffgridFonts (from `../assets/fonts`)
@@ -3850,6 +3879,8 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v0.14.0
+  HotUpdater:
+    :path: "../node_modules/@hot-updater/react-native"
   llama-rn:
     :path: "../node_modules/llama.rn"
   OffgridFilm:
@@ -4078,7 +4109,8 @@ SPEC CHECKSUMS:
   fmt: a40bb5bd0294ea969aaaba240a927bd33d878cdd
   glog: 5683914934d5b6e4240e497e0f4a3b42d1854183
   hermes-engine: f85e00f9677c37fbf39c61d75ec89a2d30350643
-  llama-rn: ccfa08ebf1d61a11e405fe81fea5976465ffc2c6
+  HotUpdater: e3ec008e63943131b46657a6c01910acc90164ae
+  llama-rn: 2dfdca5612a807af4666e2227564ff6e81de6546
   MMKV: 86859fdfa2b0b21db1fd6e48788474a6416a2c77
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   OffgridFilm: d93b098e7b123a8f4b3d10145a3736cf38ff1481
