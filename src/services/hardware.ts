@@ -43,6 +43,14 @@ const MIN_TEXT_NPU_ARCH = 75;
 // listed here is not offered until it has been checked: a Pixel 10's PowerVR answered "The capital of France
 // is88888888" without any error, where a Galaxy S24's Xclipse 940 was right (Test Lab, 26 Dec 2026).
 const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
+// Adreno 6xx and older: the driver cannot build the engine's OpenCL programs. Its
+// compiler crashed the whole app on a Galaxy A52s (642L) and S21 FE (660), and failed on a Galaxy S21 Ultra (660),
+// where every reply then ran on the CPU (Test Lab, 26 Dec 2026). Told by the name the engine lists ("QUALCOMM Adreno(TM), OpenCL 2.0 Adreno(TM) 642L"). Engines up
+// to b13705.8 list no name; their GPU build runs on only one such chip, the 7 Gen 1 (SM7450, Adreno 644).
+const ADRENO_THAT_CANNOT_BUILD = /adreno\(tm\) [1-6]\d\d/i;
+const SNAPDRAGON_7GEN1 = 7450;
+/** A device as the engine lists it. `description`, the GPU's own name, comes with engines after b13705.8. */
+type EngineDevice = { deviceName: string; description?: string };
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   private cachedSoCInfo: SoCInfo | null = null;
@@ -545,11 +553,14 @@ class HardwareService {
       if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedGpuCapability = { supported: false, reason: 'not_enough_memory' });
       // The engine has a GPU build only for some chips: a Snapdragon without i8mm (6 Gen 3, 778G) loads one
       // that has no GPU. Its own device list is what says so.
-      const devices = await getBackendDevicesInfo();
+      const devices: EngineDevice[] = await getBackendDevicesInfo();
       if (!devices.length) return { supported: false, reason: 'detection_failed' };
-      const vulkan = (device: { deviceName: string; description?: string }) =>
+      const vulkan = (device: EngineDevice) =>
         /^vulkan/i.test(device.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(device.description ?? '');
       const gpu = devices.find(device => (snapdragon ? /opencl/i.test(device.deviceName) : vulkan(device)));
+      if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
+        return (this.cachedGpuCapability = { supported: false, reason: 'driver_crash' });
+      }
       return (this.cachedGpuCapability = gpu
         ? { supported: true, device: gpu.deviceName }
         : { supported: false, reason: 'engine_has_no_gpu' });

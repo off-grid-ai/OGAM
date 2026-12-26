@@ -39,6 +39,23 @@ describe('Text model hardware: the GPU only where the engine has one', () => {
     expect(await s.findByTestId('backend-opencl-button')).toBeTruthy();
   });
 
+  // Test Lab, 26 Dec 2026: on a Galaxy A52s (642L) the GPU driver crashed the app while it built the engine's
+  // programs; on a Galaxy S21 Ultra (660) it failed to build them. Names as the engine listed them there.
+  it.each(['642L', '660'])('is not offered on an Adreno %s, whose driver cannot build the engine', async model => {
+    const s = await hardwareChoices([{ ...ADRENO, description: `QUALCOMM Adreno(TM), OpenCL 2.0 Adreno(TM) ${model}` }, CPU]);
+    expect(s.queryByTestId('backend-opencl-button')).toBeNull();
+  });
+
+  it('is not offered on a Snapdragon 7 Gen 1 (Adreno 644), whose GPU an older engine lists without its name', async () => {
+    const s = await hardwareChoices([ADRENO, CPU], 'SM7450-AB');
+    expect(s.queryByTestId('backend-opencl-button')).toBeNull();
+  });
+
+  it.each(['735', '750', '830'])('is offered on an Adreno %s', async model => {
+    const s = await hardwareChoices([{ ...ADRENO, description: `QUALCOMM Adreno(TM), OpenCL 3.0 Adreno(TM) ${model}` }, CPU]);
+    expect(await s.findByTestId('backend-opencl-button')).toBeTruthy();
+  });
+
   it.each(['SM8450', 'SM8475'])('is not offered on a %s, whose GPU gives wrong answers', async chip => {
     const s = await hardwareChoices([ADRENO, CPU], chip);
     expect(s.queryByTestId('backend-opencl-button')).toBeNull();
