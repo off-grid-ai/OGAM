@@ -34,6 +34,12 @@ export async function startReplySteps(): Promise<() => Promise<number | undefine
   const before = await readSteps();
   return async () => {
     const after = await readSteps();
-    return mixed || otherWorkStarted !== startedBefore ? undefined : processorShare(before, after);
+    const overlapped = mixed || otherWorkStarted !== startedBefore;
+    const share = overlapped ? undefined : processorShare(before, after);
+    // The label shows nothing for both a share of 0 and a missed count: this line tells them apart.
+    const counts = after.map(({ deviceName, type, ops }) =>
+      `${deviceName}(${type}) ${before.find(device => device.deviceName === deviceName)?.ops ?? 'none'}->${ops ?? 'none'}`);
+    logger.log(`[LLM] reply steps: ${counts.join(', ') || 'none'}; processor share ${share?.toFixed(4) ?? 'unknown'}${overlapped ? ' (other work ran beside it)' : ''}`);
+    return share;
   };
 }
