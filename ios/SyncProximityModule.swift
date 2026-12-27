@@ -4,6 +4,18 @@ import React
 
 private let proximityServiceType = "offgrid-sync"
 private let proximityConnectTimeout: TimeInterval = 12
+private let closedSessionLifetime: TimeInterval = 60
+
+/// Keeps a closed MCSession alive while MultipeerConnectivity finishes with it. The framework queues events
+/// for a session on its own queue without retaining it. Freed as soon as it closed, the next event reached a
+/// dead object and ended the app (iPhone 17 Pro Max, 28 Dec 2026: objc_msgSend from
+/// __AGPEventListenerForMCSession on com.apple.MCSession.syncQueue). The queued block holds the session
+/// itself, so it lives on even when the module is torn down first.
+enum ClosedSessionKeeper {
+  static func keep(_ session: AnyObject, on queue: DispatchQueue, for lifetime: TimeInterval) {
+    queue.asyncAfter(deadline: .now() + lifetime) { withExtendedLifetime(session) {} }
+  }
+}
 
 /// Owns the advertiser's active state independently from browsing and sessions.
 /// The closures keep MultipeerConnectivity at the native boundary while making
@@ -150,6 +162,12 @@ final class SyncProximityModule: RCTEventEmitter {
   @objc
   override static func requiresMainQueueSetup() -> Bool {
     false
+  }
+
+  /// A reload drops this module: close its connections first, so no open session is freed with it.
+  override func invalidate() {
+    stateQueue.async { self.stopInternal(notifyConnections: false) }
+    super.invalidate()
   }
 
   override func supportedEvents() -> [String] {
@@ -436,6 +454,7 @@ final class SyncProximityModule: RCTEventEmitter {
     sessionsById.removeValue(forKey: record.id)
     sessionsByObject.removeValue(forKey: ObjectIdentifier(record.session))
     record.session.disconnect()
+    ClosedSessionKeeper.keep(record.session, on: stateQueue, for: closedSessionLifetime)
     if notify {
       emit(
         "SyncProximityConnectionClosed",

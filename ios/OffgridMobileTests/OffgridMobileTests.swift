@@ -1,3 +1,4 @@
+import MultipeerConnectivity
 import XCTest
 import PDFKit
 import Darwin
@@ -214,6 +215,26 @@ final class ProximityAdvertisingControllerTests: XCTestCase {
     XCTAssertFalse(controller.isAdvertising)
     XCTAssertEqual(replacementStarts, 1)
     XCTAssertEqual(firstStarts, 1)
+  }
+}
+
+final class ClosedSessionKeeperTests: XCTestCase {
+  func testAClosedNearbySessionOutlivesItsConnectionThenIsFreed() {
+    let queue = DispatchQueue(label: "closed-session-test")
+    weak var closed: MCSession?
+    autoreleasepool {
+      let session = MCSession(
+        peer: MCPeerID(displayName: "test"), securityIdentity: nil, encryptionPreference: .required)
+      closed = session
+      session.disconnect()
+      ClosedSessionKeeper.keep(session, on: queue, for: 0.5)
+    }
+    // Nothing of ours holds it now: an event the framework already queued still finds it alive.
+    XCTAssertNotNil(closed)
+
+    let freed = expectation(description: "the session is freed once the framework is done")
+    queue.asyncAfter(deadline: .now() + 1.5) { if closed == nil { freed.fulfill() } }
+    wait(for: [freed], timeout: 5)
   }
 }
 
