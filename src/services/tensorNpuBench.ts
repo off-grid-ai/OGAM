@@ -11,8 +11,8 @@ import { liteRTService } from './litert';
  * NPU that answers wrong never wins (@offgrid/models fastestBenchedBackend).
  */
 
-export type TensorBenchBackend = 'npu' | 'cpu';
-export type TensorBenchResult = BackendBenchResult<TensorBenchBackend> & {
+type TensorBenchBackend = 'npu' | 'cpu';
+type TensorBenchResult = BackendBenchResult<TensorBenchBackend> & {
   /** Where the engine says it ran: LiteRT's own backend word, or 'cpu' for llama.cpp. */
   ranOn: string | null;
   /** The file this leg ran. */
