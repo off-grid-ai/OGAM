@@ -1,11 +1,12 @@
 /**
  * Whether the phone has the memory to make a clip, below the UI.
  *
- * SPEC (OGAM): before a clip starts, the phone checks it has the memory for it. On an iPhone the
- * model's weights are memory-mapped (clean pages, not counted against the app's limit), so only the
- * clip's own working set is checked: an iPhone 17 Pro Max with 5.9 GB free makes a clip without a
- * word about memory. An Android phone copies the weights, so they count there. A phone that is truly
- * short refuses before the engine starts, says it is memory, and offers Run anyway, which makes it.
+ * SPEC (OGAM): before a clip starts, the phone checks it has the memory for it. On an iPhone each
+ * stage of the clip holds its own weights in the app's footprint (Wan 2.2 Turbo's text-encoder stage
+ * peaked 4.84 GB over the app's own on an iPhone 17 Pro Max, 27 Dec 2026), so the largest stage is
+ * checked: with 5.9 GB free the clip is made without a word about memory, with 3 GB it is refused.
+ * An Android phone copies the DiT, so it counts there. A phone that is truly short refuses before the
+ * engine starts, says it is memory, and offers Run anyway, which makes it.
  *
  * Real: the video seam, the video services, the residency manager and memory budget, the stores.
  * Device boundary only: the RAM sensor, the native video engine, the disk, the native downloads.
@@ -28,11 +29,10 @@ it('an iPhone 17 Pro Max with 5.9 GB free makes the clip without a memory refusa
   expect(phone.failure()).toBeUndefined();
 });
 
-it('counts only the working set on iOS: 3 GB free is enough there, but not on Android where the weights count', async () => {
+it('3 GB free is not enough for a clip on an iPhone or on Android: its largest stage does not fit', async () => {
   const ios = await phoneWith('ios', 12, 3);
-  const clip = (await ios.phone.seam.generate({ prompt: 'a candle in the dark', conversationId: ios.chat })) as { id: string };
-  expect(ios.phone.video(clip.id)).toBeDefined();
-  expect(ios.phone.failure()).toBeUndefined();
+  await expect(ios.phone.seam.generate({ prompt: 'a candle in the dark', conversationId: ios.chat })).rejects.toThrow(/memory/i);
+  expect(ios.phone.engine.generations).toHaveLength(0);
   await closePhoneVideo();
 
   const android = await phoneWith('android', 12, 3);
