@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { View, Text } from 'react-native';
 import { ScrollView } from '../ScrollView';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { AppSheet } from '../AppSheet';
 import { useTheme, useThemedStyles } from '../../theme';
-import { llmService } from '../../services';
+import { useChatStore } from '../../stores/chatStore';
+import type { Message } from '../../types';
 import { createStyles } from './styles';
 import { ConversationActionsSection } from './ConversationActionsSection';
 import { ThinkingEffortSelector } from '../settings/ThinkingEffortSelector';
@@ -25,6 +26,41 @@ interface GenerationSettingsModalProps {
   isRemote?: boolean;
 }
 
+/** The newest reply in the open chat that was measured. The numbers are the ones saved with the reply,
+ *  so work the engine does afterwards (a suggested next message) never replaces them. */
+const lastMeasuredReply = (messages: Message[] = []): Message | undefined =>
+  [...messages]
+    .reverse()
+    .find(message => message.role === 'assistant' && Boolean(message.generationMeta?.tokenCount));
+
+const LastReplyStats: React.FC = () => {
+  const styles = useThemedStyles(createStyles);
+  const reply = useChatStore(state =>
+    lastMeasuredReply(
+      state.conversations.find(chat => chat.id === state.activeConversationId)?.messages,
+    ),
+  );
+  if (!reply) return null;
+  const meta = reply.generationMeta;
+  const speed = meta?.decodeTokensPerSecond || meta?.tokensPerSecond;
+  const values = [
+    speed ? `${speed.toFixed(1)} tokens a second` : null,
+    `${meta?.tokenCount} tokens`,
+    reply.generationTimeMs ? `${(reply.generationTimeMs / 1000).toFixed(1)}s` : null,
+  ].filter((value): value is string => value !== null);
+  return (
+    <View style={styles.statsBar}>
+      <Text style={styles.statsLabel}>Last reply</Text>
+      {values.map((value, index) => (
+        <React.Fragment key={value}>
+          {index > 0 && <Text style={styles.statsSeparator}>•</Text>}
+          <Text style={styles.statsValue}>{value}</Text>
+        </React.Fragment>
+      ))}
+    </View>
+  );
+};
+
 export const GenerationSettingsModal: React.FC<
   GenerationSettingsModalProps
 > = ({
@@ -40,14 +76,6 @@ export const GenerationSettingsModal: React.FC<
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
-  const [performanceStats, setPerformanceStats] = useState(llmService.getPerformanceStats());
-  useEffect(() => {
-    if (visible) {
-      setPerformanceStats(llmService.getPerformanceStats());
-    }
-  }, [visible]);
-
-
   return (
     <AppSheet
       sheet="generation-settings"
@@ -58,22 +86,7 @@ export const GenerationSettingsModal: React.FC<
       snapPoints={['52%']}
       title="Chat settings"
     >
-      {performanceStats.lastTokensPerSecond > 0 && (
-        <View style={styles.statsBar}>
-          <Text style={styles.statsLabel}>Last reply</Text>
-          <Text style={styles.statsValue}>
-            {performanceStats.lastTokensPerSecond.toFixed(1)} tokens a second
-          </Text>
-          <Text style={styles.statsSeparator}>•</Text>
-          <Text style={styles.statsValue}>
-            {performanceStats.lastTokenCount} tokens
-          </Text>
-          <Text style={styles.statsSeparator}>•</Text>
-          <Text style={styles.statsValue}>
-            {performanceStats.lastGenerationTime.toFixed(1)}s
-          </Text>
-        </View>
-      )}
+      <LastReplyStats />
 
       <ScrollView
         style={styles.content}

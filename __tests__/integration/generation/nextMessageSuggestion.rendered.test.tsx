@@ -40,6 +40,31 @@ describe('suggested next message', () => {
     expect(h.view!.queryByTestId('next-message-suggestion')).toBeNull();
   });
 
+  it('writing it does not change the "Last reply" numbers in Chat settings', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
+    h.render();
+    h.boundary.llama!.scriptCompletions([
+      { text: 'Compound interest earns interest on interest, so the balance grows faster every single year.' },
+      { text: 'Show the formula' },
+    ]);
+    await h.tapSend('Explain compound interest');
+    await h.rtl.waitFor(() => h.view!.getByTestId('next-message-suggestion'));
+
+    const reply = h.useChatStore
+      .getState()
+      .conversations.flatMap((chat: { messages: Array<{ role: string; generationMeta?: { tokenCount?: number } }> }) => chat.messages)
+      .filter((message: { role: string }) => message.role === 'assistant')
+      .at(-1);
+    const replyTokens = reply.generationMeta.tokenCount;
+    expect(replyTokens).toBeGreaterThan('Show the formula'.split(' ').length);
+
+    await h.rtl.act(async () => {
+      h.rtl.fireEvent.press(h.view!.getByTestId('chat-settings-icon'));
+    });
+    await h.rtl.waitFor(() => expect(h.view!.getByText('Last reply')).toBeTruthy());
+    expect(h.view!.getByText(`${replyTokens} tokens`)).toBeTruthy();
+  });
+
   it('puts the chat memory back after writing it, so the next message is not read from the start', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', nextMessageSuggestions: true });
     h.render();
