@@ -78,13 +78,13 @@ function chatPlan(current: PhoneFacts, liteRT: boolean, setting: InferenceBacken
 
 /**
  * Where one chat reply ran, against the plan. `backend` is the engine's own word for it ('OPENCL',
- * 'HTP', 'Metal', 'CPU', or LiteRT's 'GPU'/'NPU'). Undefined until the phone facts are loaded.
+ * 'HTP', 'Metal', 'CPU', or LiteRT's 'GPU'/'NPU'), `movedBecause` why it left the planned chip. Undefined until the phone facts are loaded.
  */
-export function chatRanOn(liteRT: boolean, setting: InferenceBackend | undefined, backend: string | undefined, liteRTAsked?: string): EngineRanOn | undefined {
+export function chatRanOn(liteRT: boolean, setting: InferenceBackend | undefined, backend: string | undefined, more: { liteRTAsked?: string; movedBecause?: string } = {}): EngineRanOn | undefined {
   if (!facts) return undefined;
-  const step = chatPlan(facts, liteRT, setting, liteRTAsked).steps[0];
+  const step = chatPlan(facts, liteRT, setting, more.liteRTAsked).steps[0];
   if (!step) return undefined;
-  return engineRanOn(step, backend, phoneReportedDevice(facts, backend));
+  return engineRanOn(step, backend, phoneReportedDevice(facts, backend), undefined, more.movedBecause);
 }
 
 /** A device as people say it on the phone: the NPU, the GPU or the CPU. */

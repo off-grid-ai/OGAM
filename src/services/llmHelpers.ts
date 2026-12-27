@@ -307,6 +307,8 @@ export async function initContextWithFallback(
 export interface GpuInfo {
   gpuEnabled: boolean;
   gpuReason: string;
+  /** The engine was asked for the GPU, would not run this model there, and loaded it on the CPU. */
+  engineMovedToCpu: boolean;
   gpuDevices: string[];
   activeGpuLayers: number;
   gpuAttemptFailed: boolean;
@@ -318,11 +320,13 @@ export function captureGpuInfo(
   nGpuLayers: number,
 ): GpuInfo {
   const nativeGpuAvailable = context.gpu ?? false;
-  const gpuReason = (context as any).reasonNoGPU ?? '';
+  const gpuReason = String((context as any).reasonNoGPU ?? '').replace(/^Ran on the CPU: /, '');
+  const engineMovedToCpu = !!(context as any).gpuFallbackFrom;
   const gpuDevices = (context as any).devices ?? [];
-  const activeGpuLayers = gpuAttemptFailed ? 0 : nGpuLayers;
-  const gpuEnabled = nativeGpuAvailable && activeGpuLayers > 0;
-  return { gpuEnabled, gpuReason, gpuDevices, activeGpuLayers, gpuAttemptFailed };
+  // The layers asked for are not on the GPU when the engine says it is not using one.
+  const activeGpuLayers = gpuAttemptFailed || !nativeGpuAvailable ? 0 : nGpuLayers;
+  const gpuEnabled = activeGpuLayers > 0;
+  return { gpuEnabled, gpuReason, engineMovedToCpu, gpuDevices, activeGpuLayers, gpuAttemptFailed };
 }
 
 /**
@@ -330,12 +334,13 @@ export function captureGpuInfo(
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; crashedChip?: string | null }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; crashedChip?: string | null }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
   if (info.crashedChip) {
     const chip = info.crashedChip === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU';
     return `The ${chip} closed the app while loading this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
   }
+  if (info.engineMovedToCpu) return "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed
     ? 'GPU unavailable - its initialization failed or timed out. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';

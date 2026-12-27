@@ -155,7 +155,10 @@ function attachRanOn(meta: GenerationMeta): void {
   // The plan the model was loaded with: a setting changed since then was never tried, so it did not fail.
   const { settings, loadedSettings } = useAppStore.getState();
   const planned = loadedSettings?.inferenceBackend ?? settings.inferenceBackend;
-  const ranOn = chatRanOn(isLiteRTActive(), planned, backend, liteRTService.getRequestedBackend() ?? undefined);
+  const ranOn = chatRanOn(isLiteRTActive(), planned, backend, {
+    liteRTAsked: liteRTService.getRequestedBackend() ?? undefined,
+    movedBecause: isLiteRTActive() ? undefined : llmService.getGpuInfo().movedToCpuBecause,
+  });
   if (!ranOn) return;
   const share = isLiteRTActive() ? undefined : llmService.getPerformanceStats().lastProcessorShare;
   meta.engine = share === undefined ? ranOn : { ...ranOn, processor_share: share };

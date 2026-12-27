@@ -221,7 +221,9 @@ function chatPlace(lite: boolean) {
 function chatReport(lite: boolean, moved: EngineRanOn['fallback_from']): EngineRanOn | undefined {
   const { settings, loadedSettings } = useAppStore.getState();
   const reported = lite ? liteRTService.getActiveBackend()?.toUpperCase() : llmService.getGpuInfo().gpuBackend;
-  const ran = chatRanOn(lite, loadedSettings?.inferenceBackend ?? settings.inferenceBackend, reported ?? undefined);
+  const ran = chatRanOn(lite, loadedSettings?.inferenceBackend ?? settings.inferenceBackend, reported ?? undefined, {
+    movedBecause: lite ? undefined : llmService.getGpuInfo().movedToCpuBecause,
+  });
   if (!ran) return undefined;
   const share = lite ? undefined : llmService.getPerformanceStats().lastProcessorShare;
   return { ...ran, fallback_from: [...moved, ...ran.fallback_from], ...(share === undefined ? {} : { processor_share: share }) };

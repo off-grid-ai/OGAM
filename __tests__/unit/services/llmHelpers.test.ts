@@ -387,6 +387,7 @@ describe('captureGpuInfo', () => {
     const ctx = { gpu: false, reasonNoGPU: 'No GPU', devices: [] } as any;
     const info = captureGpuInfo(ctx, false, 32);
     expect(info.gpuEnabled).toBe(false);
+    expect(info.activeGpuLayers).toBe(0);
   });
 
   it('carries gpuAttemptFailed through for the fallback verdict', () => {

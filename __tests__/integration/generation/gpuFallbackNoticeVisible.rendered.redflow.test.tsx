@@ -98,6 +98,30 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     expect(await storage.getItem('offgrid.llm.gpuLoadInFlight')).toBeNull();
   }, 60000);
 
+  // Engine .10, Adreno 830 with a hybrid model: the load succeeds, but on the CPU, and the engine says why.
+  it('says so when the engine itself moves the model to the CPU, and keeps its reason with the reply', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.render();
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); });
+
+    const initLlama = h.boundary.llama!.module.initLlama as jest.Mock;
+    const load = initLlama.getMockImplementation()!;
+    initLlama.mockImplementation(async (params: { n_gpu_layers?: number }) => {
+      const context = await load(params);
+      if (!params.n_gpu_layers) return context;
+      return Object.assign(context, { gpu: false, devices: ['CPU'], gpuFallbackFrom: 'opencl', reasonNoGPU: 'Ran on the CPU: adreno 830 hybrid decode bug' });
+    });
+    await reloadOnOpenCL(h);
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/doesn't work on this phone's GPU, so it's running on CPU/)).not.toBeNull(); }, { timeout: 20000 });
+
+    await h.send('again', { text: 'From the CPU.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/From the CPU\./)).not.toBeNull(); }, { timeout: 20000 });
+    const { useChatStore } = require('../../../src/stores');
+    const reply = useChatStore.getState().conversations.flatMap((c: { messages: unknown[] }) => c.messages).findLast((m: { content: string }) => m.content.includes('From the CPU.'));
+    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'adreno 830 hybrid decode bug' }] } });
+  }, 60000);
+
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();

@@ -88,6 +88,7 @@ class LLMService {
   private currentSettings: LLMPerformanceSettings = { nThreads: Platform.OS === 'android' ? 6 : 4, nBatch: 512, contextLength: 2048 };
   private gpuEnabled: boolean = false;
   private gpuReason: string = '';
+  private engineMovedToCpu = false;
   private gpuDevices: string[] = [];
   private activeGpuLayers: number = 0;
   private gpuAttemptFailed: boolean = false;
@@ -315,7 +316,7 @@ class LLMService {
         this.context = null; this.currentModelPath = null; this.nativeConversationId = null; this.multimodalSupport = null;
         this.loadedProjectorBytes = 0;
         this.toolCallingSupported = false; this.thinkingSupported = false;
-        Object.assign(this, { gpuEnabled: false, gpuReason: '', activeGpuLayers: 0, gpuDevices: [], requestedGpuLayers: 0, gpuAttemptFailed: false });
+        Object.assign(this, { gpuEnabled: false, gpuReason: '', engineMovedToCpu: false, activeGpuLayers: 0, gpuDevices: [], requestedGpuLayers: 0, gpuAttemptFailed: false });
         // Keep the original error: it carries why the load failed (llmHelpers' loadFailure).
         throw error instanceof Error ? error : new Error(error?.message || 'Unknown error loading model');
       }
@@ -465,7 +466,7 @@ class LLMService {
       // reload with ~2GB free ground to 0 tok/s then died). Wait (bounded) for the process footprint to drop.
       await awaitMemoryReclaim(() => hardwareService.getProcessMemory());
       useAppStore.getState().setModelMaxContext(null);
-      Object.assign(this, { context: null, contextUnusable: false, loadedProjectorBytes: 0, currentModelPath: null, nativeConversationId: null, multimodalSupport: null, multimodalInitialized: false, toolCallingSupported: false, thinkingSupported: false, gpuEnabled: false, gpuReason: '', gpuDevices: [], activeGpuLayers: 0, requestedGpuLayers: 0, gpuAttemptFailed: false });
+      Object.assign(this, { context: null, contextUnusable: false, loadedProjectorBytes: 0, currentModelPath: null, nativeConversationId: null, multimodalSupport: null, multimodalInitialized: false, toolCallingSupported: false, thinkingSupported: false, gpuEnabled: false, gpuReason: '', engineMovedToCpu: false, gpuDevices: [], activeGpuLayers: 0, requestedGpuLayers: 0, gpuAttemptFailed: false });
     } finally {
       // Only now: until the context is cleared, a caller must not get the released one.
       this.releasingContext = false;
@@ -746,13 +747,13 @@ class LLMService {
     return { contextMemoryMB, totalEstimatedMB: contextMemoryMB };
   }
   getGpuInfo() {
-    return { gpu: this.gpuEnabled, gpuBackend: resolveGpuBackend(this.gpuEnabled, this.gpuDevices), gpuLayers: this.activeGpuLayers, reasonNoGPU: this.gpuReason };
+    return { gpu: this.gpuEnabled, gpuBackend: resolveGpuBackend(this.gpuEnabled, this.gpuDevices), gpuLayers: this.activeGpuLayers, reasonNoGPU: this.gpuReason, movedToCpuBecause: this.engineMovedToCpu ? this.gpuReason : undefined };
   }
   /** The user-facing notice for a load that silently downgraded to CPU (GPU requested, 0 layers
    *  offloaded — init failure/timeout, capability refusal, or a RAM cap). Null when nothing to report. */
   getBackendFallbackNotice(): string | null {
     if (!this.context) return null;
-    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, crashedChip: this.crashedChip });
+    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, engineMovedToCpu: this.engineMovedToCpu, crashedChip: this.crashedChip });
   }
   isCurrentlyGenerating(): boolean { return this.isGenerating; }
   private formatMessages(messages: Message[]): string { return formatLlamaMessages(messages, this.supportsVision(), this.multimodalSupport?.audio ?? false); }
