@@ -8,13 +8,15 @@ import {
   fastestBenchedBackend,
   liteRtNpuSocOf,
   planMobileFastestSettings,
+  unmeasuredBenchedBackends,
   wrongBenchedBackends,
   type BackendBenchResult,
   type MobileBackend,
   type MobileDevice,
 } from '@offgrid/models';
 import logger from '../utils/logger';
-import { useAppStore } from '../stores/appStore';
+import { useAppStore, waitForAppStateSaved } from '../stores/appStore';
+import { appBuildLabel } from '../utils/appVersion';
 import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
@@ -31,7 +33,7 @@ import { measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_TOKENS, tensor
  * @offgrid/models (planMobileFastestSettings); this is the IO around them.
  */
 
-/** The whole benchmark stops after this long; a backend not reached by then counts as failed. */
+/** The whole benchmark stops after this long; a backend not reached by then has no result. */
 const BENCHMARK_BUDGET_MS = 60_000;
 /** A short prompt read and a short generation: enough to rank backends, cheap enough to repeat. */
 const BENCH_PROMPT_TOKENS = 64;
@@ -113,6 +115,22 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
 }
 
 /**
+ * A chip can take the whole app down while it is measured (v0.0.136 on an Adreno 735: killed by the system, with
+ * no error to catch). So the chip is saved as being measured first, and the next launch finds that note.
+ */
+async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promise<T>): Promise<T> {
+  const { setMeasuringBackend } = useAppStore.getState();
+  if (backend === 'cpu') return measure();
+  setMeasuringBackend({ backend: backend as InferenceBackend, build: appBuildLabel() });
+  await waitForAppStateSaved();
+  try {
+    return await measure();
+  } finally {
+    setMeasuringBackend(null);
+  }
+}
+
+/**
  * Measure each backend the device class may run, within the budget. The text model is unloaded
  * first and the measuring runs under the residency lock, so no other load can overlap it.
  */
@@ -129,11 +147,8 @@ async function benchmarkBackends(
     const results: BackendBenchResult[] = [];
     for (const backend of backends) {
       const remaining = deadline - Date.now();
-      if (signal?.aborted || remaining <= 0) {
-        results.push({ backend, tokensPerSecond: null });
-        continue;
-      }
-      const result = await benchOne(modelPath, backend, fileType, remaining, signal);
+      if (signal?.aborted || remaining <= 0) break;
+      const result = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, remaining, signal));
       const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, answered ${JSON.stringify(result.answer)}`;
       logger.log(`[SPEED] ${backend}: ${measured}`);
       results.push(result);
@@ -239,13 +254,18 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
   if (opts.modelPath && row.benchBackends.length > 1) {
-    const results = await benchmarkBackends(opts.modelPath, row.benchBackends, opts.signal);
+    // A chip this build closed on is left out, so the run can finish; the next update tries it again.
+    const build = appBuildLabel();
+    const closedApp = Object.fromEntries(Object.entries(useAppStore.getState().closedAppBackends).filter(([, on]) => on === build));
+    const results = await benchmarkBackends(opts.modelPath, row.benchBackends.filter(id => !(id in closedApp)), opts.signal);
     if (opts.signal?.aborted) return { backend: row.defaultBackend, applied: false, placements: [] };
     benched = fastestBenchedBackend(results, row.defaultBackend);
     const { wrongAnswerBackends, setSpeedBenchmark } = useAppStore.getState();
     // A chip this run got no answer from keeps the verdict it had.
     const unanswered = wrongAnswerBackends.filter(id => !results.some(r => r.backend === id && r.answer !== undefined));
-    setSpeedBenchmark(benched as InferenceBackend, [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])]);
+    const wrong = [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])];
+    const unmeasured = (unmeasuredBenchedBackends(results) as InferenceBackend[]).filter(id => !wrong.includes(id));
+    setSpeedBenchmark({ fastest: benched as InferenceBackend, wrong, unmeasured, closedApp });
   }
   const plan = planMobileFastestSettings({
     device,

@@ -323,7 +323,16 @@ export interface AppState extends ProAccessSlice {
   speedBenchmarkBackend: InferenceBackend | null;
   /** The chips that answered it wrongly where the CPU was right: the picker does not let them be chosen. */
   wrongAnswerBackends: InferenceBackend[];
-  setSpeedBenchmark: (fastest: InferenceBackend, wrong: InferenceBackend[]) => void;
+  /** The chips the last run could not measure (would not load, stopped, or ran out of time). They can be chosen. */
+  unmeasuredBackends: InferenceBackend[];
+  /** The chip being measured right now. Still saved at launch: the app closed on it (see migratePersistedState). */
+  measuringBackend: { backend: InferenceBackend; build: string } | null;
+  /** The chips the app closed on while measuring, with the app build it happened in. That build does not measure them again. */
+  closedAppBackends: Partial<Record<InferenceBackend, string>>;
+  setMeasuringBackend: (measuring: { backend: InferenceBackend; build: string } | null) => void;
+  setSpeedBenchmark: (result: {
+    fastest: InferenceBackend; wrong: InferenceBackend[]; unmeasured: InferenceBackend[]; closedApp: Partial<Record<InferenceBackend, string>>;
+  }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
   /** The Boost promo version the person closed; a newer version shows the promo once more. */
@@ -713,7 +722,12 @@ export const useAppStore = create<AppState>()(
       hasEngagedSharePrompt: false,
       speedBenchmarkBackend: null,
       wrongAnswerBackends: [],
-      setSpeedBenchmark: (fastest, wrong) => set({ speedBenchmarkBackend: fastest, wrongAnswerBackends: wrong }),
+      unmeasuredBackends: [],
+      measuringBackend: null,
+      closedAppBackends: {},
+      setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
+      setSpeedBenchmark: ({ fastest, wrong, unmeasured, closedApp }) =>
+        set({ speedBenchmarkBackend: fastest, wrongAnswerBackends: wrong, unmeasuredBackends: unmeasured, closedAppBackends: closedApp }),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
@@ -738,6 +752,9 @@ export const useAppStore = create<AppState>()(
   ),
 );
 appStorage.attach(useAppStore);
+
+/** Settles once every change made so far is on disk: for a note that has to outlive the app being killed. */
+export const waitForAppStateSaved = (): Promise<void> => appStorage.waitForWrites();
 
 function persistedAppState(state: AppState) {
   return {
@@ -766,6 +783,9 @@ function persistedAppState(state: AppState) {
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
     wrongAnswerBackends: state.wrongAnswerBackends,
+    unmeasuredBackends: state.unmeasuredBackends,
+    measuringBackend: state.measuringBackend,
+    closedAppBackends: state.closedAppBackends,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
     proDeviceAdmission: state.proDeviceAdmission,

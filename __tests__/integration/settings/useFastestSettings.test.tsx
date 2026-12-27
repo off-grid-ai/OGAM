@@ -12,9 +12,12 @@
  *  - A backend that fails, or that silently runs on the CPU, does not win: the phone stays on the CPU.
  *  - A chip that answers a simple question wrongly does not win, however fast, and cannot be chosen until a
  *    later run gets the right answer from it.
+ *  - A chip that could not be measured is named as that, never as wrong, and can still be chosen.
+ *  - A chip that closes the app while it is measured is remembered: after reopening, the app says so and the
+ *    next run leaves that chip out and finishes. A newer build of the app measures it again.
  *  - Cancel stops the run and changes nothing.
  */
-import { setupChatScreen } from '../../harness/chatHarness';
+import { closeApp, setupChatScreen } from '../../harness/chatHarness';
 import { GB, MB } from '../../harness/nativeBoundary';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
@@ -34,8 +37,9 @@ const CPU_DESC = /Always works, at a steady speed\./;
 type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
 
 /** A Snapdragon 8 Gen 3 phone (12 GB) with a model picked on Home. */
-function npuPhone() {
+function npuPhone(launch: { relaunched?: boolean } = {}) {
   return setupChatScreen({ navigation: 'real',
+    ...launch,
     engine: 'llama',
     deferInitialLoad: true,
     deviceHardware: 'qcom',
@@ -52,6 +56,13 @@ async function openModelSettingsAdvanced(h: Harness) {
   h.rtl.fireEvent.press(screen.getByTestId('model-settings-tab-general'));
   expect(screen.getByTestId('fastest-settings-button')).toBeTruthy();
   return screen;
+}
+
+/** Tap Measure and apply and wait for the run to end. */
+async function measure(h: Harness, screen: Awaited<ReturnType<typeof openModelSettingsAdvanced>>) {
+  h.rtl.fireEvent.press(screen.getByTestId('fastest-settings-button'));
+  await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-cancel')).not.toBeNull());
+  await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-button')).not.toBeNull(), { timeout: 8000 });
 }
 
 describe('Use fastest settings', () => {
@@ -110,22 +121,67 @@ describe('Use fastest settings', () => {
     llama.scriptBench({ cpu: 9, htp: 'fail', opencl: 40 });
     llama.scriptBenchAnswers({ opencl: ' </function> </map>' });
     const screen = await openModelSettingsAdvanced(h);
-    const measure = async () => {
-      h.rtl.fireEvent.press(screen.getByTestId('fastest-settings-button'));
-      await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-cancel')).not.toBeNull());
-      await h.rtl.waitFor(() => expect(screen.queryByTestId('fastest-settings-button')).not.toBeNull(), { timeout: 8000 });
-    };
-
-    await measure();
+    await measure(h, screen);
     expect(screen.queryByText(CPU_DESC)).not.toBeNull();
     expect(screen.getByText(/The GPU answered wrongly when this phone was measured/)).toBeTruthy();
     h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
     expect(screen.queryByText('GPU layers')).toBeNull();
 
     llama.scriptBenchAnswers({});
-    await measure();
+    await measure(h, screen);
     expect(screen.queryByText('GPU layers')).not.toBeNull();
     expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
+  });
+
+  it('a chip that could not be measured is not called wrong, and can still be chosen', async () => {
+    const h = await npuPhone();
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 'fail' });
+    h.boundary.llama!.scriptBenchAnswers({ htp: ' AI is reshaping the world' });
+    const screen = await openModelSettingsAdvanced(h);
+    await measure(h, screen);
+
+    expect(screen.queryByText(CPU_DESC)).not.toBeNull();
+    expect(screen.getByTestId('backend-unmeasured')).toHaveTextContent(/^The GPU stopped while being measured/);
+    expect(screen.getByTestId('backend-wrong-answers')).toHaveTextContent(/^The NPU \(Beta\) answered wrongly/);
+    h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
+    await h.rtl.waitFor(() => expect(screen.queryByText('GPU layers')).not.toBeNull());
+
+    // Measured fine the next time: the note goes.
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 14 });
+    await measure(h, screen);
+    expect(screen.queryByTestId('backend-unmeasured')).toBeNull();
+  });
+
+  it('a chip that closes the app while it is measured is left out of the next run, until the app is updated', async () => {
+    const storageModule = require('@react-native-async-storage/async-storage');
+    const storage = storageModule.default ?? storageModule;
+    const h = await npuPhone();
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 7, opencl: 'hang' });
+    const screen = await openModelSettingsAdvanced(h);
+    h.rtl.fireEvent.press(screen.getByTestId('fastest-settings-button'));
+    await h.rtl.waitFor(() => expect(h.boundary.llama!.calls.bench).toHaveLength(3), { timeout: 8000 });
+    // The system kills the app here: nothing after this moment reaches the disk.
+    const onDisk = await storage.multiGet(await storage.getAllKeys());
+    await h.rtl.act(async () => { h.boundary.llama!.releaseBench(); });
+    await closeApp();
+    await storage.clear();
+    await storage.multiSet(onDisk);
+
+    const again = await npuPhone({ relaunched: true });
+    again.boundary.llama!.scriptBench({ cpu: 9, htp: 7, opencl: 40 });
+    const reopened = await openModelSettingsAdvanced(again);
+    expect(reopened.getByTestId('backend-closed-app')).toHaveTextContent(/^The app closed while the GPU was being measured/);
+    await measure(again, reopened);
+    expect(again.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp']);
+    expect(reopened.queryByText(CPU_DESC)).not.toBeNull();
+    expect(reopened.getByTestId('backend-closed-app')).toBeTruthy();
+
+    // The app is updated: the GPU is measured again, and wins.
+    require('react-native-device-info').getBuildNumber.mockReturnValue('999999');
+    await measure(again, reopened);
+    expect(again.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'cpu', 'htp', 'opencl']);
+    expect(reopened.queryByText('GPU layers')).not.toBeNull();
+    expect(reopened.queryByTestId('backend-closed-app')).toBeNull();
   });
 
   it('a phone under 6 GB goes to the CPU without measuring anything', async () => {

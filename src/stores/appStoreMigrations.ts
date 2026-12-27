@@ -95,6 +95,12 @@ export function migratePersistedState<TState>(
       merged.featureSwitchStamps = { ...merged.featureSwitchStamps, [id]: { on: false, at: 0 } };
     }
   }
+  // A chip still marked as being measured when the app starts is one the app closed on.
+  const measuring = persistedState?.measuringBackend;
+  if (measuring) {
+    merged.closedAppBackends = { ...merged.closedAppBackends, [measuring.backend]: measuring.build };
+    merged.measuringBackend = null;
+  }
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;
   delete merged.imageModelDownloading;

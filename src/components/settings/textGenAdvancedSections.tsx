@@ -58,7 +58,7 @@ const HTP_BACKEND: BackendOption = {
 
 export const BackendSelector: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
-  const { settings, updateSettings, wrongAnswerBackends } = useAppStore();
+  const { settings, updateSettings, wrongAnswerBackends, unmeasuredBackends, closedAppBackends } = useAppStore();
   const { gpuLayersEffective } = useTextGenerationAdvanced();
   const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
 
@@ -78,6 +78,8 @@ export const BackendSelector: React.FC = () => {
     ? IOS_BACKENDS
     : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === current);
   const wrong = backends.filter(b => wrongAnswerBackends.includes(b.id));
+  const unmeasured = backends.filter(b => unmeasuredBackends.includes(b.id));
+  const closedApp = backends.filter(b => b.id in closedAppBackends);
   const showLayers = current !== INFERENCE_BACKENDS.CPU;
   const layersLabel = current === INFERENCE_BACKENDS.HTP
     ? 'NPU layers'
@@ -96,6 +98,16 @@ export const BackendSelector: React.FC = () => {
       {wrong.length > 0 && (
         <Text style={styles.warning} testID="backend-wrong-answers">
           {`The ${wrong.map(b => b.label).join(' and ')} answered wrongly when this phone was measured. Measure again to give it another try.`}
+        </Text>
+      )}
+      {unmeasured.length > 0 && (
+        <Text style={styles.warning} testID="backend-unmeasured">
+          {`The ${unmeasured.map(b => b.label).join(' and ')} stopped while being measured, so it was left out. Measure again to give it another try.`}
+        </Text>
+      )}
+      {closedApp.length > 0 && (
+        <Text style={styles.warning} testID="backend-closed-app">
+          {`The app closed while the ${closedApp.map(b => b.label).join(' and ')} was being measured. Measuring leaves it out until the next app update.`}
         </Text>
       )}
       {showLayers && (
