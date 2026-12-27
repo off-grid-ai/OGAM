@@ -4,7 +4,12 @@
 // reranker (services/reranker.ts) answers only the Gateway.
 
 import type { EmbedPort } from '@offgrid/rag/documents';
-import { embeddingService } from '../rag/embedding';
+import { EMBEDDING_MODEL_FILENAME, embeddingService } from '../rag/embedding';
+import { NPU_SEARCH_MODEL } from '../huggingFaceModelBrowser';
+
+/** The built-in model and its copy for the AI chip: one scale, measured on both (DocumentTurnService). */
+const MINILM_L6 = new Set<string>([EMBEDDING_MODEL_FILENAME, NPU_SEARCH_MODEL.id]);
+const MINILM_L6_ANSWERS_FROM = 0.4;
 
 function normalise(vector: number[]): number[] {
   let norm = 0;
@@ -20,6 +25,9 @@ async function ready(): Promise<void> {
 export const documentEmbedder: EmbedPort = {
   get embedder() {
     return embeddingService.getModelId();
+  },
+  get answersFrom() {
+    return MINILM_L6.has(embeddingService.getModelId()) ? MINILM_L6_ANSWERS_FROM : undefined;
   },
   async embedPassages(texts) {
     await ready();

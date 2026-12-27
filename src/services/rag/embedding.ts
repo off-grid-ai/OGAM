@@ -14,7 +14,7 @@ import { useRemoteServerStore } from '../../stores/remoteServerStore';
 import { cosine } from '../../utils/cosine';
 import { isNpuSearchModel, openOnNpu, type NpuSearchModel } from '../onnxSearch';
 
-const EMBEDDING_MODEL_FILENAME = 'all-MiniLM-L6-v2-Q8_0.gguf';
+export const EMBEDDING_MODEL_FILENAME = 'all-MiniLM-L6-v2-Q8_0.gguf';
 const EMBEDDING_DIMENSION = 384;
 const EMBEDDING_CTX_SIZE = 512;
 /**

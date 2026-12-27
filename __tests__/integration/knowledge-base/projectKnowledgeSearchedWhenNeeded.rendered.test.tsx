@@ -32,7 +32,8 @@ const PAGE_THREE = 'Zenland exports smoked herring, wool and wind power to its n
 
 describe('project knowledge in a project chat', () => {
   it('is left out of an unrelated question, and a question it answers cites the page that opens at that page', async () => {
-    const app = await launchProjectChatApp();
+    // The search model tells the two countries apart, as MiniLM does (0.34 for France against Zenland's capital).
+    const app = await launchProjectChatApp({ topics: [['france'], ['zenland', 'quixotic']] });
     const { view, rtl, engine } = app;
     engine.seedPdf(PDF_PATH, [PAGE_ONE, PAGE_TWO, PAGE_THREE]);
 
