@@ -5,6 +5,7 @@ import { liteRTService } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
+import { parseParamCount } from '@offgrid/models';
 import logger from '../utils/logger';
 import { parseModelOutput } from '../utils/messageContent';
 
@@ -139,6 +140,17 @@ export async function prepareActiveConversation(conversationId: string): Promise
 export function invalidateActiveConversation(): void {
   const engine = getActiveEngineService();
   (engine as { invalidateConversation?: () => void } | null)?.invalidateConversation?.();
+}
+
+const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
+
+/** The loaded local model has about 1.5B parameters or fewer. False when its size is not known. */
+export function isTinyLocalModelLoaded(): boolean {
+  const path = liteRTService.isModelLoaded() ? liteRTService.getLoadedModelPath() : llmService.getLoadedModelPath();
+  // The engine's own count first: a file name need not carry one (MiniCPM-V-4_6-Q4_K_M, OGAM #366).
+  const counted = liteRTService.isModelLoaded() ? null : llmService.getLoadedParamsBillions();
+  const params = counted ?? parseParamCount(path?.split('/').pop() ?? '');
+  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS;
 }
 
 /**

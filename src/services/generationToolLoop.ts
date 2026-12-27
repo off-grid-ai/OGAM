@@ -20,7 +20,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
-import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, summarizeWithActiveEngine } from './engines';
+import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
 import {
@@ -42,21 +42,15 @@ import {
   toolLimitFinalAnswerInstruction,
   toolPromptChars,
   toolResultCharBudget,
-  parseParamCount,
 } from '@offgrid/models';
 import type { ToolCallRecord } from '@offgrid/models';
 /** Tool calls for a tiny on-device model. It rarely stops by itself: on a phone, Llama 3.2 1B searched for
  *  over ten minutes on "what is a llama". The setting is a maximum and syncs between devices, so a high one
  *  picked for a large model does not raise this; a lower one still applies. */
 const TINY_MODEL_MAX_TOOL_CALLS = 4;
-const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
 const currentMaxToolSteps = (remote = false): number => {
   const limit = normalizeMaxToolCalls(useAppStore.getState().settings.maxToolCalls);
-  if (remote) return limit;
-  // The engine's own count first: a file name need not carry one (MiniCPM-V-4_6-Q4_K_M, OGAM #366).
-  const file = llmService.getLoadedModelPath()?.split('/').pop();
-  const params = llmService.getLoadedParamsBillions() ?? (file ? parseParamCount(file) : null);
-  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS ? Math.min(limit, TINY_MODEL_MAX_TOOL_CALLS) : limit;
+  return !remote && isTinyLocalModelLoaded() ? Math.min(limit, TINY_MODEL_MAX_TOOL_CALLS) : limit;
 };
 // On-device: above this many tools, run a fast routing pass to pick the relevant ones
 // before generating (small models can't fit many schemas in context). Tunable.
