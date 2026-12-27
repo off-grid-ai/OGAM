@@ -49,6 +49,12 @@ export interface ResidentSpec {
    * other model is unloaded and it loads mapped. Only the shared fit rule's "Too big" refuses it.
    */
   prefersCopy?: boolean;
+  /**
+   * The model needs the app to itself: every other model is unloaded before it loads, and with
+   * nothing else resident it is admitted with the single-model margin. A phone video clip is one: its
+   * peak is about 5 GB of the iPhone's 6 GB limit, so it never fits beside a chat model.
+   */
+  runsAlone?: boolean;
   /** A prefersCopy model that loads mapped from the start (it died loading as a copy before): it is
    *  still never refused on the budget, but no room is made for a copy. */
   startsMapped?: boolean;

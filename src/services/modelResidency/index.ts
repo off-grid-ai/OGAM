@@ -219,7 +219,12 @@ class ModelResidencyManager {
       dirtyPressure: hasDirtyPressure(residents, spec),
       residentMB: residents.reduce((sum, r) => sum + r.sizeMB, 0),
       availableMB: hardwareService.getAvailableMemoryGB() * 1024,
-      headroomMB: dirtyHeadroomMB(hardwareService.getTotalMemoryGB() * 1024, this.loadPolicy, Platform.OS),
+      // A model that runs alone has nothing beside it to grow, so it keeps the single-model margin.
+      headroomMB: dirtyHeadroomMB(
+        hardwareService.getTotalMemoryGB() * 1024,
+        spec.runsAlone ? 'aggressive' : this.loadPolicy,
+        Platform.OS,
+      ),
     });
   }
 
@@ -312,7 +317,7 @@ class ModelResidencyManager {
     // Conservative = ONE model at a time (evict everything else). Override ("Load Anyway")
     // also evicts everything to free maximum RAM. Aggressive is NOT single-model — it
     // co-resides like balanced, just with a larger RAM budget.
-    const singleModel = this.loadPolicy === 'conservative' || override;
+    const singleModel = this.loadPolicy === 'conservative' || override || !!spec.runsAlone;
     const plan = this.planFor(spec, residents, budgetMB, singleModel);
     // [MEM-SM] trace (kept forever): the exact numbers behind every fit decision.
     // budgetForSpec already folds in the live os_proc budget under dirty pressure, so

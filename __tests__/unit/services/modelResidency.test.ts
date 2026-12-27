@@ -1198,3 +1198,54 @@ describe('ModelResidencyManager', () => {
     });
   });
 });
+
+describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () => {
+  // Measured there: the clip's text-encoder stage took the app 4.84 GB over its own footprint, and the
+  // process limit is about 6 GB. With Gemma 4 E2B loaded (counted as 4317 MB) only 2894 MB was free.
+  const clip = { key: 'video', type: 'video' as const, sizeMB: 4964, dirtyMemory: true, runsAlone: true, canEvict: () => false };
+  let boundary: NativeBoundary;
+  let manager: Manager;
+  let hardware: Hardware;
+
+  async function freeMB(availMB: number) {
+    boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: availMB * 1048576 });
+    await hardware.refreshMemoryInfo();
+  }
+
+  beforeEach(async () => {
+    boundary = installNativeBoundary({ ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
+    ({ modelResidencyManager: manager } = require('../../../src/services/modelResidency'));
+    ({ hardwareService: hardware } = require('../../../src/services/hardware'));
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+  });
+
+  it('unloads the chat model before the clip loads', async () => {
+    await freeMB(2894);
+    let chatUnloaded = false;
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => {
+      chatUnloaded = true;
+      await freeMB(4600);
+    }, 1);
+
+    const { fits, evicted } = await manager.makeRoomFor(clip);
+
+    expect(fits).toBe(true);
+    expect(evicted).toEqual(['text']);
+    expect(chatUnloaded).toBe(true);
+  });
+
+  it('is admitted with nothing else loaded, where it ran with 700 MB to spare', async () => {
+    await freeMB(5562);
+    const { fits } = await manager.makeRoomFor(clip);
+    expect(fits).toBe(true);
+  });
+
+  it('is refused when the phone cannot spare its peak', async () => {
+    await freeMB(3000);
+    const { fits, budgetMB } = await manager.makeRoomFor(clip);
+    expect(fits).toBe(false);
+    expect(budgetMB).toBeLessThan(clip.sizeMB);
+  });
+});
