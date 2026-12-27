@@ -83,7 +83,7 @@ import {
   type TurnDocuments,
 } from '../../services/documents/chatTurn';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
-import { shownMessages } from '../../utils/chatThread';
+import { modelHistory, shownMessages } from '../../utils/chatThread';
 import {
   hasSearchableKnowledge,
   toolsForTurn,
@@ -280,9 +280,7 @@ function buildMessagesForContext(
     .getState()
     .conversations.find(c => c.id === conversationId);
   // The shown thread: each turn's chosen version, never the versions beside it.
-  const allMessages = shownMessages(conversation?.messages || []).filter(
-    m => !m.isSystemInfo,
-  );
+  const allMessages = modelHistory(shownMessages(conversation?.messages || []));
   const { prefix, filtered } = applyCompactionPrefix(
     conversation,
     systemPrompt,
@@ -1685,9 +1683,7 @@ export async function regenerateResponseFn(
   const conversation = useChatStore
     .getState()
     .conversations.find(c => c.id === targetConversationId);
-  const messages = shownMessages(conversation?.messages || []).filter(
-    (m: Message) => !m.isSystemInfo,
-  );
+  const messages = modelHistory(shownMessages(conversation?.messages || []));
   const messagesUpToUser = messages
     .slice(0, messages.findIndex((m: Message) => m.id === userMessage.id) + 1)
     .map(m => (m.id === userMessage.id ? { ...m, content: messageText } : m));

@@ -36,6 +36,28 @@ export function shownMessages(messages: readonly Message[], until?: string): Mes
   });
 }
 
+/** What the chat model reads in place of a reply the app's video or image model made. */
+export const MADE_VIDEO_NOTE =
+  "[App note: the app's video model made a clip for the request above. You cannot make videos; the person turns on Video to make one.]";
+export const MADE_IMAGE_NOTE = "[App note: the app's image model made an image for the request above.]";
+
+/**
+ * The shown thread as the chat model reads it: without device notices, and with a reply the app's
+ * video or image model made written as a note of what happened, not as an answer the model gave.
+ * Reading 'Generated video for: "…"' as its own earlier reply, Gemma 4 E2B answered the same prompt
+ * with that line while Video was off, and no clip was made (iPhone 17 Pro Max, 27 Dec 2026).
+ */
+export function modelHistory(messages: readonly Message[]): Message[] {
+  return messages
+    .filter(message => !message.isSystemInfo)
+    .map(message => {
+      if (message.role !== 'assistant') return message;
+      const made = message.attachments?.find(item => item.type === 'video' || item.type === 'image');
+      if (!made) return message;
+      return { ...message, content: made.type === 'video' ? MADE_VIDEO_NOTE : MADE_IMAGE_NOTE };
+    });
+}
+
 /** What a message appended at the end stores: its parent, only once the chat has versions. */
 export function appendPlaceFor(messages: readonly Message[]): { parent?: string } {
   return appendPlace(threadRows(messages));
