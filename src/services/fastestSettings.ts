@@ -106,7 +106,7 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
       Math.max(1, deadline - Date.now()),
       signal,
     );
-    return { backend, tokensPerSecond: result.speedTg, answer: reply.text };
+    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond: reply.timings?.prompt_per_second ?? null, answer: reply.text };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
     // A load still in flight after the deadline is released when it lands.
@@ -152,7 +152,7 @@ async function benchmarkBackends(
       const remaining = deadline - Date.now();
       if (signal?.aborted || remaining <= 0) break;
       const result = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, remaining, signal));
-      const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, answered ${JSON.stringify(result.answer)}`;
+      const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, read ${result.readTokensPerSecond?.toFixed(0) ?? '?'} tok/s, answered ${JSON.stringify(result.answer)}`;
       logger.log(`[SPEED] ${backend}: ${measured}`);
       results.push(result);
     }

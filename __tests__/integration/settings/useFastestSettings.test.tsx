@@ -12,6 +12,7 @@
  *  - A backend that fails, or that silently runs on the CPU, does not win: the phone stays on the CPU.
  *  - A chip that answers a simple question wrongly does not win, however fast, and cannot be chosen until a
  *    later run gets the right answer from it.
+ *  - A chip that starts its answer sooner wins over one that only writes a little faster.
  *  - A chip that could not be measured is named as that, never as wrong, and can still be chosen.
  *  - A chip that closes the app while it is measured is remembered: after reopening, the app says so and the
  *    next run leaves that chip out and finishes. A newer build of the app measures it again.
@@ -131,6 +132,16 @@ describe('Use fastest settings', () => {
     await measure(h, screen);
     expect(screen.queryByText('GPU layers')).not.toBeNull();
     expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
+  });
+
+  it('picks the GPU that starts its answer sooner over a CPU that writes a little faster', async () => {
+    const h = await npuPhone();
+    h.boundary.llama!.scriptBench({ cpu: 45.2, htp: 'fail', opencl: 44.8 });
+    h.boundary.llama!.scriptBenchReads({ cpu: 330, opencl: 500 });
+    const screen = await openModelSettingsAdvanced(h);
+    await measure(h, screen);
+    expect(screen.queryByText('GPU layers')).not.toBeNull();
+    expect(screen.queryByText(CPU_DESC)).toBeNull();
   });
 
   it('a chip that could not be measured is not called wrong, and can still be chosen', async () => {
