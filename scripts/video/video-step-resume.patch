@@ -1,0 +1,359 @@
+diff --git a/include/stable-diffusion.h b/include/stable-diffusion.h
+index 80b9a7a..df21103 100644
+--- a/include/stable-diffusion.h
++++ b/include/stable-diffusion.h
+@@ -544,6 +544,14 @@ SD_API void sd_set_preview_callback(sd_preview_cb_t cb, enum preview_t mode, int
+ // Both fields are zero before sampling starts.
+ SD_API sd_preview_info_t sd_get_preview_info();
+ SD_API void sd_set_backend_eval_callback(sd_graph_eval_callback_t cb, void* data);
++// Resume a video from its last finished denoise step. With a directory set, generate_video saves the
++// prompt's encoding once and, at the start of each denoise step, the latent; a later generate_video
++// with the same request and directory loads them, skips the text encoder and samples on from the
++// saved step. Only a clip that can be resumed exactly is saved: one sampling pass, Euler, no step
++// cache, no start image, no latent upscale. nullptr or "" turns it off. Set only while idle.
++SD_API void sd_set_video_checkpoint_dir(const char* dir);
++// The step a checkpoint in dir was saved at (the number of finished steps), or -1 when it has none.
++SD_API int sd_video_checkpoint_step(const char* dir);
+ SD_API int32_t sd_get_num_physical_cores();
+ SD_API const char* sd_get_system_info();
+ SD_API bool sd_ctx_supports_image_generation(const sd_ctx_t* sd_ctx);
+diff --git a/src/core/util.cpp b/src/core/util.cpp
+index 1f2707c..565419f 100644
+--- a/src/core/util.cpp
++++ b/src/core/util.cpp
+@@ -634,11 +634,14 @@ static void print_progress_line(int step, int steps, const std::string& speed_te
+ static int show_eta      = -1;  // -1 - estimate duration, 0 - hide, 1 - show
+ static float passed_time = 0.f;
+ 
++// Steps a resumed video finished before it stopped: its sampling progress counts on from them.
++int sd_sampling_progress_offset = 0;
++
+ void pretty_progress(int step, int steps, float time) {
+     // Video decode has its own section callback; keep it out of sampling progress.
+     if (sd_video_decode_active && sd_decode_progress_cb) return;
+     if (sd_progress_cb) {
+-        sd_progress_cb(step, steps, time, sd_progress_cb_data);
++        sd_progress_cb(step + sd_sampling_progress_offset, steps + sd_sampling_progress_offset, time, sd_progress_cb_data);
+         return;
+     }
+     if (step == 0) {
+diff --git a/src/core/util.h b/src/core/util.h
+index 2995514..3e3c5b5 100644
+--- a/src/core/util.h
++++ b/src/core/util.h
+@@ -85,6 +85,7 @@ bool parse_strict_int(const std::string& text, int& value);
+ bool parse_strict_bool(const std::string& text, bool& value);
+ 
+ void pretty_progress(int step, int steps, float time);
++extern int sd_sampling_progress_offset;
+ void pretty_bytes_progress(int step, int steps, uint64_t bytes_processed, float elapsed_seconds);
+ 
+ void log_printf(sd_log_level_t level, const char* file, int line, const char* format, ...);
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index c5bada8..5ffad45 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2348,6 +2348,8 @@ void StableDiffusionGGML::compute_sample_controls(const sd::Tensor<float>& contr
+     *controls = std::move(*control_result);
+ }
+ 
++std::function<void(const sd::Tensor<float>&, int)> sd_sample_step_hook;
++
+ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionModelRunner>& work_diffusion_model,
+                                               bool inverse_noise_scaling,
+                                               const sd::Tensor<float>& init_latent,
+@@ -2488,6 +2490,10 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+     sd::Tensor<float> denoised                    = x_t;
+ 
+     auto denoise = [&](const sd::Tensor<float>& x, float sigma, int step) -> sd::guidance::GuiderOutput {
++        // Saved before the stop check: a clip stopped right after a step keeps that step.
++        if (step > 0 && sd_sample_step_hook) {
++            sd_sample_step_hook(x, step - 1);
++        }
+         if (get_cancel_flag() == SD_CANCEL_ALL) {
+             LOG_VERBOSE("cancelling generation");
+             return {};
+diff --git a/src/pipeline/diffusion_engine.h b/src/pipeline/diffusion_engine.h
+index d2a05e0..32e68fc 100644
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -46,6 +46,10 @@ static inline bool sd_version_supports_ref_latent_img_cfg(SDVersion version) {
+            sd_version_is_boogu_image(version);
+ }
+ 
++// Called at the start of each denoise step with the sampler's state and the number of steps it has
++// finished, while set (generate_video sets it to save a video's checkpoint).
++extern std::function<void(const sd::Tensor<float>&, int)> sd_sample_step_hook;
++
+ class StableDiffusionGGML {
+ public:
+     SDBackendManager backend_manager;
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+index 9e28eeb..06f18a5 100644
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -3,7 +3,10 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
+ #include <cstdlib>
++#include <mutex>
++#include <sstream>
+ #include <optional>
+ #include <utility>
+ 
+@@ -1819,6 +1822,136 @@ namespace sd::pipeline {
+         return ok;
+     }
+ 
++
++// Off Grid: a video resumes from its last finished denoise step (sd_set_video_checkpoint_dir).
++namespace video_checkpoint {
++    static std::mutex directory_mutex;
++    static std::string directory;
++    static constexpr uint32_t MAGIC   = 0x4b56474f;  // "OGVK"
++    static constexpr uint32_t VERSION = 1;
++
++    static std::string current_directory() {
++        std::lock_guard<std::mutex> lock(directory_mutex);
++        return directory;
++    }
++
++    static bool write_u32(FILE* f, uint32_t v) { return fwrite(&v, sizeof(v), 1, f) == 1; }
++    static bool read_u32(FILE* f, uint32_t* v) { return fread(v, sizeof(*v), 1, f) == 1; }
++
++    static bool write_string(FILE* f, const std::string& text) {
++        uint64_t n = text.size();
++        return fwrite(&n, sizeof(n), 1, f) == 1 && (n == 0 || fwrite(text.data(), 1, n, f) == n);
++    }
++    static bool read_string(FILE* f, std::string* text) {
++        uint64_t n = 0;
++        if (fread(&n, sizeof(n), 1, f) != 1 || n > (1u << 20)) return false;
++        text->assign(n, '\0');
++        return n == 0 || fread(text->data(), 1, n, f) == n;
++    }
++
++    static bool write_tensor(FILE* f, const sd::Tensor<float>& t) {
++        const auto& shape = t.shape();
++        if (!write_u32(f, static_cast<uint32_t>(shape.size()))) return false;
++        for (int64_t d : shape)
++            if (fwrite(&d, sizeof(d), 1, f) != 1) return false;
++        uint64_t n = t.values().size();
++        return fwrite(&n, sizeof(n), 1, f) == 1 && (n == 0 || fwrite(t.data(), sizeof(float), n, f) == n);
++    }
++    static bool read_tensor(FILE* f, sd::Tensor<float>* t) {
++        uint32_t dims = 0;
++        if (!read_u32(f, &dims) || dims > 8) return false;
++        std::vector<int64_t> shape(dims);
++        uint64_t expected = dims == 0 ? 0 : 1;
++        for (auto& d : shape) {
++            if (fread(&d, sizeof(d), 1, f) != 1 || d < 0) return false;
++            expected *= static_cast<uint64_t>(d);
++        }
++        uint64_t n = 0;
++        if (fread(&n, sizeof(n), 1, f) != 1 || n != expected) return false;
++        if (n == 0) {
++            *t = sd::Tensor<float>();
++            return true;
++        }
++        std::vector<float> values(n);
++        if (fread(values.data(), sizeof(float), n, f) != n) return false;
++        *t = sd::Tensor<float>(shape, std::move(values));
++        return true;
++    }
++
++    static bool open_header(FILE* f, const std::string& key) {
++        uint32_t magic = 0, version = 0;
++        std::string saved;
++        return read_u32(f, &magic) && magic == MAGIC && read_u32(f, &version) && version == VERSION &&
++               read_string(f, &saved) && saved == key;
++    }
++
++    // Only the text encoder's output is saved; a condition with anything else is not resumable.
++    static bool only_crossattn(const SDCondition& c) {
++        return c.c_vector.empty() && c.c_concat.empty() && c.c_t5_ids.empty() && c.c_t5_weights.empty() &&
++               c.c_input_ids.empty() && c.c_position_ids.empty() && c.c_token_types.empty() &&
++               c.c_vinput_mask.empty() && c.c_image_embeds.empty() && c.c_ref_images.empty() &&
++               c.c_ref_audios.empty() && c.c_reference_blocks.empty();
++    }
++
++    static std::string embeds_path(const std::string& dir) { return dir + "/embeds.bin"; }
++    static std::string latent_path(const std::string& dir) { return dir + "/latent.bin"; }
++
++    static bool save_embeds(const std::string& dir, const std::string& key, const ImageGenerationEmbeds& e) {
++        const std::string path = embeds_path(dir), partial = path + ".partial";
++        FILE* f = fopen(partial.c_str(), "wb");
++        if (!f) return false;
++        bool ok = write_u32(f, MAGIC) && write_u32(f, VERSION) && write_string(f, key) &&
++                  write_tensor(f, e.cond.c_crossattn) && write_tensor(f, e.uncond.c_crossattn) &&
++                  write_tensor(f, e.img_uncond.c_crossattn);
++        ok = fclose(f) == 0 && ok;
++        return ok && std::rename(partial.c_str(), path.c_str()) == 0;
++    }
++
++    static void save_latent(const std::string& dir, const std::string& key, int step, const sd::Tensor<float>& x) {
++        const std::string path = latent_path(dir), partial = path + ".partial";
++        FILE* f = fopen(partial.c_str(), "wb");
++        if (!f) return;
++        bool ok = write_u32(f, MAGIC) && write_u32(f, VERSION) && write_string(f, key) &&
++                  write_u32(f, static_cast<uint32_t>(step)) && write_tensor(f, x);
++        ok = fclose(f) == 0 && ok;
++        // The rename is atomic: a stop mid-write keeps the step saved before.
++        if (ok) std::rename(partial.c_str(), path.c_str());
++    }
++
++    // The step to resume from, with the saved encoding and latent; -1 when nothing matches this request.
++    static int load(const std::string& dir, const std::string& key, ImageGenerationEmbeds* e, sd::Tensor<float>* x) {
++        FILE* f = fopen(embeds_path(dir).c_str(), "rb");
++        if (!f) return -1;
++        bool ok = open_header(f, key) && read_tensor(f, &e->cond.c_crossattn) &&
++                  read_tensor(f, &e->uncond.c_crossattn) && read_tensor(f, &e->img_uncond.c_crossattn);
++        fclose(f);
++        if (!ok || e->cond.c_crossattn.empty()) return -1;
++        f = fopen(latent_path(dir).c_str(), "rb");
++        if (!f) return -1;
++        uint32_t step = 0;
++        ok = open_header(f, key) && read_u32(f, &step) && read_tensor(f, x);
++        fclose(f);
++        return ok && !x->empty() ? static_cast<int>(step) : -1;
++    }
++
++    // Everything that decides the sampled latent, so a checkpoint is never resumed into another clip.
++    static std::string request_key(const sd_vid_gen_params_t* p, const std::vector<float>& sigmas, int W, int H, int T) {
++        std::ostringstream key;
++        key << W << "x" << H << "x" << T << " seed " << p->seed << " guidance " << p->sample_params.guidance.txt_cfg
++            << " prompt " << (p->prompt ? p->prompt : "") << " negative " << (p->negative_prompt ? p->negative_prompt : "")
++            << " sigmas";
++        for (float s : sigmas) key << " " << s;
++        return key.str();
++    }
++
++    struct HookReset {
++        ~HookReset() {
++            sd_sample_step_hook         = nullptr;
++            sd_sampling_progress_offset = 0;
++        }
++    };
++}  // namespace video_checkpoint
++
+     bool generate_video(StableDiffusionGGML* sd,
+                         const sd_vid_gen_params_t* sd_vid_gen_params,
+                         sd_image_t** frames_out,
+@@ -1915,15 +2048,47 @@ namespace sd::pipeline {
+         }
+         ImageGenerationLatents latents = std::move(*latent_inputs_opt);
+ 
+-        auto embeds_opt = prepare_video_generation_embeds(sd,
+-                                                          sd_vid_gen_params,
+-                                                          request,
+-                                                          latents,
+-                                                          ref_image_params);
+-        if (!embeds_opt) {
+-            return false;
++        // Off Grid: save and resume this clip by its finished steps where that is exact.
++        const std::string checkpoint_dir = video_checkpoint::current_directory();
++        const bool mask_is_full          = latents.denoise_mask.empty() ||
++                                  std::all_of(latents.denoise_mask.values().begin(), latents.denoise_mask.values().end(),
++                                              [](float value) { return value == 1.f; });
++        bool checkpointing = !checkpoint_dir.empty() && plan.high_noise_sample_steps <= 0 && !latent_upscale_enabled &&
++                             mask_is_full && plan.sample_method == EULER_SAMPLE_METHOD &&
++                             (request.cache_params == nullptr || request.cache_params->mode == SD_CACHE_DISABLED);
++        const std::string checkpoint_key = checkpointing
++                                               ? video_checkpoint::request_key(sd_vid_gen_params, plan.sigmas, request.width, request.height,
++                                                                               static_cast<int>(latents.init_latent.shape()[2]))
++                                               : std::string();
++        ImageGenerationEmbeds embeds;
++        sd::Tensor<float> resume_latent;
++        const int resume_step = checkpointing ? video_checkpoint::load(checkpoint_dir, checkpoint_key, &embeds, &resume_latent) : -1;
++        if (resume_step >= 0 && (resume_step >= static_cast<int>(plan.sigmas.size()) - 1 ||
++                                 resume_latent.shape() != latents.init_latent.shape())) {
++            LOG_WARN("video checkpoint at step %d does not fit this clip; starting from the first step", resume_step);
++            embeds = ImageGenerationEmbeds();
++            resume_latent = sd::Tensor<float>();
++        }
++        const bool resuming = resume_step >= 0 && !resume_latent.empty();
++        if (resuming) {
++            LOG_INFO("resuming video from step %d of %zu; the prompt's encoding is read from the checkpoint",
++                     resume_step, plan.sigmas.size() - 1);
++        } else {
++            auto embeds_opt = prepare_video_generation_embeds(sd,
++                                                              sd_vid_gen_params,
++                                                              request,
++                                                              latents,
++                                                              ref_image_params);
++            if (!embeds_opt) {
++                return false;
++            }
++            embeds = std::move(*embeds_opt);
++            if (checkpointing) {
++                checkpointing = video_checkpoint::only_crossattn(embeds.cond) && video_checkpoint::only_crossattn(embeds.uncond) &&
++                                video_checkpoint::only_crossattn(embeds.img_uncond) &&
++                                video_checkpoint::save_embeds(checkpoint_dir, checkpoint_key, embeds);
++            }
+         }
+-        ImageGenerationEmbeds embeds = std::move(*embeds_opt);
+         if (latent_upscale_enabled) {
+             LOG_INFO("generate_video %dx%dx%d -> video latent spatial upscale",
+                      request.width,
+@@ -1943,6 +2108,12 @@ namespace sd::pipeline {
+ 
+         sd::Tensor<float> x_t   = latents.init_latent;
+         sd::Tensor<float> noise = sd::Tensor<float>::randn_like(x_t, sd->rng);
++        if (resuming) {
++            // Euler's whole state is the latent: the saved one, sampled on through the steps left.
++            x_t         = std::move(resume_latent);
++            noise       = {};
++            plan.sigmas = std::vector<float>(plan.sigmas.begin() + resume_step, plan.sigmas.end());
++        }
+ 
+         if (plan.high_noise_sample_steps > 0) {
+             if (sd->get_cancel_flag() == SD_CANCEL_ALL) {
+@@ -1997,7 +2168,15 @@ namespace sd::pipeline {
+             return false;
+         }
+         LOG_VERBOSE("sample %dx%dx%d", W, H, T);
+-        int64_t sampling_start         = ggml_time_ms();
++        int64_t sampling_start = ggml_time_ms();
++        video_checkpoint::HookReset checkpoint_hook_reset;
++        const int finished_before = resuming ? resume_step : 0;
++        sd_sampling_progress_offset = finished_before;
++        if (checkpointing) {
++            sd_sample_step_hook = [&](const sd::Tensor<float>& x, int finished) {
++                video_checkpoint::save_latent(checkpoint_dir, checkpoint_key, finished_before + finished, x);
++            };
++        }
+         sd::Tensor<float> final_latent = sd->sample(sd->diffusion_model,
+                                                     true,
+                                                     x_t,
+@@ -2025,6 +2204,8 @@ namespace sd::pipeline {
+                                                     plan.high_noise_sample_steps <= 0,
+                                                     latents.video_positions);
+ 
++        sd_sample_step_hook         = nullptr;
++        sd_sampling_progress_offset = 0;
+         int64_t sampling_end = ggml_time_ms();
+         if (final_latent.empty()) {
+             LOG_ERROR("sampling failed after %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
+@@ -2323,3 +2504,21 @@ namespace sd::pipeline {
+     }
+ 
+ }  // namespace sd::pipeline
++
++SD_API void sd_set_video_checkpoint_dir(const char* dir) {
++    std::lock_guard<std::mutex> lock(sd::pipeline::video_checkpoint::directory_mutex);
++    sd::pipeline::video_checkpoint::directory = dir ? dir : "";
++}
++
++SD_API int sd_video_checkpoint_step(const char* dir) {
++    if (!dir || !*dir) return -1;
++    FILE* f = fopen(sd::pipeline::video_checkpoint::latent_path(dir).c_str(), "rb");
++    if (!f) return -1;
++    uint32_t magic = 0, version = 0, step = 0;
++    std::string key;
++    const bool ok = sd::pipeline::video_checkpoint::read_u32(f, &magic) && magic == sd::pipeline::video_checkpoint::MAGIC &&
++                    sd::pipeline::video_checkpoint::read_u32(f, &version) && version == sd::pipeline::video_checkpoint::VERSION &&
++                    sd::pipeline::video_checkpoint::read_string(f, &key) && sd::pipeline::video_checkpoint::read_u32(f, &step);
++    fclose(f);
++    return ok ? static_cast<int>(step) : -1;
++}
