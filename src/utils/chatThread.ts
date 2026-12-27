@@ -37,9 +37,9 @@ export function shownMessages(messages: readonly Message[], until?: string): Mes
 }
 
 /** What the chat model reads in place of a reply the app's video or image model made. */
-export const MADE_VIDEO_NOTE =
+const MADE_VIDEO_NOTE =
   "[App note: the app's video model made a clip for the request above. You cannot make videos; the person turns on Video to make one.]";
-export const MADE_IMAGE_NOTE = "[App note: the app's image model made an image for the request above.]";
+const MADE_IMAGE_NOTE = "[App note: the app's image model made an image for the request above.]";
 
 /**
  * The shown thread as the chat model reads it: without device notices, and with a reply the app's
