@@ -1,6 +1,7 @@
 import { initWhisper, WhisperContext } from 'whisper.rn';
 import { RealtimeTranscriber } from 'whisper.rn/realtime-transcription/RealtimeTranscriber';
 import { Platform, PermissionsAndroid } from 'react-native';
+import RNFS from 'react-native-fs';
 import logger from '../utils/logger';
 import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
@@ -16,6 +17,7 @@ import {
 } from '@offgrid/speech';
 import * as whisperModelFiles from './whisperModelFiles';
 import { whisperDecodeOptions } from './whisperDecodeOptions';
+import { coreMLEncoderPath, pickWhisperRoute, whisperModelIdFromPath } from './whisperCoreML';
 import { RealtimeStartBarrier } from './realtimeStartBarrier';
 import { WhisperModelDownloads } from './whisperModelDownloads';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
@@ -226,7 +228,9 @@ class WhisperService {
 
     logger.log(`[Whisper] Loading model: ${modelPath}`);
     try {
-      this.context = await initWhisper({ filePath: modelPath });
+      const route = await this.whisperRoute(modelPath);
+      logger.log(`[Whisper] encoder route: ${route.reason}`);
+      this.context = await initWhisper({ filePath: modelPath, ...route.options });
       this.currentModelPath = modelPath;
       logger.log('[Whisper] Model loaded successfully');
     } catch (error) {
@@ -235,6 +239,13 @@ class WhisperService {
       this.currentModelPath = null;
       throw error;
     }
+  }
+
+  /** Which chip runs the encoder: the ANE only for a model measured faster there, with its encoder on disk. */
+  private async whisperRoute(modelPath: string) {
+    const encoder = Platform.OS === 'ios' ? coreMLEncoderPath(modelPath) : null;
+    const encoderPresent = encoder ? await RNFS.exists(encoder).catch(() => false) : false;
+    return pickWhisperRoute({ platform: Platform.OS, modelId: whisperModelIdFromPath(modelPath), encoderPresent });
   }
 
   private async loadSystemRecognizer(modelPath: string): Promise<void> {

@@ -189,6 +189,20 @@ describe('WhisperService', () => {
       expect(whisperService.getLoadedModelPath()).toBe('/path/to/model.bin');
     });
 
+    it('keeps a model off the Neural Engine route on iOS until it is measured faster there', async () => {
+      const originalOS = Platform.OS;
+      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
+      try {
+        mockValidModelFile();
+        mockedInitWhisper.mockResolvedValue({ id: 'ios-whisper', release: jest.fn() } as any);
+        await whisperService.loadModel('/docs/whisper/ggml-base.en.bin');
+        expect(initWhisper).toHaveBeenLastCalledWith({ filePath: '/docs/whisper/ggml-base.en.bin' });
+      } finally {
+        Object.defineProperty(Platform, 'OS', { get: () => originalOS });
+        await whisperService.unloadModel();
+      }
+    });
+
     it('unloads different model before loading new one', async () => {
       mockValidModelFile();
       const mockContext1 = {
