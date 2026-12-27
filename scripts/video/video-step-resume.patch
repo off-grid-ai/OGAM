@@ -9,7 +9,7 @@ index 80b9a7a..df21103 100644
 +// Resume a video from its last finished denoise step. With a directory set, generate_video saves the
 +// prompt's encoding once and, at the start of each denoise step, the latent; a later generate_video
 +// with the same request and directory loads them, skips the text encoder and samples on from the
-+// saved step. Only a clip that can be resumed exactly is saved: one sampling pass, Euler, no step
++// saved step. Only a clip that can be resumed exactly is saved: one sampling pass, Euler or LCM, no step
 +// cache, no start image, no latent upscale. nullptr or "" turns it off. Set only while idle.
 +SD_API void sd_set_video_checkpoint_dir(const char* dir);
 +// The step a checkpoint in dir was saved at (the number of finished steps), or -1 when it has none.
@@ -103,7 +103,7 @@ index 9e28eeb..06f18a5 100644
  #include <optional>
  #include <utility>
  
-@@ -1819,6 +1822,136 @@ namespace sd::pipeline {
+@@ -1851,6 +1854,137 @@ namespace sd::pipeline {
          return ok;
      }
  
@@ -223,6 +223,7 @@ index 9e28eeb..06f18a5 100644
 +    static std::string request_key(const sd_vid_gen_params_t* p, const std::vector<float>& sigmas, int W, int H, int T) {
 +        std::ostringstream key;
 +        key << W << "x" << H << "x" << T << " seed " << p->seed << " guidance " << p->sample_params.guidance.txt_cfg
++            << " sampler " << p->sample_params.sample_method
 +            << " prompt " << (p->prompt ? p->prompt : "") << " negative " << (p->negative_prompt ? p->negative_prompt : "")
 +            << " sigmas";
 +        for (float s : sigmas) key << " " << s;
@@ -240,7 +241,7 @@ index 9e28eeb..06f18a5 100644
      bool generate_video(StableDiffusionGGML* sd,
                          const sd_vid_gen_params_t* sd_vid_gen_params,
                          sd_image_t** frames_out,
-@@ -1915,15 +2048,47 @@ namespace sd::pipeline {
+@@ -1947,15 +2081,50 @@ namespace sd::pipeline {
          }
          ImageGenerationLatents latents = std::move(*latent_inputs_opt);
  
@@ -257,7 +258,10 @@ index 9e28eeb..06f18a5 100644
 +                                  std::all_of(latents.denoise_mask.values().begin(), latents.denoise_mask.values().end(),
 +                                              [](float value) { return value == 1.f; });
 +        bool checkpointing = !checkpoint_dir.empty() && plan.high_noise_sample_steps <= 0 && !latent_upscale_enabled &&
-+                             mask_is_full && plan.sample_method == EULER_SAMPLE_METHOD &&
++                             mask_is_full &&
++                             (plan.sample_method == EULER_SAMPLE_METHOD ||
++                              // LCM's noise scale args follow the step index, which a resume restarts.
++                              (plan.sample_method == LCM_SAMPLE_METHOD && (plan.extra_sample_args == nullptr || !*plan.extra_sample_args))) &&
 +                             (request.cache_params == nullptr || request.cache_params->mode == SD_CACHE_DISABLED);
 +        const std::string checkpoint_key = checkpointing
 +                                               ? video_checkpoint::request_key(sd_vid_gen_params, plan.sigmas, request.width, request.height,
@@ -296,20 +300,28 @@ index 9e28eeb..06f18a5 100644
          if (latent_upscale_enabled) {
              LOG_INFO("generate_video %dx%dx%d -> video latent spatial upscale",
                       request.width,
-@@ -1943,6 +2108,12 @@ namespace sd::pipeline {
+@@ -1975,6 +2144,20 @@ namespace sd::pipeline {
  
          sd::Tensor<float> x_t   = latents.init_latent;
          sd::Tensor<float> noise = sd::Tensor<float>::randn_like(x_t, sd->rng);
 +        if (resuming) {
 +            // Euler's whole state is the latent: the saved one, sampled on through the steps left.
++            // LCM's also includes its noise stream: each finished step drew one latent-sized re-noise from
++            // the sampler's RNG, so skip those draws and the steps left draw what an unbroken clip would.
++            // (The first noise above was drawn either way, so the RNGs start from the same state.)
 +            x_t         = std::move(resume_latent);
 +            noise       = {};
 +            plan.sigmas = std::vector<float>(plan.sigmas.begin() + resume_step, plan.sigmas.end());
++            if (plan.sample_method == LCM_SAMPLE_METHOD) {
++                for (int i = 0; i < resume_step; ++i) {
++                    (void)sd::Tensor<float>::randn(x_t.shape(), sd->sampler_rng);
++                }
++            }
 +        }
  
          if (plan.high_noise_sample_steps > 0) {
              if (sd->get_cancel_flag() == SD_CANCEL_ALL) {
-@@ -1997,7 +2168,15 @@ namespace sd::pipeline {
+@@ -2029,7 +2212,15 @@ namespace sd::pipeline {
              return false;
          }
          LOG_VERBOSE("sample %dx%dx%d", W, H, T);
@@ -326,7 +338,7 @@ index 9e28eeb..06f18a5 100644
          sd::Tensor<float> final_latent = sd->sample(sd->diffusion_model,
                                                      true,
                                                      x_t,
-@@ -2025,6 +2204,8 @@ namespace sd::pipeline {
+@@ -2057,6 +2248,8 @@ namespace sd::pipeline {
                                                      plan.high_noise_sample_steps <= 0,
                                                      latents.video_positions);
  
@@ -335,7 +347,7 @@ index 9e28eeb..06f18a5 100644
          int64_t sampling_end = ggml_time_ms();
          if (final_latent.empty()) {
              LOG_ERROR("sampling failed after %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
-@@ -2323,3 +2504,21 @@ namespace sd::pipeline {
+@@ -2355,3 +2548,21 @@ namespace sd::pipeline {
      }
  
  }  // namespace sd::pipeline
