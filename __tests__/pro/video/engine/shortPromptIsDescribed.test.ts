@@ -119,9 +119,24 @@ it('Wan 2.1 gets a line asking for real footage, with no chat model on the phone
   const phone = await phoneWith(WAN, false, { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });
   expect(await make(phone)).toMatch(/^a red kite over green hills\. Realistic video footage, /);
   expect(phone.engine.generations.at(-1)).toMatchObject({ width: 480, height: 272 });
+  // The line is for the video model: the clip I keep is named by my own words.
+  expect(phone.app().generatedVideos[0].prompt).toBe(IDEA);
   expect(notices()).toEqual([]);
   phone.app().updateSettings({ describeVideoPrompts: false });
   expect(await make(phone)).toBe(IDEA);
+});
+
+it('a drawn style is not also told to look real; a filmed one is, and neither shows the line on my clip', async () => {
+  const phone = await phoneWith(WAN);
+  const { mediaStyle } = require('@offgrid/models');
+  const styled = async (id: string) => {
+    const styleWords = mediaStyle('video', id).words;
+    const clip = await phone.service.generate({ prompt: IDEA, conversationId: phone.newChat(), styleWords });
+    expect(clip?.prompt).toBe(`${IDEA}, ${styleWords}`);
+    return phone.engine.generations.at(-1)!.prompt;
+  };
+  expect(await styled('animation')).not.toContain('Realistic');
+  expect(await styled('cinematic')).toMatch(/^a red kite over green hills\. Realistic video footage, .*, cinematic wide shot/);
 });
 
 it('Wan 2.1 at full size gets the line too, and my chat model is left alone', async () => {

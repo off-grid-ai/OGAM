@@ -100,7 +100,7 @@ it('a second clip asked for while one is made is refused with a reason; the firs
 
   phone.engine.release();
   const clip = (await first) as { id: string };
-  expect(phone.video(clip.id)?.prompt).toMatch(/^a red kite in the wind\. Realistic video footage/);
+  expect(phone.video(clip.id)?.prompt).toBe('a red kite in the wind');
   expect(phone.app().generatedVideos).toHaveLength(1);
 });
 
