@@ -218,6 +218,28 @@ final class ProximityAdvertisingControllerTests: XCTestCase {
   }
 }
 
+final class ProximityBrowsingControllerTests: XCTestCase {
+  func testLookingAgainNeverRestartsARunningBrowser() {
+    let controller = ProximityBrowsingController()
+    var starts = 0
+    var stops = 0
+    controller.install(start: { starts += 1 }, stop: { stops += 1 })
+    XCTAssertTrue(controller.ensureStarted())
+    for _ in 0..<5 { XCTAssertFalse(controller.ensureStarted()) }
+    XCTAssertEqual(starts, 1)
+    XCTAssertEqual(stops, 0)
+
+    // Turned off, or refused by iOS: the next look starts it.
+    controller.stop()
+    XCTAssertEqual(stops, 1)
+    XCTAssertTrue(controller.ensureStarted())
+    controller.failed()
+    XCTAssertTrue(controller.ensureStarted())
+    XCTAssertEqual(starts, 3)
+    XCTAssertEqual(stops, 1)
+  }
+}
+
 final class ClosedSessionKeeperTests: XCTestCase {
   func testAClosedNearbySessionOutlivesItsConnectionThenIsFreed() {
     let queue = DispatchQueue(label: "closed-session-test")

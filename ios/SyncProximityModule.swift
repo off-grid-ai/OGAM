@@ -56,6 +56,46 @@ final class ProximityAdvertisingController {
   }
 }
 
+/// Keeps one nearby browser running. Stopping one while iOS is still cancelling its watch on a device ends the
+/// app in _netServiceMonitorCallBack, whether or not the browser is kept alive (iPhone 17 Pro Max and a Mac
+/// doing nothing but restarts, the same stack, 28 Dec 2026). A running browser reports devices as they come and
+/// go by itself, so looking again starts it only if it is not running.
+final class ProximityBrowsingController {
+  private var startPeer: (() -> Void)?
+  private var stopPeer: (() -> Void)?
+  private(set) var isBrowsing = false
+
+  func install(start: @escaping () -> Void, stop: @escaping () -> Void) {
+    self.stop()
+    startPeer = start
+    stopPeer = stop
+  }
+
+  /// Returns whether it had to start: false means the devices already known still stand.
+  @discardableResult
+  func ensureStarted() -> Bool {
+    guard !isBrowsing, let startPeer else { return false }
+    startPeer()
+    isBrowsing = true
+    return true
+  }
+
+  /// iOS refused to browse: the next look starts it again.
+  func failed() { isBrowsing = false }
+
+  func stop() {
+    guard isBrowsing else { return }
+    stopPeer?()
+    isBrowsing = false
+  }
+
+  func clear() {
+    stop()
+    startPeer = nil
+    stopPeer = nil
+  }
+}
+
 private struct ProximityDevice {
   let id: String
   let name: String
@@ -154,6 +194,9 @@ final class SyncProximityModule: RCTEventEmitter {
   private var advertiser: MCNearbyServiceAdvertiser?
   private let advertising = ProximityAdvertisingController()
   private var browser: MCNearbyServiceBrowser?
+  private let browsing = ProximityBrowsingController()
+  /// The peers the browser sees now. An invitation can name a peer it does not.
+  private var visiblePeerNames: Set<String> = []
   private var peersByDeviceId: [String: MCPeerID] = [:]
   private var devicesByPeerName: [String: ProximityDevice] = [:]
   private var sessionsById: [String: ProximitySession] = [:]
@@ -215,7 +258,11 @@ final class SyncProximityModule: RCTEventEmitter {
         start: { advertiser.startAdvertisingPeer() },
         stop: { advertiser.stopAdvertisingPeer() }
       )
-      browser.startBrowsingForPeers()
+      browsing.install(
+        start: { browser.startBrowsingForPeers() },
+        stop: { browser.stopBrowsingForPeers() }
+      )
+      browsing.ensureStarted()
       resolve(nil)
     }
   }
@@ -237,7 +284,7 @@ final class SyncProximityModule: RCTEventEmitter {
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
     stateQueue.async { [weak self] in
-      guard let self, let peer = localPeer else {
+      guard let self, browser != nil else {
         reject(
           "proximity_not_started",
           "Sync proximity is not running.",
@@ -245,15 +292,12 @@ final class SyncProximityModule: RCTEventEmitter {
         )
         return
       }
-      browser?.stopBrowsingForPeers()
-      browser?.delegate = nil
-      let replacement = MCNearbyServiceBrowser(
-        peer: peer,
-        serviceType: proximityServiceType
-      )
-      browser = replacement
-      replacement.delegate = self
-      replacement.startBrowsingForPeers()
+      if !browsing.ensureStarted() {
+        for name in visiblePeerNames {
+          guard let device = devicesByPeerName[name] else { continue }
+          emit("SyncProximityPeerFound", ["device": device.dictionary])
+        }
+      }
       resolve(nil)
     }
   }
@@ -264,7 +308,8 @@ final class SyncProximityModule: RCTEventEmitter {
     rejecter _: @escaping RCTPromiseRejectBlock
   ) {
     stateQueue.async { [weak self] in
-      self?.browser?.stopBrowsingForPeers()
+      self?.browsing.stop()
+      self?.visiblePeerNames.removeAll()
       resolve(nil)
     }
   }
@@ -465,7 +510,8 @@ final class SyncProximityModule: RCTEventEmitter {
 
   private func stopInternal(notifyConnections: Bool) {
     advertising.clear()
-    browser?.stopBrowsingForPeers()
+    browsing.clear()
+    visiblePeerNames.removeAll()
     advertiser?.delegate = nil
     browser?.delegate = nil
     advertiser = nil
@@ -523,6 +569,7 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
       }
       peersByDeviceId[device.id] = peerID
       devicesByPeerName[peerID.displayName] = device
+      visiblePeerNames.insert(peerID.displayName)
       emit("SyncProximityPeerFound", ["device": device.dictionary])
     }
   }
@@ -534,13 +581,12 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
     stateQueue.async { [weak self] in
       guard
         let self,
-        source === browser,
-        let device = devicesByPeerName.removeValue(
-          forKey: peerID.displayName
-        )
+        source === browser
       else {
         return
       }
+      visiblePeerNames.remove(peerID.displayName)
+      guard let device = devicesByPeerName.removeValue(forKey: peerID.displayName) else { return }
       if peersByDeviceId[device.id] == peerID {
         peersByDeviceId.removeValue(forKey: device.id)
       }
@@ -554,6 +600,7 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
   ) {
     stateQueue.async { [weak self] in
       guard let self, source === browser else { return }
+      browsing.failed()
       NSLog(
         "[SYNC] proximity browsing failed: %@",
         error.localizedDescription
