@@ -409,7 +409,7 @@ describe('runToolLoop — LiteRT', () => {
   });
 
   it('asks again without tools when the model returns nothing, says so in the log, and lists no tools (Pixel 10)', async () => {
-    const warn = jest.spyOn(require('../../../src/utils/logger').default, 'warn');
+    const warn = jest.spyOn(console, 'warn');
     d.boundary.litert.scriptTurns([{ content: '' }, { content: 'Lisbon' }]);
     const before = sends();
 
