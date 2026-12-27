@@ -61,12 +61,12 @@ it('a prompt I described myself goes in as I wrote it', async () => {
 
 it('switched off, my words go in alone, and the switch is still off after a restart', async () => {
   const phone = await phoneWith(TURBO);
-  phone.app().updateSettings({ enhanceVideoPrompts: false });
+  phone.app().updateSettings({ describeVideoPrompts: false });
   expect(await make(phone)).toBe(IDEA);
   await closePhoneVideo();
 
   const again = await bootPhoneVideo({ relaunch: true, keptPack: TURBO });
-  expect(again.app().settings.enhanceVideoPrompts).toBe(false);
+  expect(again.app().settings.describeVideoPrompts).toBe(false);
 });
 
 it('without a chat model the clip is still made, and the app says why it was not described', async () => {
@@ -125,22 +125,34 @@ it('Wan 2.1 is described where a 12 GB phone draws it small', async () => {
 it('Wan 2.1 at full size is left as it was until I turn the switch on', async () => {
   const phone = await phoneWith(WAN);
   expect(await make(phone)).toBe(IDEA);
-  phone.app().updateSettings({ enhanceVideoPrompts: true });
+  phone.app().updateSettings({ describeVideoPrompts: true });
   expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
 });
 
-it('an install that still has the old default saved as off gets the description too', async () => {
-  const phone = await phoneWith(TURBO);
-  phone.app().updateSettings({ enhanceVideoPrompts: false });
+/** An install whose saved state still has the switch under its first name, as releases before this one wrote it. */
+async function updatedFrom(oldSwitch: boolean): Promise<PhoneVideo> {
+  await phoneWith(TURBO);
   await closePhoneVideo();
-  // The saved state as the last release wrote it: off was its default, with nothing to say who chose it.
   const storage = require('@react-native-async-storage/async-storage');
-  for (const key of await storage.getAllKeys()) {
-    const saved = JSON.parse((await storage.getItem(key)) ?? 'null');
-    if (!saved?.state?.videoPromptChoiceKept) continue;
-    delete saved.state.videoPromptChoiceKept;
-    await storage.setItem(key, JSON.stringify(saved));
-  }
-  const updated = await bootPhoneVideo({ relaunch: true, keptPack: TURBO });
-  expect(updated.app().settings.enhanceVideoPrompts).toBeUndefined();
+  const saved = JSON.parse((await storage.getItem('local-llm-app-storage'))!);
+  saved.state.settings.enhanceVideoPrompts = oldSwitch;
+  await storage.setItem('local-llm-app-storage', JSON.stringify(saved));
+  return bootPhoneVideo({ relaunch: true, keptPack: TURBO });
+}
+
+it('an install that still has the old default saved as off gets the description too', async () => {
+  expect((await updatedFrom(false)).app().settings.describeVideoPrompts).toBeUndefined();
+});
+
+it('an install where I had turned the switch on keeps it on', async () => {
+  expect((await updatedFrom(true)).app().settings.describeVideoPrompts).toBe(true);
+});
+
+it('the old default that an older paired device sends does not switch it off; my own choice there does', async () => {
+  const phone = await phoneWith(TURBO);
+  // Releases before this one sent every setting to Sync, chosen or not.
+  phone.app().applySyncedModelSetting('enhanceVideoPrompts', { value_json: 'false' });
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+  phone.app().applySyncedModelSetting('describeVideoPrompts', { value_json: 'false' });
+  expect(await make(phone)).toBe(IDEA);
 });

@@ -92,7 +92,7 @@ export const resetStores = (): void => {
       videoParams: {},
       videoSeed: -1,
       videoNegative: '',
-      enhanceVideoPrompts: false,
+      describeVideoPrompts: false,
     },
     downloadedImageModels: [],
     activeImageModelId: null,

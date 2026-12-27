@@ -66,14 +66,12 @@ function migrateBoostedContext(
 function migrateAutoBatch(merged: any): void {
   if (merged.settings?.nBatch === 512) merged.settings = { ...merged.settings, nBatch: 0 };
 }
-/** "Rewrite video prompts" was saved as off before anyone could choose: off was its default. That one becomes
- *  unset, so the model decides; an off saved by this build or a later one is the person's and stays. */
-function migrateVideoPromptChoice(merged: any, persistedState: any): void {
-  if (!persistedState?.videoPromptChoiceKept && merged.settings?.enhanceVideoPrompts === false) {
-    const { enhanceVideoPrompts: _default, ...settings } = merged.settings;
-    merged.settings = settings;
-  }
-  merged.videoPromptChoiceKept = true;
+/** "Rewrite video prompts" was saved as enhanceVideoPrompts, off by default, so an off there was nobody's choice.
+ *  An on was: it carries over. The new name also keeps out an old off that Sync still holds. */
+function migrateVideoPromptChoice(merged: any): void {
+  if (merged.settings?.enhanceVideoPrompts === undefined) return;
+  const { enhanceVideoPrompts: chosen, ...settings } = merged.settings;
+  merged.settings = chosen === true ? { describeVideoPrompts: true, ...settings } : settings;
 }
 export function migratePersistedState<TState>(
   persistedState: any,
@@ -145,7 +143,7 @@ export function migratePersistedState<TState>(
   migrateEnabledTools(merged);
   migrateBoostedContext(merged, defaultSettings);
   migrateAutoBatch(merged);
-  migrateVideoPromptChoice(merged, persistedState);
+  migrateVideoPromptChoice(merged);
   migrateGeneratedImageTimestamps(merged);
   migrateGeneratedImagePaths(merged, documentsPath);
   migrateGeneratedVideoPrompts(merged);

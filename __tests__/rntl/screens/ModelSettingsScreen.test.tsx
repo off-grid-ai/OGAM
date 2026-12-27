@@ -1042,7 +1042,7 @@ describe('ModelSettingsScreen', () => {
           videoParams: undefined as any,
           videoSeed: undefined as any,
           videoNegative: undefined as any,
-          enhanceVideoPrompts: undefined as any,
+          describeVideoPrompts: undefined as any,
         },
       });
 

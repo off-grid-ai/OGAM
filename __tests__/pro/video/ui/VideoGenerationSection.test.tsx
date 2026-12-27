@@ -43,11 +43,11 @@ describe('VideoGenerationSection', () => {
   });
 
   it('"Rewrite video prompts" is the app\'s switch: a white knob once it is on', () => {
-    useAppStore.getState().updateSettings({ enhanceVideoPrompts: false });
+    useAppStore.getState().updateSettings({ describeVideoPrompts: false });
     const { UNSAFE_getByType } = render(<VideoGenerationSection alwaysOpen />);
 
     fireEvent(UNSAFE_getByType(Switch), 'valueChange', true);
-    expect(useAppStore.getState().settings.enhanceVideoPrompts).toBe(true);
+    expect(useAppStore.getState().settings.describeVideoPrompts).toBe(true);
     expect(UNSAFE_getByType(Switch).props.value).toBe(true);
     expect(UNSAFE_getByType(Switch).props.thumbColor).toBe('#FFFFFF');
   });
@@ -58,7 +58,7 @@ describe('VideoGenerationSection', () => {
         activeVideoModelId: 'v',
         downloadedVideoModels: [{ id: 'v', name: 'Video', files: [{ role: 'primary', name: fileName }] }] as never,
       });
-      useAppStore.getState().updateSettings({ enhanceVideoPrompts: undefined });
+      useAppStore.getState().updateSettings({ describeVideoPrompts: undefined });
       const view = render(<VideoGenerationSection alwaysOpen />);
       const state = { on: view.UNSAFE_getByType(Switch).props.value, why: view.queryByText(/This model needs one for a clear clip/) !== null };
       view.unmount();
