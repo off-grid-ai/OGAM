@@ -44,6 +44,19 @@ describe('the verdict line', () => {
     expect(tensorVerdictLine(verdict({ results: [leg('cpu', 11.2), leg('npu', 30)], wrong: ['npu'] }))).toBe('NPU 30.0 tok/s, wrong answer · CPU 11.2 tok/s');
   });
 
+  it('gives each chip its first word on the long read', () => {
+    const npu = { ...leg('npu', 25.66), firstWordSeconds: 0.42 };
+    const cpu = { ...leg('cpu', 11.24), firstWordSeconds: 2.06 };
+    expect(tensorVerdictLine(verdict({ results: [cpu, npu], fastest: 'npu' }))).toBe('NPU 25.7 tok/s, first word 0.4 s · CPU 11.2 tok/s, first word 2.1 s');
+  });
+
+  it('says plainly that the model runs only on the NPU when the same model writes faster on the CPU', () => {
+    const npu = { ...leg('npu', 11.1), firstWordSeconds: 0.9 };
+    const cpu = { ...leg('cpu', 38), firstWordSeconds: 2.1 };
+    expect(tensorVerdictLine(verdict({ results: [cpu, npu], fastest: 'cpu' }), 'Gemma 3 1B'))
+      .toBe('This model runs only on the NPU (11.1 tok/s, first word 0.9 s). On the CPU, Gemma 3 1B writes faster (38.0 tok/s, first word 2.1 s).');
+  });
+
   it('says how to get a CPU number when there is no CPU file of this model', () => {
     expect(tensorVerdictLine(verdict({ results: [leg('npu', 25)], fastest: 'npu' }))).toBe('NPU 25.0 tok/s · CPU not measured: download this model as GGUF to compare');
   });

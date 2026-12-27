@@ -1,7 +1,7 @@
 /**
  * "Use fastest settings" with a Tensor NPU build active, through applyFastestSettings: the NPU leg runs
  * the build on LiteRT, the CPU leg runs the same base model's GGUF on llama.cpp, both answer the shared
- * bench question. The text model is reported on the NPU only when its leg ran there and answered right.
+ * bench question. The text model is reported on the NPU only when its leg ran there, answered right and beat the CPU.
  *
  * Real: fastestSettings, tensorNpuBench, liteRTService, activeModelService, the residency lock, the
  * store, @offgrid/models. Faked at the device line (nativeBoundary): LiteRTModule (the Pixel 10's NPU
@@ -21,7 +21,6 @@ function pixel10WithTwin() {
   const npu = createDownloadedModel({ id: 'npu', engine: 'litert', fileName: NPU_FILE, filePath: `/models/${NPU_FILE}` });
   const twin = createDownloadedModel({ id: 'twin', fileName: 'gemma-3-1b-it-Q4_0.gguf', filePath: '/models/gemma-3-1b-it-Q4_0.gguf' });
   useAppStore.setState({ downloadedModels: [npu, twin], activeModelId: 'npu' });
-  boundary.llama!.scriptBench({ cpu: 11 });
   // The NPU load comes up on the NPU, as LiteRT reports it on a Pixel 10.
   boundary.litert.module.loadModel.mockResolvedValue({ backend: 'npu', maxNumTokens: 4096 });
   const { applyFastestSettings } = require('../../../src/services/fastestSettings');
@@ -31,11 +30,29 @@ function pixel10WithTwin() {
 describe('Use fastest settings with a Tensor NPU build', () => {
   it('reports the text model on the NPU when its leg ran there and answered right', async () => {
     const { boundary, applyFastestSettings } = pixel10WithTwin();
-    boundary.litert.scriptTurns([{ content: COUNT, benchmark: { decodeTokensPerSecond: 25.7, prefillTokensPerSecond: 566, decodeTokenCount: 60 } }, { content: ' Lisbon.' }]);
+    boundary.litert.scriptTurns([
+      { content: COUNT, benchmark: { decodeTokensPerSecond: 25.7, prefillTokensPerSecond: 566, decodeTokenCount: 60 } },
+      { content: ' The date, the wind.', benchmark: { ttft: 0.4, prefillTokensPerSecond: 2500 } },
+      { content: ' Lisbon.' },
+    ]);
     const outcome = await applyFastestSettings();
     expect(outcome.applied).toBe(true);
     expect(outcome.placements.find((p: { modality: string }) => p.modality === 'llm')).toEqual(expect.objectContaining({ place: 'npu' }));
-    expect(outcome.detail).toBe('NPU 25.7 tok/s · CPU 11.0 tok/s');
+    // The CPU leg is llama.cpp's own timing of the same reply and the same ~1,000-token read.
+    expect(outcome.detail).toBe('NPU 25.7 tok/s, first word 0.4 s · CPU 20.0 tok/s, first word 0.1 s');
+  }, 60000);
+
+  it('does not name the NPU fastest when the same model runs faster on the CPU', async () => {
+    const { boundary, applyFastestSettings } = pixel10WithTwin();
+    boundary.litert.scriptTurns([
+      { content: COUNT, benchmark: { decodeTokensPerSecond: 3.2, prefillTokensPerSecond: 90, decodeTokenCount: 60 } },
+      { content: ' The date, the wind.', benchmark: { ttft: 0.4 } },
+      { content: ' Lisbon.' },
+    ]);
+    const outcome = await applyFastestSettings();
+    expect(outcome.applied).toBe(true);
+    expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
+    expect(outcome.detail).toBe('This model runs only on the NPU (3.2 tok/s, first word 0.4 s). On the CPU, Gemma 3 1B writes faster (20.0 tok/s, first word 0.1 s).');
   }, 60000);
 
   it('does not report the text model on the NPU when the NPU did not start', async () => {
@@ -43,12 +60,12 @@ describe('Use fastest settings with a Tensor NPU build', () => {
     boundary.litert.module.loadModel.mockRejectedValue(new Error('Failed to initialize SB'));
     const outcome = await applyFastestSettings();
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
-    expect(outcome.detail).toMatch(/^NPU did not run · CPU [\d.]+ tok\/s$/);
+    expect(outcome.detail).toBe('NPU did not run · CPU 20.0 tok/s, first word 0.1 s');
   }, 60000);
 
   it('does not report the text model on the NPU when the NPU answered wrong', async () => {
     const { boundary, applyFastestSettings } = pixel10WithTwin();
-    boundary.litert.scriptTurns([{ content: COUNT }, { content: ' Paris.' }]);
+    boundary.litert.scriptTurns([{ content: COUNT }, { content: ' The date.' }, { content: ' Paris.' }]);
     const outcome = await applyFastestSettings();
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
     expect(outcome.detail).toMatch(/wrong answer/);

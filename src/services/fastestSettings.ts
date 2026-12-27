@@ -23,7 +23,7 @@ import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
 import { savePlacements, type ModalityPlacement } from './modalityBackends';
-import { measureTensorNpu, tensorVerdictLine } from './tensorNpuBench';
+import { measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_TOKENS, tensorBaseModelName, tensorVerdictLine } from './tensorNpuBench';
 
 /**
  * "Use fastest settings" on a phone: gather the device facts, measure each backend the device
@@ -152,8 +152,48 @@ export interface FastestSettingsOutcome {
   detail?: string;
 }
 
-/** A Tensor NPU load maps a 1-3 GB file (about a minute on a Pixel 8), then two replies; the CPU leg the same. */
-const TENSOR_LEG_BUDGET_MS = 120_000;
+/** A Tensor NPU load maps a 1-3 GB file (about a minute on a Pixel 8), then three replies; the CPU leg the same. */
+const TENSOR_LEG_BUDGET_MS = 180_000;
+/** READ_PROMPT (about 1,000 tokens) and its short answer, or the bench question, with room to spare. */
+const TENSOR_TWIN_CONTEXT = 2048;
+
+/**
+ * The CPU leg for a Tensor build's GGUF twin, timed as the NPU leg is: llama.cpp's own timings of the
+ * same SPEED_PROMPT reply (writing speed) and READ_PROMPT (first word), then the shared question.
+ */
+async function benchGgufTwin(modelPath: string, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
+  const failed = { backend: 'cpu' as const, tokensPerSecond: null, firstWordSeconds: null };
+  const { baseParams } = buildModelParams(
+    modelPath,
+    { inferenceBackend: 'cpu', nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: TENSOR_TWIN_CONTEXT },
+    { fileType },
+  );
+  const deadline = Date.now() + remainingMs;
+  const left = () => Math.max(1, deadline - Date.now());
+  const contextPromise = initLlama({ ...baseParams, n_ctx: TENSOR_TWIN_CONTEXT, n_gpu_layers: 0, ...await hardwareService.loadDevices(0) } as Parameters<typeof initLlama>[0]);
+  let context: LlamaContext | null = null;
+  const ask = (content: string, nPredict: number) =>
+    withDeadline(context!.completion({ messages: [{ role: 'user', content }], n_predict: nPredict, temperature: 0 }), left(), signal);
+  try {
+    context = await withDeadline(contextPromise, remainingMs, signal);
+    const written = await ask(SPEED_PROMPT, SPEED_REPLY_TOKENS);
+    await context.clearCache(false);
+    const read = await ask(READ_PROMPT, 8);
+    await context.clearCache(false);
+    // The shared question is a page to continue, not a chat turn: sent raw, as every Fastest bench sends it.
+    const reply = await withDeadline(context.completion({ prompt: BENCH_QUESTION.prompt, n_predict: BENCH_QUESTION.tokens, temperature: 0 }), left(), signal);
+    const timing = read.timings as { prompt_ms?: number; predicted_per_token_ms?: number } | undefined;
+    const firstWordSeconds = timing?.prompt_ms != null ? (timing.prompt_ms + (timing.predicted_per_token_ms ?? 0)) / 1000 : null;
+    const perSecond = (written.timings as { predicted_per_second?: number } | undefined)?.predicted_per_second;
+    return { backend: 'cpu', tokensPerSecond: perSecond && perSecond > 0 ? perSecond : null, firstWordSeconds, answer: reply.text };
+  } catch (error) {
+    logger.warn('[SPEED] cpu twin benchmark failed:', error);
+    if (!context) contextPromise.then(late => late.release()).catch(() => {});
+    return failed;
+  } finally {
+    if (context) await context.release().catch(() => {});
+  }
+}
 
 /**
  * Fastest settings for a model compiled for this phone's Tensor NPU: it runs on the NPU or nowhere,
@@ -167,19 +207,22 @@ async function applyTensorNpuFastest(model: DownloadedModel, signal?: AbortSigna
     measureTensorNpu(
       model,
       useAppStore.getState().downloadedModels,
-      async twin => benchOne(twin.filePath, 'cpu', await readModelFileType(twin.filePath), TENSOR_LEG_BUDGET_MS, signal),
+      async twin => benchGgufTwin(twin.filePath, await readModelFileType(twin.filePath), TENSOR_LEG_BUDGET_MS, signal),
       signal,
     ));
   if (signal?.aborted) return { backend, applied: false, placements: [] };
-  const detail = tensorVerdictLine(verdict);
+  const detail = tensorVerdictLine(verdict, tensorBaseModelName(model));
   const others = await placeOtherModalities(signal);
   if (!signal?.aborted) savePlacements(others);
-  // The text model runs on the NPU or nowhere (its file is NPU bytecode). Say so only when the NPU
-  // leg ran there and answered right; otherwise the card shows the measured line alone.
+  // The text model runs on the NPU or nowhere (its file is NPU bytecode). Name the NPU as the fastest
+  // place only when its leg ran there, answered right and beat the CPU (a Pixel 10 measured its Gemma 3
+  // 1B build at 11.1 tok/s on the NPU against 38.0 on the CPU); otherwise the card shows the measured line alone.
   const npuLeg = verdict.results.find(result => result.backend === 'npu');
   const npuRan = npuLeg?.ranOn === 'npu' && npuLeg.tokensPerSecond !== null && !verdict.wrong.includes('npu');
-  const llm: ModalityPlacement[] = npuRan ? [{ modality: 'llm', place: 'npu', engine: 'litert-lm', reason: detail }] : [];
-  logger.log(`[SPEED] fastest settings applied: llm=${npuRan ? 'npu' : 'not placed'} (${detail}) ${others.map(item => [item.modality, item.place].join('=')).join(' ')}`);
+  const npuFastest = npuRan && verdict.fastest === 'npu';
+  const llm: ModalityPlacement[] = npuFastest ? [{ modality: 'llm', place: 'npu', engine: 'litert-lm', reason: detail }] : [];
+  const llmSaid = npuFastest ? 'npu' : npuRan ? 'not placed, CPU faster' : 'not placed';
+  logger.log(`[SPEED] fastest settings applied: llm=${llmSaid} (${detail}) ${others.map(item => [item.modality, item.place].join('=')).join(' ')}`);
   return { backend, applied: true, placements: [...llm, ...others], detail };
 }
 

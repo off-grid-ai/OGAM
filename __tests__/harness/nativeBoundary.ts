@@ -671,7 +671,7 @@ function makeLlamaFake(
           stopped_limit: meta.stopped_limit ?? 0,
           truncated: meta.truncated ?? false,
           context_full: meta.context_full ?? false,
-          timings: { predicted_per_token_ms: 50, predicted_per_second: 20 },
+          timings: { prompt_ms: 50, predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
       };
   const context: Record<string, jest.Mock> = {
