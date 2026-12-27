@@ -5,8 +5,9 @@
  * to another app (or a call comes in). iOS gives an iPhone app no GPU in the background, so the clip
  * stops. I am not shown an error. When I open Off Grid AI again, the same clip starts again with the
  * same prompt and settings, and I am told it was paused while the app was in the background. While
- * it renders I am told to keep the app open, with the time left. If I stop it while it is paused, it
- * does not start again when I come back.
+ * it renders I am told to keep the app open, with the time left. If I stop it while it is paused, or
+ * delete its chat, it does not start again when I come back, and the step it had reached (which holds
+ * my prompt) is not kept on the phone.
  *
  * The real App runs. Device boundaries only: the llama.rn engine, the disk, the RAM sensor, the
  * native background downloads, the OS app state and the phone's video engine (nativeVideoEngine).
@@ -101,11 +102,16 @@ it('a clip stopped in the background shows no error and goes on from its last fi
   expect(view.queryByTestId('video-restarted-after-background')).toBeNull();
 }, 90_000);
 
-it('a clip stopped while it is paused does not start again on return', async () => {
+const savedStep = (boundary: AnalyticsApp['boundary']) =>
+  boundary.fs!.exists(`${boundary.fs!.module.CachesDirectoryPath}/video-checkpoint/latent.bin`);
+
+it('a clip stopped while it is paused does not start again on return, and its saved step is removed', async () => {
   const { app: { view, rtl, boundary }, engine } = await clipInFlight();
 
   await rtl.act(async () => boundary.emitAppStateChange('background'));
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+  // Paused by iOS: the step it reached is kept to go on from.
+  expect(await savedStep(boundary)).toBe(true);
   await rtl.act(async () => {
     await require('../../../pro/video/videoGenerationService').videoGenerationService.cancelGeneration();
   });
@@ -114,4 +120,21 @@ it('a clip stopped while it is paused does not start again on return', async () 
   expect(engine.generations).toHaveLength(1);
   expect(view.queryByTestId('video-progress')).toBeNull();
   expect(view.queryByText(/Clip paused/)).toBeNull();
+  expect(await savedStep(boundary)).toBe(false);
+}, 90_000);
+
+it('deleting the chat of a paused clip drops the clip and its saved step', async () => {
+  const { app: { view, rtl, boundary }, engine } = await clipInFlight();
+
+  await rtl.act(async () => boundary.emitAppStateChange('background'));
+  await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+  expect(await savedStep(boundary)).toBe(true);
+  const { useChatStore } = require('@offgrid/core/stores');
+  const chatId = require('../../../pro/video/videoGenerationService').videoGenerationService.getState().conversationId;
+  expect(useChatStore.getState().conversations.some((c: { id: string }) => c.id === chatId)).toBe(true);
+  await rtl.act(async () => useChatStore.getState().deleteConversation(chatId));
+  await rtl.act(async () => boundary.emitAppStateChange('active'));
+
+  expect(engine.generations).toHaveLength(1);
+  await rtl.waitFor(async () => expect(await savedStep(boundary)).toBe(false));
 }, 90_000);

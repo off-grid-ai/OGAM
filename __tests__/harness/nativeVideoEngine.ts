@@ -12,9 +12,9 @@
  * `input.outputPath` and resolves { path, durationSeconds }; `lastFrame(video, out)` and
  * `frameAt(video, fraction, out)` (the content safety check's sampler) write a PNG and resolve its path; the session calls keep a long render alive and resolve null.
  *
- * On iOS the engine keeps a clip's last finished step (VideoRuntime.hpp checkpointDir): a clip stopped
- * part way and generated again with `resume` samples on from that step; a clip without `resume`
- * starts clean, and a finished clip leaves nothing to resume.
+ * On iOS the engine keeps a clip's last finished step in Caches/video-checkpoint (VideoRuntime.hpp
+ * checkpointDir): a clip stopped part way and generated again with `resume` samples on from that step
+ * while the folder is there; a clip without `resume` starts clean, and a finished clip leaves nothing.
  *
  * `hold()` parks the next clip after its first sampling step, so a test can see it in flight;
  * `release()` lets it finish. `failNext(message)` makes the next clip fail as the engine reports it.
@@ -135,8 +135,12 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   };
   cores.set(engine, core);
   const coded = (code: string, message: string) => Object.assign(new Error(message), { code });
+  const checkpointDir = () => `${core.fs.module.CachesDirectoryPath}/video-checkpoint`;
   const progress = (stage: string, step: number, total: number, backend?: string) => {
-    if (stage === 'generating' && step > 0 && step < total && RN.Platform.OS === 'ios') core.checkpoint = step;
+    if (stage === 'generating' && step > 0 && step < total && RN.Platform.OS === 'ios') {
+      core.checkpoint = step;
+      core.fs.seedFile(`${checkpointDir()}/latent.bin`, 1024);
+    }
     core.status = { ...core.status, stage, step, total, ...(backend ? { backend } : {}) };
     core.events.emit('VideoGenerationProgress', { stage, step, total, ...(backend ? { backend } : {}) });
   };
@@ -205,6 +209,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
             if (heard) reject(error);
           } else {
             core.checkpoint = null;
+            core.fs.module.unlink(checkpointDir()).catch(() => undefined);
             core.status = { ...core.status, phase: 'succeeded' };
             if (heard) resolve({ path: output });
           }
@@ -214,8 +219,9 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
         core.status = { path: output, phase: 'running', stage: 'preparing', step: 0, total: 0 };
         const steps = Number(input.steps) || 4;
         if (!input.resume) core.checkpoint = null;
-        const from = core.checkpoint ?? 0;
         (async () => {
+          if (!input.resume) await core.fs.module.unlink(checkpointDir()).catch(() => undefined);
+          const from = (await core.fs.exists(`${checkpointDir()}/latent.bin`)) ? core.checkpoint ?? 0 : 0;
           progress('preparing', 0, steps);
           progress('conditioning', 0, 0, 'cpu');
           progress('generating', from, steps);
