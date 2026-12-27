@@ -96,7 +96,8 @@ export type AppSettings = {
   videoParams: Record<string, Partial<VideoGenerationRequestContract>>;
   videoSeed: number;
   videoNegative: string;
-  enhanceVideoPrompts: boolean;
+  /** Unset until the person chooses: on for a video model that needs described prompts (shared videoNeedsDescription). */
+  enhanceVideoPrompts?: boolean;
   imageSteps: number;
   /** sd.cpp models keep their own steps, guidance and size, as on Off Grid Desktop (shared
    *  ImageParameterStore): one global value would give a 4-step Lightning model 50 steps. */
@@ -373,7 +374,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoParams: {},
   videoSeed: -1,
   videoNegative: '',
-  enhanceVideoPrompts: false,
   imageSteps: defaultImageSteps(Platform.OS),
   imageGuidanceScale: 7.5,
   imageThreads: 4,
@@ -788,6 +788,7 @@ function persistedAppState(state: AppState) {
     measuredChips: state.measuredChips,
     measuringBackend: state.measuringBackend,
     closedAppBackends: state.closedAppBackends,
+    videoPromptChoiceKept: true,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
     proDeviceAdmission: state.proDeviceAdmission,

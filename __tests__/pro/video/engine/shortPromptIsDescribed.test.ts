@@ -1,0 +1,103 @@
+/**
+ * A short prompt for a video model that needs a described scene.
+ *
+ * SPEC (OGAM): I pick Wan 2.2 Turbo and send "a red kite over green hills". My chat model describes the
+ * scene, and the video model draws from my words with that description after them. I never have to find a
+ * switch. Turning "Rewrite video prompts" off sends my words alone, and stays off after a restart. A long
+ * prompt of mine goes in as I wrote it. Without a chat model the clip is still made, and the app says why
+ * the prompt was not described. Other video models are left as they were until I turn the switch on.
+ *
+ * Real: the video services, the text engine service, the residency manager, the stores and their saved
+ * state. Device boundary only: the native video and text engines, the disk, the RAM sensor, downloads.
+ */
+import { bootPhoneVideo, closePhoneVideo, WAN, type PhoneVideo } from '../../../harness/phoneVideoServices';
+import { createDownloadedModel } from '../../../utils/factories';
+
+const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+const IDEA = 'a red kite over green hills';
+const SCENE = 'A bright red kite with a long tail sways in a clear blue sky above rolling green hills, wide shot.';
+
+afterEach(() => closePhoneVideo());
+
+async function phoneWith(videoModel: string, chatModel = true): Promise<PhoneVideo> {
+  // The finished pack on the disk: Turbo's files carry checksums that a fake download cannot match.
+  const phone = await bootPhoneVideo({ keptPack: videoModel });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === videoModel));
+  phone.app().setActiveVideoModelId(videoModel);
+  if (chatModel) {
+    const model = createDownloadedModel({ id: 'm', filePath: '/docs/models/m.gguf', fileName: 'm.gguf' });
+    phone.boundary.fs!.seedFile(model.filePath, model.fileSize);
+    phone.app().addDownloadedModel(model);
+    phone.app().setActiveModelId('m');
+    phone.boundary.llama!.scriptCompletion({ text: SCENE });
+  }
+  return phone;
+}
+
+const make = async (phone: PhoneVideo, prompt = IDEA) => {
+  await phone.seam.generate({ prompt, conversationId: phone.newChat() });
+  return phone.engine.generations.at(-1)!.prompt;
+};
+const notices = () =>
+  require('../../../../src/stores/modelFailureStore').useModelFailureStore.getState().failures.map((item: { message: string }) => item.message);
+
+it('Wan 2.2 Turbo draws from my words with the chat model\'s description after them', async () => {
+  const phone = await phoneWith(TURBO);
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+  // The description is what the clip was made from, so the clip keeps it.
+  expect(phone.app().generatedVideos[0].prompt).toBe(`${IDEA}. ${SCENE}`);
+});
+
+it('a prompt I described myself goes in as I wrote it', async () => {
+  const phone = await phoneWith(TURBO);
+  const mine = `${SCENE} The grass ripples in the wind below while two small white clouds drift past from left to right.`;
+  expect(await make(phone, mine)).toBe(mine);
+  expect(phone.boundary.llama!.calls.completion).toHaveLength(0);
+});
+
+it('switched off, my words go in alone, and the switch is still off after a restart', async () => {
+  const phone = await phoneWith(TURBO);
+  phone.app().updateSettings({ enhanceVideoPrompts: false });
+  expect(await make(phone)).toBe(IDEA);
+  await closePhoneVideo();
+
+  const again = await bootPhoneVideo({ relaunch: true, keptPack: TURBO });
+  expect(again.app().settings.enhanceVideoPrompts).toBe(false);
+});
+
+it('without a chat model the clip is still made, and the app says why it was not described', async () => {
+  const phone = await phoneWith(TURBO, false);
+  expect(await make(phone)).toBe(IDEA);
+  expect(notices()).toEqual([expect.stringMatching(/original prompt.*no text model is selected/)]);
+});
+
+it('a chat model that fails never costs me the clip', async () => {
+  const phone = await phoneWith(TURBO);
+  phone.boundary.llama!.scriptCompletion({ throwMessage: 'context is full' });
+  expect(await make(phone)).toBe(IDEA);
+  expect(notices()).toEqual([expect.stringMatching(/original prompt/)]);
+});
+
+it('Wan 2.1 is left as it was until I turn the switch on', async () => {
+  const phone = await phoneWith(WAN);
+  expect(await make(phone)).toBe(IDEA);
+  phone.app().updateSettings({ enhanceVideoPrompts: true });
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+});
+
+it('an install that still has the old default saved as off gets the description too', async () => {
+  const phone = await phoneWith(TURBO);
+  phone.app().updateSettings({ enhanceVideoPrompts: false });
+  await closePhoneVideo();
+  // The saved state as the last release wrote it: off was its default, with nothing to say who chose it.
+  const storage = require('@react-native-async-storage/async-storage');
+  for (const key of await storage.getAllKeys()) {
+    const saved = JSON.parse((await storage.getItem(key)) ?? 'null');
+    if (!saved?.state?.videoPromptChoiceKept) continue;
+    delete saved.state.videoPromptChoiceKept;
+    await storage.setItem(key, JSON.stringify(saved));
+  }
+  const updated = await bootPhoneVideo({ relaunch: true, keptPack: TURBO });
+  expect(updated.app().settings.enhanceVideoPrompts).toBeUndefined();
+});

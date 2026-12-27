@@ -51,4 +51,20 @@ describe('VideoGenerationSection', () => {
     expect(UNSAFE_getByType(Switch).props.value).toBe(true);
     expect(UNSAFE_getByType(Switch).props.thumbColor).toBe('#FFFFFF');
   });
+
+  it('"Rewrite video prompts" starts on for a model that needs described prompts, and off for the rest', () => {
+    const shown = (fileName: string) => {
+      useAppStore.setState({
+        activeVideoModelId: 'v',
+        downloadedVideoModels: [{ id: 'v', name: 'Video', files: [{ role: 'primary', name: fileName }] }] as never,
+      });
+      useAppStore.getState().updateSettings({ enhanceVideoPrompts: undefined });
+      const view = render(<VideoGenerationSection alwaysOpen />);
+      const state = { on: view.UNSAFE_getByType(Switch).props.value, why: view.queryByText(/This model needs one for a clear clip/) !== null };
+      view.unmount();
+      return state;
+    };
+    expect(shown('Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf')).toEqual({ on: true, why: true });
+    expect(shown('wan2.1_t2v_1.3B_fp16.safetensors')).toEqual({ on: false, why: false });
+  });
 });
