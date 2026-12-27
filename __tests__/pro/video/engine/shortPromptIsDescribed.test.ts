@@ -5,12 +5,15 @@
  * scene, and the video model draws from my words with that description after them. I never have to find a
  * switch. Turning "Rewrite video prompts" off sends my words alone, and stays off after a restart. A long
  * prompt of mine goes in as I wrote it. Without a chat model the clip is still made, and the app says why
- * the prompt was not described. Other video models are left as they were until I turn the switch on.
+ * the prompt was not described; so it does when the chat model answers with nothing but its thinking. Wan 2.1
+ * works the same where the phone draws it smaller than its trained size. At full size, and for other video
+ * models, my words are left as they were until I turn the switch on.
  *
  * Real: the video services, the text engine service, the residency manager, the stores and their saved
  * state. Device boundary only: the native video and text engines, the disk, the RAM sensor, downloads.
  */
 import { bootPhoneVideo, closePhoneVideo, WAN, type PhoneVideo } from '../../../harness/phoneVideoServices';
+import { GB, type RamProfile } from '../../../harness/nativeBoundary';
 import { createDownloadedModel } from '../../../utils/factories';
 
 const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
@@ -19,9 +22,9 @@ const SCENE = 'A bright red kite with a long tail sways in a clear blue sky abov
 
 afterEach(() => closePhoneVideo());
 
-async function phoneWith(videoModel: string, chatModel = true): Promise<PhoneVideo> {
+async function phoneWith(videoModel: string, chatModel = true, ram?: RamProfile): Promise<PhoneVideo> {
   // The finished pack on the disk: Turbo's files carry checksums that a fake download cannot match.
-  const phone = await bootPhoneVideo({ keptPack: videoModel });
+  const phone = await bootPhoneVideo({ keptPack: videoModel, ram });
   const { CATALOG } = require('@offgrid/models');
   phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === videoModel));
   phone.app().setActiveVideoModelId(videoModel);
@@ -79,7 +82,27 @@ it('a chat model that fails never costs me the clip', async () => {
   expect(notices()).toEqual([expect.stringMatching(/original prompt/)]);
 });
 
-it('Wan 2.1 is left as it was until I turn the switch on', async () => {
+it('a chat model that only thinks never costs me the clip, and the app says it was not described', async () => {
+  const phone = await phoneWith(TURBO);
+  phone.boundary.llama!.scriptCompletion({ text: '<think>A kite. The user wants a scene, so first I' });
+  expect(await make(phone)).toBe(IDEA);
+  expect(notices()).toEqual([expect.stringMatching(/original prompt.*wrote no description/)]);
+});
+
+it('the chat model is asked to describe without thinking first, also when I keep thinking on for chats', async () => {
+  const phone = await phoneWith(TURBO);
+  phone.app().updateSettings({ thinkingEnabled: true });
+  await make(phone);
+  expect(phone.boundary.llama!.calls.completion.at(-1)![0]).toMatchObject({ enable_thinking: false });
+});
+
+it('Wan 2.1 is described where a 12 GB phone draws it small', async () => {
+  const phone = await phoneWith(WAN, true, { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+  expect(phone.engine.generations.at(-1)).toMatchObject({ width: 320, height: 192 });
+});
+
+it('Wan 2.1 at full size is left as it was until I turn the switch on', async () => {
   const phone = await phoneWith(WAN);
   expect(await make(phone)).toBe(IDEA);
   phone.app().updateSettings({ enhanceVideoPrompts: true });
