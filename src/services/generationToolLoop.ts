@@ -1731,7 +1731,7 @@ export async function runToolLoop(
   const builtInSchemas = [...getToolsAsOpenAISchema(ctx.enabledToolIds), ...offered(true)];
   const extSchemas = offered(false);
 
-  const effectiveSchemas = await selectEffectiveSchemas(
+  let effectiveSchemas = await selectEffectiveSchemas(
     ctx,
     builtInSchemas,
     extSchemas,
@@ -1816,6 +1816,26 @@ export async function runToolLoop(
           iteration -= 1;
           continue;
         }
+      }
+      // Nothing left to shorten and it still does not fit: the tools go, or the same request fails again
+      // and the person gets an error for a question the model could have answered. Not once words or
+      // thoughts are shown: then the reply filled the context, and what was shown stays.
+      if (
+        iteration === 0 &&
+        !state.streamedContent &&
+        !state.reasoningContent &&
+        effectiveSchemas.length > 0 &&
+        state.successfulToolResults.length === 0 &&
+        contextCompactionService.isContextFullError(error)
+      ) {
+        logger.warn(`[ToolLoop] the request does not fit with its ${effectiveSchemas.length} tools; asking without them`);
+        effectiveSchemas = [];
+        state.tools = [];
+        offeredNames.clear();
+        ctx.onToolsRouted?.([]);
+        chatStore.setIsThinking(true);
+        iteration -= 1;
+        continue;
       }
       const corruptedSignature =
         error instanceof Error &&

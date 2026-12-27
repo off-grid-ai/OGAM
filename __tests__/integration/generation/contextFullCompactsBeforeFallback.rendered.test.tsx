@@ -52,10 +52,8 @@ describe('context full in a tool-enabled chat', () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', backupModel: true });
     h.enableToolViaUI('calculator');
     h.render();
-    h.boundary.llama!.scriptCompletions([
-      { completionMeta: { context_full: true } },
-      { completionMeta: { context_full: true } },
-    ]);
+    // Each of the two tries asks with the tools, then without them.
+    h.boundary.llama!.scriptCompletions(Array.from({ length: 4 }, () => ({ completionMeta: { context_full: true } })));
     await h.tapSend('Hi');
 
     await h.rtl.waitFor(() => {
