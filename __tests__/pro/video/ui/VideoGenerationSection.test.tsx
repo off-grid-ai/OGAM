@@ -60,16 +60,13 @@ describe('VideoGenerationSection', () => {
       });
       useAppStore.getState().updateSettings({ describeVideoPrompts: undefined });
       const view = render(<VideoGenerationSection alwaysOpen />);
-      const state = { on: view.UNSAFE_getByType(Switch).props.value, why: view.queryByText(/This model needs one for a clear clip/) !== null };
+      const state = { on: view.UNSAFE_getByType(Switch).props.value, why: view.queryByText(/This model needs (one|it) for a clear clip/) !== null };
       view.unmount();
       return state;
     };
     expect(shown('Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf')).toEqual({ on: true, why: true });
-    // This phone draws Wan 2.1 below its trained size, where a bare idea comes out wrong; at full size it does not.
     expect(shown('wan2.1_t2v_1.3B_fp16.safetensors')).toEqual({ on: true, why: true });
-    useAppStore.getState().updateSettings({ videoParams: { default: { width: 832, height: 480 } } });
-    expect(shown('wan2.1_t2v_1.3B_fp16.safetensors')).toEqual({ on: false, why: false });
-    useAppStore.getState().updateSettings({ videoParams: undefined });
+    expect(shown('Wan2.2-TI2V-5B-Q5_K_M.gguf')).toEqual({ on: false, why: false });
   });
 
   it('recommends the 20 steps a phone draws Wan 2.1 in, not the 50 its publisher uses', () => {

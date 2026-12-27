@@ -58,7 +58,7 @@ it('a phone truly short of memory refuses before the engine starts, says why, an
   card.onLoadAnyway!();
   await until(() => phone.service.getState().phase === 'succeeded', 10_000, 'the clip run anyway');
   expect(phone.engine.generations).toHaveLength(1);
-  expect(phone.engine.generations[0].prompt).toBe('a fox in the snow');
+  expect(phone.engine.generations[0].prompt).toMatch(/^a fox in the snow\. Realistic video footage/);
   const [clip] = phone.app().generatedVideos;
   expect(await phone.onDisk(clip.videoPath)).toBe(true);
   expect(phone.messages(chat).some(message => message.attachments?.some(item => item.id === clip.id))).toBe(true);

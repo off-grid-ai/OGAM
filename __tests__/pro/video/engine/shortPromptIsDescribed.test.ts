@@ -6,8 +6,7 @@
  * switch. Turning "Rewrite video prompts" off sends my words alone, and stays off after a restart. A long
  * prompt of mine goes in as I wrote it. Without a chat model the clip is still made, and the app says why
  * the prompt was not described; so it does when the chat model answers with nothing but its thinking. Wan 2.1
- * works the same where the phone draws it smaller than its trained size. At full size, and for other video
- * models, my words are left as they were until I turn the switch on.
+ * needs no chat model: a line asking for real-looking footage follows my words, at every size.
  *
  * Real: the video services, the text engine service, the residency manager, the stores and their saved
  * state. Device boundary only: the native video and text engines, the disk, the RAM sensor, downloads.
@@ -116,17 +115,19 @@ it('a chat model on LiteRT describes the scene, asked without thinking, and its 
   expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
 });
 
-it('Wan 2.1 is described where a 12 GB phone draws it small', async () => {
-  const phone = await phoneWith(WAN, true, { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });
-  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
-  expect(phone.engine.generations.at(-1)).toMatchObject({ width: 320, height: 192 });
+it('Wan 2.1 gets a line asking for real footage, with no chat model on the phone', async () => {
+  const phone = await phoneWith(WAN, false, { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });
+  expect(await make(phone)).toMatch(/^a red kite over green hills\. Realistic video footage, /);
+  expect(phone.engine.generations.at(-1)).toMatchObject({ width: 480, height: 272 });
+  expect(notices()).toEqual([]);
+  phone.app().updateSettings({ describeVideoPrompts: false });
+  expect(await make(phone)).toBe(IDEA);
 });
 
-it('Wan 2.1 at full size is left as it was until I turn the switch on', async () => {
+it('Wan 2.1 at full size gets the line too, and my chat model is left alone', async () => {
   const phone = await phoneWith(WAN);
-  expect(await make(phone)).toBe(IDEA);
-  phone.app().updateSettings({ describeVideoPrompts: true });
-  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+  expect(await make(phone)).toMatch(/^a red kite over green hills\. Realistic video footage, /);
+  expect(phone.boundary.llama!.calls.completion).toHaveLength(0);
 });
 
 /** An install whose saved state still has the switch under its first name, as releases before this one wrote it. */

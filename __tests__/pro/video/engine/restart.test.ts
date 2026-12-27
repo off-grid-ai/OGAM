@@ -38,7 +38,7 @@ it('a clip the native worker kept making while the app was closed lands in its c
 
   await until(() => phone.service.getState().phase === 'succeeded', 15_000, 'the clip to finish');
   const [clip] = phone.app().generatedVideos;
-  expect(clip.prompt).toBe('a hummingbird over a red flower');
+  expect(clip.prompt).toMatch(/^a hummingbird over a red flower\. Realistic video footage/);
   expect(await phone.onDisk(clip.videoPath)).toBe(true);
   expect(phone.messages(chat).filter(message => message.attachments?.some(item => item.id === clip.id))).toHaveLength(1);
   // The same job, not a second clip.
@@ -61,7 +61,7 @@ it('a clip the phone stopped with the app is shown interrupted, and Retry makes 
   card.onRetry!();
   await until(() => phone.service.getState().phase === 'succeeded', 15_000, 'the retried clip');
   const [clip] = phone.app().generatedVideos;
-  expect(clip.prompt).toBe('a lantern on a dark river');
+  expect(clip.prompt).toMatch(/^a lantern on a dark river\. Realistic video footage/);
   expect(await phone.onDisk(clip.videoPath)).toBe(true);
   expect(phone.engine.generations).toHaveLength(1);
 });
