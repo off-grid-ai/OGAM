@@ -9,7 +9,7 @@ import { NPU_SEARCH_MODEL } from '../huggingFaceModelBrowser';
 
 /** The built-in model and its copy for the AI chip: one scale, measured on both (DocumentTurnService). */
 const MINILM_L6 = new Set<string>([EMBEDDING_MODEL_FILENAME, NPU_SEARCH_MODEL.id]);
-const MINILM_L6_ANSWERS_FROM = 0.4;
+const MINILM_L6_ANSWERS_FROM = { sentence: 0.4, passage: 0.15 };
 
 function normalise(vector: number[]): number[] {
   let norm = 0;
