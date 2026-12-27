@@ -12,6 +12,21 @@ class VideoGenerationService : Service() {
         const val CHANNEL = "offgrid-video-generation"
         var admission = CompletableFuture<Unit>()
         var cancel: (() -> Unit)? = null
+        @Volatile private var running: VideoGenerationService? = null
+        /** The clip's step in its notification, so its progress shows while the app is in the background. */
+        fun showStep(step: Int, total: Int) { running?.let { it.notify(it.notification("Making frames · $step of $total", step, total)) } }
+    }
+    private var title = "Generating video"
+    private fun notification(text: String, step: Int = 0, total: Int = 0): Notification {
+        val stop = PendingIntent.getService(this, 0, Intent(this, VideoGenerationService::class.java).setAction("cancel"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        if (total > 0) builder.setProgress(total, step, false)
+        return builder.setContentTitle(title).setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_slideshow).setOngoing(true).setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+    }
+    private fun notify(notification: Notification) {
+        runCatching { getSystemService(NotificationManager::class.java).notify(7413, notification) }
     }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -19,18 +34,16 @@ class VideoGenerationService : Service() {
         try {
             val manager = getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "Media generation", NotificationManager.IMPORTANCE_LOW))
-            val stop = PendingIntent.getService(this, 0, Intent(this, VideoGenerationService::class.java).setAction("cancel"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-            val notification = builder.setContentTitle(if (intent?.getStringExtra("modality") == "image") "Generating image" else "Generating video").setContentText("Off Grid AI is using this device.")
-                .setSmallIcon(android.R.drawable.ic_menu_slideshow).setOngoing(true)
-                .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+            title = if (intent?.getStringExtra("modality") == "image") "Generating image" else "Generating video"
+            val notification = notification("Off Grid AI is using this device.")
             if (Build.VERSION.SDK_INT >= 35) startForeground(7413, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
             else if (Build.VERSION.SDK_INT >= 34) startForeground(7413, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(7413, notification)
+            running = this
             admission.complete(Unit)
         } catch (error: Throwable) { admission.completeExceptionally(error); cancel?.invoke(); stopSelf() }
         return START_NOT_STICKY
     }
     override fun onTimeout(startId: Int, fgsType: Int) { cancel?.invoke(); stopSelf() }
-    override fun onDestroy() { cancel?.invoke(); super.onDestroy() }
+    override fun onDestroy() { running = null; cancel?.invoke(); super.onDestroy() }
 }

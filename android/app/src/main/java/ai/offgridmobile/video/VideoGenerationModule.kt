@@ -161,6 +161,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
         // Loading and VAE counters share this callback; preserve the sampling snapshot.
         if (total != videoSteps || step !in 0..videoSteps) return
         emit("generating", step, total)
+        VideoGenerationService.showStep(step, total)
     }
     fun decoding(completed: Int, total: Int) { emit("decoding", completed, total) }
     fun preview(rgb: ByteArray, width: Int, height: Int) {
