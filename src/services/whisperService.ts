@@ -69,6 +69,8 @@ export class TranscriptionFailure extends Error {}
 
 class WhisperService {
   private context: WhisperContext | null = null;
+  /** The chip the loaded Whisper model's encoder was routed to, for the model it was loaded for. */
+  private encoderRoute: { path: string; device: 'ane' | 'metal' } | null = null;
   private currentModelPath: string | null = null;
   private isTranscribing: boolean = false;
   private stopFn: (() => Promise<void>) | null = null;
@@ -232,6 +234,7 @@ class WhisperService {
       logger.log(`[Whisper] encoder route: ${route.reason}`);
       this.context = await initWhisper({ filePath: modelPath, ...route.options });
       this.currentModelPath = modelPath;
+      this.encoderRoute = route.route === 'default' ? null : { path: modelPath, device: route.route };
       logger.log('[Whisper] Model loaded successfully');
     } catch (error) {
       logger.error('[Whisper] Failed to load model:', error);
@@ -314,6 +317,11 @@ class WhisperService {
   }
   getLoadedModelPath(): string | null {
     return this.currentModelPath;
+  }
+  /** The chip the loaded Whisper model's encoder runs on (iOS), or null where no route was picked. */
+  getEncoderDevice(): 'ane' | 'metal' | null {
+    const route = this.encoderRoute;
+    return route && this.context && route.path === this.currentModelPath ? route.device : null;
   }
 
   async requestPermissions(): Promise<boolean> {
