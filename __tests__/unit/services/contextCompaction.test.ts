@@ -8,6 +8,7 @@
  */
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
 import { createMessage } from '../../utils/factories';
+import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import type { Message } from '../../../src/types';
 
 let d: GenerationDevice;
@@ -76,6 +77,7 @@ describe('compact', () => {
     });
     expect(fromEngine.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nAsked for a Paris story',
       'A long story',
       'Now one about Lyon',
@@ -113,6 +115,7 @@ describe('compact', () => {
 
     expect(result.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nSummary of conversation',
       'latest',
     ]);
@@ -145,6 +148,7 @@ describe('compact', () => {
 
     expect(result.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nSearched once',
       'Using only these notes, answer',
       'result two',
@@ -156,7 +160,7 @@ describe('compact', () => {
 
     const result = await compactWith([createMessage({ role: 'user', content: 'Hello' })], { previousSummary: 'Earlier talk' });
 
-    expect(result.map((m: Message) => m.content)).toEqual(['System', '[Previous conversation summary]\nEarlier talk', 'Hello']);
+    expect(result.map((m: Message) => m.content)).toEqual(['System', EARLIER_CHAT_TURN, '[Previous conversation summary]\nEarlier talk', 'Hello']);
   });
 
   it('has a loaded LiteRT model write the summary when the chat hands it the active engine, since llama.cpp is not loaded beside it', async () => {
@@ -176,6 +180,7 @@ describe('compact', () => {
 
     expect(result.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nThe user asked for stories about Paris and Lyon.',
       'Which city has the best food?',
     ]);

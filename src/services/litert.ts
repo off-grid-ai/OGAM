@@ -12,7 +12,7 @@
 import { NativeModules, NativeEventEmitter, EmitterSubscription } from 'react-native';
 import logger from '../utils/logger';
 import { writingSpeed } from '../utils/writingSpeed';
-import { liteRtBackendFor, liteRtNpuSocOf } from '@offgrid/models';
+import { alternatingTurns, liteRtBackendFor, liteRtNpuSocOf } from '@offgrid/models';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
 import { hardwareService } from './hardware';
 
@@ -97,6 +97,18 @@ interface LiteRTGenerationCallbacks {
   onReasoning: (token: string) => void;
   onComplete: (fullContent: string, fullReasoning: string, stats?: LiteRTBenchmarkStats) => void;
   onError: (error: Error) => void;
+}
+
+type HistoryTurn = { role: 'user' | 'assistant'; content: string };
+
+/**
+ * Earlier turns as LiteRT replays them ahead of the next question: alternating from the user and ending
+ * with the assistant, or Gemma 3's template refuses the question. A question that never got an answer
+ * (Stop before the first word) says so.
+ */
+function replayableHistory(history: readonly HistoryTurn[] | undefined): HistoryTurn[] {
+  const turns = alternatingTurns(history ?? []);
+  return turns.at(-1)?.role === 'user' ? [...turns, { role: 'assistant', content: '(No answer.)' }] : turns;
 }
 
 class LiteRTService {
@@ -238,7 +250,8 @@ class LiteRTService {
     },
   ): Promise<void> {
     if (!this.isAvailable() || !this.loaded) throw new Error('No LiteRT model loaded');
-    const { samplerConfig, tools, history } = opts ?? {};
+    const { samplerConfig, tools } = opts ?? {};
+    const history = replayableHistory(opts?.history);
     const temperature = samplerConfig?.temperature ?? 0.8;
     const topK = samplerConfig?.topK ?? 40;
     const topP = samplerConfig?.topP ?? 0.95;

@@ -19,6 +19,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { providerRegistry } from './providers/registry';
 import { configuredContextTokens } from './contextWindow';
+import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import { Message } from '../types';
 import logger from '../utils/logger';
 
@@ -59,6 +60,16 @@ const SUMMARIZER_SYSTEM_PROMPT =
 function settingsContextLength(): number {
   return configuredContextTokens();
 }
+
+/** The summary as the chat carries it: an answer to a question, so the conversation still opens with the user. */
+export function compactionSummaryTurns(summary: string | undefined): Message[] {
+  if (!summary) return [];
+  return [
+    { id: 'compaction-question', role: 'user', content: EARLIER_CHAT_TURN, timestamp: 0 },
+    { id: 'compaction-summary', role: 'assistant', content: `[Previous conversation summary]\n${summary}`, timestamp: 0 },
+  ];
+}
+const isSummaryTurn = (message: Message): boolean => message.id === 'compaction-question' || message.id === 'compaction-summary';
 
 /** Writes a compaction summary from the summarizer messages, within a token budget. */
 type LocalSummarizer = (messages: Message[], maxTokens: number) => Promise<string>;
@@ -133,7 +144,7 @@ class ContextCompactionService {
       const systemTokens = await this.countTokens(systemPrompt);
       const recentTokenBudget = Math.max(0, Math.floor(ctxLength * CONTEXT_PROMPT_BUDGET_RATIO) - summaryTokenBudget - systemTokens);
 
-      const nonSystem = allMessages.filter(m => m.role !== 'system' && m.id !== 'compaction-summary');
+      const nonSystem = allMessages.filter(m => m.role !== 'system' && !isSummaryTurn(m));
       logger.log(`[ContextCompaction] ${nonSystem.length} messages, ctx=${ctxLength}, summaryBudget=${summaryTokenBudget}, recentBudget=${recentTokenBudget}`);
 
       // The question being answered always stays: after a few tool results it is no longer among the newest
@@ -167,10 +178,7 @@ class ContextCompactionService {
         logger.log('[ContextCompaction] No old messages to summarize');
         return [
           { id: 'system', role: 'system', content: systemPrompt, timestamp: 0 },
-          ...(previousSummary ? [{
-            id: 'compaction-summary', role: 'assistant' as const,
-            content: `[Previous conversation summary]\n${previousSummary}`, timestamp: 0,
-          }] : []),
+          ...compactionSummaryTurns(previousSummary),
           ...recentMessages,
         ];
       }
@@ -202,15 +210,7 @@ class ContextCompactionService {
         { id: 'system', role: 'system', content: systemPrompt, timestamp: 0 },
       ];
 
-      if (summary || previousSummary) {
-        result.push({
-          id: 'compaction-summary',
-          role: 'assistant',
-          content: `[Previous conversation summary]\n${summary || previousSummary}`,
-          timestamp: 0,
-        });
-      }
-
+      result.push(...compactionSummaryTurns(summary || previousSummary));
       if (question && !recentMessages.includes(question)) result.push(question);
       result.push(...recentMessages);
 

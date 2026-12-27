@@ -146,10 +146,24 @@ describe('buildOAIMessages', () => {
     expect(result[2]).toEqual({ role: 'assistant', content: 'Real reply' });
   });
 
+  it("alternates user and assistant turns from the user, as Gemma 3's template demands", () => {
+    const result = buildOAIMessages([
+      createSystemMessage('System prompt'),
+      createAssistantMessage('[Previous conversation summary]\nTalked about Paris'),
+      createUserMessage('Find two hotels'),
+      createMessage({ role: 'tool', toolName: 'web_search', content: 'Hotel A' }),
+      createMessage({ role: 'tool', toolName: 'web_search', content: 'Hotel B' }),
+    ]);
+
+    expect(result.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    // Joined, not dropped.
+    for (const text of ['Find two hotels', 'Hotel A', 'Hotel B']) expect(result[3].content).toContain(text);
+  });
+
   it('includes messages where isSystemInfo is undefined or false', () => {
     const messages: Message[] = [
       createMessage({ role: 'user', content: 'no flag' }),
-      createMessage({ role: 'user', content: 'explicit false', isSystemInfo: false }),
+      createMessage({ role: 'assistant', content: 'explicit false', isSystemInfo: false }),
     ];
 
     const result = buildOAIMessages(messages);
@@ -227,6 +241,7 @@ describe('buildOAIMessages', () => {
 
   it('flattens assistant tool calls into plain text content', () => {
     const messages: Message[] = [
+      createUserMessage('Search for test'),
       createMessage({
         role: 'assistant',
         content: '',
@@ -236,15 +251,15 @@ describe('buildOAIMessages', () => {
 
     const result = buildOAIMessages(messages);
 
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(
+    expect(result).toHaveLength(2);
+    expect(result[1]).toEqual(
       expect.objectContaining({
         role: 'assistant',
         content: '<tool_call>{"name":"search","arguments":{"q":"test"}}</tool_call>',
       }),
     );
     // No structured tool_calls — avoids Jinja/C++ conflicts
-    expect((result[0] as any).tool_calls).toBeUndefined();
+    expect((result[1] as any).tool_calls).toBeUndefined();
   });
 });
 

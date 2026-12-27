@@ -25,6 +25,7 @@ import {
   buildToolSystemPromptHint,
   contextCompactionService,
 } from '../../services';
+import { compactionSummaryTurns } from '../../services/contextCompaction';
 import { getToolExtensions } from '../../services/tools/extensions';
 import {
   invalidateActiveConversation,
@@ -185,12 +186,7 @@ function applyCompactionPrefix(
     conversation?.compactionSummary &&
     conversation?.compactionCutoffMessageId
   ) {
-    prefix.push({
-      id: 'compaction-summary',
-      role: 'assistant',
-      content: `[Previous conversation summary]\n${conversation.compactionSummary}`,
-      timestamp: 0,
-    });
+    prefix.push(...compactionSummaryTurns(conversation.compactionSummary));
     const cutoffIdx = messages.findIndex(
       m => m.id === conversation.compactionCutoffMessageId,
     );
