@@ -85,3 +85,14 @@ it('the memory the card says the phone can spare counts the chat model that woul
   const spare = Number(/can spare about ([\d.]+) GB/.exec(phone.failure()!.message)![1]);
   expect(spare).toBeGreaterThanOrEqual(3.1);
 });
+
+it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, before turning it into pictures ends the app', async () => {
+  // That step alone holds about 11 GB at 832x480. Counted as 3 GB, the clip started and the phone closed the app.
+  for (const platform of ['ios', 'android'] as const) {
+    const { phone, chat } = await phoneWith(platform, 12, 8);
+    phone.app().updateSettings({ videoParams: { default: { width: 832, height: 480 } } });
+    await expect(phone.seam.generate({ prompt: 'a lighthouse at night', conversationId: chat })).rejects.toThrow(/needs about 1[01]\.\d GB/);
+    expect(phone.engine.generations).toHaveLength(0);
+    await closePhoneVideo();
+  }
+});

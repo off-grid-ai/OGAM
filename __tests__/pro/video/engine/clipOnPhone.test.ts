@@ -138,8 +138,8 @@ describe.each([
 
 it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and smaller on one that cannot', async () => {
   // SPEC (2026-11-04): Wan 2.1 at its trained 832x480 failed to allocate on a 12 GB Nord's first step;
-  // its pack lists 16 GB for that size. A 12 GB phone draws 480x272: 320x192 came out as bands and neon
-  // (28 Dec 2026). Both use the shift Wan publishes, 8.
+  // turning it into pictures takes about 11 GB, so it takes a 24 GB phone (28 Dec 2026). A 12 or 16 GB
+  // phone draws 480x272: 320x192 came out as bands and neon. All use the shift Wan publishes, 8.
   const sizeOn = async (totalBytes: number) => {
     const phone = await bootPhoneVideo({ ram: { platform: 'android', totalBytes, availBytes: totalBytes - 4 * GB } });
     await phone.installPack();
@@ -148,7 +148,8 @@ it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and 
     await closePhoneVideo();
     return [asked.width, asked.height, asked.flowShift];
   };
-  expect(await sizeOn(16 * GB)).toEqual([832, 480, 8]);
+  expect(await sizeOn(24 * GB)).toEqual([832, 480, 8]);
+  expect(await sizeOn(16 * GB)).toEqual([480, 272, 8]);
   expect(await sizeOn(12 * GB)).toEqual([480, 272, 8]);
 });
 

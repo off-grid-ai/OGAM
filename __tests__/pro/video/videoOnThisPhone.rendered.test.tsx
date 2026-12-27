@@ -618,7 +618,7 @@ it('a phone that cannot hold the trained size makes the clip smaller, and the ca
   current.engine.hold();
   await describeClipOnPhone(current, 'a lighthouse at night');
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
-  expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 16 GB phone/);
+  expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 24 GB phone/);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([480, 272]);
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
@@ -650,6 +650,8 @@ it('a phone judged too small can still ask for the full size in settings, and th
   rtl.fireEvent.press(await view.findByTestId('quick-video-mode'));
   rtl.fireEvent.changeText(view.getByTestId('chat-input'), 'a lighthouse at night');
   rtl.fireEvent.press(view.getByTestId('send-button'));
+  // The full size may not fit, so the phone says what it needs first, and Run anyway makes it.
+  rtl.fireEvent.press(await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 }));
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
@@ -659,7 +661,7 @@ it('a phone judged too small can still ask for the full size in settings, and th
 
 it('a smaller clip the person chose on a phone that holds the full size says nothing about this phone', async () => {
   // Found on a 24 GB emulator (2026-12-20): a clip set to 256x192 in settings said "Smaller to fit this
-  // phone… use a 16 GB phone". The phone did not shrink it; the person did.
+  // phone… use a 24 GB phone". The phone did not shrink it; the person did.
   const current = await launch();
   const { view } = current;
   await downloadVideoModel(current);
