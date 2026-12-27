@@ -130,12 +130,17 @@ class ContextCompactionService {
       const nonSystem = allMessages.filter(m => m.role !== 'system' && m.id !== 'compaction-summary');
       logger.log(`[ContextCompaction] ${nonSystem.length} messages, ctx=${ctxLength}, summaryBudget=${summaryTokenBudget}, recentBudget=${recentTokenBudget}`);
 
-      // Walk backwards — keep recent messages that fit in the recent budget
+      // The question being answered always stays: after a few tool results it is no longer among the newest
+      // messages, and an answer written without it is about something else.
+      const questionIndex = nonSystem.map(m => m.role).lastIndexOf('user');
+      const question = questionIndex >= 0 ? nonSystem[questionIndex] : undefined;
+
+      // Walk backwards — keep recent messages that fit in the recent budget, with room held for the question
       const recentMessages: Message[] = [];
-      let recentTokensUsed = 0;
+      let recentTokensUsed = question ? await this.countTokens(question.content) : 0;
       for (let i = nonSystem.length - 1; i >= 0; i--) {
         const msg = nonSystem[i];
-        const tokens = await this.countTokens(msg.content);
+        const tokens = i === questionIndex ? 0 : await this.countTokens(msg.content);
         if (recentTokensUsed + tokens <= recentTokenBudget) {
           recentMessages.unshift(msg);
           recentTokensUsed += tokens;
@@ -200,6 +205,7 @@ class ContextCompactionService {
         });
       }
 
+      if (question && !recentMessages.includes(question)) result.push(question);
       result.push(...recentMessages);
 
       logger.log(`[ContextCompaction] Compacted: ${nonSystem.length} → ${recentMessages.length} messages + summary (${summary ? summary.length : 0} chars)`);

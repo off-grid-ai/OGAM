@@ -122,6 +122,30 @@ describe('compact', () => {
     expect(sent).not.toContain('latest');
   });
 
+  it('keeps the question being answered when tool results push it out (Galaxy A52s: the answer ignored the notes in it)', async () => {
+    tokenizer(700); // the question and the newest result fit, the rest do not
+    d.boundary.llama!.scriptCompletion({ text: 'Searched once' });
+    const messages = [
+      createMessage({ role: 'system', content: 'System' }),
+      createMessage({ role: 'user', content: 'old question' }),
+      createMessage({ role: 'assistant', content: 'old reply' }),
+      createMessage({ role: 'user', content: 'Using only these notes, answer' }),
+      createMessage({ role: 'assistant', content: 'call one' }),
+      createMessage({ role: 'tool', content: 'result one' }),
+      createMessage({ role: 'assistant', content: 'call two' }),
+      createMessage({ role: 'tool', content: 'result two' }),
+    ];
+
+    const result = await compactWith(messages);
+
+    expect(result.map((m: Message) => m.content)).toEqual([
+      'System',
+      '[Previous conversation summary]\nSearched once',
+      'Using only these notes, answer',
+      'result two',
+    ]);
+  });
+
   it('keeps an earlier summary when nothing new needs summarizing', async () => {
     tokenizer(5);
 
