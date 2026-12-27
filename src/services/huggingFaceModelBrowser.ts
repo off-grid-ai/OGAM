@@ -368,8 +368,8 @@ export const BUNDLED_EMBEDDING_MODEL = {
 } as const;
 
 /**
- * The built-in search model, prepared for Qualcomm's Hexagon NPU: about three times faster on a document
- * (16 ms against 51 ms for a full passage, OnePlus Nord 5). Offered by searchModelsForPhone.
+ * The built-in search model, prepared for Qualcomm's Hexagon NPU: about twice as fast on a document
+ * (26-30 ms against 60-66 ms a passage, in the app, OnePlus Nord 5). Offered by searchModelsForPhone.
  */
 export const NPU_SEARCH_MODEL = {
   id: 'off-grid-ai/all-MiniLM-L6-v2-Hexagon@v1/all-MiniLM-L6-v2-hexagon-v73.onnx',
