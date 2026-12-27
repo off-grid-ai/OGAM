@@ -96,6 +96,26 @@ it('the chat model is asked to describe without thinking first, also when I keep
   expect(phone.boundary.llama!.calls.completion.at(-1)![0]).toMatchObject({ enable_thinking: false });
 });
 
+/**
+ * LiteRT gives a reply no length limit, so a model that thinks first still reaches its description. Gemma 4
+ * thinks only when its system prompt carries "<|think|>" (its chat template's default is off).
+ */
+it('a chat model on LiteRT describes the scene, asked without thinking, and its thoughts stay out of the prompt', async () => {
+  const phone = await phoneWith(TURBO, false);
+  const model = createDownloadedModel({ id: 'g', engine: 'litert', filePath: '/docs/models/gemma-4-E2B-it.litertlm', fileName: 'gemma-4-E2B-it.litertlm' });
+  phone.boundary.fs!.seedFile(model.filePath, model.fileSize);
+  phone.app().addDownloadedModel(model);
+  phone.app().setActiveModelId('g');
+  phone.app().updateSettings({ thinkingEnabled: true });
+  const { litert } = phone.boundary;
+  litert.scriptTurn({ reasoning: 'The user wants a kite.', content: SCENE });
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+  expect(String(litert.calls.resetConversation.at(-1))).not.toContain('<|think|>');
+  // An imported model can write its thoughts into the reply itself.
+  litert.scriptTurn({ content: `<think>${'The user wants a kite. '.repeat(120)}</think>\n${SCENE}` });
+  expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
+});
+
 it('Wan 2.1 is described where a 12 GB phone draws it small', async () => {
   const phone = await phoneWith(WAN, true, { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });
   expect(await make(phone)).toBe(`${IDEA}. ${SCENE}`);
