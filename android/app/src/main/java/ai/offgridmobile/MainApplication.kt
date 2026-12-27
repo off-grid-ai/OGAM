@@ -44,6 +44,7 @@ class MainApplication : Application(), ReactApplication {
           add(LocalDreamPackage())
           add(ai.offgridmobile.video.VideoGenerationPackage())
           add(PDFExtractorPackage())
+          add(ai.offgridmobile.onnx.OnnxPackage())
           add(LiteRTPackage())
           add(DeviceMemoryPackage())
           add(ai.offgridmobile.systemspeech.SystemSpeechPackage())

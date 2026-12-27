@@ -3,6 +3,7 @@ package ai.offgridmobile.localdream
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Base64
+import android.content.Context
 import android.util.Log
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
@@ -239,6 +240,46 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
             return env
         }
+
+        /** The Hexagon libraries the app ships, unpacked where a process can load them. ONNX Runtime uses them too. */
+        @Synchronized
+        fun prepareQnnLibraries(context: Context): File {
+            val runtimeDir = File(context.filesDir, RUNTIME_DIR).apply {
+                if (!exists()) mkdirs()
+            }
+
+            try {
+                val qnnLibs = context.assets.list("qnnlibs")
+                qnnLibs?.forEach { fileName ->
+                    val targetLib = File(runtimeDir, fileName)
+
+                    val needsCopy = !targetLib.exists() || run {
+                        val assetInputStream = context.assets.open("qnnlibs/$fileName")
+                        val assetSize = assetInputStream.use { it.available().toLong() }
+                        targetLib.length() != assetSize
+                    }
+
+                    if (needsCopy) {
+                        context.assets.open("qnnlibs/$fileName").use { input ->
+                            targetLib.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        Log.d(TAG, "Copied $fileName to runtime directory")
+                    }
+
+                    targetLib.setReadable(true, true)
+                    targetLib.setExecutable(true, true)
+                }
+                Log.i(TAG, "QNN libraries prepared in: ${runtimeDir.absolutePath}")
+            } catch (e: IOException) {
+                Log.w(TAG, "No QNN libraries found in assets (CPU-only mode): ${e.message}")
+            }
+
+            runtimeDir.setReadable(true, true)
+            runtimeDir.setExecutable(true, true)
+            return runtimeDir
+        }
     }
 
     private var serverProcess: Process? = null
@@ -277,43 +318,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
     // QNN Library Extraction
     // =====================================================================
 
-    private fun prepareRuntimeDir(): File {
-        val runtimeDir = File(reactApplicationContext.filesDir, RUNTIME_DIR).apply {
-            if (!exists()) mkdirs()
-        }
-
-        try {
-            val qnnLibs = reactApplicationContext.assets.list("qnnlibs")
-            qnnLibs?.forEach { fileName ->
-                val targetLib = File(runtimeDir, fileName)
-
-                val needsCopy = !targetLib.exists() || run {
-                    val assetInputStream = reactApplicationContext.assets.open("qnnlibs/$fileName")
-                    val assetSize = assetInputStream.use { it.available().toLong() }
-                    targetLib.length() != assetSize
-                }
-
-                if (needsCopy) {
-                    reactApplicationContext.assets.open("qnnlibs/$fileName").use { input ->
-                        targetLib.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    Log.d(TAG, "Copied $fileName to runtime directory")
-                }
-
-                targetLib.setReadable(true, true)
-                targetLib.setExecutable(true, true)
-            }
-            Log.i(TAG, "QNN libraries prepared in: ${runtimeDir.absolutePath}")
-        } catch (e: IOException) {
-            Log.w(TAG, "No QNN libraries found in assets (CPU-only mode): ${e.message}")
-        }
-
-        runtimeDir.setReadable(true, true)
-        runtimeDir.setExecutable(true, true)
-        return runtimeDir
-    }
+    private fun prepareRuntimeDir(): File = prepareQnnLibraries(reactApplicationContext)
 
     // =====================================================================
     // Model Directory Resolution
