@@ -262,7 +262,7 @@ export async function initContextWithFallback(
       logger.warn(`[LLM] ${isHtp ? 'HTP' : 'GPU'} requested but no such device was available (context devices: ${JSON.stringify((context as unknown as { devices?: unknown }).devices ?? [])}) — running on CPU`);
       return { context, gpuAttemptFailed: true, actualLength: contextLength, attemptedGpuLayers: 0 };
     }
-    logger.log('[LLM] GPU init succeeded');
+    logger.log(`[LLM] ${nGpuLayers > 0 ? (isHtp ? 'HTP' : 'GPU') : 'CPU'} init succeeded`);
     return { context, gpuAttemptFailed, actualLength: contextLength, attemptedGpuLayers: nGpuLayers };
   } catch (gpuError: any) {
     const gpuMsg = gpuError?.message || String(gpuError);
