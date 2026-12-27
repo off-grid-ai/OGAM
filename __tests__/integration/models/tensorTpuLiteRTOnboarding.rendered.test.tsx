@@ -23,23 +23,33 @@ async function renderOnboarding(tpu: { supported: boolean; soc: string; tensorGe
 }
 
 describe('Tensor NPU LiteRT builds in onboarding', () => {
-  it('offers the Tensor G5 builds on a Pixel 10 whose NPU LiteRT can reach', async () => {
-    const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
-    expect(view.getByText('Gemma 4 E2B (Tensor NPU)')).toBeTruthy();
-    expect(view.getByText('Gemma 3 1B (Tensor NPU)')).toBeTruthy();
-    expect(view.queryByTestId('onboarding-litert-model-4')).toBeNull();
+  it('offers no Tensor build on a Pixel 8 (Tensor G3): none is proven there yet', async () => {
+    const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G3', tensorGeneration: 3, reason: null });
+    expect(view.queryByText('Gemma 3 1B (Tensor NPU)')).toBeNull();
+    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 
-  it('offers only the Gemma 3 1B build on a Pixel 9: Google compiled Gemma 4 E2B for G5 and G6 only', async () => {
+  it('offers no Tensor build on a Pixel 9 (Tensor G4): none is proven there yet', async () => {
     const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G4', tensorGeneration: 4, reason: null });
+    expect(view.queryByText('Gemma 3 1B (Tensor NPU)')).toBeNull();
+    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+  }, 60000);
+
+  it('offers Gemma 3 1B (Tensor NPU) on a Pixel 10 (Tensor G5), the build proven there', async () => {
+    const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
     expect(view.getByText('Gemma 3 1B (Tensor NPU)')).toBeTruthy();
+    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+  }, 60000);
+
+  it('offers no Tensor build on a Pixel 11 (Tensor G6): none is proven there yet', async () => {
+    const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G6', tensorGeneration: 6, reason: null });
+    expect(view.queryByText('Gemma 3 1B (Tensor NPU)')).toBeNull();
     expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 
   it('offers none on a phone without a usable Tensor NPU', async () => {
     const { view } = await renderOnboarding({ supported: false, soc: 'SM8650', tensorGeneration: null, reason: 'not_tensor' });
-    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
     expect(view.queryByText('Gemma 3 1B (Tensor NPU)')).toBeNull();
-    expect(view.queryByTestId('onboarding-litert-model-2')).toBeNull();
+    expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 });

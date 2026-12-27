@@ -5,27 +5,26 @@
 import { cpuTwinOf, tensorVerdictLine, type TensorNpuVerdict } from '../../../src/services/tensorNpuBench';
 import { createDownloadedModel } from '../../utils/factories';
 
-const g4 = createDownloadedModel({ id: 'g4', engine: 'litert', fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G4.litertlm' });
-const g5e2b = createDownloadedModel({ id: 'e2b-g5', engine: 'litert', fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm' });
+const g5 = createDownloadedModel({ id: 'g5', engine: 'litert', fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm' });
 const gguf1b = createDownloadedModel({ id: 'gguf-1b', fileName: 'gemma-3-1b-it-Q4_0.gguf' });
 const gguf12b = createDownloadedModel({ id: 'gguf-12b', fileName: 'gemma-3-12b-it-Q4_K_M.gguf' });
-const e2bPortable = createDownloadedModel({ id: 'e2b', engine: 'litert', fileName: 'gemma-4-E2B-it.litertlm' });
+const portable1b = createDownloadedModel({ id: 'portable-1b', engine: 'litert', fileName: 'Gemma3-1B-IT_multi-prefill-seq_q4_ekv1280.litertlm' });
 
 describe('the CPU twin of a Tensor build', () => {
   it('is a GGUF of the same base model, never a bigger sibling', () => {
-    expect(cpuTwinOf(g4, [g4, gguf12b, gguf1b])?.id).toBe('gguf-1b');
+    expect(cpuTwinOf(g5, [g5, gguf12b, gguf1b])?.id).toBe('gguf-1b');
   });
 
   it('is a portable LiteRT build when no GGUF of that model is downloaded', () => {
-    expect(cpuTwinOf(g5e2b, [g5e2b, e2bPortable, gguf1b])?.id).toBe('e2b');
+    expect(cpuTwinOf(g5, [g5, portable1b, gguf12b])?.id).toBe('portable-1b');
   });
 
   it('is never another Tensor build', () => {
-    expect(cpuTwinOf(g4, [g4, createDownloadedModel({ id: 'g5', engine: 'litert', fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm' })])).toBeNull();
+    expect(cpuTwinOf(g5, [g5, createDownloadedModel({ id: 'g4', engine: 'litert', fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G4.litertlm' })])).toBeNull();
   });
 
   it('is missing when the person has only the Tensor build', () => {
-    expect(cpuTwinOf(g4, [g4])).toBeNull();
+    expect(cpuTwinOf(g5, [g5])).toBeNull();
   });
 });
 

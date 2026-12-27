@@ -16,6 +16,6 @@ it.each(CURATED_LITERT_ENTRIES)('matches the pinned artifact for $displayName wi
 });
 
 it('caps the Tensor TPU build at its compiled 4096-token KV cache', () => {
-  const entry = CURATED_LITERT_ENTRIES.find(e => e.fileName === 'gemma-4-E2B-it_Google_Tensor_G5.litertlm')!;
+  const entry = CURATED_LITERT_ENTRIES.find(e => e.fileName === 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm')!;
   expect(entry.maxContextTokens).toBe(4096);
 });

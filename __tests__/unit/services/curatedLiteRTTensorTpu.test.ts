@@ -1,5 +1,5 @@
 /**
- * The curated Tensor NPU builds: one per Tensor generation from the Pixel 8 to the Pixel 11, each
+ * The curated Tensor NPU builds: only those that answered right on that Pixel's NPU in Test Lab, each
  * listed only on a phone whose NPU is that chip (Models tab + onboarding share @offgrid/models
  * liteRtFileRunsHere), every portable build on every phone.
  */
@@ -11,9 +11,9 @@ const portableEntries = CURATED_LITERT_ENTRIES.filter(e => liteRtNpuSocOf(e.file
 const pixel = (generation: number, npuUsable = true) => ({ soc: `Tensor G${generation}`, npuUsable });
 
 describe('curated Tensor NPU LiteRT builds', () => {
-  it('curates a build for every Tensor generation from the Pixel 8 to the Pixel 11 (fixture ground-truth)', () => {
+  it('curates only the Tensor generations proven on a Pixel in Test Lab (fixture ground-truth)', () => {
     const generations = new Set(tensorEntries.map(e => tensorGenerationOf(liteRtNpuSocOf(e.fileName))));
-    expect([...generations].sort()).toEqual([3, 4, 5, 6]);
+    expect([...generations].sort()).toEqual([5]);
   });
 
   it('lists each Tensor build only on a phone whose NPU is that generation and passed its checks', () => {

@@ -208,7 +208,7 @@ class LiteRTService {
       // say where it failed instead of a bare "All backends failed".
       if (preferredBackend === 'npu') {
         logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, failed_on: 'npu', path: modelPath, error: String(e) })}`);
-        throw new Error('The Tensor NPU did not start, and this model runs only there. Pick another model.');
+        throw new Error('The NPU did not start, and this model runs only there. Pick another model.');
       }
       throw e;
     }

@@ -53,45 +53,10 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
   // resolveLiteRTBackend): no CPU or GPU tier can run TPU bytecode. Their KV cache is compiled in at
   // 4096 tokens.
   //
-  // Gemma 4 E2B for Tensor G5 (Pixel 10): Google's own build, the model its Pixel 10 TPU sample runs:
-  // https://github.com/google-ai-edge/litert-samples/tree/main/samples/litert/google/sample_app_tpu
-  // Pinned to the 2026-12 upload (sha256 72d05606…2984191).
-  {
-    fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm',
-    hfRepoId: 'litert-community/gemma-4-E2B-it-litert-lm',
-    commitHash: 'c6a1202a829ddd234650c1adaebfa7215c935c8b',
-    sizeBytes: 3206299658,
-    displayName: 'Gemma 4 E2B (Tensor NPU)',
-    highlight: 'Runs on the Pixel 10 Tensor NPU',
-    liteRTVision: true,
-    liteRTAudio: false,
-    maxContextTokens: 4096,
-  },
-  // Gemma 3 1B for Tensor G3-G6 (Pixel 8-11): litert-community build, int4 weights, 16-bit activations,
-  // int8 KV cache. sha256 per file in the repo's MANIFEST.md (G3 c585ec1a…, G4 4d2c9205…,
-  // G5 543d82d9…, G6 ef918ccc…). Files from before 2026-12-22 ran at ~0.1 tok/s on LiteRT-LM 0.20+.
-  {
-    fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G3.litertlm',
-    hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
-    commitHash: '18ac343ded21d819579563dd4a71b143ef681294',
-    sizeBytes: 755596688,
-    displayName: 'Gemma 3 1B (Tensor NPU)',
-    highlight: 'Runs on the Pixel 8 Tensor NPU',
-    liteRTVision: false,
-    liteRTAudio: false,
-    maxContextTokens: 4096,
-  },
-  {
-    fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G4.litertlm',
-    hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
-    commitHash: '18ac343ded21d819579563dd4a71b143ef681294',
-    sizeBytes: 755596688,
-    displayName: 'Gemma 3 1B (Tensor NPU)',
-    highlight: 'Runs on the Pixel 9 Tensor NPU',
-    liteRTVision: false,
-    liteRTAudio: false,
-    maxContextTokens: 4096,
-  },
+  // Gemma 3 1B for Tensor G5 (Pixel 10): litert-community build, int4 weights, 16-bit activations,
+  // int8 KV cache. sha256 543d82d9… (the repo's MANIFEST.md). Files from before 2026-12-22 ran at
+  // ~0.1 tok/s on LiteRT-LM 0.20+. Only builds that answered right on their own Pixel's NPU are listed:
+  // the G5 file on a Pixel 10 (Test Lab tpu10-g5, 27 Dec). The G3, G4 and G6 builds follow once proven.
   {
     fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm',
     hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
@@ -99,17 +64,6 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
     sizeBytes: 1036926352,
     displayName: 'Gemma 3 1B (Tensor NPU)',
     highlight: 'Runs on the Pixel 10 Tensor NPU',
-    liteRTVision: false,
-    liteRTAudio: false,
-    maxContextTokens: 4096,
-  },
-  {
-    fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G6.litertlm',
-    hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
-    commitHash: '18ac343ded21d819579563dd4a71b143ef681294',
-    sizeBytes: 1062256016,
-    displayName: 'Gemma 3 1B (Tensor NPU)',
-    highlight: 'Runs on the Pixel 11 Tensor NPU',
     liteRTVision: false,
     liteRTAudio: false,
     maxContextTokens: 4096,

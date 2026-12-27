@@ -21,6 +21,15 @@ it('loads a Tensor G5 build on the TPU of a phone with a Tensor G5 TPU, whatever
   expect(boundary.litert.calls.loadModel).toEqual([[TENSOR_G5_FILE, 'npu', false, false, 4096]]);
 });
 
+it('says the NPU did not start, naming no vendor, when an NPU-only build fails to load there', async () => {
+  const boundary = installNativeBoundary();
+  boundary.litert.module.getNpuSupport.mockResolvedValue(PIXEL_10_TPU);
+  boundary.litert.module.loadModel.mockRejectedValueOnce(new Error('dispatch library failed to open'));
+  const { liteRTService } = require('../../../src/services/litert');
+  await expect(liteRTService.loadModel(TENSOR_G5_FILE, 'gpu'))
+    .rejects.toThrow(/^The NPU did not start, and this model runs only there\. Pick another model\.$/);
+});
+
 it('keeps a portable LiteRT file off the NPU even on a phone with a Tensor TPU', async () => {
   const boundary = installNativeBoundary();
   boundary.litert.module.getNpuSupport.mockResolvedValue(PIXEL_10_TPU);
