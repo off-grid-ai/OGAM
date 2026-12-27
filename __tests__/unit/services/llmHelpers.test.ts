@@ -419,6 +419,34 @@ describe('describeGpuFallback — the silent GPU→CPU downgrade verdict (device
     expect(notice).toMatch(/running on CPU/i);
     expect(notice).toMatch(/on this device/i);
   });
+
+  it("shows the engine's own reason when the engine moved the model to the CPU (Nord 5 rc11 clip 2026-12-27)", () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: true, engineMovedToCpu: true, engineReason: 'LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU' });
+    expect(notice).toBe('LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU.');
+  });
+
+  it('drops a lowercase engine tag and keeps the sentence', () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, engineMovedToCpu: true, engineReason: 'Ran on the CPU: some gpu decode bug: this model answers wrongly on the GPU, so it runs on the CPU' });
+    expect(notice).toBe('This model answers wrongly on the GPU, so it runs on the CPU.');
+  });
+
+  it('keeps the plain line when the engine moved the model but gave no reason', () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, engineMovedToCpu: true, engineReason: '' });
+    expect(notice).toMatch(/doesn't work on this phone's GPU/);
+  });
+});
+
+describe('captureGpuInfo — the engine moving a model to the CPU', () => {
+  it('counts a "Ran on the CPU: " reason as the engine moving it, even without gpuFallbackFrom (older JS layer)', () => {
+    const info = captureGpuInfo({ gpu: false, reasonNoGPU: 'Ran on the CPU: LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU', devices: ['CPU'] } as any, true, 99);
+    expect(info.engineMovedToCpu).toBe(true);
+    expect(info.gpuReason).toBe('LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU');
+  });
+
+  it('does not count a plain "not available" reason as the engine moving it', () => {
+    const info = captureGpuInfo({ gpu: false, reasonNoGPU: 'GPU backend is not available', devices: [] } as any, false, 99);
+    expect(info.engineMovedToCpu).toBe(false);
+  });
 });
 
 // The real logger writes to the console: read what it wrote there.

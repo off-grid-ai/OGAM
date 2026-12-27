@@ -110,16 +110,16 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     initLlama.mockImplementation(async (params: { n_gpu_layers?: number }) => {
       const context = await load(params);
       if (!params.n_gpu_layers) return context;
-      return Object.assign(context, { gpu: false, devices: ['CPU'], gpuFallbackFrom: 'opencl', reasonNoGPU: 'Ran on the CPU: adreno 830 hybrid decode bug' });
+      return Object.assign(context, { gpu: false, devices: ['CPU'], gpuFallbackFrom: 'opencl', reasonNoGPU: 'Ran on the CPU: adreno 830 hybrid decode bug: this model answers wrongly on the GPU, so it runs on the CPU' });
     });
     await reloadOnOpenCL(h);
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/doesn't work on this phone's GPU, so it's running on CPU/)).not.toBeNull(); }, { timeout: 20000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/^This model answers wrongly on the GPU, so it runs on the CPU\.$/)).not.toBeNull(); }, { timeout: 20000 });
 
     await h.send('again', { text: 'From the CPU.' });
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/From the CPU\./)).not.toBeNull(); }, { timeout: 20000 });
     const { useChatStore } = require('../../../src/stores');
     const reply = useChatStore.getState().conversations.flatMap((c: { messages: unknown[] }) => c.messages).findLast((m: { content: string }) => m.content.includes('From the CPU.'));
-    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'adreno 830 hybrid decode bug' }] } });
+    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'adreno 830 hybrid decode bug: this model answers wrongly on the GPU, so it runs on the CPU' }] } });
   }, 60000);
 
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {

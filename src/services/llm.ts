@@ -765,7 +765,7 @@ class LLMService {
    *  offloaded — init failure/timeout, capability refusal, or a RAM cap). Null when nothing to report. */
   getBackendFallbackNotice(): string | null {
     if (!this.context) return null;
-    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, engineMovedToCpu: this.engineMovedToCpu, crashedChip: this.crashedChip, wrongChip: this.wrongChip });
+    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, engineMovedToCpu: this.engineMovedToCpu, engineReason: this.gpuReason, crashedChip: this.crashedChip, wrongChip: this.wrongChip });
   }
   isCurrentlyGenerating(): boolean { return this.isGenerating; }
   private formatMessages(messages: Message[]): string { return formatLlamaMessages(messages, this.supportsVision(), this.multimodalSupport?.audio ?? false); }

@@ -17,6 +17,22 @@ import { hardwareService } from './hardware';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
 import logger from '../utils/logger';
 
+/** How llama.rn starts a reason when it moved a model to the CPU itself. */
+export const ENGINE_CPU_REASON_PREFIX = /^Ran on the CPU: /;
+
+/**
+ * The engine's own reason for moving a model to the CPU, as a sentence to show. A lowercase tag before a colon
+ * ("<tag>: this model answers wrongly on the GPU, ...") is dropped so only the sentence remains. Empty when none.
+ */
+export function engineFallbackSentence(reason: string | undefined): string {
+  let s = String(reason ?? '').replace(ENGINE_CPU_REASON_PREFIX, '').trim();
+  const tagged = /^[a-z0-9 ]+: (.+)$/.exec(s);
+  if (tagged) s = tagged[1].trim();
+  if (!s) return '';
+  s = s[0].toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
 /**
  * OGAI-E on the phone: the shared router's view of this phone (what the app ships, what the chip
  * offers, what it cannot use and why) and where each generation ran against that plan. The engines

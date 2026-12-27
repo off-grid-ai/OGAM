@@ -1,4 +1,5 @@
 import { initLlama, LlamaContext } from 'llama.rn';
+import { engineFallbackSentence, ENGINE_CPU_REASON_PREFIX } from './ogaiEngine';
 import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileCopiesWeights, mobileUbatch, mobileUseMmap, type MobileBackend } from '@offgrid/models';
 import RNFS from 'react-native-fs';
 import { Platform } from 'react-native';
@@ -322,8 +323,11 @@ export function captureGpuInfo(
   nGpuLayers: number,
 ): GpuInfo {
   const nativeGpuAvailable = context.gpu ?? false;
-  const gpuReason = String((context as any).reasonNoGPU ?? '').replace(/^Ran on the CPU: /, '');
-  const engineMovedToCpu = !!(context as any).gpuFallbackFrom;
+  const rawReason = String((context as any).reasonNoGPU ?? '');
+  const gpuReason = rawReason.replace(ENGINE_CPU_REASON_PREFIX, '');
+  // The engine moved the model to the CPU itself when it says so: gpuFallbackFrom, or its "Ran on the CPU: " reason
+  // (an engine whose JS layer predates gpuFallbackFrom still sends the reason).
+  const engineMovedToCpu = !!(context as any).gpuFallbackFrom || ENGINE_CPU_REASON_PREFIX.test(rawReason);
   const gpuDevices = (context as any).devices ?? [];
   // The layers asked for are not on the GPU when the engine says it is not using one.
   const activeGpuLayers = gpuAttemptFailed || !nativeGpuAvailable ? 0 : nGpuLayers;
@@ -336,7 +340,7 @@ export function captureGpuInfo(
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; crashedChip?: string | null; wrongChip?: string | null }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; engineReason?: string; crashedChip?: string | null; wrongChip?: string | null }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
   const chipName = (id: string) => (id === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU');
   if (info.wrongChip) return `The ${chipName(info.wrongChip)} answers wrongly with this model, so it runs on the CPU. To try again, measure in Model settings.`;
@@ -344,7 +348,7 @@ export function describeGpuFallback(info: { requestedGpuLayers: number; activeGp
     const chip = chipName(info.crashedChip);
     return `The ${chip} closed the app while loading this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
   }
-  if (info.engineMovedToCpu) return "This model doesn't work on this phone's GPU, so it's running on CPU.";
+  if (info.engineMovedToCpu) return engineFallbackSentence(info.engineReason) || "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed
     ? 'GPU unavailable - its initialization failed or timed out. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';

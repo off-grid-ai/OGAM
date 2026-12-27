@@ -7,7 +7,7 @@ import { Message } from '../../../types';
 import { useAccordionExpanded } from '../../../stores';
 import { useTheme } from '../../../theme';
 import { toolDisplayName } from '../../../services/tools/toolDisplayName';
-import { deviceWord } from '../../../services/ogaiEngine';
+import { deviceWord, engineFallbackSentence } from '../../../services/ogaiEngine';
 
 interface GenerationMetaProps {
   messageId: string;
@@ -83,7 +83,10 @@ function buildMetaItems(
   const where = whereItRan(meta);
   // A reply that ran somewhere other than planned says so (OGAI-E: no silent fallback).
   const moved = meta.engine?.fallback_from[0];
-  const fallback = moved ? `planned for the ${deviceWord(moved.device)}, which did not take it` : undefined;
+  // The engine's own reason when it gave one; the generic "did not take the work" adds nothing to "did not take it".
+  const why = moved?.reason && !moved.reason.includes('did not take the work') ? engineFallbackSentence(moved.reason) : '';
+  const whySuffix = why ? `: ${why}` : '';
+  const fallback = moved ? `planned for the ${deviceWord(moved.device)}, which did not take it${whySuffix}` : undefined;
   return [
     ...(where ? [{ key: 'backend', label: where }] : []),
     ...(fallback ? [{ key: 'fallback', label: fallback }] : []),
