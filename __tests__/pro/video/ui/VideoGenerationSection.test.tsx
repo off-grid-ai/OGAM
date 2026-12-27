@@ -67,4 +67,13 @@ describe('VideoGenerationSection', () => {
     expect(shown('Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf')).toEqual({ on: true, why: true });
     expect(shown('wan2.1_t2v_1.3B_fp16.safetensors')).toEqual({ on: false, why: false });
   });
+
+  it('recommends the 20 steps a phone draws Wan 2.1 in, not the 50 its publisher uses', () => {
+    useAppStore.setState({
+      activeVideoModelId: 'v',
+      downloadedVideoModels: [{ id: 'v', name: 'Video', files: [{ role: 'primary', name: 'wan2.1_t2v_1.3B_fp16.safetensors' }] }] as never,
+    });
+    const { getByTestId } = render(<VideoGenerationSection alwaysOpen />);
+    expect(getByTestId('video-settings-recommended')).toHaveTextContent(/, 20 steps\./);
+  });
 });

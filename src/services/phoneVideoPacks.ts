@@ -65,6 +65,16 @@ export function phoneVideoSize(weight: string, ramGB: number): { width: number; 
 
 const TRAINED_SIZE_MIN_RAM_GB = 16;
 
+/** The most steps a phone takes unless the person asks for more. A device fit, ours and not a publisher's
+ *  value: Wan and LingBot publish 40 to 50, and one 320x192 clip already took a 12 GB phone 12m 49s at 20. */
+const PHONE_STEPS_MAX = 20;
+
+/** What a phone changes in a model's published settings: fewer steps, and a smaller size where it must. A
+ *  few-step model (Turbo's 4) keeps its own. Sampler, guidance, shift and negative prompt stay published. */
+export function phoneVideoFit(weight: string, ramGB: number): { steps: number; width?: number; height?: number } {
+  return { steps: Math.min(videoModelDefaults(weight).steps, PHONE_STEPS_MAX), ...phoneVideoSize(weight, ramGB) };
+}
+
 /** What a person sees on a clip this phone renders below its model's trained size. */
 export const SMALLER_ON_PHONE_NOTE = 'Smaller to fit this phone. For sharper video, pair a computer or use a 16 GB phone.';
 /** The same, in video settings, where the full size is one tap away. */
