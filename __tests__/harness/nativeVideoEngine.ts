@@ -85,6 +85,20 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   core.fs = boundary.fs!;
   core.events = boundary.litertEvents;
   if (previous) core.jsAttached = false;
+  // VideoGenerationModule.mm `backgrounded`: an iPhone grants no background GPU
+  // (BGTaskScheduler.supportedResources has no .gpu, measured on the iPhone 17 Pro Max), so a clip
+  // running when the app leaves the screen is stopped before iOS removes Metal access.
+  const osAppState = boundary.emitAppStateChange;
+  boundary.emitAppStateChange = state => {
+    if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
+      const reason = 'Video generation stopped when the app went into the background. Keep Off Grid AI open and try again.';
+      core.events.emit('VideoGenerationProgress', { interruption: reason });
+      core.parked?.();
+      core.parked = null;
+      core.running.reject(coded('VIDEO_BACKGROUND_INTERRUPTED', reason));
+    }
+    osAppState(state);
+  };
   const engine: NativeVideoEngine = {
     generations: carryOver?.generations ?? [],
     films: carryOver?.films ?? [],

@@ -1,0 +1,113 @@
+/**
+ * A clip stopped because the app left the screen is paused, not failed, and starts again on return.
+ *
+ * SPEC (OGAM user's view): on my iPhone I ask a chat for a clip and, while it is being made, I switch
+ * to another app (or a call comes in). iOS gives an iPhone app no GPU in the background, so the clip
+ * stops. I am not shown an error. When I open Off Grid AI again, the same clip starts again with the
+ * same prompt and settings, and I am told it was paused while the app was in the background. While
+ * it renders I am told to keep the app open, with the time left. If I stop it while it is paused, it
+ * does not start again when I come back.
+ *
+ * The real App runs. Device boundaries only: the llama.rn engine, the disk, the RAM sensor, the
+ * native background downloads, the OS app state and the phone's video engine (nativeVideoEngine).
+ */
+jest.unmock('@react-navigation/native');
+
+import { GB } from '../../harness/nativeBoundary';
+import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
+import { installNativeVideoEngine, phoneDownloads, type NativeVideoEngine } from '../../harness/nativeVideoEngine';
+
+const MODEL = { id: 'Comfy-Org/Wan_2.1_ComfyUI_repackaged', name: 'Wan 2.1 (1.3B), FP16', files: 3 };
+const PROMPT = 'a windmill in a field';
+
+let app: AnalyticsApp | undefined;
+
+afterEach(() => {
+  if (app) require('../../../pro/video/studio/filmRenderer').stopAllRenders();
+  app?.view.unmount();
+  app?.endpoint.restore();
+  app = undefined;
+  restoreBuildFlavor();
+});
+
+/** A video model downloaded and picked, a new chat in video mode, the clip sent and held mid-way. */
+async function clipInFlight(): Promise<{ app: AnalyticsApp; engine: NativeVideoEngine }> {
+  let engine!: NativeVideoEngine;
+  const launched = await launchApp({ release: false, download: true, beforeApp: boundary => {
+    boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 5.9 * GB });
+    engine = installNativeVideoEngine(boundary);
+  } });
+  app = launched;
+  await passOnboarding(launched, false);
+  await require('../../harness/proHarness').installPro();
+  const { view, rtl } = launched;
+  const downloads = phoneDownloads(launched.boundary, rtl.act);
+  rtl.fireEvent.press(await view.findByTestId('models-tab'));
+  rtl.fireEvent.press(await view.findByTestId('video-models-tab'));
+  await view.findByText(MODEL.name, {}, { timeout: 10_000 });
+  rtl.fireEvent.press(view.getByLabelText(`Download ${MODEL.name}`));
+  let finished = 0;
+  await rtl.waitFor(async () => {
+    finished += await downloads.finishRunning();
+    expect(finished).toBe(MODEL.files);
+  }, { timeout: 15_000 });
+  await rtl.waitFor(() => expect(view.getAllByLabelText(/^Delete /).length).toBeGreaterThan(0), { timeout: 10_000 });
+  rtl.fireEvent.press(await view.findByTestId('home-tab'));
+  rtl.fireEvent.press(await view.findByTestId('models-summary'));
+  rtl.fireEvent.press(await view.findByTestId('models-row-video'));
+  rtl.fireEvent.press(await view.findByTestId(`video-model-row-${MODEL.id}`, {}, { timeout: 5000 }));
+  rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
+  await view.findByTestId('chat-input');
+  rtl.fireEvent.press(view.getByTestId('quick-settings-button'));
+  rtl.fireEvent.press(await view.findByTestId('quick-video-mode'));
+  engine.hold();
+  rtl.fireEvent.changeText(view.getByTestId('chat-input'), PROMPT);
+  rtl.fireEvent.press(view.getByTestId('send-button'));
+  await view.findByTestId('video-progress', {}, { timeout: 15_000 });
+  return { app: launched, engine };
+}
+
+it('a clip stopped in the background shows no error and starts again with the same prompt on return', async () => {
+  const { app: { view, rtl, boundary }, engine } = await clipInFlight();
+  expect(engine.generations).toHaveLength(1);
+  // Told before, not after: while it renders, keep the app open, with the time left.
+  expect(await view.findByTestId('video-keep-open')).toHaveTextContent(/^Keep the app open · (less than a minute|about \d+ min) left$/);
+
+  await rtl.act(async () => boundary.emitAppStateChange('background'));
+
+  // Away from the app: no error anywhere, nothing made yet.
+  await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+  expect(view.queryByText(/Generation Error|failed|WORK FAILED/i)).toBeNull();
+  expect(view.queryByTestId('chat-clip-card')).toBeNull();
+
+  engine.hold();
+  await rtl.act(async () => boundary.emitAppStateChange('active'));
+
+  // Back: the same clip runs again and says why.
+  expect(await view.findByTestId('video-restarted-after-background', {}, { timeout: 10_000 })).toHaveTextContent(
+    'Clip paused while the app was in the background. It started again when you came back.',
+  );
+  await rtl.act(async () => engine.release());
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+  expect(engine.generations).toHaveLength(2);
+  expect(engine.generations[1].prompt).toBe(engine.generations[0].prompt);
+  expect(engine.generations[1].steps).toBe(engine.generations[0].steps);
+  expect(engine.generations[1].width).toBe(engine.generations[0].width);
+  expect(view.queryByText(/Generation Error|failed/i)).toBeNull();
+  expect(view.queryByTestId('video-restarted-after-background')).toBeNull();
+}, 90_000);
+
+it('a clip stopped while it is paused does not start again on return', async () => {
+  const { app: { view, rtl, boundary }, engine } = await clipInFlight();
+
+  await rtl.act(async () => boundary.emitAppStateChange('background'));
+  await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+  await rtl.act(async () => {
+    await require('../../../pro/video/videoGenerationService').videoGenerationService.cancelGeneration();
+  });
+  await rtl.act(async () => boundary.emitAppStateChange('active'));
+
+  expect(engine.generations).toHaveLength(1);
+  expect(view.queryByTestId('video-progress')).toBeNull();
+  expect(view.queryByText(/Clip paused/)).toBeNull();
+}, 90_000);
