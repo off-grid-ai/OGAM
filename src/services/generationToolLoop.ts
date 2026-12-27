@@ -1541,8 +1541,25 @@ async function emitToolLimitFinalAnswer(
   ];
   // Tool use is over: a call here cannot run, so it is never the answer the person reads.
   const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
+  logger.log(`[ToolLoop] tool use ended, asking for the answer: ${instruction.slice(0, 60)}`);
+  const startOver = () => {
+    ctx.onStreamReset?.();
+    state.streamedContent = '';
+    state.reasoningContent = '';
+  };
   for (const attempt of answerAttempts) {
-    const { fullResponse, interrupted } = await attempt();
+    let answered;
+    try {
+      answered = await attempt();
+    } catch (error) {
+      // The first try carries the whole tool conversation. When that does not fit, the second one does: it is
+      // cut to the context. Failing here would run the turn, and every search in it, from the start.
+      if (attempt !== answerAttempts[0] || !contextCompactionService.isContextFullError(error)) throw error;
+      logger.log('[ToolLoop] the answer did not fit with every tool result, asking with the question and results only');
+      startOver();
+      continue;
+    }
+    const { fullResponse, interrupted } = answered;
     if (interrupted || ctx.isAborted()) return { interrupted: true };
     const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
     // Read after the markup is gone: Llama 3.2 1B writes a call bare, then again inside <tool_call>.
@@ -1552,9 +1569,7 @@ async function emitToolLimitFinalAnswer(
       emitFinalResponse(ctx, state, displayResponse);
       return { interrupted: false };
     }
-    ctx.onStreamReset?.();
-    state.streamedContent = '';
-    state.reasoningContent = '';
+    startOver();
   }
   emitFinalResponse(ctx, state, TOOLS_BUT_NO_ANSWER_TEXT);
   return { interrupted: false };

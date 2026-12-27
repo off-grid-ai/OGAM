@@ -289,6 +289,23 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(last.messages.at(-1).content).toContain('Do not call');
   });
 
+  it('answers from the question and results when the last step does not fit, without searching again', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 3 }, () => ({ text: call })),
+      { throwMessage: 'Context is full' },
+      { text: 'A llama is a camelid.' },
+    ]);
+
+    const { answer } = await runTurn({ messages: [msg({ content: 'what is a llama' })], enabledToolIds: ['web_search'] });
+
+    expect(answer).toBe('A llama is a camelid.');
+    expect(d.boundary.llama!.calls.completion).toHaveLength(5);
+    const last = d.boundary.llama!.calls.completion.map((entry: any) => entry[0] ?? entry).at(-1);
+    expect(last.tools ?? []).toHaveLength(0);
+    expect(JSON.stringify(last.messages)).toContain('what is a llama');
+  });
+
   it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
     const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
     d.boundary.llama!.scriptCompletions(Array.from({ length: 12 }, () => ({ text: call })));
