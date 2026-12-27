@@ -70,4 +70,16 @@ describe('Use fastest settings with a Tensor NPU build', () => {
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
     expect(outcome.detail).toMatch(/wrong answer/);
   }, 60000);
+
+  // A Galaxy Tab S10+ (Dimensity 9300+) did both on 2026-12-27, and "Use fastest settings" chose its NPU.
+  it.each([
+    ['said nothing after the long read', [{ content: COUNT }, { content: '' }, { content: ' Lisbon.' }]],
+    ['said the word, then repeated the page until it was cut off', [{ content: COUNT }, { content: ' The date.' }, { content: `The secret word is Lisbon. ${'In morning the baker opens shop. '.repeat(120)}` }]],
+  ])('does not report the text model on the NPU when the NPU %s', async (_what, turns) => {
+    const { boundary, applyFastestSettings } = pixel10WithTwin();
+    boundary.litert.scriptTurns(turns);
+    const outcome = await applyFastestSettings();
+    expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
+    expect(outcome.detail).toMatch(/wrong answer/);
+  }, 60000);
 });

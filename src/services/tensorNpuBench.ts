@@ -89,7 +89,11 @@ async function benchLiteRT(model: DownloadedModel, backend: TensorBenchBackend, 
     const read = await timedReply(READ_PROMPT);
     throwIfAborted(signal);
     await liteRTService.prepareConversation('__bench_fact__', '', { samplerConfig: GREEDY, tools: [], history: [] });
-    const answer = await liteRTService.generateRaw(BENCH_QUESTION.prompt);
+    const said = await liteRTService.generateRaw(BENCH_QUESTION.prompt);
+    // A chip that says nothing after a long read would leave a chat without a reply, whatever it says here.
+    const readNothing = read.text.trim() === '';
+    if (readNothing) logger.warn(`[SPEED] litert ${backend} returned nothing for the long prompt; it said ${JSON.stringify(said.slice(0, 80))} to the question`);
+    const answer = readNothing ? '' : said;
     return { backend, tokensPerSecond: speed.tokensPerSecond, firstWordSeconds: read.firstWordSeconds, answer, ranOn, fileName: model.fileName };
   } catch (error) {
     logger.warn(`[SPEED] litert ${backend} benchmark failed:`, error);
