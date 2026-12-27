@@ -34,6 +34,8 @@ export async function launchApp(options: {
   relaunch?: boolean;
   /** Installed before this version: onboarding was finished on an earlier launch. */
   returningUser?: boolean;
+  /** No chat model on the phone: a person who chats through a computer, or only makes pictures or clips. */
+  noChatModel?: boolean;
   platform?: 'ios' | 'android';
   /** The native background-download module, for journeys that download a model. */
   download?: boolean;
@@ -62,11 +64,11 @@ export async function launchApp(options: {
     origin: { repoId: 'unsloth/Qwen3-0.6B-GGUF', revision: 'main', path: 'small.gguf' },
   };
   // The disk a download leaves behind: the file and its record. Nothing else is pre-placed.
-  boundary.fs!.seedFile(model.filePath!, model.fileSize);
+  if (!options.noChatModel) boundary.fs!.seedFile(model.filePath!, model.fileSize);
   const storage = require('@react-native-async-storage/async-storage');
   if (!options.relaunch) {
     await storage.clear();
-    await storage.setItem('@local_llm/downloaded_models', JSON.stringify([model]));
+    await storage.setItem('@local_llm/downloaded_models', JSON.stringify(options.noChatModel ? [] : [model]));
     if (options.returningUser) {
       // What an earlier version left on disk: onboarding done, the setup tour dismissed.
       await storage.setItem(

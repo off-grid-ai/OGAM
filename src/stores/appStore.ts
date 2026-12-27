@@ -208,6 +208,9 @@ export interface AppState extends ProAccessSlice {
   setThemeMode: (mode: ThemeMode) => void;
   hasCompletedOnboarding: boolean;
   setOnboardingComplete: (complete: boolean) => void;
+  /** The person left model setup (skipped it, or chose there): the app no longer opens on it. */
+  modelSetupLeft: boolean;
+  leaveModelSetup: () => void;
   /** What onboarding asked: the groups and features picked. Null when nothing was picked (skipped,
    *  or set up before onboarding asked): the app then looks as it always did. */
   onboardingPicks: Picks | null;
@@ -433,6 +436,8 @@ export const useAppStore = create<AppState>()(
       hasCompletedOnboarding: false,
       setOnboardingComplete: complete =>
         set({ hasCompletedOnboarding: complete }),
+      modelSetupLeft: false,
+      leaveModelSetup: () => set({ modelSetupLeft: true }),
       onboardingPicks: null,
       setOnboardingPicks: picks => set({ onboardingPicks: picks }),
       featureSwitches: DEFAULT_FEATURE_SWITCHES,
@@ -765,6 +770,7 @@ function persistedAppState(state: AppState) {
     themeMode: state.themeMode,
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
+    modelSetupLeft: state.modelSetupLeft,
     onboardingPicks: state.onboardingPicks,
     featureSwitches: state.featureSwitches,
     featureSwitchStamps: state.featureSwitchStamps,

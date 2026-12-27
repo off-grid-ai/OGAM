@@ -100,8 +100,10 @@ export const AutoSetupScreen: React.FC<Props> = ({
     setShareAnalytics(next);
     setAnalyticsConsent({ usage: next, crashes: next }, 'setup').catch(ignore);
   };
-  // Every way out of Auto Setup passed the consent row, so the person has been asked.
-  const markConsentAsked = () => {
+  // Every way out of Auto Setup passed the consent row, so the person has been asked; and the app opens
+  // on Home from now on, also with no chat model here (a computer's models, or only pictures).
+  const markSetupLeft = () => {
+    useAppStore.getState().leaveModelSetup();
     useAppStore.getState().updateSettings({ analyticsAsked: true, analyticsLastPromptAt: Date.now() });
   };
 
@@ -154,7 +156,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
   // Start a plan's downloads, then open a chat at once: the model answers when it arrives. Start
   // chatting takes Quick start; on first launch a download from the plans takes the plan picked.
   const startChatting = async (tier?: AutoSetupTier) => {
-    markConsentAsked();
+    markSetupLeft();
     // A chat model already on hand (on the phone, or on its way: a bundled model pack, a download
     // started earlier) is the chat model: open the chat for it rather than download a second one.
     // A plan picked by name is downloaded as asked.
@@ -450,7 +452,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
                           : `Download ${formatBytes(selectedBytes)}`
                       }
                       onPress={() => {
-                        markConsentAsked();
+                        markSetupLeft();
                         // First launch: the chat opens now, as with Start chatting, and the plan's
                         // models finish in the background. From the app, the plan downloads here.
                         if (!openedFromApp && snapshot.phase !== 'failed' && selectedBytes > 0 && snapshot.selectedTier) {
@@ -502,7 +504,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
           variant="ghost"
           style={styles.textAction}
           onPress={() => {
-            markConsentAsked();
+            markSetupLeft();
             navigation.push('AdvancedSetup');
           }}
           testID="auto-setup-advanced"
@@ -512,7 +514,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
           variant="ghost"
           style={styles.textAction}
           onPress={() => {
-            markConsentAsked();
+            markSetupLeft();
             if (!openedFromApp) flowFinished('onboarding', 'cancelled');
             leave();
           }}

@@ -361,7 +361,7 @@ describe('synced chat restored from the sync history on relaunch', () => {
       await useChatStore.persist.rehydrate();
     });
     ui = renderApp();
-    fireEvent.press(await waitFor(() => ui!.getByTestId('auto-setup-skip')));
+    // Setup was skipped before the restart, so the app opens on Home.
     fireEvent.press(await waitFor(() => ui!.getByTestId('chats-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText(TITLE)));
     await waitFor(() => expect(order(ui!)).toEqual([FIRST, THIRD]), { timeout: 5000 });

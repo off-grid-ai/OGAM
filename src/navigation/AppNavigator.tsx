@@ -249,6 +249,7 @@ export const AppNavigator: React.FC = () => {
   // Picks started but not finished: a restart resumes on the first pick step.
   const pickingStarted = useAppStore((s) => s.onboardingPicks !== null);
   const downloadedModels = useAppStore((s) => s.downloadedModels);
+  const modelSetupLeft = useAppStore((s) => s.modelSetupLeft);
   // Reactive: screens registered at runtime (Pro activation re-runs loadProFeatures)
   // mount as real routes live, so navigate('McpServers') works without an app restart.
   const registeredScreens = useRegisteredScreens();
@@ -256,7 +257,7 @@ export const AppNavigator: React.FC = () => {
   // Determine initial route
   let initialRoute: keyof RootStackParamList = pickingStarted ? 'OnboardingGroups' : 'Onboarding';
   if (hasCompletedOnboarding) {
-    initialRoute = downloadedModels.length > 0 ? 'Main' : 'AutoSetup';
+    initialRoute = downloadedModels.length > 0 || modelSetupLeft ? 'Main' : 'AutoSetup';
   }
 
   return (
