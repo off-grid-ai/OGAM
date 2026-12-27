@@ -11,6 +11,7 @@ import {
 import { buildDownloadedModel, persistDownloadedModel } from './storage';
 import { copyFileWithProgress } from './copyFile';
 import { isLiteRTFileName } from '../../utils/modelHelpers';
+import { getCuratedLiteRTEntry } from '../curatedLiteRTRegistry';
 
 export interface ImportLocalModelOpts {
   sourceUri: string;
@@ -86,8 +87,11 @@ export async function importLocalModel(opts: ImportLocalModelOpts): Promise<Down
   };
 
   if (isLitert) {
+    // A file the app knows keeps the name and label its download would have, not ones read from the file name.
+    const known = getCuratedLiteRTEntry(fileName);
     const liteRTModel: LiteRTDownloadedModel = {
       ...baseModel, ...baseFields, engine: 'litert', liteRTVision: liteRTVision ?? false,
+      ...(known ? { name: known.displayName, quantization: 'LiteRT' } : {}),
     };
     await persistDownloadedModel(liteRTModel, modelsDir);
     return liteRTModel;
