@@ -8,6 +8,7 @@
 #include "BlankImage.hpp"
 #include "EngineErrorLog.hpp"
 #include "GpuBudgets.hpp"
+#include "WanOpenCl.hpp"
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
@@ -17,6 +18,13 @@
 #include <limits>
 #include <functional>
 #include <mutex>
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -61,6 +69,40 @@ inline std::string phoneGpuBudgets(const std::string &computeDevice) {
                        type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU});
   }
   return gpuBudgets(devices, computeDevice, availableRamKb());
+}
+// While a Wan clip runs on OpenCL, an abort (ggml's CL_CHECK) writes the marker WanOpenCl.hpp reads, then
+// hands the signal on. Only an abort marks the phone: a clip the user or Android ends leaves no marker.
+inline char openClAbortMarker[512] = {};
+inline struct sigaction openClPreviousAbort {};
+inline void onOpenClAbort(int signal, siginfo_t *info, void *context) {
+  if (openClAbortMarker[0]) {
+    const int file = open(openClAbortMarker, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    if (file >= 0) close(file);
+  }
+  sigaction(SIGABRT, &openClPreviousAbort, nullptr);
+  if (openClPreviousAbort.sa_flags & SA_SIGINFO) {
+    if (openClPreviousAbort.sa_sigaction) openClPreviousAbort.sa_sigaction(signal, info, context);
+  } else if (openClPreviousAbort.sa_handler != SIG_IGN && openClPreviousAbort.sa_handler != SIG_DFL) {
+    openClPreviousAbort.sa_handler(signal);
+  }
+  raise(SIGABRT);
+}
+// Arms the handler for a marker path; an empty path disarms it.
+inline void markOpenClAbort(const std::string &path) {
+  static bool armed = false;
+  if (path.empty() || path.size() >= sizeof openClAbortMarker) {
+    openClAbortMarker[0] = 0;
+    if (armed) sigaction(SIGABRT, &openClPreviousAbort, nullptr);
+    armed = false;
+    return;
+  }
+  std::strcpy(openClAbortMarker, path.c_str());
+  if (armed) return;
+  struct sigaction handler {};
+  handler.sa_sigaction = onOpenClAbort;
+  handler.sa_flags = SA_SIGINFO;
+  sigemptyset(&handler.sa_mask);
+  armed = sigaction(SIGABRT, &handler, &openClPreviousAbort) == 0;
 }
 #endif
 struct VideoRequest {
@@ -133,7 +175,15 @@ class VideoRuntime {
       const bool imageCpu = image && gpuDescription.find("Adreno") != std::string::npos;
       // Qualcomm's OpenCL backend runs Wan on Adreno, where Vulkan crashes. The decoder stays on the CPU.
       // A load that fails falls back to the CPU below.
-      const bool wanOpenCl = adrenoWan && !request.cpuOnly && ggml_backend_dev_by_name("GPUOpenCL");
+      // Some Adreno GPUs abort in it instead (WanOpenCl.hpp): those draw on the CPU, and the log says why.
+      const std::string markerPath = wanOpenClMarker(request.checkpointDir);
+      const std::string openClBlock = adrenoWan && !image
+          ? wanOpenClBlockReason(gpuDescription, !markerPath.empty() && std::filesystem::exists(markerPath)) : "";
+      if (!openClBlock.empty()) __android_log_print(ANDROID_LOG_WARN, "OffgridVideo", "Wan OpenCL off: %s", openClBlock.c_str());
+      const bool wanOpenCl = adrenoWan && openClBlock.empty() && !request.cpuOnly && ggml_backend_dev_by_name("GPUOpenCL");
+      // An abort while this clip runs on OpenCL leaves the marker, so the next clip does not try again.
+      if (wanOpenCl) markOpenClAbort(markerPath);
+      else markOpenClAbort("");
       // An SD/SDXL image UNet does not fit the HTP0 cap, so the scheduler splits it across HTP0 and
       // Vulkan0, and Hexagon cannot compute on a view Vulkan holds ("HTP0 cannot execute MUL: tensor
       // (view) uses Vulkan0 buffer"; OnePlus SM8635, RealVisXL Lightning Q4, 2026-10-27). No sd.cpp
@@ -388,6 +438,9 @@ public:
       sd_set_video_decode_callback(nullptr, nullptr, nullptr);
       sd_set_progress_callback(nullptr, nullptr);
       sd_set_video_checkpoint_dir(nullptr);
+#ifdef __ANDROID__
+      markOpenClAbort("");
+#endif
       std::lock_guard<std::mutex> guard(contextMutex);
       if (context) free_sd_ctx(context);
       context = nullptr;
