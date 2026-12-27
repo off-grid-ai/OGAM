@@ -313,7 +313,8 @@ class ModelResidencyManager {
     const atBestMB = headroomMB() + evictable.reduce((sum, r) => sum + r.sizeMB, 0);
     if (!runsAloneFits(atBestMB, spec.sizeMB)) {
       logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${spec.sizeMB} atBestMB=${atBestMB} pinned=[${others.filter(r => r.pinned).map(r => r.key).join(',')}] fits=false`);
-      return { evicted: [], fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
+      // The number that was compared: the free memory now reads lower while a chat model is still loaded.
+      return { evicted: [], fits: false, budgetMB: atBestMB - RUNS_ALONE_MARGIN_MB };
     }
     const evicted: string[] = [];
     for (const victim of evictable) {

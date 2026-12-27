@@ -13,6 +13,7 @@
  */
 import { GB } from '../../../harness/nativeBoundary';
 import { bootPhoneVideo, closePhoneVideo, until } from '../../../harness/phoneVideoServices';
+import { createDownloadedModel } from '../../../utils/factories';
 
 afterEach(() => closePhoneVideo());
 
@@ -54,6 +55,8 @@ it('a phone truly short of memory refuses before the engine starts, says why, an
   const card = phone.failure()!;
   expect(`${card.title} ${card.message}`).toMatch(/memory/i);
   expect(card.onLoadAnyway).toEqual(expect.any(Function));
+  // In the clip's own chat only: it once showed in the next chat, over a clip that had not been refused.
+  expect(card.conversationId).toBe(chat);
 
   card.onLoadAnyway!();
   await until(() => phone.service.getState().phase === 'succeeded', 10_000, 'the clip run anyway');
@@ -62,4 +65,23 @@ it('a phone truly short of memory refuses before the engine starts, says why, an
   const [clip] = phone.app().generatedVideos;
   expect(await phone.onDisk(clip.videoPath)).toBe(true);
   expect(phone.messages(chat).some(message => message.attachments?.some(item => item.id === clip.id))).toBe(true);
+});
+
+it('the memory the card says the phone can spare counts the chat model that would be unloaded', async () => {
+  const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+  const phone = await bootPhoneVideo({ keptPack: TURBO, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 2.2 * GB } });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
+  phone.app().setActiveVideoModelId(TURBO);
+  const chatModel = createDownloadedModel({ id: 'm', filePath: '/docs/models/m.gguf', fileName: 'm.gguf', fileSize: 1 * GB });
+  phone.boundary.fs!.seedFile(chatModel.filePath, chatModel.fileSize);
+  phone.app().addDownloadedModel(chatModel);
+  phone.app().setActiveModelId('m');
+  phone.boundary.llama!.scriptCompletion({ text: 'A white paper boat drifts slowly across a still pond, wide shot.' });
+
+  // The chat model describes the idea, so it is loaded when the clip asks for memory.
+  await expect(phone.seam.generate({ prompt: 'a paper boat on a pond', conversationId: phone.newChat() })).rejects.toThrow(/memory/i);
+  expect(phone.boundary.llama!.calls.completion).toHaveLength(1);
+  const spare = Number(/can spare about ([\d.]+) GB/.exec(phone.failure()!.message)![1]);
+  expect(spare).toBeGreaterThanOrEqual(3.1);
 });
