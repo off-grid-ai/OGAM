@@ -207,7 +207,9 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
           bytesDownloaded: bytes,
           totalBytes: total,
           progress,
-          status: 'running',
+          // A progress event that lands just after a pause must not flip the row back to running:
+          // native then refuses to pause it again and Resume is never offered.
+          status: entry.status === 'paused' ? 'paused' : 'running',
           ...liveRate,
         },
       },

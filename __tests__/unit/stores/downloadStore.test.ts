@@ -161,6 +161,14 @@ describe('updateProgress', () => {
     expect(entry.status).toBe('running');
   });
 
+  it('keeps a paused row paused when a last progress event lands after the pause', () => {
+    useDownloadStore.getState().add(makeEntry({ status: 'paused' }));
+    useDownloadStore.getState().updateProgress('dl-1', 700, 1000);
+    const entry = useDownloadStore.getState().downloads['author/model/model.gguf'];
+    expect(entry.bytesDownloaded).toBe(700);
+    expect(entry.status).toBe('paused');
+  });
+
   it('is a no-op for unknown downloadId', () => {
     const before = useDownloadStore.getState().downloads;
     useDownloadStore.getState().updateProgress('unknown', 100, 1000);
