@@ -334,10 +334,12 @@ export function captureGpuInfo(
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; crashedChip?: string | null }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; crashedChip?: string | null; wrongChip?: string | null }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
+  const chipName = (id: string) => (id === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU');
+  if (info.wrongChip) return `The ${chipName(info.wrongChip)} answers wrongly with this model, so it runs on the CPU. To try again, measure in Model settings.`;
   if (info.crashedChip) {
-    const chip = info.crashedChip === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU';
+    const chip = chipName(info.crashedChip);
     return `The ${chip} closed the app while loading this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
   }
   if (info.engineMovedToCpu) return "This model doesn't work on this phone's GPU, so it's running on CPU.";

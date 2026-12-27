@@ -19,6 +19,7 @@ import {
 import logger from '../utils/logger';
 import { useAppStore, waitForAppStateSaved } from '../stores/appStore';
 import { appBuildLabel } from '../utils/appVersion';
+import { chipsMeasuredFor } from '../utils/measuredChips';
 import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
@@ -321,19 +322,19 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const device = await readMobileDevice();
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
-  if (opts.modelPath && row.benchBackends.length > 1) {
+  if (opts.modelPath && active && row.benchBackends.length > 1) {
     // A chip this build closed on is left out, so the run can finish; the next update tries it again.
     const build = appBuildLabel();
     const closedApp = Object.fromEntries(Object.entries(useAppStore.getState().closedAppBackends).filter(([, on]) => on === build));
     const results = await benchmarkBackends(opts.modelPath, row.benchBackends.filter(id => !(id in closedApp)), opts.signal);
     if (opts.signal?.aborted) return { backend: row.defaultBackend, applied: false, placements: [] };
     benched = fastestBenchedBackend(results, row.defaultBackend);
-    const { wrongAnswerBackends, setSpeedBenchmark } = useAppStore.getState();
+    const { measuredChips, setSpeedBenchmark } = useAppStore.getState();
     // A chip this run got no answer from keeps the verdict it had.
-    const unanswered = wrongAnswerBackends.filter(id => !results.some(r => r.backend === id && r.answer !== undefined));
+    const unanswered = chipsMeasuredFor(measuredChips, active.id).wrong.filter(id => !results.some(r => r.backend === id && r.answer !== undefined));
     const wrong = [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])];
     const unmeasured = (unmeasuredBenchedBackends(results) as InferenceBackend[]).filter(id => !wrong.includes(id));
-    setSpeedBenchmark({ fastest: benched as InferenceBackend, wrong, unmeasured, closedApp });
+    setSpeedBenchmark({ modelId: active.id, fastest: benched as InferenceBackend, wrong, unmeasured, closedApp });
   }
   const plan = planMobileFastestSettings({
     device,

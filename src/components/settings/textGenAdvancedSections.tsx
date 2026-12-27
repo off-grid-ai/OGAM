@@ -24,6 +24,7 @@ import {
 import { hardwareService } from '../../services/hardware';
 import { batchForBackend } from '../../services/llmHelpers';
 import { chooseTextHardware } from '../../services/textHardware';
+import { chipsMeasuredFor } from '../../utils/measuredChips';
 import {
   REASONING_BUDGET_AUTO,
   REASONING_BUDGET_OPTIONS,
@@ -58,7 +59,8 @@ const HTP_BACKEND: BackendOption = {
 
 export const BackendSelector: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
-  const { settings, updateSettings, wrongAnswerBackends, unmeasuredBackends, closedAppBackends } = useAppStore();
+  const { settings, updateSettings, measuredChips, activeModelId, closedAppBackends } = useAppStore();
+  const measured = chipsMeasuredFor(measuredChips, activeModelId);
   const { gpuLayersEffective } = useTextGenerationAdvanced();
   const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
 
@@ -67,7 +69,9 @@ export const BackendSelector: React.FC = () => {
   }, []);
 
   const defaultBackend = Platform.OS === 'ios' ? INFERENCE_BACKENDS.METAL : INFERENCE_BACKENDS.CPU;
-  const current = settings.inferenceBackend ?? defaultBackend;
+  const chosen = settings.inferenceBackend ?? defaultBackend;
+  // A model loads on the CPU when the chosen chip got it wrong (llm.ts), so that is what shows for it.
+  const current = measured.wrong.includes(chosen) ? INFERENCE_BACKENDS.CPU : chosen;
   // Only what this phone can run, and whatever is chosen now, so it can always be changed back.
   const offered: Partial<Record<InferenceBackend, boolean>> = {
     [INFERENCE_BACKENDS.CPU]: true,
@@ -76,9 +80,9 @@ export const BackendSelector: React.FC = () => {
   };
   const backends = Platform.OS === 'ios'
     ? IOS_BACKENDS
-    : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === current);
-  const wrong = backends.filter(b => wrongAnswerBackends.includes(b.id));
-  const unmeasured = backends.filter(b => unmeasuredBackends.includes(b.id));
+    : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === chosen);
+  const wrong = backends.filter(b => measured.wrong.includes(b.id));
+  const unmeasured = backends.filter(b => measured.unmeasured.includes(b.id));
   const closedApp = backends.filter(b => b.id in closedAppBackends);
   const showLayers = current !== INFERENCE_BACKENDS.CPU;
   const layersLabel = current === INFERENCE_BACKENDS.HTP
@@ -93,11 +97,11 @@ export const BackendSelector: React.FC = () => {
       current={current}
       onSelect={chooseTextHardware}
       testIdFor={(id) => `backend-${id}-button`}
-      isDisabled={(id) => wrongAnswerBackends.includes(id)}
+      isDisabled={(id) => measured.wrong.includes(id)}
     >
       {wrong.length > 0 && (
         <Text style={styles.warning} testID="backend-wrong-answers">
-          {`The ${wrong.map(b => b.label).join(' and ')} answered wrongly when this phone was measured. Measure again to give it another try.`}
+          {`The ${wrong.map(b => b.label).join(' and ')} answered wrongly when this model was measured. Measure again to give it another try.`}
         </Text>
       )}
       {unmeasured.length > 0 && (

@@ -23,6 +23,7 @@ import { generateWithToolsImpl } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import logger from '../utils/logger';
+import { chipAnswersModelWrongly } from '../utils/measuredChips';
 import { parseModelOutput } from '../utils/messageContent';
 import { chatTemplateOverride, stateCacheBudgetMb, LOW_RAM_ANDROID_GB, MOBILE_BACKEND_ROWS, splitGgufPartNames, type MobileBackend } from '@offgrid/models';
 import { saveKvSession, loadKvSession, hasKvSession } from './kvSessionStore';
@@ -94,6 +95,8 @@ class LLMService {
   private gpuAttemptFailed: boolean = false;
   /** The chip this model was kept off, because loading on it closed the app before. */
   private crashedChip: InferenceBackend | null = null;
+  /** The chip this model was kept off, because it answered this model wrongly when measured. */
+  private wrongChip: InferenceBackend | null = null;
   private toolCallingSupported: boolean = false;
   private thinkingSupported: boolean = false;
   /** GPU layers the user's settings asked for at load time (pre device-cap/backend resolution).
@@ -372,15 +375,14 @@ class LLMService {
       }
     }
     const chip = Platform.OS === 'android' && safeGpuLayers > 0 ? useAppStore.getState().settings.inferenceBackend : null;
-    this.crashedChip = chip && await crashedOnAccelerator(chip, params.modelPath) ? chip : null;
-    if (this.crashedChip) {
-      logger.warn(`[LLM] ${chip} closed the app while loading this model before — running on CPU`);
+    const avoided = await this.avoidsChip(chip, params.modelPath);
+    if (avoided) {
       safeGpuLayers = 0; fallbackGpuLayers = 0;
       resolvedBaseParams = params.baseParams;
     }
     // A load that kills the app leaves a marker. On a chip, the chip is to blame; a copy into memory
     // was stopped for memory, and that model then starts mapped (lowMemoryLoads).
-    const onChip = this.crashedChip ? null : chip;
+    const onChip = avoided ? null : chip;
     if (onChip) await acceleratorLoadStarted(onChip, params.modelPath);
     else if (params.copiesWeights) await copiedLoadStarted(params.modelPath);
     // The model metadata and the user's setting own context length. Do not impose a
@@ -388,6 +390,16 @@ class LLMService {
     // model + cache + selected context against live memory without changing it.
     return initContextWithFallback(resolvedBaseParams, params.ctxLen, safeGpuLayers, fallbackGpuLayers)
       .finally(() => onChip ? acceleratorLoadEnded(onChip) : params.copiesWeights ? copiedLoadEnded() : undefined);
+  }
+  /** Whether this model stays off the chosen chip: the chip closed the app on it before, or answered it wrongly when measured. */
+  private async avoidsChip(chip: InferenceBackend | null | undefined, modelPath: string): Promise<boolean> {
+    this.crashedChip = null; this.wrongChip = null;
+    if (!chip) return false;
+    if (await crashedOnAccelerator(chip, modelPath)) this.crashedChip = chip;
+    else if (chipAnswersModelWrongly(useAppStore.getState(), modelPath, chip)) this.wrongChip = chip;
+    else return false;
+    logger.warn(`[LLM] ${chip} ${this.crashedChip ? 'closed the app while loading this model before' : 'answered wrongly with this model when it was measured'} — running on CPU`);
+    return true;
   }
   /** Multimodal init on a NOT-YET-PUBLISHED context (the load pipeline) — no instance-state writes. */
   private async deriveMultimodalFromProjector(context: LlamaContext, modelPath: string, mmProjPath: string): Promise<{ initialized: boolean; support: MultimodalSupport }> {
@@ -753,7 +765,7 @@ class LLMService {
    *  offloaded — init failure/timeout, capability refusal, or a RAM cap). Null when nothing to report. */
   getBackendFallbackNotice(): string | null {
     if (!this.context) return null;
-    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, engineMovedToCpu: this.engineMovedToCpu, crashedChip: this.crashedChip });
+    return describeGpuFallback({ requestedGpuLayers: this.requestedGpuLayers, activeGpuLayers: this.activeGpuLayers, gpuAttemptFailed: this.gpuAttemptFailed, engineMovedToCpu: this.engineMovedToCpu, crashedChip: this.crashedChip, wrongChip: this.wrongChip });
   }
   isCurrentlyGenerating(): boolean { return this.isGenerating; }
   private formatMessages(messages: Message[]): string { return formatLlamaMessages(messages, this.supportsVision(), this.multimodalSupport?.audio ?? false); }

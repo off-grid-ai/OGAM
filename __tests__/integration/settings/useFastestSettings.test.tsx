@@ -12,6 +12,8 @@
  *  - A backend that fails, or that silently runs on the CPU, does not win: the phone stays on the CPU.
  *  - A chip that answers a simple question wrongly does not win, however fast, and cannot be chosen until a
  *    later run gets the right answer from it.
+ *  - What a chip got wrong counts for the model it was measured with, and for no other. That model runs on the
+ *    CPU even while the setting names the chip, and the chat says why.
  *  - A chip that starts its answer sooner wins over one that only writes a little faster.
  *  - A chip that could not be measured is named as that, never as wrong, and can still be chosen.
  *  - A chip that closes the app while it is measured is remembered: after reopening, the app says so and the
@@ -38,7 +40,7 @@ const CPU_DESC = /Always works, at a steady speed\./;
 type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
 
 /** A Snapdragon 8 Gen 3 phone (12 GB) with a model picked on Home. */
-function npuPhone(launch: { relaunched?: boolean } = {}) {
+function npuPhone(launch: Partial<Parameters<typeof setupChatScreen>[0]> = {}) {
   return setupChatScreen({ navigation: 'real',
     ...launch,
     engine: 'llama',
@@ -124,7 +126,7 @@ describe('Use fastest settings', () => {
     const screen = await openModelSettingsAdvanced(h);
     await measure(h, screen);
     expect(screen.queryByText(CPU_DESC)).not.toBeNull();
-    expect(screen.getByText(/The GPU answered wrongly when this phone was measured/)).toBeTruthy();
+    expect(screen.getByText(/The GPU answered wrongly when this model was measured/)).toBeTruthy();
     h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
     expect(screen.queryByText('GPU layers')).toBeNull();
 
@@ -143,6 +145,40 @@ describe('Use fastest settings', () => {
     expect(screen.queryByText('GPU layers')).not.toBeNull();
     expect(screen.queryByText(CPU_DESC)).toBeNull();
   });
+
+  it('a chip that is wrong with one model can still win with another, and the first model stays on the CPU', async () => {
+    const h = await npuPhone({
+      modelName: 'Model A',
+      extraModels: [{ id: 'b', name: 'Model B', fileName: 'model-b.gguf', fileSizeBytes: 500 * MB, engine: 'llama' }],
+    });
+    const llama = h.boundary.llama!;
+    const { activeModelId: modelA, setActiveModelId } = h.useAppStore.getState();
+    llama.scriptBench({ cpu: 9, htp: 'fail', opencl: 40 });
+    llama.scriptBenchAnswers({ opencl: ' quiet and the first bus comes' });
+    const screen = await openModelSettingsAdvanced(h);
+    await measure(h, screen);
+    expect(screen.getByText(/The GPU answered wrongly when this model was measured/)).toBeTruthy();
+
+    // Model B: nothing is held against the GPU, and it wins.
+    await h.rtl.act(async () => setActiveModelId('b'));
+    expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
+    llama.scriptBenchAnswers({});
+    await measure(h, screen);
+    expect(screen.queryByText('GPU layers')).not.toBeNull();
+
+    // Back on Model A: the setting still names the GPU, but this model shows, and loads, on the CPU.
+    await h.rtl.act(async () => setActiveModelId(modelA));
+    expect(screen.getByTestId('backend-wrong-answers')).toHaveTextContent(/^The GPU answered wrongly/);
+    expect(screen.queryByText(CPU_DESC)).not.toBeNull();
+    const before = llama.calls.initLlama.length;
+    await h.openTab('HomeTab');
+    h.render();
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(), { timeout: 8000 });
+    const loads = llama.calls.initLlama.slice(before).filter((p: { embedding?: boolean }) => !p.embedding);
+    expect(loads.map((p: { n_gpu_layers?: number }) => p.n_gpu_layers)).toEqual([0]);
+    expect(h.view!.queryByText(/The GPU answers wrongly with this model, so it runs on the CPU/)).not.toBeNull();
+  }, 30000);
 
   it('a chip that could not be measured is not called wrong, and can still be chosen', async () => {
     const h = await npuPhone();

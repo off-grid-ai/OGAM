@@ -29,6 +29,7 @@ import {
 import { APP_CONFIG } from '../constants';
 import type { ChatGroupBy, ChatSortBy } from '../utils/chatGrouping';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
+import type { MeasuredChips } from '../utils/measuredChips';
 import {
   VoiceTurnMode,
   DeviceInfo,
@@ -321,17 +322,15 @@ export interface AppState extends ProAccessSlice {
   hasEngagedSharePrompt: boolean;
   /** The backend the "Use fastest settings" benchmark measured fastest on this device. */
   speedBenchmarkBackend: InferenceBackend | null;
-  /** The chips that answered it wrongly where the CPU was right: the picker does not let them be chosen. */
-  wrongAnswerBackends: InferenceBackend[];
-  /** The chips the last run could not measure (would not load, stopped, or ran out of time). They can be chosen. */
-  unmeasuredBackends: InferenceBackend[];
+  /** What measuring found for each model, by model id: a chip can be right with one model and wrong with another. */
+  measuredChips: Record<string, MeasuredChips>;
   /** The chip being measured right now. Still saved at launch: the app closed on it (see migratePersistedState). */
   measuringBackend: { backend: InferenceBackend; build: string } | null;
   /** The chips the app closed on while measuring, with the app build it happened in. That build does not measure them again. */
   closedAppBackends: Partial<Record<InferenceBackend, string>>;
   setMeasuringBackend: (measuring: { backend: InferenceBackend; build: string } | null) => void;
-  setSpeedBenchmark: (result: {
-    fastest: InferenceBackend; wrong: InferenceBackend[]; unmeasured: InferenceBackend[]; closedApp: Partial<Record<InferenceBackend, string>>;
+  setSpeedBenchmark: (result: MeasuredChips & {
+    modelId: string; fastest: InferenceBackend; closedApp: Partial<Record<InferenceBackend, string>>;
   }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
@@ -498,6 +497,7 @@ export const useAppStore = create<AppState>()(
           ),
           activeModelId:
             state.activeModelId === modelId ? null : state.activeModelId,
+          measuredChips: Object.fromEntries(Object.entries(state.measuredChips).filter(([id]) => id !== modelId)),
         })),
       activeModelId: null,
       setActiveModelId: modelId => set({ activeModelId: modelId }),
@@ -721,13 +721,16 @@ export const useAppStore = create<AppState>()(
       },
       hasEngagedSharePrompt: false,
       speedBenchmarkBackend: null,
-      wrongAnswerBackends: [],
-      unmeasuredBackends: [],
+      measuredChips: {},
       measuringBackend: null,
       closedAppBackends: {},
       setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
-      setSpeedBenchmark: ({ fastest, wrong, unmeasured, closedApp }) =>
-        set({ speedBenchmarkBackend: fastest, wrongAnswerBackends: wrong, unmeasuredBackends: unmeasured, closedAppBackends: closedApp }),
+      setSpeedBenchmark: ({ modelId, fastest, wrong, unmeasured, closedApp }) =>
+        set(state => ({
+          speedBenchmarkBackend: fastest,
+          measuredChips: { ...state.measuredChips, [modelId]: { wrong, unmeasured } },
+          closedAppBackends: closedApp,
+        })),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
@@ -782,8 +785,7 @@ function persistedAppState(state: AppState) {
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
-    wrongAnswerBackends: state.wrongAnswerBackends,
-    unmeasuredBackends: state.unmeasuredBackends,
+    measuredChips: state.measuredChips,
     measuringBackend: state.measuringBackend,
     closedAppBackends: state.closedAppBackends,
     hasRegisteredPro: state.hasRegisteredPro,
