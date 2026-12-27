@@ -258,6 +258,27 @@ final class ClosedSessionKeeperTests: XCTestCase {
     queue.asyncAfter(deadline: .now() + 1.5) { if closed == nil { freed.fulfill() } }
     wait(for: [freed], timeout: 5)
   }
+
+  func testAnAppSuspendedThroughTheWaitKeepsTheSessionForAWholeWaitMore() {
+    let queue = DispatchQueue(label: "closed-session-suspended-test")
+    weak var closed: NSObject?
+    autoreleasepool {
+      let session = NSObject()
+      closed = session
+      ClosedSessionKeeper.keep(session, on: queue, for: 0.5, lateBy: 0.2)
+    }
+    queue.suspend()
+    let resumed = expectation(description: "the app comes back after the wait ran out")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+      queue.resume()
+      queue.asyncAfter(deadline: .now() + 0.1) { if closed != nil { resumed.fulfill() } }
+    }
+    wait(for: [resumed], timeout: 5)
+
+    let freed = expectation(description: "and is freed after that")
+    queue.asyncAfter(deadline: .now() + 1.5) { if closed == nil { freed.fulfill() } }
+    wait(for: [freed], timeout: 5)
+  }
 }
 
 final class StreamingFileHasherTests: XCTestCase {

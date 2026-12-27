@@ -10,10 +10,21 @@ private let closedSessionLifetime: TimeInterval = 60
 /// for a session on its own queue without retaining it. Freed as soon as it closed, the next event reached a
 /// dead object and ended the app (iPhone 17 Pro Max, 28 Dec 2026: objc_msgSend from
 /// __AGPEventListenerForMCSession on com.apple.MCSession.syncQueue). The queued block holds the session
-/// itself, so it lives on even when the module is torn down first.
+/// itself, so it lives on even when the module is torn down first. No callback says the framework is done: its
+/// delegate is already nil, and clearing that first did not prevent the crash. If the app was suspended through
+/// the wait, the framework had no time to finish either, so the wait starts over.
 enum ClosedSessionKeeper {
-  static func keep(_ session: AnyObject, on queue: DispatchQueue, for lifetime: TimeInterval) {
-    queue.asyncAfter(deadline: .now() + lifetime) { withExtendedLifetime(session) {} }
+  static func keep(
+    _ session: AnyObject, on queue: DispatchQueue, for lifetime: TimeInterval, lateBy slack: TimeInterval = 2
+  ) {
+    let due = DispatchTime.now() + lifetime
+    queue.asyncAfter(deadline: due) {
+      if DispatchTime.now() > due + slack {
+        keep(session, on: queue, for: lifetime, lateBy: slack)
+      } else {
+        withExtendedLifetime(session) {}
+      }
+    }
   }
 }
 
@@ -510,10 +521,10 @@ final class SyncProximityModule: RCTEventEmitter {
 
   private func stopInternal(notifyConnections: Bool) {
     advertising.clear()
+    browser?.delegate = nil
     browsing.clear()
     visiblePeerNames.removeAll()
     advertiser?.delegate = nil
-    browser?.delegate = nil
     advertiser = nil
     browser = nil
     for record in Array(sessionsById.values) {
