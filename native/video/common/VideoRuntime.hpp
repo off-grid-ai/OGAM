@@ -175,10 +175,10 @@ class VideoRuntime {
       const bool imageCpu = image && gpuDescription.find("Adreno") != std::string::npos;
       // Qualcomm's OpenCL backend runs Wan on Adreno, where Vulkan crashes. The decoder stays on the CPU.
       // A load that fails falls back to the CPU below.
-      // Some Adreno GPUs abort in it instead (WanOpenCl.hpp): those draw on the CPU, and the log says why.
+      // A phone whose OpenCL clip once aborted draws on the CPU instead (WanOpenCl.hpp), and the log says why.
       const std::string markerPath = wanOpenClMarker(request.checkpointDir);
       const std::string openClBlock = adrenoWan && !image
-          ? wanOpenClBlockReason(gpuDescription, !markerPath.empty() && std::filesystem::exists(markerPath)) : "";
+          ? wanOpenClBlockReason(!markerPath.empty() && std::filesystem::exists(markerPath)) : "";
       if (!openClBlock.empty()) __android_log_print(ANDROID_LOG_WARN, "OffgridVideo", "Wan OpenCL off: %s", openClBlock.c_str());
       const bool wanOpenCl = adrenoWan && openClBlock.empty() && !request.cpuOnly && ggml_backend_dev_by_name("GPUOpenCL");
       // An abort while this clip runs on OpenCL leaves the marker, so the next clip does not try again.

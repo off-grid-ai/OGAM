@@ -12,6 +12,7 @@ ggml android-vulkan-device-fault.patch android
 ggml android-vulkan-pipeline-diagnostics.patch android
 ggml android-vulkan-matvec-fallback.patch android
 ggml android-vulkan-attention-fallback.patch android
+ggml android-opencl-mrow-workgroup.patch android
 ggml android-hexagon.patch android
 ggml android-hexagon-buffer-validation.patch android
 ggml android-hexagon-precision.patch android

@@ -3,16 +3,13 @@
 // own: native/video/common/tests/WanOpenClTest.cpp.
 #include <string>
 
-// ggml's OpenCL backend aborts the app on Adreno 830 (Galaxy S25 family, SM8750): the first Wan DiT
-// step fails clEnqueueNDRangeKernel with -54, CL_INVALID_WORK_GROUP_SIZE, and CL_CHECK calls abort()
-// (Test Lab S25 Ultra, Wan 2.1 Light, 2026-12-27). An abort ends the process before any fallback can
-// run, so these GPUs draw Wan on the CPU until a fixed ggml pin lands.
-// A phone whose OpenCL clip once aborted is treated the same, so a GPU not yet known to fail does not
-// crash the app twice.
+// ggml's OpenCL backend aborted the app on Adreno 830 (Galaxy S25 family, SM8750): its f16 "mrow" matmul
+// launched 64 x 16 work-items where the driver allows that kernel 640, clEnqueueNDRangeKernel failed with
+// -54 (CL_INVALID_WORK_GROUP_SIZE) and CL_CHECK called abort() (Test Lab S25 Ultra, 2026-12-27).
+// android-opencl-mrow-workgroup.patch drops those kernels on such GPUs. A phone whose OpenCL clip still
+// aborts draws Wan on the CPU from then on, so a GPU not yet known to fail does not crash the app twice.
 // Returns why OpenCL is not used, or "" when it may be.
-inline std::string wanOpenClBlockReason(const std::string &gpuDescription, bool openClAborted) {
-  if (gpuDescription.find("Adreno") != std::string::npos && gpuDescription.find(" 830") != std::string::npos)
-    return "Adreno 830: ggml OpenCL aborts in the Wan DiT (CL_INVALID_WORK_GROUP_SIZE); drawing on the CPU";
+inline std::string wanOpenClBlockReason(bool openClAborted) {
   if (openClAborted) return "an earlier OpenCL clip aborted the app; drawing on the CPU";
   return "";
 }
