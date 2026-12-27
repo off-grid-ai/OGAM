@@ -8,7 +8,7 @@
  * is made here too, shot by shot, then joined. A download can be paused, resumed or cancelled, and
  * an installed model deleted; a download the network drops says so and can be retried or removed, and one cut off by the app
  * closing says so and can be retried. A clip still being made when the app opens again carries on; one the phone stopped with the
- * app says so and Retry makes it again; one the worker could not finish shows why. While a clip is
+ * app says so and Retry goes on from the last step it finished; one the worker could not finish shows why. While a clip is
  * made, the engine's first frame shows; a phone short of free
  * memory says so before it starts and can run it anyway.
  *
@@ -60,6 +60,8 @@ async function launch(
     installedModel?: boolean;
     /** Files the previous launch left on its disk (path and size), which a relaunch keeps. */
     keptFiles?: Array<{ path: string; size: number }>;
+    /** Small files the previous launch left on its disk, with their contents. */
+    keptTextFiles?: Array<{ path: string; text: string }>;
     /** Native downloads still running across the restart (Android keeps them), as the native layer lists them. */
     nativeRows?: Array<Record<string, unknown>>;
     carryOver?: NativeVideoEngine;
@@ -77,6 +79,7 @@ async function launch(
       for (const file of entry.files) boundary.fs!.seedFile(`${videoModelDirectory(MODEL.id)}/${file.name}`, file.sizeBytes);
     }
     for (const file of options.keptFiles ?? []) boundary.fs!.seedFile(file.path, file.size);
+    for (const file of options.keptTextFiles ?? []) boundary.fs!.seedTextFile(file.path, file.text);
     for (const row of options.nativeRows ?? []) boundary.download!.seedActive(row as never);
     engine = installNativeVideoEngine(boundary, options.carryOver);
   } });
@@ -554,17 +557,21 @@ it('a clip still being made when the app is opened again carries on and lands in
   expect(current.engine.generations).toHaveLength(1);
 }, 90_000);
 
-it('a clip lost with the app (the phone stopped the worker) says so, and Retry makes it again', async () => {
+it('a clip lost with the app (the phone stopped the worker) says so, and Retry goes on from its last finished step', async () => {
   const first = await launch();
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a paper plane over the rooftops');
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  // The engine saved the step it finished in the app's cache, which outlives the app.
+  const saved = `${first.boundary.fs!.module.CachesDirectoryPath}/video-checkpoint/latent.bin`;
+  const savedStep = await first.boundary.fs!.module.readFile(saved, 'utf8');
+  expect(savedStep).toBe('1');
   first.view.unmount();
   first.endpoint.restore();
 
   // Opened again after the phone ended the whole app, video worker included: a fresh engine knows no job.
-  const current = await launch({ relaunch: true, installedModel: true });
+  const current = await launch({ relaunch: true, installedModel: true, keptTextFiles: [{ path: saved, text: savedStep }] });
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a paper plane over the rooftops');
@@ -577,6 +584,10 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry m
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   expect(current.engine.generations).toHaveLength(1);
   expect(current.engine.generations[0].prompt).toBe('a paper plane over the rooftops');
+  expect(current.engine.generations[0].resume).toBe(true);
+  expect(current.engine.startedFrom).toEqual([1]);
+  // Made, so nothing is left to resume.
+  expect(await current.boundary.fs!.exists(saved)).toBe(false);
 }, 90_000);
 
 it('a clip the worker could not finish while the app was away shows the engine\'s reason', async () => {

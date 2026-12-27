@@ -78,7 +78,7 @@ struct VideoRequest {
   std::string imageFamily, imageSampler, imageScheduler;
   // Optional start image (Animate this photo, Continue): RGB, width x height x 3 of this request.
   std::vector<uint8_t> initImage;
-  // Where the clip's last finished denoise step is kept (iOS), and whether to go on from it. A new
+  // Where the clip's last finished denoise step is kept, and whether to go on from it. A new
   // clip starts clean; a retry of an interrupted one samples on from its saved step.
   std::string checkpointDir;
   bool resume = false;
@@ -387,9 +387,7 @@ public:
       result = nullptr;
       sd_set_video_decode_callback(nullptr, nullptr, nullptr);
       sd_set_progress_callback(nullptr, nullptr);
-#ifndef __ANDROID__
       sd_set_video_checkpoint_dir(nullptr);
-#endif
       std::lock_guard<std::mutex> guard(contextMutex);
       if (context) free_sd_ctx(context);
       context = nullptr;
@@ -451,6 +449,7 @@ public:
         params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
       }
       conditioning("");
+#endif
       if (!request.checkpointDir.empty()) {
         // The engine matches a checkpoint to its prompt, size, seed and steps, not to the model: a saved
         // step made by another or an updated model is dropped, so the clip starts from the first step.
@@ -466,7 +465,6 @@ public:
         std::ofstream(stampPath) << stamp.str();
         sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
       }
-#endif
       if (!generate_video(loaded, &params, &result) || !result || !result->frames || result->frame_count == 0)
         throw std::runtime_error(cancelled.load() ? "Video generation stopped." : "The video engine produced no frames.");
       if (cancelled.load()) throw std::runtime_error("Video generation stopped.");

@@ -56,7 +56,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
     override fun getName() = "VideoGenerationModule"
     // Start images run in sd.cpp; the in-process ESRGAN upscaler sharpens film shots.
     override fun getConstants(): Map<String, Any> = mapOf("supportsInitImage" to true, "supportsUpscale" to true)
-    private external fun nativeGenerate(weight: String, vae: String, encoder: String, prompt: String, negative: String, width: Int, height: Int, frames: Int, fps: Int, steps: Int, guidance: Double, seed: Double, llm: String, embeddings: String, audioVae: String, taesd: String, flowShift: Double, diagnosticBackend: String, initImage: ByteArray?)
+    private external fun nativeGenerate(weight: String, vae: String, encoder: String, prompt: String, negative: String, width: Int, height: Int, frames: Int, fps: Int, steps: Int, guidance: Double, seed: Double, llm: String, embeddings: String, audioVae: String, taesd: String, flowShift: Double, diagnosticBackend: String, initImage: ByteArray?, checkpointDir: String, resume: Boolean)
     private external fun nativeUpscalerOpen(modelPath: String, threads: Int): Long
     private external fun nativeUpscalerClose(handle: Long)
     private external fun nativeUpscale(handle: Long, rgb: ByteArray, width: Int, height: Int, factor: Int): ByteArray?
@@ -234,7 +234,10 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
                             input.hasKey("backend") -> input.getString("backend") ?: "auto"
                             else -> "auto"
                         },
-                        initImageRgb(if (input.hasKey("initImage")) input.getString("initImage") else null, input.getInt("width"), input.getInt("height")))
+                        initImageRgb(if (input.hasKey("initImage")) input.getString("initImage") else null, input.getInt("width"), input.getInt("height")),
+                        // The clip's last finished step, so a clip stopped part way goes on from it on Retry.
+                        File(context.cacheDir, "video-checkpoint").path,
+                        input.hasKey("resume") && input.getBoolean("resume"))
                     writer.finish { cancelled.get() }
                 }
                 check(destination.length() > 0) { "Video encoder produced no file." }
