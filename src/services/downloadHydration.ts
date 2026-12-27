@@ -195,6 +195,7 @@ function letGoOfReusedIds(prior: DownloadEntry, rows: NativeDownloadRow[]): Down
 
 function strandInterruptedEntries(
   hydratedKeys: Set<ModelKey>,
+  liveVideoPacks: Set<ModelKey>,
   persistedPrior: DownloadEntry[],
   rows: NativeDownloadRow[],
 ): DownloadEntry[] {
@@ -208,6 +209,12 @@ function strandInterruptedEntries(
   const stranded: DownloadEntry[] = [];
   for (const known of priors.values()) {
     const prior = letGoOfReusedIds(known, rows);
+    // A video pack has no parent row natively, only its file rows. While one is live the pack
+    // row is carried as it was; dropping it would hide a download that is still running.
+    if (isVideoPackRow(prior) && liveVideoPacks.has(prior.modelKey)) {
+      stranded.push(prior);
+      continue;
+    }
     if (hydratedKeys.has(prior.modelKey)) continue; // still has a live native row (Android WorkManager survives → never stranded)
     if (prior.status === 'failed' || (prior.status === 'paused' && isVideoPackRow(prior))) {
       stranded.push(prior);
@@ -262,13 +269,14 @@ export async function hydrateDownloadStore(): Promise<void> {
   const hydratedKeys = new Set(entries.map(e => e.modelKey));
   // A video pack has one row per file natively; while any of them is still live the pack is not
   // interrupted (its provider carries it on), so it is not stranded as failed.
+  const liveVideoPacks = new Set<ModelKey>();
   for (const row of rows) {
     if (row.modelKey?.startsWith(VIDEO_FILE_KEY_PREFIX) && row.status !== 'failed' && row.status !== 'cancelled') {
-      hydratedKeys.add(row.modelId as ModelKey);
+      liveVideoPacks.add(row.modelId as ModelKey);
     }
   }
   const persistedPrior = await loadActiveDownloads();
-  entries.push(...strandInterruptedEntries(hydratedKeys, persistedPrior, rows));
+  entries.push(...strandInterruptedEntries(hydratedKeys, liveVideoPacks, persistedPrior, rows));
 
   useDownloadStore.getState().hydrate(entries);
 }
