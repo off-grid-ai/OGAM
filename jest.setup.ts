@@ -427,7 +427,8 @@ jest.mock('react-native-executorch/legacy', () => ({
   KOKORO_POLISH_MALE_MATEUSZ: mockKokoroConfig('pm_mateusz', 'pl'),
   KOKORO_GERMAN_FEMALE_ANNA: mockKokoroConfig('df_anna', 'de'),
   // The image safety classifier (contentSafety/imageSafety.ts) at the executorch native boundary.
-  // Default: every image scores safe. A test sets globalThis.__nsfwClassifier to change the score,
+  // Default: every image scores safe. A test sets globalThis.__nsfwClassifier to change the score
+  // (nsfw for every image, or scores for one per image in order),
   // make loading fail, or read which images were classified.
   ClassificationModule: {
     fromCustomModel: jest.fn(async (modelSource: string) => {
@@ -438,7 +439,9 @@ jest.mock('react-native-executorch/legacy', () => ({
         forward: jest.fn(async (uri: string) => {
           fake.classified?.push?.(uri);
           if (fake.forwardError) throw fake.forwardError;
-          const nsfw = typeof fake.nsfw === 'number' ? fake.nsfw : 0.01;
+          // fake.scores: one score per call, in order (a clip's frames); otherwise fake.nsfw for every call.
+          const next = Array.isArray(fake.scores) && fake.scores.length ? fake.scores.shift() : undefined;
+          const nsfw = typeof next === 'number' ? next : typeof fake.nsfw === 'number' ? fake.nsfw : 0.01;
           return { NSFW: nsfw, SFW: 1 - nsfw };
         }),
         delete: jest.fn(() => { fake.deleted = (fake.deleted ?? 0) + 1; }),

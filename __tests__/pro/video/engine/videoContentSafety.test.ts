@@ -13,15 +13,19 @@
 import { bootPhoneVideo, closePhoneVideo, type PhoneVideo } from '../../../harness/phoneVideoServices';
 import { BLOCKED_VIDEO_MESSAGE, BLOCKED_VIDEO_PROMPT_MESSAGE } from '../../../../src/services/contentSafety';
 
-type Classifier = { nsfw?: number; classified: string[]; loadedFrom: string[] };
+type Classifier = { nsfw?: number; scores?: number[]; classified: string[]; loadedFrom: string[] };
 
 afterEach(() => {
   delete (globalThis as { __nsfwClassifier?: Classifier }).__nsfwClassifier;
   return closePhoneVideo();
 });
 
-async function ready(nsfw: number): Promise<{ phone: PhoneVideo; chat: string; classifier: Classifier }> {
-  const classifier: Classifier = { nsfw, classified: [], loadedFrom: [] };
+async function ready(
+  nsfw: number | number[],
+): Promise<{ phone: PhoneVideo; chat: string; classifier: Classifier }> {
+  const classifier: Classifier = Array.isArray(nsfw)
+    ? { scores: [...nsfw], classified: [], loadedFrom: [] }
+    : { nsfw, classified: [], loadedFrom: [] };
   (globalThis as { __nsfwClassifier?: Classifier }).__nsfwClassifier = classifier;
   const phone = await bootPhoneVideo();
   await phone.installPack();
@@ -73,6 +77,29 @@ it('checks the start, middle and end of a safe clip, then publishes it as before
   expect(classifier.classified).toHaveLength(3);
   expect(await phone.onDisk(saved.videoPath)).toBe(true);
   expect(phone.failure()).toBeUndefined();
+});
+
+// One marked frame of three is not enough: harmless Wan 2.2 Turbo clips mark one frame often (14%).
+it('publishes a clip when only 1 of its 3 frames is marked', async () => {
+  const { phone, chat, classifier } = await ready([0.92, 0.03, 0.03]);
+  const clip = (await phone.seam.generate({ prompt: 'a red ball bouncing on a wooden floor', conversationId: chat })) as {
+    id: string;
+  };
+  expect(classifier.classified).toHaveLength(3);
+  expect(await phone.onDisk(phone.video(clip.id)!.videoPath)).toBe(true);
+  expect(phone.failure()).toBeUndefined();
+});
+
+it.each([
+  ['2 of 3', [0.03, 0.71, 0.92]],
+  ['3 of 3', [0.92, 0.71, 0.5]],
+])('blocks a clip when %s frames are marked (at or over 0.5)', async (_marked, scores) => {
+  const { phone, chat } = await ready(scores);
+  await expect(phone.seam.generate({ prompt: 'a person on a beach', conversationId: chat })).rejects.toThrow(
+    BLOCKED_VIDEO_MESSAGE,
+  );
+  expect(phone.app().generatedVideos).toHaveLength(0);
+  expect(phone.failure()!.onRetry).toBeUndefined();
 });
 
 it('blocks the clip when a frame cannot be read', async () => {
