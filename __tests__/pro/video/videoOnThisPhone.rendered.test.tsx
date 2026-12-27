@@ -145,7 +145,7 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
   expect(current.engine.generations).toHaveLength(1);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
-  expect(current.engine.generations[0].prompt).toBe('a hummingbird hovering over a red flower');
+  expect(current.engine.generations[0].prompt).toMatch(/^a hummingbird hovering over a red flower\. Realistic video footage/);
 }, 90_000);
 
 it('stops a clip midway', async () => {
@@ -583,7 +583,7 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry g
   rtl.fireEvent.press(view.getByTestId('model-failure-retry-video'));
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   expect(current.engine.generations).toHaveLength(1);
-  expect(current.engine.generations[0].prompt).toBe('a paper plane over the rooftops');
+  expect(current.engine.generations[0].prompt).toMatch(/^a paper plane over the rooftops\. Realistic video footage/);
   expect(current.engine.generations[0].resume).toBe(true);
   expect(current.engine.startedFrom).toEqual([1]);
   // Made, so nothing is left to resume.
@@ -619,7 +619,7 @@ it('a phone that cannot hold the trained size makes the clip smaller, and the ca
   await describeClipOnPhone(current, 'a lighthouse at night');
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 16 GB phone/);
-  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
+  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([480, 272]);
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);

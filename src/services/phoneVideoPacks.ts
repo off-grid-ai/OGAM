@@ -54,13 +54,14 @@ export function bestInstalledVideoModel<T extends Pick<ModelEntry, 'id' | 'files
  * The clip size a phone with `ramGB` renders a model at, when it cannot hold the model's trained size.
  * Wan 2.1 and LingBot list 16 GB for their trained 832x480; a phone with that much renders it in full.
  * Below it (the 11 GB+ phones the Light build is offered to), 832x480 ran out of memory on a 12 GB
- * OnePlus Nord's first step (2026-11-04) while 320x192 finished in 12m 49s. A paired computer renders
- * the full size.
+ * OnePlus Nord's first step (2026-11-04). Wan 2.1 then takes 480x272: at 320x192 it drew bands and neon with
+ * every prompt and setting tried (28 Dec 2026). A paired computer renders the full size.
  */
 export function phoneVideoSize(weight: string, ramGB: number): { width: number; height: number } | undefined {
   const architecture = videoArchitecture(weight);
   if (architecture !== 'wan21' && architecture !== 'lingbot') return undefined;
-  return ramGB >= TRAINED_SIZE_MIN_RAM_GB ? undefined : { width: 320, height: 192 };
+  if (ramGB >= TRAINED_SIZE_MIN_RAM_GB) return undefined;
+  return architecture === 'wan21' ? { width: 480, height: 272 } : { width: 320, height: 192 };
 }
 
 const TRAINED_SIZE_MIN_RAM_GB = 16;

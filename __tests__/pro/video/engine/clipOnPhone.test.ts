@@ -100,7 +100,7 @@ it('a second clip asked for while one is made is refused with a reason; the firs
 
   phone.engine.release();
   const clip = (await first) as { id: string };
-  expect(phone.video(clip.id)?.prompt).toBe('a red kite in the wind');
+  expect(phone.video(clip.id)?.prompt).toMatch(/^a red kite in the wind\. Realistic video footage/);
   expect(phone.app().generatedVideos).toHaveLength(1);
 });
 
@@ -128,7 +128,7 @@ describe.each([
     card.onRetry!();
     await until(() => phone.service.getState().phase === 'succeeded', 10_000, 'the retried clip');
     expect(phone.engine.generations).toHaveLength(2);
-    expect(phone.engine.generations[1].prompt).toBe('a fox in the snow');
+    expect(phone.engine.generations[1].prompt).toMatch(/^a fox in the snow\. Realistic video footage/);
     const [clip] = phone.app().generatedVideos;
     expect(await phone.onDisk(clip.videoPath)).toBe(true);
     expect(phone.messages(chat).some(message => message.attachments?.some(item => item.id === clip.id))).toBe(true);
@@ -138,8 +138,8 @@ describe.each([
 
 it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and smaller on one that cannot', async () => {
   // SPEC (2026-11-04): Wan 2.1 at its trained 832x480 failed to allocate on a 12 GB Nord's first step;
-  // 320x192 finished. Its pack lists 16 GB for the trained size. A 16 GB+ phone renders 832x480 at
-  // 480P's shift 8; a 12 GB phone keeps 320x192 at the smaller shift that size takes (3).
+  // its pack lists 16 GB for that size. A 12 GB phone draws 480x272: 320x192 came out as bands and neon
+  // (28 Dec 2026). Both use the shift Wan publishes, 8.
   const sizeOn = async (totalBytes: number) => {
     const phone = await bootPhoneVideo({ ram: { platform: 'android', totalBytes, availBytes: totalBytes - 4 * GB } });
     await phone.installPack();
@@ -149,7 +149,7 @@ it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and 
     return [asked.width, asked.height, asked.flowShift];
   };
   expect(await sizeOn(16 * GB)).toEqual([832, 480, 8]);
-  expect(await sizeOn(12 * GB)).toEqual([320, 192, 3]);
+  expect(await sizeOn(12 * GB)).toEqual([480, 272, 8]);
 });
 
 it('draws on the GPU of an Adreno phone, also after Fastest settings once saved the CPU for video', async () => {
