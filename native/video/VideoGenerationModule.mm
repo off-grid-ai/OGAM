@@ -263,6 +263,10 @@ RCT_REMAP_METHOD(generate, generate:(NSDictionary *)input resolver:(RCTPromiseRe
           request.audioVae = [(input[@"audioVae"] ?: @"") UTF8String];
           request.taesd = [(input[@"taesd"] ?: @"") UTF8String];
           request.flowShift = [input[@"flowShift"] floatValue];
+          // The clip's last finished step, kept so a clip stopped in the background goes on from it.
+          NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+          request.checkpointDir = [[caches stringByAppendingPathComponent:@"video-checkpoint"] UTF8String];
+          request.resume = [input[@"resume"] boolValue];
           // Fastest settings' choice: the CPU when it was placed there, Metal otherwise.
           request.cpuOnly = [input[@"backend"] isEqual:@"cpu"];
           if ([input[@"initImage"] isKindOfClass:NSString.class])

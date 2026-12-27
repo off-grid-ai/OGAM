@@ -10,6 +10,7 @@
 #include "GpuBudgets.hpp"
 #include <atomic>
 #include <cstdio>
+#include <filesystem>
 #include <sys/stat.h>
 #include <limits>
 #include <functional>
@@ -75,6 +76,10 @@ struct VideoRequest {
   std::string imageFamily, imageSampler, imageScheduler;
   // Optional start image (Animate this photo, Continue): RGB, width x height x 3 of this request.
   std::vector<uint8_t> initImage;
+  // Where the clip's last finished denoise step is kept (iOS), and whether to go on from it. A new
+  // clip starts clean; a retry of an interrupted one samples on from its saved step.
+  std::string checkpointDir;
+  bool resume = false;
 };
 // One instance per process. Both host bridges use the same native lifecycle.
 class VideoRuntime {
@@ -380,6 +385,9 @@ public:
       result = nullptr;
       sd_set_video_decode_callback(nullptr, nullptr, nullptr);
       sd_set_progress_callback(nullptr, nullptr);
+#ifndef __ANDROID__
+      sd_set_video_checkpoint_dir(nullptr);
+#endif
       std::lock_guard<std::mutex> guard(contextMutex);
       if (context) free_sd_ctx(context);
       context = nullptr;
@@ -441,11 +449,22 @@ public:
         params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
       }
       conditioning("");
+      if (!request.checkpointDir.empty()) {
+        std::error_code ignored;
+        if (!request.resume) std::filesystem::remove_all(request.checkpointDir, ignored);
+        std::filesystem::create_directories(request.checkpointDir, ignored);
+        sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
+      }
 #endif
       if (!generate_video(loaded, &params, &result) || !result || !result->frames || result->frame_count == 0)
         throw std::runtime_error(cancelled.load() ? "Video generation stopped." : "The video engine produced no frames.");
       if (cancelled.load()) throw std::runtime_error("Video generation stopped.");
       encode(result->frames, result->frame_count, result->fps > 0 ? result->fps : request.fps);
+      // The clip is saved: nothing is left to resume.
+      if (!request.checkpointDir.empty()) {
+        std::error_code ignored;
+        std::filesystem::remove_all(request.checkpointDir, ignored);
+      }
     } catch (...) { cleanup(); throw; }
     cleanup();
   }
