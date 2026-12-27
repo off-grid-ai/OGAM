@@ -162,3 +162,54 @@ describe('Tool Registry', () => {
     });
   });
 });
+
+/**
+ * The turn's line on pictures and clips (iPhone 17 Pro Max, 27 Dec 2026): with Video off, Gemma 4 E2B
+ * claimed "Here is an image… (Image generation in progress…)". The line says what the chat model cannot
+ * make, never that it cannot use a clip tool it has, and names only the controls this phone shows.
+ */
+describe('mediaPromptLine', () => {
+  const { mediaPromptLine } = require('../../../../src/services/tools/registry');
+  const { registerHook, HOOKS } = require('../../../../src/bootstrap/hookRegistry');
+  const { useAppStore } = require('../../../../src/stores/appStore');
+  let unregister: (() => void) | undefined;
+  const proVideo = () => {
+    unregister = registerHook(HOOKS.videoGenerate, async () => undefined);
+  };
+  afterEach(() => {
+    unregister?.();
+    unregister = undefined;
+    useAppStore.getState().setFeatureSwitch('video', true);
+    useAppStore.getState().setFeatureSwitch('images', true);
+  });
+
+  it('with a clip tool on, it never says the model cannot make clips', () => {
+    proVideo();
+    for (const tool of ['generate_video', 'make_film']) {
+      expect(mediaPromptLine([tool])).toBe(
+        "You can't make pictures. If asked for one, say so and tell the user to turn on Image in chat settings.",
+      );
+    }
+  });
+
+  it('without Pro video, or with Video off in Features, it never mentions Video', () => {
+    const noVideo =
+      "You can't make pictures or video clips. If asked for one, say so and tell the user to turn on Image in chat settings.";
+    expect(mediaPromptLine(['generate_video'])).toBe(noVideo);
+    proVideo();
+    useAppStore.getState().setFeatureSwitch('video', false);
+    expect(mediaPromptLine(['generate_video'])).toBe(noVideo);
+  });
+
+  it('with Video there and no clip tool on, it sends the person to Video for a clip', () => {
+    proVideo();
+    expect(mediaPromptLine(['calculator'])).toBe(
+      "You can't make pictures or video clips. If asked for one, say so and tell the user to turn on Image or Video in chat settings.",
+    );
+  });
+
+  it('with Images off in Features, it never sends the person to Image', () => {
+    useAppStore.getState().setFeatureSwitch('images', false);
+    expect(mediaPromptLine([])).toBe("You can't make pictures or video clips. If asked for one, say so.");
+  });
+});

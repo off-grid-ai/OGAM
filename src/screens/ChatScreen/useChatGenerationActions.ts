@@ -23,6 +23,7 @@ import {
   imageGenerationService,
   ImageGenerationState,
   buildToolSystemPromptHint,
+  mediaPromptLine,
   contextCompactionService,
 } from '../../services';
 import { compactionSummaryTurns } from '../../services/contextCompaction';
@@ -866,12 +867,14 @@ function resolveToolsAndPrompt(
   // The user enables KB search explicitly when they want it.
   const enabledTools = canUseTools ? deps.settings.enabledTools || [] : [];
 
+  // What the model can make this turn (pictures, clips) follows the prompt, so it never claims media
+  // it cannot make nor names a control this phone lacks.
   // The reply-language line goes on when the person turned "Reply in my language" on.
-  const rawPrompt = withReplyLanguage(
+  const rawPrompt = `${withReplyLanguage(
     resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt),
     activeLocale().code,
     useLocaleStore.getState().replyInLanguage,
-  );
+  )}\n\n${mediaPromptLine(enabledTools)}`;
   return { enabledTools, rawPrompt, localToolSupport };
 }
 /** A message that starts with /name runs that skill: its instructions join this turn's prompt. */

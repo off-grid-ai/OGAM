@@ -40,10 +40,12 @@ it('a clip the video model made reaches the chat model as an app note, not as a 
 
   const sent = JSON.stringify(h.boundary.llama!.calls.completion.at(-1)![0]);
   expect(sent).not.toContain('Generated video for');
-  expect(sent).toContain("[App note: the app's video model made a clip for the request above.");
-  // And the chat model is told it makes no pictures or clips itself, so it never claims one: with the
-  // copied line gone, Gemma said "Here is an image of a paper boat… (Image generation in progress…)".
-  expect(sent).toContain('never you: you cannot make, show or send one');
+  expect(sent).toContain("[App note: the app's video model made a clip for the request above.]");
+  // And the chat model is told it makes no pictures or clips itself here (no Pro video in this
+  // build), so it never claims one: with the copied line gone, Gemma said "Here is an image of a
+  // paper boat… (Image generation in progress…)".
+  expect(sent).toContain("You can't make pictures or video clips.");
+  expect(sent).not.toContain('turn on Video');
   // The clip itself stays in the chat, as made.
   const clip = useChatStore
     .getState()
