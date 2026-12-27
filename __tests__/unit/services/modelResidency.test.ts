@@ -1200,14 +1200,15 @@ describe('ModelResidencyManager', () => {
 });
 
 describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () => {
-  // Measured there: the clip's text-encoder stage took the app 4.84 GB over its own footprint, and the
-  // process limit is about 6 GB. With Gemma 4 E2B loaded (counted as 4317 MB) only 2894 MB was free.
-  const clip = { key: 'video', type: 'video' as const, sizeMB: 4964, dirtyMemory: true, runsAlone: true, canEvict: () => false };
+  // Measured there (Wan 2.2 Turbo, estimate 4963 MB): three clips rose 4843, 4650 and 4559 MB above the
+  // app's footprint at their start, and the process limit is 6144 MB. The clip is admitted on the
+  // headroom read once the chat model is unloaded, never on the chat model's registered 4317 MB.
+  const clip = { key: 'video', type: 'video' as const, sizeMB: 4963, dirtyMemory: true, runsAlone: true, canEvict: () => false };
   let boundary: NativeBoundary;
   let manager: Manager;
   let hardware: Hardware;
 
-  async function freeMB(availMB: number) {
+  async function headroomMB(availMB: number) {
     boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: availMB * 1048576 });
     await hardware.refreshMemoryInfo();
   }
@@ -1221,31 +1222,48 @@ describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () =>
     manager.setBudgetOverrideMB(null);
   });
 
-  it('unloads the chat model before the clip loads', async () => {
-    await freeMB(2894);
-    let chatUnloaded = false;
-    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => {
-      chatUnloaded = true;
-      await freeMB(4600);
+  it('unloads the chat model, then fits on the headroom that frees (2946 MB, then 5046 MB)', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => headroomMB(5046), 1);
+
+    const { fits, evicted } = await manager.makeRoomFor(clip);
+
+    expect(evicted).toEqual(['text']);
+    expect(fits).toBe(true);
+  });
+
+  it('is refused when the unload frees less than the chat model was counted as', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => headroomMB(4700), 1);
+
+    const { fits, evicted, budgetMB } = await manager.makeRoomFor(clip);
+
+    expect(evicted).toEqual(['text']);
+    expect(fits).toBe(false);
+    expect(budgetMB).toBeLessThan(clip.sizeMB);
+  });
+
+  it('is admitted with nothing else loaded at 5234 MB, where it ran with about 390 MB to spare', async () => {
+    await headroomMB(5234);
+    expect((await manager.makeRoomFor(clip)).fits).toBe(true);
+  });
+
+  it('is refused, and nothing is unloaded, while a big model in use stays loaded', async () => {
+    await headroomMB(3000);
+    let unloaded = false;
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317, canEvict: () => false }, async () => {
+      unloaded = true;
     }, 1);
 
     const { fits, evicted } = await manager.makeRoomFor(clip);
 
-    expect(fits).toBe(true);
-    expect(evicted).toEqual(['text']);
-    expect(chatUnloaded).toBe(true);
-  });
-
-  it('is admitted with nothing else loaded, where it ran with 700 MB to spare', async () => {
-    await freeMB(5562);
-    const { fits } = await manager.makeRoomFor(clip);
-    expect(fits).toBe(true);
-  });
-
-  it('is refused when the phone cannot spare its peak', async () => {
-    await freeMB(3000);
-    const { fits, budgetMB } = await manager.makeRoomFor(clip);
     expect(fits).toBe(false);
-    expect(budgetMB).toBeLessThan(clip.sizeMB);
+    expect(evicted).toEqual([]);
+    expect(unloaded).toBe(false);
+  });
+
+  it('is refused with nothing else loaded below its peak and margin (5000 MB)', async () => {
+    await headroomMB(5000);
+    expect((await manager.makeRoomFor(clip)).fits).toBe(false);
   });
 });

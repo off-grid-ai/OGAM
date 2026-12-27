@@ -50,8 +50,8 @@ export interface ResidentSpec {
    */
   prefersCopy?: boolean;
   /**
-   * The model needs the app to itself: every other model is unloaded before it loads, and with
-   * nothing else resident it is admitted with the single-model margin. A phone video clip is one: its
+   * The model needs the app to itself: every other model it may unload is unloaded first, then it is
+   * admitted on the process's headroom read after that (runsAloneFits). A phone video clip is one: its
    * peak is about 5 GB of the iPhone's 6 GB limit, so it never fits beside a chat model.
    */
   runsAlone?: boolean;

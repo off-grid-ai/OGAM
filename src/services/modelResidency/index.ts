@@ -18,6 +18,8 @@ import {
   planEviction,
   admissionBudgetMB,
   dirtyHeadroomMB,
+  runsAloneFits,
+  RUNS_ALONE_MARGIN_MB,
   hasDirtyPressure,
   exceedsDirtyCeiling,
   fitsWithoutEviction,
@@ -219,10 +221,9 @@ class ModelResidencyManager {
       dirtyPressure: hasDirtyPressure(residents, spec),
       residentMB: residents.reduce((sum, r) => sum + r.sizeMB, 0),
       availableMB: hardwareService.getAvailableMemoryGB() * 1024,
-      // A model that runs alone has nothing beside it to grow, so it keeps the single-model margin.
       headroomMB: dirtyHeadroomMB(
         hardwareService.getTotalMemoryGB() * 1024,
-        spec.runsAlone ? 'aggressive' : this.loadPolicy,
+        this.loadPolicy,
         Platform.OS,
       ),
     });
@@ -297,6 +298,43 @@ class ModelResidencyManager {
     return mappedPlan.fits ? mappedPlan : { ...planEviction(residents, spec, budgetMB, { singleModel: true }), fits: true };
   }
 
+  /**
+   * Room for a model that runs alone (a phone video clip): every other model of ours is unloaded
+   * first, then the process's real headroom is read and the shared rule decides. Before the unload a
+   * resident's registered size is only a guess at what it frees: Gemma 4 E2B counted as 4317 MB, which
+   * admitted a clip against more memory than the process has, while with nothing loaded the fixed
+   * margin refused one that ran with about 390 MB to spare (iPhone 17 Pro Max, 27 Dec 2026).
+   * Nothing is unloaded when even crediting every evictable model in full could not make room.
+   */
+  private async makeRoomAlone(spec: ResidentSpec): Promise<{ evicted: string[]; fits: boolean; budgetMB: number }> {
+    const headroomMB = () => Math.round(hardwareService.getAvailableMemoryGB() * 1024);
+    const others = this.planningResidents().filter(r => r.key !== spec.key);
+    const evictable = others.filter(r => !r.pinned);
+    const atBestMB = headroomMB() + evictable.reduce((sum, r) => sum + r.sizeMB, 0);
+    if (!runsAloneFits(atBestMB, spec.sizeMB)) {
+      logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${spec.sizeMB} atBestMB=${atBestMB} pinned=[${others.filter(r => r.pinned).map(r => r.key).join(',')}] fits=false`);
+      return { evicted: [], fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
+    }
+    const evicted: string[] = [];
+    for (const victim of evictable) {
+      const reg = this.residents.get(victim.key);
+      if (!reg) continue;
+      try {
+        await reg.unload();
+        this.residents.delete(victim.key);
+        evicted.push(victim.key);
+      } catch (err) {
+        logger.log(`[ModelResidency] unload ${victim.key} failed:`, err);
+        return { evicted, fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
+      }
+    }
+    await hardwareService.refreshMemoryInfo().catch(() => {});
+    const afterMB = headroomMB();
+    const fits = runsAloneFits(afterMB, spec.sizeMB);
+    logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${Math.round(spec.sizeMB)} headroomAfterUnloadMB=${afterMB} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);
+    return { evicted, fits, budgetMB: afterMB - RUNS_ALONE_MARGIN_MB };
+  }
+
   async makeRoomFor(
     spec: ResidentSpec,
     opts?: { override?: boolean },
@@ -309,6 +347,7 @@ class ModelResidencyManager {
     // isn't re-prompted when it's evicted and reloaded during model swaps.
     if (opts?.override) this.rememberSessionOverride(spec.modelId);
     const override = !!opts?.override || this.hasSessionOverride(spec.modelId);
+    if (spec.runsAlone && !override) return this.makeRoomAlone(spec);
     const budgetMB = this.budgetForSpec(spec);
     const residents = this.planningResidents();
     // Aggressive policy (or an override) keeps ONE model at a time: evict every evictable
@@ -317,7 +356,7 @@ class ModelResidencyManager {
     // Conservative = ONE model at a time (evict everything else). Override ("Load Anyway")
     // also evicts everything to free maximum RAM. Aggressive is NOT single-model — it
     // co-resides like balanced, just with a larger RAM budget.
-    const singleModel = this.loadPolicy === 'conservative' || override || !!spec.runsAlone;
+    const singleModel = this.loadPolicy === 'conservative' || override;
     const plan = this.planFor(spec, residents, budgetMB, singleModel);
     // [MEM-SM] trace (kept forever): the exact numbers behind every fit decision.
     // budgetForSpec already folds in the live os_proc budget under dirty pressure, so
