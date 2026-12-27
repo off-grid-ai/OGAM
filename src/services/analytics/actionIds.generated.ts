@@ -74,6 +74,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "awaiting-speech-hint",
   "back-button",
   "backend-closed-app",
+  "backend-npu-not-offered",
   "backend-unmeasured",
   "backend-wrong-answers",
   "batch-size-stepper",

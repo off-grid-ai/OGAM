@@ -35,11 +35,27 @@ const SD_CPP_RAM_MULTIPLIER = 1.3;
  */
 const FLAGSHIP_8GEN2 = new Set([8550, 8650, 8735, 8750, 8845, 8850]);
 const FLAGSHIP_8GEN1 = new Set([8450, 8475]);
-// Hexagon NPU version of each Snapdragon the text engine (llama.rn ggml-hexagon) was run on. On v73 the
-// NPU's matrix unit gives wrong answers, so the text NPU starts at v75; a chip not listed here is not
-// offered the NPU until it has been checked.
+// Hexagon NPU version of each Snapdragon the text engine (llama.rn ggml-hexagon) was run on; a chip not listed
+// here is not offered the NPU until it has been checked.
 const HEXAGON_ARCH: Record<number, number> = { 7675: 73, 8550: 73, 8635: 73, 8650: 75, 8750: 79, 8850: 81 };
-const MIN_TEXT_NPU_ARCH = 75;
+// From v75 every text model runs on the NPU. On v73 the matrix unit has no FP16 and gave wrong answers until
+// llama.rn .11 ran it in 8-bit (W8A8); there a model is offered only once it passed that gate against the CPU.
+const MIN_TEXT_NPU_ARCH = 73;
+const ALL_TEXT_MODELS_NPU_ARCH = 75;
+/**
+ * Models that passed the .11 W8A8 gate on Hexagon v73 (the length sweep and KLD against the CPU):
+ * LFM3-VL-2B Q4_K_M — Nord 5 (SM8635) 5/5, KLD 0.0199, top-1 91.5%; Galaxy S23 Ultra (SM8550) 5/5 (27 Dec 2026).
+ */
+const V73_NPU_PASSED_MODELS: readonly RegExp[] = [/lfm-?3.*q4_k_m/i];
+
+/** Whether the text NPU of a chip with this Hexagon version answers right with this model, and why not when it doesn't. */
+export function textNpuPassed(arch: number | undefined, model: string | undefined): { ok: boolean; reason?: string } {
+  if (arch === undefined) return { ok: false };
+  if (arch < MIN_TEXT_NPU_ARCH) return { ok: false, reason: "This phone's NPU gives wrong answers with text models, so they run on the GPU or CPU." };
+  if (arch >= ALL_TEXT_MODELS_NPU_ARCH) return { ok: true };
+  if (model && V73_NPU_PASSED_MODELS.some(re => re.test(model))) return { ok: true };
+  return { ok: false, reason: "On this phone's NPU only models checked against the CPU run, and this one has not been checked yet, so it runs on the GPU or CPU." };
+}
 // The GPUs whose replies through Vulkan matched the same phone's CPU, by the name their driver gives. A GPU not
 // listed here is not offered until it has been checked: a Pixel 10's PowerVR answered "The capital of France
 // is88888888" without any error, where a Galaxy S24's Xclipse 940 was right (Test Lab, 26 Dec 2026).
@@ -523,17 +539,19 @@ class HardwareService {
    * this device go faster than CPU?", so the settings screen and the chat acceleration
    * tip agree instead of each re-deriving it.
    */
-  async getAccelerationCapability(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
+  async getAccelerationCapability(model?: string): Promise<{ hasNpu: boolean; hasGpu: boolean; npuReason?: string }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability()]);
     const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
-    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined && arch >= MIN_TEXT_NPU_ARCH, hasGpu: gpu.supported };
+    const npu = textNpuPassed(arch, model);
+    const hasNpu = HTP_ENABLED && soc.hasNPU && npu.ok;
+    return { hasNpu, hasGpu: gpu.supported, ...(!hasNpu && npu.reason ? { npuReason: npu.reason } : {}) };
   }
 
-  /** Whether this chip's NPU is known to get text wrong. Released apps offered it there, so it may still be the saved choice. */
-  async textNpuAnswersWrong(): Promise<boolean> {
+  /** Whether this chip's NPU is known to get text wrong with this model. Released apps offered it there, so it may still be the saved choice. */
+  async textNpuAnswersWrong(model?: string): Promise<boolean> {
     const arch = await this.getHexagonArch();
-    return arch !== undefined && arch < MIN_TEXT_NPU_ARCH;
+    return arch !== undefined && !textNpuPassed(arch, model).ok;
   }
 
   /** Whether this chip's NPU takes the prepared search model: one file runs on Hexagon v73 and every later one. */

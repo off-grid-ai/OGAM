@@ -62,11 +62,11 @@ export const BackendSelector: React.FC = () => {
   const { settings, updateSettings, measuredChips, activeModelId, closedAppBackends } = useAppStore();
   const measured = chipsMeasuredFor(measuredChips, activeModelId);
   const { gpuLayersEffective } = useTextGenerationAdvanced();
-  const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
+  const [can, setCan] = useState<{ hasNpu: boolean; hasGpu: boolean; npuReason?: string }>({ hasNpu: false, hasGpu: false });
 
   useEffect(() => {
-    hardwareService.getAccelerationCapability().then(setCan, () => undefined);
-  }, []);
+    hardwareService.getAccelerationCapability(activeModelId ?? undefined).then(setCan, () => undefined);
+  }, [activeModelId]);
 
   const defaultBackend = Platform.OS === 'ios' ? INFERENCE_BACKENDS.METAL : INFERENCE_BACKENDS.CPU;
   const chosen = settings.inferenceBackend ?? defaultBackend;
@@ -108,6 +108,9 @@ export const BackendSelector: React.FC = () => {
         <Text style={styles.warning} testID="backend-unmeasured">
           {`The ${unmeasured.map(b => b.label).join(' and ')} stopped while being measured, so it was left out. Measure again to give it another try.`}
         </Text>
+      )}
+      {can.npuReason && Platform.OS === 'android' && (
+        <Text style={styles.warning} testID="backend-npu-not-offered">{can.npuReason}</Text>
       )}
       {closedApp.length > 0 && (
         <Text style={styles.warning} testID="backend-closed-app">

@@ -348,8 +348,8 @@ class LLMService {
     if (Platform.OS === 'android') {
       const settings = useAppStore.getState().settings;
       const backend = settings?.inferenceBackend ?? INFERENCE_BACKENDS.CPU;
-      if (backend === INFERENCE_BACKENDS.HTP && await hardwareService.textNpuAnswersWrong()) {
-        logger.warn('[LLM] NPU requested but it gives wrong answers on this chip, falling back to CPU');
+      if (backend === INFERENCE_BACKENDS.HTP && await hardwareService.textNpuAnswersWrong(params.modelPath)) {
+        logger.warn('[LLM] NPU requested but it is not checked for this model on this chip, falling back to CPU');
         safeGpuLayers = 0;
       } else if (backend === INFERENCE_BACKENDS.HTP) {
         const gpuCapability = await hardwareService.getGpuCapability();
