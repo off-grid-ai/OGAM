@@ -408,6 +408,22 @@ describe('runToolLoop — LiteRT', () => {
     expect(answer).toBe('recovered answer');
   });
 
+  it('asks again without tools when the model returns nothing, says so in the log, and lists no tools (Pixel 10)', async () => {
+    const warn = jest.spyOn(require('../../../src/utils/logger').default, 'warn');
+    d.boundary.litert.scriptTurns([{ content: '' }, { content: 'Lisbon' }]);
+    const before = sends();
+
+    const { answer, routed } = await runTurn({ messages: [msg({ role: 'user', content: 'hi' })], enabledToolIds: ['calculator'] });
+
+    expect(sends()).toBe(before + 2);
+    expect(liteRTToolNames(d, -2)).toEqual(['calculator']);
+    expect(liteRTToolNames(d)).toEqual([]);
+    expect(answer).toBe('Lisbon');
+    expect(routed.at(-1)).toEqual([]);
+    expect(warn.mock.calls.flat().join(' ')).toContain('the model returned nothing (step 1, tools offered=1); asking again without tools');
+    warn.mockRestore();
+  });
+
   it('raises any other native error without asking again', async () => {
     d.boundary.litert.scriptError('out of memory');
     const before = sends();

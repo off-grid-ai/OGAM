@@ -1003,7 +1003,7 @@ async function callLiteRTForLoop(
     // Native SDK handles all tool→model cycles internally; toolCalls always empty here. Keep an
     // empty final response empty: completed tool output already has a visible owner in the Work
     // timeline and must not also be presented as if it were the model's answer.
-    return { fullResponse, toolCalls: [] };
+    return { fullResponse, toolCalls: [], completedToolMessages: outcome.messages };
   } catch (e: any) {
     if (outcome.limitReached) {
       return {
@@ -1911,6 +1911,12 @@ export async function runToolLoop(
         !displayResponse.trim() &&
         !ctx.isAborted()
       ) {
+        logger.warn(
+          `[ToolLoop] the model returned nothing (step ${iteration + 1}, tools offered=${offeredNames.size}); asking again without tools`,
+        );
+        // The answer comes from a prompt with no tools, so the details card must not list any, unless
+        // the model already used one this turn (LiteRT runs its calls inside the first step).
+        if (iteration === 0 && !completedToolMessages?.length) ctx.onToolsRouted?.([]);
         state.streamedContent = '';
         state.reasoningContent = '';
         state.firstTokenFired = false;
