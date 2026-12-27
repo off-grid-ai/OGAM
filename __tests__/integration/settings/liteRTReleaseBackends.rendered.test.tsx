@@ -30,6 +30,15 @@ it('says the NPU did not start, naming no vendor, when an NPU-only build fails t
     .rejects.toThrow(/^The NPU did not start, and this model runs only there\. Pick another model\.$/);
 });
 
+it('loads an imported copy of the not-offered Pixel 10 build on the NPU with its 4096-token cache', async () => {
+  const boundary = installNativeBoundary();
+  boundary.litert.module.getNpuSupport.mockResolvedValue(PIXEL_10_TPU);
+  const file = '/storage/emulated/0/Download/Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm';
+  const { liteRTService } = require('../../../src/services/litert');
+  await liteRTService.loadModel(file, 'cpu');
+  expect(boundary.litert.calls.loadModel).toEqual([[file, 'npu', false, false, 4096]]);
+});
+
 it('keeps a portable LiteRT file off the NPU even on a phone with a Tensor TPU', async () => {
   const boundary = installNativeBoundary();
   boundary.litert.module.getNpuSupport.mockResolvedValue(PIXEL_10_TPU);

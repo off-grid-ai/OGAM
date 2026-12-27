@@ -4,7 +4,7 @@
  * liteRtFileRunsHere), every portable build on every phone.
  */
 import { liteRtFileRunsHere, liteRtNpuSocOf, tensorGenerationOf } from '@offgrid/models';
-import { CURATED_LITERT_ENTRIES } from '../../../src/services/curatedLiteRTRegistry';
+import { buildCuratedLiteRTFiles, CURATED_LITERT_ENTRIES, getCuratedLiteRTEntry } from '../../../src/services/curatedLiteRTRegistry';
 
 const tensorEntries = CURATED_LITERT_ENTRIES.filter(e => liteRtNpuSocOf(e.fileName) !== null);
 const portableEntries = CURATED_LITERT_ENTRIES.filter(e => liteRtNpuSocOf(e.fileName) === null);
@@ -28,6 +28,13 @@ describe('curated Tensor NPU LiteRT builds', () => {
 
   it('caps every Tensor build at the 4096-token cache compiled into it', () => {
     for (const entry of tensorEntries) expect(entry.maxContextTokens).toBe(4096);
+  });
+
+  it('keeps the Pixel 10 build for imported copies but offers it nowhere for download', () => {
+    const g5 = 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm';
+    expect(getCuratedLiteRTEntry(g5)).toEqual(expect.objectContaining({ displayName: 'Gemma 3 1B (Tensor NPU)', maxContextTokens: 4096, offered: false }));
+    expect(buildCuratedLiteRTFiles().map(file => file.name)).not.toContain(g5);
+    expect(buildCuratedLiteRTFiles().length).toBe(portableEntries.length);
   });
 
   it('lists portable builds on every phone', () => {

@@ -16,7 +16,13 @@ export const LITERT_PARENT_ID = 'offgrid/litert-recommended';
  * vs this device's RAM budget). A device that comfortably fits the model shows no warning; one that
  * doesn't warns with this copy.
  */
-export type CuratedLiteRTEntry = MobileLiteRTCatalogEntry;
+export type CuratedLiteRTEntry = MobileLiteRTCatalogEntry & {
+  /**
+   * false: the entry stays, so an imported copy still gets its name, context cap and CPU twin, but the
+   * Models tab and onboarding do not offer it for download. A later build that beats the CPU flips it.
+   */
+  offered?: boolean;
+};
 
 export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
   {
@@ -55,8 +61,11 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
   //
   // Gemma 3 1B for Tensor G5 (Pixel 10): litert-community build, int4 weights, 16-bit activations,
   // int8 KV cache. sha256 543d82d9… (the repo's MANIFEST.md). Files from before 2026-12-22 ran at
-  // ~0.1 tok/s on LiteRT-LM 0.20+. Only builds that answered right on their own Pixel's NPU are listed:
+  // ~0.1 tok/s on LiteRT-LM 0.20+. Only builds that answered right on their own Pixel's NPU are kept:
   // the G5 file on a Pixel 10 (Test Lab tpu10-g5, 27 Dec). The G3, G4 and G6 builds follow once proven.
+  // Not offered: on a Pixel 10 (tpu11-g5) its first word tied the same model on the CPU (2.52 s vs 2.59 s)
+  // and it wrote 2.2x slower (17.1 vs 36.9 tok/s); 3 of 6 long first messages with tools came back empty
+  // (tpu13-pre). Offered again when a build has a quicker first word and answers every time.
   {
     fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm',
     hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
@@ -67,6 +76,7 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
     liteRTVision: false,
     liteRTAudio: false,
     maxContextTokens: 4096,
+    offered: false,
   },
 ];
 registerBundledCatalog('litert', CURATED_LITERT_ENTRIES);
@@ -130,7 +140,7 @@ export function buildCuratedLiteRTUrl(entry: CuratedLiteRTEntry): string {
 // pipeline. The registry is the single source of truth — both the ModelsScreen
 // browser and the onboarding download screen build their cards from this.
 export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] = getCuratedLiteRTEntries()): ModelFile[] {
-  return entries.map(e => ({
+  return entries.filter(e => e.offered !== false).map(e => ({
     name: e.fileName,
     size: e.sizeBytes,
     // Repurpose the quant chip slot as an engine label for curated LiteRT

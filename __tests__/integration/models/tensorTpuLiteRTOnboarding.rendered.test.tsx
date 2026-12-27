@@ -1,7 +1,7 @@
 /**
- * Pixel 10 (Tensor G5): its TPU runs only LiteRT builds compiled for it, and its GPU has no working
- * LiteRT path, so onboarding offers the builds compiled for this phone's Tensor generation there, and nowhere
- * else, since no other phone can run them.
+ * Tensor NPU builds in onboarding: a build is offered only on a phone with its Tensor generation, and only
+ * when it is marked offered. The Pixel 10's Gemma 3 1B build answers right but is not quicker than the same
+ * model on the CPU, so no Pixel is offered one today.
  *
  * Real AdvancedSetupScreen + real hardwareService + curated registry; fakes ONLY the native boundary
  * (the LiteRT module's TPU probe answers like a Pixel 10, or like any other phone).
@@ -35,9 +35,9 @@ describe('Tensor NPU LiteRT builds in onboarding', () => {
     expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 
-  it('offers Gemma 3 1B (Tensor NPU) on a Pixel 10 (Tensor G5), the build proven there', async () => {
+  it('offers no Tensor build on a Pixel 10 (Tensor G5): its build answers right but is not quicker than the CPU', async () => {
     const { view } = await renderOnboarding({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
-    expect(view.getByText('Gemma 3 1B (Tensor NPU)')).toBeTruthy();
+    expect(view.queryByText('Gemma 3 1B (Tensor NPU)')).toBeNull();
     expect(view.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 60000);
 
