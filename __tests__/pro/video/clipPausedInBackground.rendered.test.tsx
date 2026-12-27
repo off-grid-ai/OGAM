@@ -67,7 +67,7 @@ async function clipInFlight(): Promise<{ app: AnalyticsApp; engine: NativeVideoE
   return { app: launched, engine };
 }
 
-it('a clip stopped in the background shows no error and starts again with the same prompt on return', async () => {
+it('a clip stopped in the background shows no error and goes on from its last finished step on return', async () => {
   const { app: { view, rtl, boundary }, engine } = await clipInFlight();
   expect(engine.generations).toHaveLength(1);
   // Told before, not after: while it renders, keep the app open, with the time left.
@@ -83,13 +83,17 @@ it('a clip stopped in the background shows no error and starts again with the sa
   engine.hold();
   await rtl.act(async () => boundary.emitAppStateChange('active'));
 
-  // Back: the same clip runs again and says why.
+  // Back: the same clip goes on from the step it had finished, and says so.
   expect(await view.findByTestId('video-restarted-after-background', {}, { timeout: 10_000 })).toHaveTextContent(
-    'Clip paused while the app was in the background. It started again when you came back.',
+    'Clip paused while the app was in the background. It went on from step 1 when you came back.',
   );
   await rtl.act(async () => engine.release());
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   expect(engine.generations).toHaveLength(2);
+  // A new clip starts clean; only the clip that was stopped goes on from its saved step.
+  expect(engine.generations[0].resume).toBeUndefined();
+  expect(engine.generations[1].resume).toBe(true);
+  expect(engine.generations[1].seed).toBe(engine.generations[0].seed);
   expect(engine.generations[1].prompt).toBe(engine.generations[0].prompt);
   expect(engine.generations[1].steps).toBe(engine.generations[0].steps);
   expect(engine.generations[1].width).toBe(engine.generations[0].width);

@@ -12,6 +12,10 @@
  * `input.outputPath` and resolves { path, durationSeconds }; `lastFrame(video, out)` and
  * `frameAt(video, fraction, out)` (the content safety check's sampler) write a PNG and resolve its path; the session calls keep a long render alive and resolve null.
  *
+ * On iOS the engine keeps a clip's last finished step (VideoRuntime.hpp checkpointDir): a clip stopped
+ * part way and generated again with `resume` samples on from that step; a clip without `resume`
+ * starts clean, and a finished clip leaves nothing to resume.
+ *
  * `hold()` parks the next clip after its first sampling step, so a test can see it in flight;
  * `release()` lets it finish. `failNext(message)` makes the next clip fail as the engine reports it.
  *
@@ -54,6 +58,8 @@ interface EngineCore {
   imagePath: string | null;
   holdImages: boolean;
   parkedImages: Array<() => void>;
+  /** The steps the last stopped clip finished, kept to resume from (iOS). */
+  checkpoint: number | null;
 }
 
 const cores = new WeakMap<NativeVideoEngine, EngineCore>();
@@ -81,6 +87,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
     imagePath: null,
     holdImages: false,
     parkedImages: [],
+    checkpoint: null,
   };
   core.fs = boundary.fs!;
   core.events = boundary.litertEvents;
@@ -129,6 +136,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   cores.set(engine, core);
   const coded = (code: string, message: string) => Object.assign(new Error(message), { code });
   const progress = (stage: string, step: number, total: number, backend?: string) => {
+    if (stage === 'generating' && step > 0 && step < total && RN.Platform.OS === 'ios') core.checkpoint = step;
     core.status = { ...core.status, stage, step, total, ...(backend ? { backend } : {}) };
     core.events.emit('VideoGenerationProgress', { stage, step, total, ...(backend ? { backend } : {}) });
   };
@@ -196,6 +204,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
             core.status = { ...core.status, phase: 'failed', code: (error as Error & { code?: string }).code, error: error.message };
             if (heard) reject(error);
           } else {
+            core.checkpoint = null;
             core.status = { ...core.status, phase: 'succeeded' };
             if (heard) resolve({ path: output });
           }
@@ -204,11 +213,13 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
         core.running = { reject: error => finish(error), output };
         core.status = { path: output, phase: 'running', stage: 'preparing', step: 0, total: 0 };
         const steps = Number(input.steps) || 4;
+        if (!input.resume) core.checkpoint = null;
+        const from = core.checkpoint ?? 0;
         (async () => {
           progress('preparing', 0, steps);
           progress('conditioning', 0, 0, 'cpu');
-          progress('generating', 0, steps);
-          progress('generating', 1, steps);
+          progress('generating', from, steps);
+          progress('generating', from + 1, steps);
           if (core.previews) {
             // The native preview: a PNG beside the clip, announced on the encoding stage (VideoGenerationModule.preview).
             const preview = { path: `${output}.preview.png`, width: Number(input.width) || 320, height: Number(input.height) || 192 };
@@ -229,7 +240,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
             finish(coded('VIDEO_FAILED', message));
             return;
           }
-          for (let step = 2; step <= steps; step += 1) progress('generating', step, steps);
+          for (let step = from + 2; step <= steps; step += 1) progress('generating', step, steps);
           progress('decoding', 1, 1);
           progress('encoding', 0, 0);
           // The clip is written where the app asked, on the disk of the launch that is running now.
