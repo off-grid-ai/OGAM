@@ -188,9 +188,11 @@ export interface ContextInitResult {
  *  first-load OpenCL kernel compilation exceeded it (2026-07-13 20:11 log: "timed out after
  *  8000ms" on a load that succeeded with 24 offloaded layers in an earlier session), silently
  *  downgrading every reload to CPU. 25s was still too tight on an Adreno 750 (S24 Ultra, Test Lab
- *  2026-12-25). The init runs on a native thread (no ANR exposure); 60s bounds a genuinely hung
- *  driver while letting a slow first compile finish. */
-const GPU_INIT_TIMEOUT_MS = 60000;
+ *  2026-12-25). The first GPU load after an install compiles the kernels once: 49s on an Adreno 735
+ *  (Nord 5) and 27 to 36s on an Adreno 730, then 3 to 7s (2026-12-27), so 60s left a slower phone no
+ *  room. The init runs on a native thread (no ANR exposure). It must stay well under the 120s a whole
+ *  model load gets (activeModelService.loadTextModel), so a hung driver still leaves time for the CPU. */
+const GPU_INIT_TIMEOUT_MS = 90000;
 /** Timeout for HTP/NPU context init -- DSP firmware load takes longer than Adreno. */
 const HTP_INIT_TIMEOUT_MS = 30000;
 /** iOS Metal init timeout. Larger than Android's because a legit large-model

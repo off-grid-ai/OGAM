@@ -578,6 +578,19 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
     jest.useRealTimers();
   });
 
+  it('keeps the GPU when its first load, which compiles the kernels, takes 75 seconds', async () => {
+    const gpuCtx = { gpu: true, devices: ['GPUOpenCL'], release: jest.fn() };
+    mockedInitLlama.mockReturnValueOnce(new Promise<any>(resolve => { setTimeout(() => resolve(gpuCtx), 75_000); }));
+
+    const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
+    await jest.advanceTimersByTimeAsync(75_001);
+    const result = await resultPromise;
+
+    expect(result.context).toBe(gpuCtx);
+    expect(result.gpuAttemptFailed).toBe(false);
+    expect(gpuCtx.release).not.toHaveBeenCalled();
+  });
+
   it('falls back to CPU when GPU init times out (withTimeout + tryGpuInit catch)', async () => {
     let resolveGpu!: (ctx: any) => void;
     const slowGpu = new Promise<any>(resolve => { resolveGpu = resolve; });
@@ -588,7 +601,7 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
       .mockResolvedValueOnce(cpuCtx);
 
     const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
-    await jest.advanceTimersByTimeAsync(60001);
+    await jest.advanceTimersByTimeAsync(90001);
     const result = await resultPromise;
 
     expect(result.gpuAttemptFailed).toBe(true);
@@ -612,7 +625,7 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
       .mockResolvedValueOnce(cpuCtx);
 
     const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
-    await jest.advanceTimersByTimeAsync(60001);
+    await jest.advanceTimersByTimeAsync(90001);
     await resultPromise;
 
     // Late ctx whose release() throws — safeRelease must swallow the error
