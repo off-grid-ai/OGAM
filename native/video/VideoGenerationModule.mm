@@ -263,6 +263,7 @@ RCT_REMAP_METHOD(generate, generate:(NSDictionary *)input resolver:(RCTPromiseRe
           request.audioVae = [(input[@"audioVae"] ?: @"") UTF8String];
           request.taesd = [(input[@"taesd"] ?: @"") UTF8String];
           request.flowShift = [input[@"flowShift"] floatValue];
+          request.sampler = [(input[@"sampler"] ?: @"") UTF8String];
           // The clip's last finished step, kept so a clip stopped in the background goes on from it.
           NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
           request.checkpointDir = [[caches stringByAppendingPathComponent:@"video-checkpoint"] UTF8String];

@@ -58,7 +58,7 @@ extern "C" JNIEXPORT void JNICALL Java_ai_offgridmobile_video_VideoGenerationMod
 }
 extern "C" JNIEXPORT void JNICALL Java_ai_offgridmobile_video_VideoGenerationModule_nativeGenerate(
   JNIEnv *env, jobject self, jstring weight, jstring vae, jstring encoder, jstring prompt, jstring negative,
-  jint width, jint height, jint frames, jint fps, jint steps, jdouble guidance, jdouble seed, jstring llm, jstring embeddings, jstring audioVae, jstring taesd, jdouble flowShift, jstring diagnosticBackend, jbyteArray initImage, jstring checkpointDir, jboolean resume) {
+  jint width, jint height, jint frames, jint fps, jint steps, jdouble guidance, jdouble seed, jstring llm, jstring embeddings, jstring audioVae, jstring taesd, jdouble flowShift, jstring sampler, jstring diagnosticBackend, jbyteArray initImage, jstring checkpointDir, jboolean resume) {
   jobject owner = nullptr;
   try {
     offgrid::VideoRequest request{string(env, weight), string(env, vae), string(env, encoder), string(env, prompt), string(env, negative), width, height, frames, fps, steps, (float)guidance, (int64_t)seed};
@@ -72,6 +72,7 @@ extern "C" JNIEXPORT void JNICALL Java_ai_offgridmobile_video_VideoGenerationMod
     request.audioVae = string(env, audioVae);
     request.taesd = string(env, taesd);
     request.flowShift = (float)flowShift;
+    request.sampler = string(env, sampler);
     // The clip's last finished step, kept in the app's cache so a stopped clip goes on from it.
     request.checkpointDir = string(env, checkpointDir);
     request.resume = resume == JNI_TRUE;

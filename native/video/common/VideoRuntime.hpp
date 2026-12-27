@@ -114,6 +114,8 @@ struct VideoRequest {
   // The model's tiny decoder (taew2_1 / taew2_2), when it is on disk: frames in seconds, no tiling.
   std::string taesd;
   float flowShift = 0;
+  // The model's sampler from the catalog's cited defaults ("lcm" for Wan 2.2 Turbo); empty means euler.
+  std::string sampler;
   bool cpuOnly = false;
   bool skipNpu = false;
   int threads = 4;
@@ -472,8 +474,10 @@ public:
       params.sample_params.sample_steps = request.steps;
       params.sample_params.guidance.txt_cfg = request.guidance;
       params.sample_params.flow_shift = request.flowShift > 0 ? request.flowShift : std::numeric_limits<float>::infinity();
-      params.sample_params.sample_method = EULER_SAMPLE_METHOD;
-      params.sample_params.scheduler = sd_get_default_scheduler(loaded, EULER_SAMPLE_METHOD);
+      sample_method_t method = request.sampler.empty() ? EULER_SAMPLE_METHOD : str_to_sample_method(request.sampler.c_str());
+      if (method == SAMPLE_METHOD_COUNT) method = EULER_SAMPLE_METHOD;
+      params.sample_params.sample_method = method;
+      params.sample_params.scheduler = sd_get_default_scheduler(loaded, method);
       // The tiny decoder needs no spatial tiles, but in one graph it holds about 660 MB per latent frame
       // at 832x480: +3.2 GB for 17 frames on an iPhone 17 Pro Max, and 49 frames were ended by iOS at
       // decode (27 Dec 2026). Temporal tiles of 4 latent frames (its default, overlap 1) hold decode flat:
