@@ -11,6 +11,8 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 #include <limits>
 #include <functional>
@@ -450,9 +452,18 @@ public:
       }
       conditioning("");
       if (!request.checkpointDir.empty()) {
+        // The engine matches a checkpoint to its prompt, size, seed and steps, not to the model: a saved
+        // step made by another or an updated model is dropped, so the clip starts from the first step.
         std::error_code ignored;
-        if (!request.resume) std::filesystem::remove_all(request.checkpointDir, ignored);
+        const std::string stampPath = request.checkpointDir + "/model";
+        std::ostringstream stamp;
+        for (const std::string *file : {&request.weight, &request.encoder})
+          stamp << *file << ' ' << std::filesystem::file_size(*file, ignored) << '\n';
+        std::ostringstream saved;
+        saved << std::ifstream(stampPath).rdbuf();
+        if (!request.resume || saved.str() != stamp.str()) std::filesystem::remove_all(request.checkpointDir, ignored);
         std::filesystem::create_directories(request.checkpointDir, ignored);
+        std::ofstream(stampPath) << stamp.str();
         sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
       }
 #endif
