@@ -4,7 +4,7 @@ import { ModelCard } from '../ModelCard';
 import { useTheme } from '../../theme';
 import { embeddingModelChanger } from '../../services/documents/embeddingModel';
 import { activeEmbeddingModel } from '../../services/documents/store';
-import { RECOMMENDED_EMBEDDING_MODELS } from '../../services/huggingFaceModelBrowser';
+import { useSearchModelsForPhone } from '../../services/documents/searchModels';
 import { serverSearchCandidate, serverSearchModels } from '../../services/documents/serverSearchModels';
 import { useRemoteServerStore } from '../../stores';
 import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
@@ -24,6 +24,7 @@ export function SearchTab({ onSelect }: { onSelect: () => void }) {
   const { colors } = useTheme();
   const change = useSyncExternalStore(embeddingModelChanger.subscribe, embeddingModelChanger.getChange);
   const active = currentModel();
+  const recommended = useSearchModelsForPhone();
   const servers = useRemoteServerStore(s => s.servers);
   const serverModels = serverSearchModels(servers);
   const byServer = [...new Set(serverModels.map(model => model.serverId))].map(serverId =>
@@ -34,7 +35,7 @@ export function SearchTab({ onSelect }: { onSelect: () => void }) {
     onSelect();
   };
   const others =
-    active && !RECOMMENDED_EMBEDDING_MODELS.some(model => model.id === active.id) && !serverModels.some(model => model.id === active.id)
+    active && !recommended.some(model => model.id === active.id) && !serverModels.some(model => model.id === active.id)
       ? [active]
       : [];
   return (
@@ -56,7 +57,7 @@ export function SearchTab({ onSelect }: { onSelect: () => void }) {
       {others.map(model => (
         <ModelCard key={model.id} compact model={{ id: model.id, name: model.name, author: '' }} isDownloaded isActive />
       ))}
-      {RECOMMENDED_EMBEDDING_MODELS.map(model => (
+      {recommended.map(model => (
         <ModelCard
           key={model.id}
           compact

@@ -4,7 +4,8 @@ import { ScrollView } from '../../components/ScrollView';
 import Icon from 'react-native-vector-icons/Feather';
 import { Button, ModelCard } from '../../components';
 import { CustomAlert, initialAlertState, showAlert, hideAlert } from '../../components/CustomAlert';
-import { searchEmbeddingModels, RECOMMENDED_EMBEDDING_MODELS } from '../../services/huggingFaceModelBrowser';
+import { searchEmbeddingModels } from '../../services/huggingFaceModelBrowser';
+import { useSearchModelsForPhone } from '../../services/documents/searchModels';
 import { embeddingModelChanger } from '../../services/documents/embeddingModel';
 import { embeddingService } from '../../services/rag/embedding';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../../services/documents/store';
@@ -152,7 +153,8 @@ export const EmbeddingModelsTab: React.FC = () => {
       } },
     ]));
   };
-  const candidates = query.trim() ? results : RECOMMENDED_EMBEDDING_MODELS;
+  const recommended = useSearchModelsForPhone();
+  const candidates = query.trim() ? results : recommended;
   // Which of these are already on the phone, so they can be deleted when not in use.
   useEffect(() => {
     let current = true;

@@ -367,6 +367,17 @@ export const BUNDLED_EMBEDDING_MODEL = {
   description: 'English text search. Included with the app.', size: 0, downloadUrl: undefined,
 } as const;
 
+/**
+ * The built-in search model, prepared for Qualcomm's Hexagon NPU: about three times faster on a document
+ * (16 ms against 51 ms for a full passage, OnePlus Nord 5). Offered by searchModelsForPhone.
+ */
+export const NPU_SEARCH_MODEL = {
+  id: 'off-grid-ai/all-MiniLM-L6-v2-Hexagon@v1/all-MiniLM-L6-v2-hexagon-v73.onnx',
+  name: 'MiniLM L6 for the AI chip', description: 'English text search. Reads your documents faster.', size: 35370205,
+  downloadUrl: 'https://huggingface.co/off-grid-ai/all-MiniLM-L6-v2-Hexagon/resolve/v1/all-MiniLM-L6-v2-hexagon-v73.onnx',
+  sha256: '85f1a3442e629333aa9f340a819a2df2f2904165ee16f743142dda3f9faf2ede',
+} as const;
+
 /** Pinned Hugging Face files; runtime validation is still required on each phone. */
 export const RECOMMENDED_EMBEDDING_MODELS = [
   {

@@ -43,4 +43,11 @@ class OnnxModuleTest {
         val states = FloatBuffer.wrap(floatArrayOf(1f, 0f, 5f, 8f, 99f, 99f)) // two words, then padding
         assertArrayEquals(floatArrayOf(0.6f, 0.8f), OnnxModule.pool(states, 2, 2), 1e-6f)
     }
+
+    @Test
+    fun `the text engine keeps its place on the NPU's library path`() {
+        assertEquals("/ours", OnnxModule.withLibraries(null, "/ours"))
+        assertEquals("/text;/ours", OnnxModule.withLibraries("/text", "/ours"))
+        assertEquals("/text;/ours", OnnxModule.withLibraries("/text;/ours", "/ours"))
+    }
 }

@@ -5,6 +5,9 @@ import type { MobileBackend } from '@offgrid/models';
 import logger from '../utils/logger';
 import { hardwareService } from './hardware';
 import { embeddingService } from './rag/embedding';
+import { activeEmbeddingModel } from './documents/store';
+import { isNpuSearchModel } from './onnxSearch';
+import { cosine } from '../utils/cosine';
 import type { ModalityPlacement, ProcessorPlace } from './modalityBackends';
 
 /**
@@ -19,19 +22,14 @@ export function llmPlacement(backend: MobileBackend): ModalityPlacement {
   return { modality: 'llm', place: LLM_PLACE[backend], engine: 'llama.cpp' };
 }
 
-function cosine(a: number[], b: number[]): number {
-  if (a.length !== b.length || !a.length) return 0;
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
-}
-
 /** The GPU only when it gives the same vectors as the CPU (cosine >= 0.99) and is faster. */
 async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement> {
+  // Chosen for the NPU, which it was checked on when it was chosen: load it to see that it still runs there.
+  if (isNpuSearchModel(activeEmbeddingModel()?.id)) {
+    await embeddingService.load();
+    if (embeddingService.usesNpu()) return { modality: 'embeddings', place: 'npu', engine: 'ONNX Runtime' };
+    return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp', reason: 'The NPU did not start.' };
+  }
   const gpuPossible = Platform.OS === 'ios' || (await hardwareService.getGpuCapability()).supported;
   if (!gpuPossible || signal?.aborted) return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp' };
   const cpu = await embeddingService.measure('cpu');

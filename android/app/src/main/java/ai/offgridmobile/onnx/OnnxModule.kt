@@ -86,7 +86,7 @@ class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(
 
     private fun useHexagon(options: OrtSession.SessionOptions) {
         val libraries = LocalDreamModule.prepareQnnLibraries(reactApplicationContext)
-        Os.setenv("ADSP_LIBRARY_PATH", libraries.path, true)
+        Os.setenv("ADSP_LIBRARY_PATH", withLibraries(Os.getenv("ADSP_LIBRARY_PATH"), libraries.path), true)
         // The NPU compiles a graph for one size, so every text is padded to it.
         options.setSymbolicDimensionValue("batch_size", 1)
         options.setSymbolicDimensionValue("sequence_length", NPU_LENGTH.toLong())
@@ -147,6 +147,12 @@ class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(
         const val NAME = "OnnxModule"
         private const val HEXAGON = "hexagon"
         private const val NPU_LENGTH = 256
+
+        /** The text engine keeps its own NPU libraries on this path, so ours are added to it. */
+        internal fun withLibraries(path: String?, directory: String): String {
+            val places = path.orEmpty().split(';').filter { it.isNotEmpty() }
+            return if (directory in places) places.joinToString(";") else (places + directory).joinToString(";")
+        }
 
         internal class Work(val steps: Int, val micros: Long)
 

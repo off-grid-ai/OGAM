@@ -536,6 +536,11 @@ class HardwareService {
     return arch !== undefined && arch < MIN_TEXT_NPU_ARCH;
   }
 
+  /** Whether this chip's NPU takes the prepared search model: one file runs on Hexagon v73 and every later one. */
+  async runsNpuSearch(): Promise<boolean> {
+    return Platform.OS === 'android' && (await this.getHexagonArch()) !== undefined;
+  }
+
   private async getHexagonArch(): Promise<number | undefined> {
     const chip = await this.getSnapdragonNumber();
     return chip === undefined ? undefined : HEXAGON_ARCH[chip];

@@ -4,6 +4,8 @@
  * audio decoder are the fakes.
  */
 import { installNativeBoundary, GB } from '../../harness/nativeBoundary';
+import { doMockRealSqlite } from '../../harness/sqliteFake';
+import { installNpuSearch } from '../../harness/npuSearch';
 import { createDownloadedModel, createONNXImageModel } from '../../utils/factories';
 
 type Answer = { status: number; head: string; body: Buffer; json: () => any };
@@ -44,12 +46,13 @@ function call(path: string, body: unknown, opts: { key?: string; method?: string
   });
 }
 
-async function setup(deviceHardware?: string, llamaVision = false) {
+async function setup(deviceHardware?: string, llamaVision = false, realSqlite = false) {
   (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
   const boundary = installNativeBoundary({
     ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision,
   });
   fakeTcp();
+  if (realSqlite) doMockRealSqlite();
   const fs = boundary.fs!;
   const docs = fs.module.DocumentDirectoryPath;
   fs.seedFile(`${docs}/nsfw_384_xnnpack_fp32.pte`, 23 * 1024 * 1024);
@@ -108,6 +111,23 @@ it('refuses a chip the model does not run on, and moves only when told it may', 
   expect(pinned.json().error).toMatchObject({ type: 'engine_pin_not_met', message: expect.stringContaining('llama.cpp on cpu') });
   const moved = await call('/v1/run', { type: 'embed', device: 'hexagon', provider: { allow_fallbacks: true }, input: { input: 'a fox' } });
   expect(moved.json().ran_on).toMatchObject({ device: 'cpu', fallback_from: [{ device: 'hexagon' }] });
+});
+
+it('a search model on the AI chip says so, and says when the CPU answered in its place', async () => {
+  const { boundary, fs } = await setup(undefined, false, true);
+  const npu = installNpuSearch(boundary);
+  const { commitEmbeddingModel } = require('../../../src/services/documents/store');
+  const { embeddingService } = require('../../../src/services/rag/embedding');
+  const id = 'org/minilm@a/minilm.onnx';
+  fs.seedFile(embeddingService.modelPath(id), 1000);
+  commitEmbeddingModel({ id, name: 'MiniLM', filePath: '', size: 1000 });
+
+  const pinned = await call('/v1/run', { type: 'embed', device: 'hexagon', input: { input: 'a fox' } });
+  expect(pinned.json().ran_on).toMatchObject({ runtime: 'onnxruntime', device: 'hexagon', fallback_from: [] });
+
+  npu.runError = 'The DSP restarted';
+  const moved = await call('/v1/embeddings', { input: 'a fox' });
+  expect(moved.json().ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', fallback_from: [{ runtime: 'onnxruntime', device: 'hexagon' }] });
 });
 
 it('names the reranker to get, then ranks with it once it is imported', async () => {

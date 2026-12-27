@@ -42,6 +42,7 @@ import { savedPlace } from './modalityBackends';
 import { imagePlace, imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
+import { isNpuSearchModel } from './onnxSearch';
 import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
 import { whisperService } from './whisperService';
 
@@ -82,14 +83,20 @@ const elsewhere = (server: string | undefined): GatewayModel => ({
 });
 const media = (type: 'image' | 'transcription' | 'voice') => useRemoteServerStore.getState().getActiveRemoteMediaServer(type);
 
+/** Where the phone's search model runs. */
+function searchPlace(): GatewayPlace {
+  if (embeddingService.usesNpu()) return { runtime: 'onnxruntime', device: 'hexagon' };
+  if (isNpuSearchModel(activeEmbeddingModel()?.id) || savedPlace('embeddings') !== 'gpu') return { runtime: 'llama.cpp', device: 'cpu' };
+  return { runtime: 'llama.cpp', device: Platform.OS === 'ios' ? 'metal' : 'opencl' };
+}
+
 const embed: Runner = {
   model: () => {
     const chosen = activeEmbeddingModel();
     if (chosen?.remote) return elsewhere(useRemoteServerStore.getState().getServerById(chosen.remote.serverId)?.name);
-    const device = savedPlace('embeddings') !== 'gpu' ? 'cpu' : Platform.OS === 'ios' ? 'metal' : 'opencl';
     return {
       id: chosen?.id ?? 'all-MiniLM-L6-v2', name: chosen?.name ?? 'all-MiniLM-L6-v2',
-      loaded: embeddingService.isLoaded(), place: { runtime: 'llama.cpp', device },
+      loaded: embeddingService.isLoaded(), place: searchPlace(),
     };
   },
   run: async (body, { name, place, moved }) => {
@@ -97,7 +104,10 @@ const embed: Runner = {
     if (!input.ok) return refuse(input.error);
     await embeddingService.load();
     const vectors = await embeddingService.embedBatch(input.value);
-    return { status: 200, json: gatewayEmbeddings(name, vectors, gatewayRanOn(place, moved)) };
+    // The NPU can refuse at load or stop partway; the CPU then answers, and the reply says so.
+    const ran = searchPlace();
+    const stopped = place.device === 'hexagon' && ran.device !== 'hexagon' ? [...moved, { ...place, reason: 'The NPU did not run it.' }] : moved;
+    return { status: 200, json: gatewayEmbeddings(name, vectors, gatewayRanOn(stopped === moved ? place : ran, stopped)) };
   },
 };
 
