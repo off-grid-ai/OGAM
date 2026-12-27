@@ -6,6 +6,8 @@ import {
   MOBILE_DEVICE_ROWS,
   classifyMobileDevice,
   fastestBenchedBackend,
+  liteRtBaseKey,
+  liteRtGpuTwin,
   liteRtNpuSocOf,
   planMobileFastestSettings,
   unmeasuredBenchedBackends,
@@ -25,7 +27,8 @@ import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
 import { savePlacements, type ModalityPlacement } from './modalityBackends';
-import { measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_TOKENS, tensorBaseModelName, tensorVerdictLine } from './tensorNpuBench';
+import { getCuratedLiteRTEntry } from './curatedLiteRTRegistry';
+import { benchLiteRT, measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_TOKENS, tensorBaseModelName, tensorVerdictLine } from './tensorNpuBench';
 
 /**
  * "Use fastest settings" on a phone: gather the device facts, measure each backend the device
@@ -173,24 +176,34 @@ const TENSOR_LEG_BUDGET_MS = 180_000;
 const TENSOR_TWIN_CONTEXT = 2048;
 
 /**
- * The CPU leg for a Tensor build's GGUF twin, timed as the NPU leg is: llama.cpp's own timings of the
- * same SPEED_PROMPT reply (writing speed) and READ_PROMPT (first word), then the shared question.
+ * A GGUF on llama.cpp, timed as a LiteRT leg is: llama.cpp's own timings of the same SPEED_PROMPT reply
+ * (writing speed) and READ_PROMPT (first word), then the shared question. The CPU leg for a Tensor build,
+ * or the llama.cpp leg against a LiteRT GPU build of the same model, on the chip llama.cpp was benched fastest on.
  */
-async function benchGgufTwin(modelPath: string, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
-  const failed = { backend: 'cpu' as const, tokensPerSecond: null, firstWordSeconds: null };
+async function benchGgufTwin(modelPath: string, fileType: number | null, remainingMs: number, signal?: AbortSignal, backend: MobileBackend = 'cpu'): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
+  const failed = { backend, tokensPerSecond: null, firstWordSeconds: null };
   const { baseParams } = buildModelParams(
     modelPath,
-    { inferenceBackend: 'cpu', nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: TENSOR_TWIN_CONTEXT },
+    { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: TENSOR_TWIN_CONTEXT },
     { fileType },
   );
   const deadline = Date.now() + remainingMs;
   const left = () => Math.max(1, deadline - Date.now());
-  const contextPromise = initLlama({ ...baseParams, n_ctx: TENSOR_TWIN_CONTEXT, n_gpu_layers: 0, ...await hardwareService.loadDevices(0) } as Parameters<typeof initLlama>[0]);
+  const layers = backend === 'cpu' ? 0 : 99;
+  const contextPromise = initLlama({
+    ...baseParams,
+    n_ctx: TENSOR_TWIN_CONTEXT,
+    n_gpu_layers: layers,
+    ...await hardwareService.loadDevices(layers),
+    ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
+  } as Parameters<typeof initLlama>[0]);
   let context: LlamaContext | null = null;
   const ask = (content: string, nPredict: number) =>
     withDeadline(context!.completion({ messages: [{ role: 'user', content }], n_predict: nPredict, temperature: 0 }), left(), signal);
   try {
     context = await withDeadline(contextPromise, remainingMs, signal);
+    // A load that fell back to the CPU did not run where we asked.
+    if (backend !== 'cpu' && !context.gpu) return failed;
     const written = await ask(SPEED_PROMPT, SPEED_REPLY_TOKENS);
     await context.clearCache(false);
     const read = await ask(READ_PROMPT, 8);
@@ -200,9 +213,9 @@ async function benchGgufTwin(modelPath: string, fileType: number | null, remaini
     const timing = read.timings as { prompt_ms?: number; predicted_per_token_ms?: number } | undefined;
     const firstWordSeconds = timing?.prompt_ms != null ? (timing.prompt_ms + (timing.predicted_per_token_ms ?? 0)) / 1000 : null;
     const perSecond = (written.timings as { predicted_per_second?: number } | undefined)?.predicted_per_second;
-    return { backend: 'cpu', tokensPerSecond: perSecond && perSecond > 0 ? perSecond : null, firstWordSeconds, answer: reply.text };
+    return { backend, tokensPerSecond: perSecond && perSecond > 0 ? perSecond : null, firstWordSeconds, answer: reply.text };
   } catch (error) {
-    logger.warn('[SPEED] cpu twin benchmark failed:', error);
+    logger.warn(`[SPEED] ${backend} gguf twin benchmark failed:`, error);
     if (!context) contextPromise.then(late => late.release()).catch(() => {});
     return failed;
   } finally {
@@ -239,6 +252,61 @@ async function applyTensorNpuFastest(model: DownloadedModel, signal?: AbortSigna
   const llmSaid = npuFastest ? 'npu' : npuRan ? 'not placed, CPU faster' : 'not placed';
   logger.log(`[SPEED] fastest settings applied: llm=${llmSaid} (${detail}) ${others.map(item => [item.modality, item.place].join('=')).join(' ')}`);
   return { backend, applied: true, placements: [...llm, ...others], detail };
+}
+
+/** What the two legs of a GGUF against its LiteRT GPU twin found. */
+interface LiteRtGpuVerdict {
+  twin: DownloadedModel;
+  /** The LiteRT GPU build ran on the GPU, answered right and wrote faster than llama.cpp's fastest chip. */
+  gpuWins: boolean;
+  detail: string;
+}
+
+const legLine = (label: string, leg: { tokensPerSecond: number | null; firstWordSeconds?: number | null } | undefined, wrong: boolean): string => {
+  if (!leg || leg.tokensPerSecond === null) return `${label} did not run`;
+  if (wrong) return `${label} ${leg.tokensPerSecond.toFixed(1)} tok/s, wrong answer`;
+  const first = leg.firstWordSeconds == null ? '' : `, first word ${leg.firstWordSeconds.toFixed(1)} s`;
+  return `${label} ${leg.tokensPerSecond.toFixed(1)} tok/s${first}`;
+};
+
+/**
+ * On Android, a GGUF whose same base model is also downloaded as a portable LiteRT build: llama.cpp on the chip
+ * it was benched fastest on against LiteRT on the GPU, timed the same way, both asked the shared question. LiteRT
+ * wins only when it ran on the GPU, answered right and wrote faster. Null when there is no such twin.
+ */
+async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBackend, signal?: AbortSignal): Promise<LiteRtGpuVerdict | null> {
+  if (Platform.OS !== 'android') return null;
+  const keyOf = (file: DownloadedModel) => {
+    const name = getCuratedLiteRTEntry(file.fileName)?.displayName;
+    return name ? liteRtBaseKey(name) : '';
+  };
+  const twin = liteRtGpuTwin(model, useAppStore.getState().downloadedModels, keyOf);
+  if (!twin) return null;
+  await activeModelService.unloadTextModel(true);
+  const legs = await modelResidencyManager.runExclusive('benchmark:litert-gpu', async () => {
+    const gguf = await benchGgufTwin(model.filePath, await readModelFileType(model.filePath), TENSOR_LEG_BUDGET_MS, signal, benched);
+    const gpu = signal?.aborted ? null : await benchLiteRT(twin, 'gpu', signal);
+    return { gguf, gpu };
+  });
+  // Each leg is held to the right answer itself: neither is the CPU reference.
+  const results = [{ ...legs.gguf, backend: 'llama.cpp' }, ...(legs.gpu ? [{ ...legs.gpu, backend: 'litert-gpu' }] : [])];
+  const right = (answer: string) => BENCH_QUESTION.right.test(answer) && answer.length <= BENCH_QUESTION.maxChars;
+  const wrong = results.filter(r => r.answer !== undefined && !right(r.answer)).map(r => r.backend);
+  const gpuRan = legs.gpu?.ranOn === 'gpu' && legs.gpu.tokensPerSecond !== null && !wrong.includes('litert-gpu');
+  const ggufSpeed = wrong.includes('llama.cpp') ? null : legs.gguf.tokensPerSecond;
+  const gpuWins = gpuRan && (ggufSpeed === null || legs.gpu!.tokensPerSecond! > ggufSpeed);
+  const detail = [
+    legLine('LiteRT GPU', legs.gpu ?? undefined, wrong.includes('litert-gpu')),
+    legLine(`llama.cpp ${benched === 'cpu' ? 'CPU' : benched === 'htp' ? 'NPU' : 'GPU'}`, legs.gguf, wrong.includes('llama.cpp')),
+  ].join(' · ');
+  logger.log(`[SPEED] litert gpu twin ${JSON.stringify({
+    model: model.fileName,
+    twin: twin.fileName,
+    legs: results.map(r => ({ backend: r.backend, ran_on: 'ranOn' in r ? r.ranOn : benched, tok_s: r.tokensPerSecond === null ? null : Number(r.tokensPerSecond.toFixed(1)), first_word_s: r.firstWordSeconds == null ? null : Number(r.firstWordSeconds.toFixed(2)), answer: r.answer })),
+    wrong,
+    gpu_wins: gpuWins,
+  })}`);
+  return { twin, gpuWins, detail };
 }
 
 /**
@@ -286,11 +354,22 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     speculativeMode: 'mtp',
     speculativeDraftMax: plan.mtpDraftTokens,
   });
+  // The same model as a LiteRT GPU build, when it is downloaded: chat moves to it only where it answered right and wrote faster.
+  const litert = opts.modelPath && active && active.engine !== 'litert' ? await measureLiteRtGpuTwin(active, plan.backend, opts.signal) : null;
+  if (opts.signal?.aborted) return { backend: plan.backend, applied: false, placements: [] };
+  if (litert?.gpuWins) {
+    useAppStore.getState().updateSettings({ liteRTBackend: 'gpu' });
+    useAppStore.getState().setActiveModelId(litert.twin.id);
+  }
+  const llm: ModalityPlacement = litert?.gpuWins
+    ? { modality: 'llm', place: 'gpu', engine: 'litert-lm', reason: litert.detail }
+    : llmPlacement(plan.backend);
   // Every other installed modality: measured (search) or decided by what its engine runs here.
   const others = await placeOtherModalities(opts.signal);
-  const placements = [llmPlacement(plan.backend), ...others];
+  const placements = [llm, ...others];
   if (!opts.signal?.aborted) savePlacements(placements);
   const summary = placements.map(item => [item.modality, item.place].join('=')).join(' ');
-  logger.log(`[SPEED] fastest settings applied: ${summary}`);
-  return { backend: plan.backend, applied: true, placements };
+  const measured = litert ? ` (${litert.detail})` : '';
+  logger.log(`[SPEED] fastest settings applied: ${summary}${measured}`);
+  return { backend: plan.backend, applied: true, placements, ...(litert ? { detail: litert.detail } : {}) };
 }

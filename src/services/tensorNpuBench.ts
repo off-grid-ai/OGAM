@@ -11,8 +11,8 @@ import { liteRTService } from './litert';
  * NPU that answers wrong never wins (@offgrid/models fastestBenchedBackend).
  */
 
-type TensorBenchBackend = 'npu' | 'cpu';
-type TensorBenchResult = BackendBenchResult<TensorBenchBackend> & {
+type TensorBenchBackend = 'npu' | 'gpu' | 'cpu';
+export type TensorBenchResult = BackendBenchResult<TensorBenchBackend> & {
   /** Where the engine says it ran: LiteRT's own backend word, or 'cpu' for llama.cpp. */
   ranOn: string | null;
   /** The file this leg ran. */
@@ -71,7 +71,7 @@ async function timedReply(prompt: string): Promise<{ text: string; tokensPerSeco
 }
 
 /** Load a LiteRT file on one backend, time a reply, ask the question, unload. No speed on any failure. */
-async function benchLiteRT(model: DownloadedModel, backend: TensorBenchBackend, signal?: AbortSignal): Promise<TensorBenchResult> {
+export async function benchLiteRT(model: DownloadedModel, backend: TensorBenchBackend, signal?: AbortSignal): Promise<TensorBenchResult> {
   const failed: TensorBenchResult = { backend, tokensPerSecond: null, ranOn: null, fileName: model.fileName };
   try {
     await liteRTService.loadModel(model.filePath, backend, { maxNumTokens: backend === 'npu' ? 4096 : 2048 });
