@@ -30,6 +30,7 @@ const NATIVE_ONLY = [
   'react-native-device-info',
   'react-native-audio-api',
   'react-native-video-player',
+  'react-native-view-shot',
   'react-native-vision-camera',
   'react-native-webview',
   'react-native-zeroconf',
