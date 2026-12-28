@@ -53,3 +53,27 @@ export async function shareGeneratedMedia(path: string, mime: string): Promise<v
   }
   await NativeModules.MediaShareModule.shareFile(source, mime);
 }
+
+/**
+ * The plain picture into the person's photos. iOS opens its own sheet, whose "Save Image" puts it in Photos, and
+ * returns null. Android copies it to Pictures/OffgridMobile and returns that place, to tell the person.
+ */
+export async function saveImageToPhotos(path: string): Promise<string | null> {
+  const source = resolveDocumentPath(path);
+  if (Platform.OS === 'ios') {
+    await Share.share({ url: `file://${source}` });
+    return null;
+  }
+  await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE, {
+    title: 'Storage Permission',
+    message: 'App needs access to save images',
+    buttonNeutral: 'Ask Later',
+    buttonNegative: 'Cancel',
+    buttonPositive: 'OK',
+  });
+  const folder = `${RNFS.ExternalStorageDirectoryPath}/Pictures/OffgridMobile`;
+  if (!(await RNFS.exists(folder))) await RNFS.mkdir(folder);
+  const fileName = `generated_${new Date().toISOString().replaceAll(/[:.]/g, '-')}.png`;
+  await RNFS.copyFile(source, `${folder}/${fileName}`);
+  return `Pictures/OffgridMobile/${fileName}`;
+}

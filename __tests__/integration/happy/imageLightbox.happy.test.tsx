@@ -52,22 +52,22 @@ describe('happy — image lightbox (tap a generated image → viewer + controls)
     expect(h.view!.queryByLabelText('Close')).toBeNull();
   });
 
-  it('Save in the viewer writes the image to the gallery and confirms', async () => {
+  it('Save in the viewer opens the iPhone sheet with that image, whose Save Image puts it in Photos', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+    // The OS share sheet is the device boundary.
+    const sheet = jest.spyOn(require('react-native').Share, 'share').mockResolvedValue({ action: 'sharedAction' });
     await h.generateImageViaUI({ prompt: 'a fox in the snow' });
 
     h.rtl.fireEvent.press(h.view!.getByTestId('generated-image'));
     await h.rtl.waitFor(() => { expect(h.view!.queryByLabelText('Save')).not.toBeNull(); });
 
-    // Save runs the real RNFS copy (memfs) and the user sees the confirmation alert.
     h.rtl.fireEvent.press(h.view!.getByLabelText('Save'));
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Image Saved')).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(sheet).toHaveBeenCalledTimes(1); });
 
-    // The image really landed on disk in the gallery folder.
-    const RNFS = require('react-native-fs');
-    const dir = `${RNFS.DocumentDirectoryPath}/OffgridMobile_Images`;
-    const files = await RNFS.readDir(dir);
-    expect(files.length).toBeGreaterThan(0);
+    // The sheet got the picture file itself, and the app does not claim a save the person has not made yet.
+    const { url } = sheet.mock.calls[0][0] as { url: string };
+    expect(await require('react-native-fs').exists(url.replace('file://', ''))).toBe(true);
+    expect(h.view!.queryByText('Image Saved')).toBeNull();
   });
 
   it('Share in the viewer closes it and shares that image with the mark', async () => {
