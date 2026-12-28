@@ -370,7 +370,8 @@ export const FeatureShowcase: React.FC<{
                 </Text>
               ) : null}
             </View>
-            <Text style={styles.line} numberOfLines={2}>
+            {/* Room for the whole sentence on the narrowest card (an open foldable's half column). */}
+            <Text style={styles.line} numberOfLines={3}>
               {feature.line}
             </Text>
           </AnimatedPressable>

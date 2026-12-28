@@ -96,6 +96,7 @@ const problems = () => {
     const right = outer.right - parseFloat(style.paddingRight) - Math.min(0, parseFloat(margin.marginRight));
     if (box.left < left - 1 || box.right > right + 1) found.push(`sticks out ${Math.round(Math.max(left - box.left, box.right - right))} px: ${label(node)}`);
     const words = node.childElementCount === 0 ? node.textContent.trim() : '';
+    if (words && node.scrollHeight > node.clientHeight + 2 && getComputedStyle(node).webkitLineClamp !== 'none') found.push(`cut short: ${label(node)}`);
     // A sentence needs room for about 30 characters on a line (bodySmall is about 6.4 px a letter).
     if (words.length > 30 && box.width < 185 && !node.closest('[data-testid="showcase-grid"]')) found.push(`only ${Math.round(box.width)} px for: ${label(node)}`);
   }
