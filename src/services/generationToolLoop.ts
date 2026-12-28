@@ -1811,6 +1811,12 @@ export async function runToolLoop(
           continue;
         }
       }
+      // The request fitted and the reply filled what was left. With nothing older to shorten, asking again
+      // writes the same reply into the same space: what the person is reading stays, marked as cut off.
+      if (state.streamedContent.trim() && contextCompactionService.isContextFullError(error)) {
+        logger.warn('[ToolLoop] the reply filled the context window; keeping what was written');
+        return { interrupted: false };
+      }
       // Nothing left to shorten and it still does not fit: the tools go, or the same request fails again
       // and the person gets an error for a question the model could have answered. Not once words or
       // thoughts are shown: then the reply filled the context, and what was shown stays.

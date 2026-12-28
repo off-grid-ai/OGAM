@@ -503,7 +503,7 @@ class LLMService {
       logger.warn(`[LLM] Completion ended early (no EOS/stop/cap/interrupt): ${JSON.stringify({ model: this.currentModelPath, predicted: cr?.tokens_predicted, evaluated: cr?.tokens_evaluated })} — context marked for reload`);
       this.contextUnusable = true;
     }
-    return { lastTruncated: end === 'token-limit', lastEndedEarly: end === 'ended-early', lastProcessorShare: this.processorShare };
+    return { lastTruncated: end === 'token-limit' || end === 'context-full', lastEndedEarly: end === 'ended-early', lastProcessorShare: this.processorShare };
   }
   getLoadedModelPath(): string | null { return this.currentModelPath; }
   /** Billions of parameters, as the engine counts them. Null when it does not say. */
