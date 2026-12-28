@@ -131,3 +131,14 @@ describe('a beta signed now and published later', () => {
     for (const upload of uploads) expect(runs(upload, { platform: 'both', publish: true, from_run: '' }, skipped)).toBe(false);
   });
 });
+
+it('each upload job really uploads its platform, so a green job means the store has the build', () => {
+  for (const platform of ['android', 'ios']) {
+    const uploads = jobs[`upload-${platform}`].steps.filter(step => step.run?.includes(`scripts/uat.sh --upload-only --${platform}`));
+    expect(uploads).toHaveLength(1);
+  }
+  const uatScript = fs.readFileSync(path.join(__dirname, '../../scripts/uat.sh'), 'utf8');
+  for (const platform of ['android', 'ios']) {
+    expect(uatScript).toMatch(new RegExp(`^(?!\\s*#).*bundle exec fastlane ${platform} upload_beta`, 'm'));
+  }
+});

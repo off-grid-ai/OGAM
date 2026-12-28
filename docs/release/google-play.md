@@ -2,7 +2,7 @@
 
 Google Play builds are `ai.offgridmobile`, the original listing, which Google reinstated on appeal (16 Dec 2026). The website, GitHub and every other store use the same package. The second listing, `co.getoffgridai` (Wednesday Solutions developer account, app 4974843248946790419), gets no new builds from here.
 
-Play uploads are switched off (14 Dec 2026). While a build is in review, sending another one puts it at the back of the queue.
+Every beta uploads to internal testing, which skips Play review (switched off 14 Dec 2026, back on 25 Dec 2026). The production steps in `release.yml` and `promote.yml` are still switched off. While a build is in review for open testing or production, sending another one to review puts it at the back of the queue.
 
 ## How the package is chosen
 
@@ -13,7 +13,7 @@ Play uploads are switched off (14 Dec 2026). While a build is in review, sending
 
 ## Normal release
 
-`scripts/uat.sh` (or the UAT workflow) on main builds the one AAB and uploads it to the open-testing track; `promote` ships that same AAB to production. The upload uses the service account `off-grid-ai@off-grid-ai.iam.gserviceaccount.com`, which is Admin on the app. CI reads it from the `PLAY_STORE_JSON_KEY` secret; a Mac reads `PLAY_STORE_JSON_KEY_PATH` in `fastlane/.env`.
+`scripts/uat.sh` (or the UAT workflow) on main builds the one AAB and uploads it to the internal-testing track; `scripts/promote.sh` ships that same AAB to production. The upload uses the service account `off-grid-ai@off-grid-ai.iam.gserviceaccount.com`, which is Admin on the app. CI reads it from the `PLAY_STORE_JSON_KEY` secret; a Mac reads `PLAY_STORE_JSON_KEY_PATH` in `fastlane/.env`.
 
 ## What the first co.getoffgridai release (0.0.129, 2 Dec 2026) needed
 
