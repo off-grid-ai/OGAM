@@ -33,6 +33,10 @@ int main() {
   expect(wanOnVulkan("Samsung Xclipse 530"), "an Xclipse draws Wan through Vulkan");
   for (const char *gpu : {"Mali-G77", "Mali-G715", "Immortalis-G720", "PowerVR D-Series DXT-48-1536", "Adreno (TM) 750", ""})
     expect(!wanOnVulkan(gpu), "every other GPU leaves Vulkan alone");
+
+  // A clip on the CPU leaves two cores for the phone.
+  expect(wanCpuThreads(8) == 6, "an 8-core phone draws on 6 threads");
+  expect(wanCpuThreads(6) == 4 && wanCpuThreads(4) == 4 && wanCpuThreads(0) == 4, "fewer or unknown cores keep the engine's 4");
   if (failures) return 1;
   std::printf("WanOpenClTest: all passed\n");
   return 0;

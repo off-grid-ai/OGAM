@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <limits>
 #include <functional>
+#include <thread>
 #include <mutex>
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -253,6 +254,7 @@ class VideoRuntime {
         config.backend = "cpu"; config.params_backend = nullptr; config.auto_fit = true;
         lastLoadOnCpu = true;
 #ifdef __ANDROID__
+        if (wanCpu) config.n_threads = wanCpuThreads(static_cast<int>(std::thread::hardware_concurrency()));
         preferred.clear();
 #endif
       }

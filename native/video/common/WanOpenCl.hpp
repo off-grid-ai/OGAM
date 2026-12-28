@@ -21,6 +21,11 @@ inline bool wanOnVulkan(const std::string &gpuDescription) {
   return gpuDescription.find("Xclipse") != std::string::npos;
 }
 
+// How many threads draw a Wan clip on the CPU: all but two cores, so the phone still answers a touch. The
+// engine's 4 left cores idle: Turbo at 960x544 took 1763 s on 4 threads, 1188 on 6 and 1170 on 8 on a Tensor
+// G4, and 1413, 848 and 784 on a Tensor G5 (Test Lab, 2026-12-28).
+inline int wanCpuThreads(int cores) { return cores > 6 ? cores - 2 : 4; }
+
 // The file an OpenCL abort leaves, beside the clip's checkpoint folder.
 inline std::string wanOpenClMarker(const std::string &checkpointDir) {
   return checkpointDir.empty() ? "" : checkpointDir + "-opencl-aborted";
