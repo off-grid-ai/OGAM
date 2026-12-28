@@ -24,6 +24,7 @@ import { ModelInfo, ModelFile } from '../../types';
 import { createStyles } from './styles';
 import { useWideLayout } from '../../hooks/useWideLayout';
 import { ModelsScreenViewModel } from './useModelsScreen';
+import { searchNames } from './useTextModels';
 import { useDownloadStore, isActiveStatus, isQueuedStatus } from '../../stores/downloadStore';
 import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
@@ -466,7 +467,10 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   // The LiteRT card shows only when one of its files fits this phone: on a 4 GB phone both are too big,
   // and the card opened onto "No compatible files found" with nothing to do there.
   const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
-  const listData = hasSearched ? filteredResults : [...(!onboarding && Platform.OS === 'android' && liteRTFits ? [liteRTModel] : []), ...moreModels];
+  // A search lists our card first when it names the card or a build in it, as it does every other curated model.
+  const liteRTNamed = !hasSearched || (!hasActiveFilters && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
+  const liteRTRow = !onboarding && Platform.OS === 'android' && liteRTFits && liteRTNamed ? [liteRTModel] : [];
+  const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
       ? () => { downloadRecommendedFile(item).catch(() => undefined); }

@@ -127,6 +127,41 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
   });
 });
 
+// Pixel 11, 28 Dec 2026: searching "Gemma 4 LiteRT" listed a stranger's upload and not our own card, which holds
+// the build for that phone's NPU.
+describe('searching for the LiteRT card', () => {
+  async function search(totalGB: number, query: string) {
+    installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB } });
+    const file = { path: 'model-Q4_K_M.gguf', size: 1_000_000_000 };
+    serveHfModelApi({ repos: { 'someone/Gemma 4 LiteRT upload': [file], 'someone/Qwen upload': [file] } });
+    const React = require('react');
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), query); });
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
+    await rtl.waitFor(() => expect(utils.getByText(/ upload$/)).toBeTruthy());
+    return utils;
+  }
+
+  it('lists it first, above other people\'s uploads', async () => {
+    const utils = await search(12, 'gemma 4 litert');
+    const names = utils.getAllByText(/Gemma 4 LiteRT/).map((n: any) => [n.props.children].flat().join(''));
+    expect(names[0]).toBe('Gemma 4 LiteRT');
+    expect(names).toHaveLength(2);
+  }, 30000);
+
+  it('leaves it out of a search for something else', async () => {
+    expect((await search(12, 'qwen')).queryByText('Gemma 4 LiteRT')).toBeNull();
+  }, 30000);
+
+  it('leaves it out on a phone it does not fit', async () => {
+    expect((await search(4, 'gemma 4 litert')).queryByText('Gemma 4 LiteRT')).toBeNull();
+  }, 30000);
+});
+
 describe('the LiteRT page on a Pixel with an NPU', () => {
   const pixel10 = (support: Record<string, unknown>) => ({ model: 'Pixel 10 Pro', support: { vendor: 'google-tensor', soc: 'Tensor G5', tensorGeneration: 5, ...support } });
 

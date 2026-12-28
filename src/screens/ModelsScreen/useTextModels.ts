@@ -71,11 +71,15 @@ function matchesCuratedFilters(model: MobileTextCatalogModel, filterState: Filte
   return true;
 }
 
-/** A curated model a search names: by its name, repo, maker or description. An empty search
- *  (filters only) names every model. */
-function matchesCatalogSearch(query: string, model: MobileTextCatalogModel): boolean {
+/** Whether a search names something of ours by one of its texts. An empty search (filters only) names everything. */
+export function searchNames(query: string, texts: readonly string[]): boolean {
   const needle = query.trim().toLowerCase();
-  return [model.name, model.id, model.org, model.description].some(text => text.toLowerCase().includes(needle));
+  return texts.some(text => text.toLowerCase().includes(needle));
+}
+
+/** A curated model a search names: by its name, repo, maker or description. */
+function matchesCatalogSearch(query: string, model: MobileTextCatalogModel): boolean {
+  return searchNames(query, [model.name, model.id, model.org, model.description]);
 }
 
 /** A Q4_K_M download is about 4.8 bits per weight: 0.6 GB per billion parameters. */
