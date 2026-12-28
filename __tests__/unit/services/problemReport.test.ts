@@ -31,14 +31,19 @@ interface Composed {
 const shared: Shared[] = [];
 const composed: Composed[] = [];
 let mailApp = true;
-const rn = require('react-native');
-rn.NativeModules.ProblemReportModule = {
-  composeEmail: async (to: string, subject: string, body: string, attachmentPath?: string) => {
-    if (!mailApp) return false;
-    composed.push({ to, subject, body, attachmentPath });
-    return true;
-  },
+type ComposeEmail = (to: string, subject: string, body: string, attachmentPath?: string) => Promise<boolean>;
+const phoneMail: ComposeEmail = async (to, subject, body, attachmentPath) => {
+  if (!mailApp) return false;
+  composed.push({ to, subject, body, attachmentPath });
+  return true;
 };
+/** The phone's mail composer; undefined is a build without one. */
+let composeEmail: ComposeEmail | undefined = phoneMail;
+const rn = require('react-native');
+Object.defineProperty(rn.NativeModules, 'ProblemReportModule', {
+  configurable: true,
+  get: () => (composeEmail ? { composeEmail } : undefined),
+});
 Object.defineProperty(rn.Share, 'share', {
   configurable: true,
   writable: true,
@@ -73,6 +78,7 @@ describe('Report a problem', () => {
     shared.length = 0;
     composed.length = 0;
     mailApp = true;
+    composeEmail = phoneMail;
   });
 
   afterEach(() => {
@@ -177,6 +183,34 @@ describe('Report a problem', () => {
     const [{ content }] = app.shared;
     expect(content.message).toContain('support@getoffgridai.co');
     expect(content.message).toContain('download stopped at 40%');
+  });
+
+  it.each([
+    ['the mail composer fails', () => { composeEmail = async () => { throw new Error('no composer'); }; }],
+    ['this build has no mail composer', () => { composeEmail = undefined; }],
+  ])('by email when %s, the share sheet carries the address and the log', async (_case, breakMail) => {
+    const app = load('android');
+    stop = app.stop;
+    app.log('download stopped at 40%');
+    breakMail();
+
+    await app.sendProblemReport('email');
+
+    const [{ content }] = app.shared;
+    expect(content.message).toContain('support@getoffgridai.co');
+    expect(content.message).toContain('download stopped at 40%');
+  });
+
+  it('by email on iOS with no log on disk opens the mail with nothing attached', async () => {
+    const app = load('ios');
+    app.stop();
+    await modelTransferFsBoundary.module.unlink(app.logPath).catch(() => undefined);
+
+    await app.sendProblemReport('email');
+
+    const [mail] = composed;
+    expect(mail.attachmentPath).toBe('');
+    expect(mail.body).toContain('What went wrong:');
   });
 
   it('asks Slack or email first, and sends nothing when the person cancels', async () => {

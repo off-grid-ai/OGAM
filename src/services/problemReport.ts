@@ -34,9 +34,8 @@ interface ProblemReportNative {
   composeEmail(to: string, subject: string, body: string, attachmentPath?: string): Promise<boolean>;
 }
 
-const { ProblemReportModule } = NativeModules as { ProblemReportModule?: ProblemReportNative };
-
 async function openMail(subject: string, body: string, attachmentPath?: string): Promise<boolean> {
+  const { ProblemReportModule } = NativeModules as { ProblemReportModule?: ProblemReportNative };
   if (!ProblemReportModule) return false;
   try {
     return Platform.OS === 'ios'
