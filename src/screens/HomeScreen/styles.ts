@@ -264,6 +264,9 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   setupActions: {
     flexDirection: 'row' as const,
+    // In a narrow side column the second button goes under the first, not out of the card.
+    flexWrap: 'wrap' as const,
+    justifyContent: 'center' as const,
     gap: SPACING.sm,
   },
   setupText: {

@@ -130,7 +130,9 @@ export const ProTabScreen: React.FC = () => {
       >
         {/* A wide window is two columns that fill it: Pro, the licence and Off Grid AI elsewhere on
             the left, every Pro feature on the right. A phone keeps one column in the same order. */}
-        <View style={wide ? styles.wideColumns : undefined}>
+        {/* A new key lays the columns out afresh when an open Fold or iPad is turned: reshaped in place they keep the
+            phone's widths and run off the right edge (Pixel Fold, 28 Dec 2026). */}
+        <View key={wide ? 'wide' : 'stack'} style={wide ? styles.wideColumns : undefined}>
           <View style={wide ? styles.wideColumn : undefined}>
             {hasPro ? null : (
               <ProUpsellBanner

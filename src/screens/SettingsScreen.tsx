@@ -179,7 +179,9 @@ export const SettingsScreen: React.FC = () => {
       >
         {/* Wide (iPad, DeX): two columns that fill the window, Pro and the main settings on the left, the
             rest on the right; a phone keeps the one list. */}
-        <View style={wide ? styles.wideColumns : undefined}>
+        {/* A new key lays the columns out afresh when an open Fold or iPad is turned: reshaped in place they keep the
+            phone's widths and run off the right edge (Pixel Fold, 28 Dec 2026). */}
+        <View key={wide ? 'wide' : 'stack'} style={wide ? styles.wideColumns : undefined}>
         <View style={wide ? styles.wideColumn : undefined}>
         {/* PRO Banner */}
         <ProUpsellBanner

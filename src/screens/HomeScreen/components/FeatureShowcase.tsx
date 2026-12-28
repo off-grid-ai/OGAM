@@ -313,7 +313,8 @@ export const FeatureShowcase: React.FC<{
   // As many columns as fit at GRID_CARD_MIN each, at least two; on a phone always two.
   const fit = Math.floor((gridWidth + SPACING.sm) / (GRID_CARD_MIN + SPACING.sm));
   const columns = wide ? Math.max(2, Math.min(3, fit)) : 2;
-  const cardWidth = gridWidth > 0 ? (gridWidth - SPACING.sm * (columns - 1)) / columns : undefined;
+  // Whole points: a fraction too many and the last card drops to its own row (Pixel Fold, 28 Dec 2026).
+  const cardWidth = gridWidth > 0 ? Math.floor((gridWidth - SPACING.sm * (columns - 1)) / columns) : undefined;
 
   return (
     <View style={styles.showcase} testID="feature-showcase">
@@ -333,7 +334,7 @@ export const FeatureShowcase: React.FC<{
           </AnimatedPressable>
         ) : null}
       </View>
-      <View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
+      <View style={styles.grid} testID="showcase-grid" onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
         {shown.map(feature => (
           <AnimatedPressable
             key={feature.key}

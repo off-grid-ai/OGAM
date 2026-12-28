@@ -6,6 +6,7 @@
  * opens (identity), not whether a mock was called. The grid renders for real with the real theme.
  */
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import {
   FeatureShowcase,
@@ -181,6 +182,18 @@ describe('FeatureShowcase', () => {
 
     fireEvent.press(view.getByText('Show fewer'));
     expect(cardKeys(view)).toEqual(keys(features).slice(0, SHOWCASE_SHOWN));
+  });
+
+  it('two cards and their gap never add up to more than the row, so the second stays beside the first', () => {
+    // 311.64 points: Home's left column on an open Pixel Fold, where the cards stood one under another.
+    const features = all();
+    const view = render(<FeatureShowcase features={features} />);
+    const grid = view.getByTestId('showcase-grid');
+    fireEvent(grid, 'layout', { nativeEvent: { layout: { width: 311.64, height: 400, x: 0, y: 0 } } });
+    const width = StyleSheet.flatten(view.getByTestId(`feature-showcase-${features[0].key}`).props.style).width;
+    expect(width).toBe(Math.floor(width));
+    expect(2 * width + StyleSheet.flatten(grid.props.style).gap).toBeLessThan(311.64);
+    expect(2 * width).toBeGreaterThan(300);
   });
 
   it('See all held by the screen stays open when the grid is mounted anew (phone and wide layouts)', () => {
