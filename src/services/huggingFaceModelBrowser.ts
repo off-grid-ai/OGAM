@@ -275,13 +275,19 @@ export async function searchSDImageModels(query: string, signal?: AbortSignal): 
   const template = catalogModels.find(model => model.repo === 'leejet/Qwen-Image-2.1-GGUF')!;
   const companion = template.huggingFaceFiles!.filter(file => file.path !== template.fileName);
   let readableRepos = 0;
+  // A repo or file Hugging Face did not answer for (busy, or the connection dropped) is unknown, not a non-match.
+  let unanswered = 0;
+  const isUnanswered = (status: number): boolean => status === 429 || status >= 500;
   // Side by side: one after another took longer than the search may last. A search stopped at its time limit
   // keeps what was read by then.
   const found = await Promise.all(repositories.map(async repo => {
     const models: HFImageModel[] = [];
     try {
       const response = await fetch(`https://huggingface.co/api/models/${repo.id}?blobs=true`, { signal });
-      if (!response.ok) return models;
+      if (!response.ok) {
+        if (isUnanswered(response.status)) unanswered++;
+        return models;
+      }
       const data = await response.json() as { sha: string; siblings?: { rfilename: string; size?: number; lfs?: { size: number; sha256?: string } }[] };
       if (!/^[a-f0-9]{40}$/i.test(data.sha)) return models;
       readableRepos++;
@@ -294,6 +300,7 @@ export async function searchSDImageModels(query: string, signal?: AbortSignal): 
         const qwen = QWEN_IMAGE_WEIGHT.test(file.rfilename);
         if (!qwen) {
           const header = await fetch(downloadUrl, { signal, headers: { Range: `bytes=0-${SD_CHECKPOINT_HEADER_BYTES - 1}` } });
+          if (isUnanswered(header.status)) unanswered++;
           if (header.status !== 206 || !/^bytes 0-\d+\//.test(header.headers.get('content-range') ?? '') ||
             Number(header.headers.get('content-length')) > SD_CHECKPOINT_HEADER_BYTES) continue;
           if (!isCompleteSDCheckpointHeader(Buffer.from(await header.arrayBuffer()))) continue;
@@ -307,12 +314,14 @@ export async function searchSDImageModels(query: string, signal?: AbortSignal): 
         models.push({ id, name: displayName, displayName, backend: 'sd', repo: repo.id, fileName: file.rfilename,
           downloadUrl, size: parts.reduce((sum, part) => sum + part.size, 0), huggingFaceFiles: parts });
       }
-    } catch { /* One inaccessible repository must not hide other supported results. */ }
+    } catch { unanswered++; /* One inaccessible repository must not hide other supported results. */ }
     return models;
   }));
   if (repositories.length && !readableRepos) throw new Error('Could not read image model files from Hugging Face. Try again.');
+  const models = found.flat();
+  if (!models.length && unanswered) throw new Error('Could not read image model files from Hugging Face. Try again.');
   // No supported checkpoint (Flux ships split files) is an empty result, not an error.
-  return found.flat();
+  return models;
 }
 
 export async function resolveSDImagePack(_modelId: string, modelPath: string) {
