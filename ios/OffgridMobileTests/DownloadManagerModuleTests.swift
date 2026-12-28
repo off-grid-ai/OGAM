@@ -436,6 +436,13 @@ final class DownloadManagerModuleTests: XCTestCase {
     XCTAssertFalse(DownloadManagerModule.isTransient(DownloadManagerModule.reasonCode(for: DownloadManagerModule.badResponse("http_404", status: 404))))
   }
 
+  // The session waits for a connection without an error, so the row stayed at 0% and said "Downloading".
+  func testADownloadHeldBackByTheNetworkSaysItIsWaiting() {
+    XCTAssertEqual(DownloadManagerModule.shownStatus("running", waiting: true), "waiting_for_network")
+    XCTAssertEqual(DownloadManagerModule.shownStatus("running", waiting: false), "running")
+    XCTAssertEqual(DownloadManagerModule.shownStatus("paused", waiting: true), "paused")
+  }
+
   // A hand-off retires the old task; the download must stop pointing at it, or a progress poll reads
   // its .canceling state as "failed" and the hand-off never continues (CodeRabbit, OGAM#786).
   func testDetachTaskForgetsTheTaskBeingHandedOff() {

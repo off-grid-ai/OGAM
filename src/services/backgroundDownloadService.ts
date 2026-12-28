@@ -688,7 +688,7 @@ class BackgroundDownloadService {
     const __wireSeen = new Set<string>();
     push(this.eventEmitter.addListener('DownloadProgress', (e: DownloadProgressEvent) => {
       const pct = e.totalBytes ? e.bytesDownloaded / e.totalBytes : 0;
-      const key = `${e.downloadId}:${Math.floor(pct * 10)}`; // ~10 samples per download
+      const key = `${e.downloadId}:${e.status}:${Math.floor(pct * 10)}`; // ~10 samples per download, and each change of status
       if (!__wireSeen.has(key)) { __wireSeen.add(key); logger.log(`[WIRE-DOWNLOAD] ${JSON.stringify({ ev: 'progress', ...e })}`); }
       this.dispatchToListeners(this.progressListeners, 'progress', e);
     }));

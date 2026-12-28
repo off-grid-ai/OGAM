@@ -232,6 +232,8 @@ class DownloadManagerModule: RCTEventEmitter {
   /// Task keys the module let go of on purpose (a hand-off, a cancel, a retry, a failed multi-file
   /// download). A late completion from one is not reattached from its description.
   var retiredTaskKeys = Set<Int>()
+  /// Tasks iOS holds back until there is a connection. The first byte takes a task out.
+  var waitingTaskKeys = Set<Int>()
   /// Whether the app is on screen. New tasks and hand-offs go to the fast session while it is, and to
   /// the background session while it is not.
   var isInForeground = true
@@ -1286,7 +1288,7 @@ extension DownloadManagerModule {
           "modelId": info.modelId,
           "bytesDownloaded": NSNumber(value: info.bytesDownloaded),
           "totalBytes": NSNumber(value: info.totalBytes),
-          "status": info.status
+          "status": DownloadManagerModule.shownStatus(info.status, waiting: self.isWaitingForNetwork(info))
         ] as [String: Any])
       }
       if !events.isEmpty {
@@ -1300,6 +1302,27 @@ extension DownloadManagerModule {
   }
 }
 
+// MARK: - Waiting for the network
+
+extension DownloadManagerModule {
+  /// The session waits for a connection without an error or a timeout, which looked like a download
+  /// stuck at 0%. A running download that iOS holds back is shown as waiting, as on Android.
+  static func shownStatus(_ status: String, waiting: Bool) -> String {
+    status == "running" && waiting ? "waiting_for_network" : status
+  }
+
+  /// Call on `queue`.
+  func isWaitingForNetwork(_ info: DownloadInfo) -> Bool {
+    let keys = info.isMultiFile ? Array(info.fileTasks.keys) : [info.taskIdentifier].compactMap { $0 }
+    return keys.contains { waitingTaskKeys.contains($0) }
+  }
+
+  func handleWaitingForConnectivity(taskId: Int) {
+    NSLog("[DownloadManager] task#%d is waiting for a connection", taskId)
+    queue.async(flags: .barrier) { self.waitingTaskKeys.insert(taskId) }
+  }
+}
+
 // MARK: - URLSession Delegate Callbacks
 
 extension DownloadManagerModule {
@@ -1309,6 +1332,7 @@ extension DownloadManagerModule {
                                   totalBytesWritten: Int64,
                                   totalBytesExpected: Int64) {
     queue.async(flags: .barrier) {
+      self.waitingTaskKeys.remove(taskId)
       guard let downloadId = self.taskToDownloadId[taskId],
             var info = self.downloads[downloadId] else {
         NSLog("[DownloadManager] handleProgress: task#%d NOT FOUND in taskToDownloadId (map has %d entries)",
@@ -1724,6 +1748,11 @@ class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate {
       NSLog("[DownloadManager] Delegate: didCompleteWithError for task#%d: NO error (success)",
             task.taskIdentifier)
     }
+  }
+
+  func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+    guard let module else { return }
+    module.handleWaitingForConnectivity(taskId: module.taskKey(task, in: session))
   }
 
   /// iOS woke the app for background download events and they are all delivered: tell it so.
