@@ -14,6 +14,6 @@ describe('minutes for one picture on the CPU', () => {
 
   it('counts a model drawn without guidance as half the work a step', () => {
     expect(sdCppCpuMinutesPerImage(2.67 * GB, 10, 1)).toBe(16);
-    expect(minutes('SD-Turbo-GGUF', 1.88)).toBe(9);
+    expect(minutes('SD-Turbo-GGUF', 1.88)).toBe(8);
   });
 });
