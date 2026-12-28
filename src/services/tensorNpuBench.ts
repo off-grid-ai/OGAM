@@ -184,5 +184,5 @@ export function tensorVerdictLine(verdict: TensorNpuVerdict, modelName = 'this m
 /** "Gemma 3 1B" for "Gemma 3 1B (Tensor NPU)". */
 export function tensorBaseModelName(model: DownloadedModel): string {
   const name = getCuratedLiteRTEntry(model.fileName)?.displayName;
-  return name ? name.replace(/\s*\([^)]*\)\s*$/, '') : 'this model';
+  return name?.split(' (')[0] ?? 'this model';
 }
