@@ -21,6 +21,13 @@ export function imagePhaseTransitionLog(
   return `[IMG-SM] phase ${previous} → ${state.phase}${status}${error}`;
 }
 
+/** Whether this model's first picture waits while the phone's GPU (or Core ML) compiles it. A CPU or Snapdragon NPU
+ *  model comes ready built: nothing to wait for, and no GPU to name. */
+export function compilesOnFirstRun(backend: string | undefined, useOpenCL: boolean): boolean {
+  if (backend === 'sd' || backend === 'qnn') return false;
+  return backend !== 'mnn' || useOpenCL;
+}
+
 export function generationProgressStatus(
   displayStep: number,
   totalSteps: number,

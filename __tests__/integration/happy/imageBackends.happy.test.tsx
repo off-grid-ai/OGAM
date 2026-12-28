@@ -43,4 +43,16 @@ describe('happy — image generation shows the correct backend label (heavy entr
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('generation-details-toggle')));
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(new RegExp(cfg.expected.replace(/[()]/g, '\\$&'), 'i'))).not.toBeNull(); });
   });
+
+  // The Nord 5 said "Optimizing GPU for your device (a few minutes, one-time)..." over a picture its NPU drew.
+  it.each([
+    { on: 'NPU', backend: 'qnn' as const, says: false },
+    { on: 'GPU', backend: 'mnn' as const, says: true },
+  ])('a first picture on the $on speaks of preparing the GPU: $says', async ({ backend, says }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android', deviceHardware: 'qcom', socModel: 'SM8635' });
+    h.boundary.diffusion.module.isNpuSupported?.mockResolvedValue(true);
+    await h.generateImageViaUI({ backend, hold: true });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(says ? /GPU/ : /Starting image generation|Generating image/)).not.toBeNull(); });
+    expect(h.view!.queryAllByText(/optimizing GPU/i).length > 0).toBe(says);
+  });
 });

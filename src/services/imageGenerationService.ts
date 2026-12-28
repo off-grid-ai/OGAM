@@ -15,6 +15,7 @@ import {
 } from './contentSafety';
 import { resolveMobileImageParameters } from './imageParameterPolicy';
 import {
+  compilesOnFirstRun,
   generationProgressStatus,
   imagePhaseTransitionLog,
 } from './imageGenerationHelpers';
@@ -333,11 +334,11 @@ class ImageGenerationService {
     // the single cross-platform signal (so the notice shows once on every device);
     // the OpenCL kernel-cache check is an extra Android signal in case the cache was
     // cleared after the flag was set.
-    const onCpu = activeImageModel.backend === 'mnn' && !useOpenCL;
-    let isFirstRun = activeImageModel.backend !== 'sd' && !onCpu && !useAppStore
+    const compiles = compilesOnFirstRun(activeImageModel.backend, useOpenCL);
+    let isFirstRun = compiles && !useAppStore
       .getState()
       .warmedImageModels.includes(activeImageModel.id);
-    if (useOpenCL && activeImageModel.backend !== 'sd') {
+    if (useOpenCL && compiles) {
       try {
         const hasCache = await onnxImageGeneratorService.hasKernelCache(
           activeImageModel.modelPath,

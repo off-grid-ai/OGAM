@@ -203,6 +203,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "fastest-settings-cancel",
   "fastest-settings-summary",
   "feature-showcase",
+  "feature-showcase-grid",
   "feature-showcase-see-all",
   "features-settings-back",
   "features-setup-models",
