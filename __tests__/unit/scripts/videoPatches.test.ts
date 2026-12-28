@@ -60,3 +60,15 @@ it('rejects an unknown platform', () => {
     execFileSync('bash', [path.join(VIDEO, 'apply-patches.sh'), 'windows', '/tmp'], { stdio: 'pipe' }),
   ).toThrow();
 });
+
+// Low GPU priority alone drew a clip 35% slower on an S25 Ultra (28 Dec 2026). With the GPU handed 32 operations
+// at a time, which StopCheck does for every clip that is not on the NPU, the loss was gone. OpenCL draws only clips.
+it('asks for low GPU priority only while a clip hands its work over in groups', () => {
+  const lowPriority = entries.some(e => e.patch === 'android-opencl-low-priority.patch' && e.platforms.includes('android'));
+  const common = path.join(ROOT, 'native/video/common');
+  const code = (file: string) => fs.readFileSync(path.join(common, file), 'utf8').replace(/\/\/.*$/gm, '');
+  const grouped =
+    /if \(preferred\.empty\(\)\)\s*sd_set_backend_eval_callback\(\[[\s\S]*?\}, &stopCheck\);/.test(code('VideoRuntime.hpp')) &&
+    /operationsBetweenPauses = 32;/.test(code('StopCheck.hpp'));
+  expect(lowPriority && !grouped).toBe(false);
+});

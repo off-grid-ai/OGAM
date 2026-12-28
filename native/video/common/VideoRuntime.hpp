@@ -469,6 +469,8 @@ public:
       }, &observer);
 #ifdef __ANDROID__
       // Not on the NPU, which runs its own plan of the whole graph. An iPhone's step takes about 14 s.
+      // Keep this with android-opencl-low-priority.patch (c5948535a): it hands the GPU 32 operations at a time.
+      // Low priority without it drew 35% slower on an S25 Ultra (320 and 327 s, against 236 to 244 s; 28 Dec 2026).
       if (preferred.empty())
         sd_set_backend_eval_callback([](struct ggml_tensor *, bool ask, void *data) {
           return (*static_cast<StopCheck *>(data))(ask);

@@ -1,7 +1,7 @@
 diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
 --- a/src/ggml-opencl/ggml-opencl.cpp
 +++ b/src/ggml-opencl/ggml-opencl.cpp
-@@ -8957,8 +8957,27 @@ static std::vector<ggml_backend_device> ggml_opencl_probe_devices(ggml_backend_r
+@@ -8957,8 +8957,29 @@ static std::vector<ggml_backend_device> ggml_opencl_probe_devices(ggml_backend_r
      cl_context            shared_context;
      cl_context_properties properties[] = { (intptr_t) CL_CONTEXT_PLATFORM, (intptr_t) default_device->platform->id, 0 };
  
@@ -10,6 +10,8 @@ diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
 +    // The phone's own screens draw on this GPU too. At equal priority a long run of kernels keeps them waiting:
 +    // on a OnePlus Nord 5 (Adreno 735) Android restarted its system UI 35 times in 11 minutes of one video clip.
 +    // Where the driver has cl_qcom_priority_hint, ask for low priority, so the screens go first.
++    // Keep this with the StopCheck callback in VideoRuntime.hpp (9acaaae35), which hands over 32 operations at a time:
++    // low priority without it drew 35% slower on an S25 Ultra.
 +    const cl_context_properties context_priority_hint_qcom = 0x40C9; // CL_CONTEXT_PRIORITY_HINT_QCOM (cl_ext_qcom.h)
 +    const cl_context_properties priority_hint_low_qcom     = 0x40CC; // CL_PRIORITY_HINT_LOW_QCOM
 +    size_t extensions_size = 0;
