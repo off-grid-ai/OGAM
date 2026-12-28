@@ -21,4 +21,4 @@ export { knowledgeBase } from './rag';
 // HTTP Client
 // Remote Server Manager
 export { remoteServerManager } from './remoteServerManager';
-export { remoteServerModelOptions } from './remoteModelSelection';
+export { remoteServerModelOptions, serverLabel } from './remoteModelSelection';

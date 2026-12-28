@@ -24,6 +24,7 @@ import {
   activeModelService,
   remoteServerManager,
   remoteServerModelOptions,
+  serverLabel,
 } from '../../services';
 import {
   CustomAlert,
@@ -190,7 +191,7 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
       .filter(server => serverHealth[server.id]?.isHealthy !== false)
       .map(server => ({
         serverId: server.id,
-        serverName: server.name,
+        serverName: serverLabel(server, servers),
         models: savedTextModels(server, discoveredModels[server.id] ?? []),
       }))
       .filter(group => group.models.length > 0);
@@ -201,7 +202,7 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
       .filter(server => serverHealth[server.id]?.isHealthy !== false)
       .map(server => ({
         serverId: server.id,
-        serverName: server.name,
+        serverName: serverLabel(server, servers),
         models: remoteServerModelOptions([server], 'image').map(option => ({
           id: option.id,
           name: option.name,
@@ -211,7 +212,7 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
             supportsToolCalling: false,
             supportsThinking: false,
           },
-          details: { serverName: option.serverName },
+          details: { serverName: serverLabel(server, servers) },
           lastUpdated: server.lastHealthCheck ?? server.createdAt,
         })),
       }))

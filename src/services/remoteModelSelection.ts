@@ -11,6 +11,13 @@ export interface RemoteServerModelOption extends RemoteModelOption {
   serverName: string;
 }
 
+/** A server's name for a list. Two computers with one name each add their address, so you can tell them apart. */
+export function serverLabel(server: RemoteServer, all: readonly RemoteServer[]): string {
+  if (!all.some(other => other.id !== server.id && other.name === server.name)) return server.name;
+  const address = server.endpoint.replace(/^\w+:\/\//, '').split(/[:/]/)[0];
+  return `${server.name} (${address})`;
+}
+
 function configuredOption(
   server: RemoteServer,
   category: RemoteModelCategory,
@@ -41,7 +48,7 @@ export function remoteServerModelOptions(
           ? videoModelDisplayName(option.id, option.name)
           : option.name,
         serverId: server.id,
-        serverName: server.name,
+        serverName: serverLabel(server, servers),
       }));
     });
 }

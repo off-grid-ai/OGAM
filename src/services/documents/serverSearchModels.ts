@@ -1,4 +1,5 @@
 import type { RemoteServer } from '../../types';
+import { serverLabel } from '../remoteModelSelection';
 import type { EmbeddingModelCandidate } from './embeddingModel';
 
 /** A search model one of your servers offers: vectors come from it, nothing is downloaded. */
@@ -17,7 +18,7 @@ export function serverSearchModels(servers: readonly RemoteServer[]): ServerSear
       id: `remote:${server.id}:${option.id}`,
       name: option.name || option.id,
       serverId: server.id,
-      serverName: server.name,
+      serverName: serverLabel(server, servers),
       remote: { serverId: server.id, model: option.id },
     })),
   );
