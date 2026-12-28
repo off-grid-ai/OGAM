@@ -26,7 +26,7 @@ async function readCoreValues(cores: number, file: string): Promise<number[]> {
 
 /** How many cores inference should thread (the shared rule), or 0 when the topology could not be read. */
 export async function readPerformanceCoreCount(cores: number): Promise<number> {
-  const byCapacity = androidInferenceThreads(await readCoreValues(cores, 'cpu_capacity'));
+  const byCapacity = androidInferenceThreads(await readCoreValues(cores, 'cpu_capacity'), 'cpu_capacity');
   if (byCapacity > 0) return byCapacity;
-  return androidInferenceThreads(await readCoreValues(cores, 'cpufreq/cpuinfo_max_freq'));
+  return androidInferenceThreads(await readCoreValues(cores, 'cpufreq/cpuinfo_max_freq'), 'cpuinfo_max_freq');
 }

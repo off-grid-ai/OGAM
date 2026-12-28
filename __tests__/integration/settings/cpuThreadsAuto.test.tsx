@@ -28,6 +28,10 @@ const TOPOLOGIES = {
   'big.LITTLE (4+4)': { capacities: [1024, 1024, 1024, 1024, 410, 410, 410, 410], expected: 4 },
   // Two performance cores over six efficiency (mid-range MediaTek shape).
   'two-cluster (2+6)': { capacities: [1024, 1024, 380, 380, 380, 380, 380, 380], expected: 2 },
+  // Snapdragon 8 Elite, read off the phone. Its performance cores rate 0.747 of its top cores, and it ran on 2.
+  'Snapdragon 8 Elite (6+2)': { capacities: [765, 765, 765, 765, 765, 765, 1024, 1024], expected: 6 },
+  // Tensor G4 (Pixel 9 Pro), read off the phone. It ran on 6, which took a third longer to reply.
+  'Tensor G4 (4+3+1)': { capacities: [188, 188, 188, 188, 731, 731, 731, 1024], expected: 4 },
   // Uniform: every core is a performance core.
   'uniform (8)': { capacities: [1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024], expected: 8 },
 };
@@ -36,10 +40,10 @@ const TOPOLOGIES = {
  *  cpufreq/cpuinfo_max_freq (kHz). The count comes from the same shared rule over frequencies. */
 const FREQUENCY_TOPOLOGIES = {
   // Snapdragon 8 Elite: six 3.53 GHz cores beside two 4.32 GHz cores. Every core is within reach of
-  // the fastest, and the top cluster is two cores, so all eight run.
+  // the fastest, and six threads wrote faster than all eight.
   'Snapdragon 8 Elite (6+2)': {
     maxFreqsKhz: [3532800, 3532800, 3532800, 3532800, 3532800, 3532800, 4320000, 4320000],
-    expected: 8,
+    expected: 6,
   },
   // Snapdragon 8 Gen 3: 2x2.27 + 2x2.96 + 3x3.15 + 1x3.30 GHz. The two 2.27 GHz efficiency cores are
   // too slow; the lone 3.30 GHz prime core sits beside a bigger cluster and is left out: five run.
