@@ -416,6 +416,26 @@ final class DownloadManagerModuleTests: XCTestCase {
     XCTAssertEqual(DownloadManagerModule.saveFailureCode(for: other), "save_failed")
   }
 
+  // MARK: - A refused or empty answer is not a file
+
+  func testARefusedOrEmptyAnswerIsNotAFile() {
+    // iPhone 17 Pro Max, 28 Dec 2026: four files of a video pack "completed" at 0 bytes.
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 200, received: 0, expected: 816_061_024), "empty_response")
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 403, received: 243, expected: 816_061_024), "http_403")
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 503, received: 0, expected: 816_061_024), "server_unavailable")
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 200, received: 816_061_024, expected: 816_061_024))
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 206, received: 10, expected: 816_061_024))
+    // A file that is meant to be empty, or whose size is not known, is kept.
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 200, received: 0, expected: 0))
+  }
+
+  func testAnEmptyAnswerRetriesByItselfAndARefusalDoesNot() {
+    let empty = DownloadManagerModule.reasonCode(for: DownloadManagerModule.badResponse("empty_response", status: 200))
+    XCTAssertEqual(empty, "empty_response")
+    XCTAssertTrue(DownloadManagerModule.isTransient(empty))
+    XCTAssertFalse(DownloadManagerModule.isTransient(DownloadManagerModule.reasonCode(for: DownloadManagerModule.badResponse("http_404", status: 404))))
+  }
+
   // A hand-off retires the old task; the download must stop pointing at it, or a progress poll reads
   // its .canceling state as "failed" and the hand-off never continues (CodeRabbit, OGAM#786).
   func testDetachTaskForgetsTheTaskBeingHandedOff() {

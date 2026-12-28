@@ -1364,6 +1364,18 @@ extension DownloadManagerModule {
         return
       }
 
+      // URLSession also "finishes" a refused request: the file then holds the error page, or nothing.
+      let expected = info.isMultiFile ? (info.fileTasks[taskId]?.totalBytes ?? 0) : info.totalBytes
+      let received = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.int64Value ?? 0
+      let http = task?.response as? HTTPURLResponse
+      if let code = DownloadManagerModule.badResponseCode(status: http?.statusCode, received: received, expected: expected) {
+        NSLog("[DownloadManager] Download #%@ (%@) got no file: HTTP %d, %lld of %lld bytes, from %@",
+              downloadId, info.fileName, http?.statusCode ?? -1, received, expected, http?.url?.host ?? "?")
+        try? FileManager.default.removeItem(at: location)
+        self.handleError(taskId: taskId, error: DownloadManagerModule.badResponse(code, status: http?.statusCode))
+        return
+      }
+
       let fileManager = FileManager.default
       NSLog("[DownloadManager] handleCompletion for download#%@ (%@), isMultiFile=%d, hasListeners=%d",
             downloadId, info.fileName, info.isMultiFile ? 1 : 0, self.hasListeners ? 1 : 0)
@@ -1527,8 +1539,27 @@ extension DownloadManagerModule {
     return code == "disk_full" ? code : "save_failed"
   }
 
+  private static let badResponseDomain = "OffgridDownloadResponse"
+  private static let badResponseCodeKey = "reasonCode"
+
+  /// Why a finished transfer is not the file asked for, in the codes Android sends; nil when it is.
+  static func badResponseCode(status: Int?, received: Int64, expected: Int64) -> String? {
+    if let status, !(200..<300).contains(status) {
+      if status >= 500 || status == 408 { return "server_unavailable" }
+      return [401, 403, 404, 416, 429].contains(status) ? "http_\(status)" : "client_error"
+    }
+    return received == 0 && expected > 0 ? "empty_response" : nil
+  }
+
+  static func badResponse(_ code: String, status: Int?) -> NSError {
+    let text = code == "empty_response" ? "The server sent an empty file" : "The server answered HTTP \(status ?? 0)"
+    return NSError(domain: badResponseDomain, code: status ?? 0,
+                   userInfo: [NSLocalizedDescriptionKey: text, badResponseCodeKey: code])
+  }
+
   static func reasonCode(for error: Error?) -> String {
     guard let error = error as NSError? else { return "unknown_error" }
+    if error.domain == badResponseDomain { return error.userInfo[badResponseCodeKey] as? String ?? "unknown_error" }
     if error.domain == NSURLErrorDomain {
       switch error.code {
       case NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
@@ -1558,7 +1589,7 @@ extension DownloadManagerModule {
   /// background transfer (the app was closed). Never a cancel by the person or a full disk.
   static func isTransient(_ code: String) -> Bool {
     code == "network_lost" || code == "network_timeout" || code == "server_unavailable"
-      || code == "download_interrupted"
+      || code == "download_interrupted" || code == "empty_response" || code == "http_429"
   }
 
   fileprivate func handleError(taskId: Int, error: Error?) {
