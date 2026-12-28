@@ -18,6 +18,8 @@ export interface AnimatedEntryProps {
   transition?: Record<string, any>;
   /** Change this value to replay the animation (e.g. pass a focus counter) */
   trigger?: number;
+  /** False shows the children as they are; turning true plays the entry without rebuilding them. */
+  play?: boolean;
   children: React.ReactNode;
 }
 
@@ -30,18 +32,19 @@ export function AnimatedEntry({
   animate = { opacity: 1, translateY: 0 },
   transition = { type: 'timing' as const, duration: 300 },
   trigger,
+  play = true,
   children,
 }: AnimatedEntryProps) {
   const reducedMotion = useReducedMotion();
   const animatesOnEntry = useRef(index < maxItems).current;
-  const opacity = useSharedValue((from as any).opacity ?? 1);
-  const translateY = useSharedValue((from as any).translateY ?? 0);
+  const opacity = useSharedValue(((play ? from : animate) as any).opacity ?? 1);
+  const translateY = useSharedValue(((play ? from : animate) as any).translateY ?? 0);
 
   const computedDelay = delay ?? index * staggerMs;
   const duration = transition?.duration ?? 300;
 
   useEffect(() => {
-    if (reducedMotion || !animatesOnEntry) return;
+    if (reducedMotion || !animatesOnEntry || !play) return;
     // Reset to initial values before animating
     opacity.value = (from as any).opacity ?? 1;
     translateY.value = (from as any).translateY ?? 0;
@@ -50,9 +53,9 @@ export function AnimatedEntry({
     opacity.value = withDelay(computedDelay, withTiming(targetOpacity, { duration }));
     translateY.value = withDelay(computedDelay, withTiming(targetTranslateY, { duration }));
 
-    // Entry settings are fixed for this mount. Only an explicit trigger replays the animation.
+    // Entry settings are fixed for this mount. Only an explicit trigger or play runs the animation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger]);
+  }, [trigger, play]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,

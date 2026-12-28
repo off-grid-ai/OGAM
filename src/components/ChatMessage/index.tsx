@@ -659,10 +659,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
         </View>
       </View>
     );
-    return animateEntry ? (
-      <AnimatedEntry index={0}>{supportingContextView}</AnimatedEntry>
-    ) : (
-      supportingContextView
+    return (
+      <AnimatedEntry index={0} play={animateEntry}>{supportingContextView}</AnimatedEntry>
     );
   }
   const messageBody = (
@@ -695,11 +693,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   return (
     <>
-      {animateEntry ? (
-        <AnimatedEntry index={0}>{messageBody}</AnimatedEntry>
-      ) : (
-        messageBody
-      )}
+      {/* Always wrapped: adding the wrapper later rebuilt the row and closed what someone had opened in it. */}
+      <AnimatedEntry index={0} play={animateEntry}>{messageBody}</AnimatedEntry>
       {onSelectVersion && !isStreaming ? (
         <VersionSwitcher
           message={message}
