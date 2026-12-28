@@ -1,4 +1,4 @@
-import { getDisplayMessages } from '../../../src/screens/ChatScreen/types';
+import { chatRowKey, getDisplayMessages } from '../../../src/screens/ChatScreen/types';
 import { Message } from '../../../src/types';
 
 const base = (): StreamingArg => ({
@@ -314,5 +314,42 @@ describe('getDisplayMessages tool pairing', () => {
       { id: 'a', role: 'assistant', content: 'Done.', timestamp: 5 } as Message,
     ], settled());
     expect((out[1] as Message).toolArtifacts!.map(artifact => artifact.result)).toEqual(['4', '5']);
+  });
+});
+
+describe('chatRowKey', () => {
+  const lastKey = (messages: Message[], streaming: Partial<StreamingArg>) => {
+    const rows = getDisplayMessages(messages, { ...base(), ...streaming });
+    return chatRowKey(rows, rows[rows.length - 1], rows.length - 1);
+  };
+  const live = { isStreamingForThisConversation: true, isGeneratingForThisConversation: true };
+  const row = (id: string, more: Partial<Message>) => ({ id, content: '', timestamp: 2, ...more }) as Message;
+
+  it('gives one reply the same key while it loads, thinks, uses a tool, streams and is saved', () => {
+    const call = row('call', { role: 'assistant', toolCalls: [{ id: 't1', name: 'calculator', arguments: '{}' }] });
+    const result = row('result', { role: 'tool', content: '4', toolCallId: 't1', toolName: 'calculator' });
+    const saved = row('saved', { role: 'assistant', content: 'It is 4.' });
+    const keys = [
+      lastKey(msgs, { isModelLoading: true, isGeneratingForThisConversation: true }),
+      lastKey(msgs, { ...live, isThinking: true }),
+      lastKey([...msgs, call], live),
+      lastKey([...msgs, call, result], live),
+      lastKey([...msgs, call, result], { ...live, hasStreamingText: true }),
+      lastKey([...msgs, call, result, saved], {}),
+    ];
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it('gives every row of a chat its own key, with a notice and two replies under one question', () => {
+    const rows = [
+      row('greeting', { role: 'assistant', content: 'Hello' }),
+      row('q1', { role: 'user', content: 'a' }),
+      row('notice', { role: 'assistant', content: 'Summarized', isSystemInfo: true }),
+      row('a1', { role: 'assistant', content: 'b' }),
+      row('a1b', { role: 'assistant', content: 'c' }),
+      row('q2', { role: 'user', content: 'd' }),
+      row('a2', { role: 'assistant', content: 'e' }),
+    ];
+    expect(new Set(rows.map((item, index) => chatRowKey(rows, item, index))).size).toBe(rows.length);
   });
 });

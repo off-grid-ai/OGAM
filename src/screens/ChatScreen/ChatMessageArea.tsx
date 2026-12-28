@@ -1,5 +1,5 @@
 import { useTextModelReadiness } from '../../hooks/useTextModelReadiness';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   FlatList,
@@ -27,7 +27,8 @@ import type { QueueActions } from '../../components/ChatInput/Toolbar';
 import { RestyleSheet } from '../../components/MediaStyles/RestyleSheet';
 import { EmptyChat, ImageProgressIndicator, starterMode } from './ChatScreenComponents';
 import { retryArrivingChatModel } from '../../services/arrivingChatModel';
-import type { ImageModeState } from '../../types';
+import type { ImageModeState, Message } from '../../types';
+import { chatRowKey } from './types';
 import { getPlaceholderText, useChatScreen } from './useChatScreen';
 import { createStyles } from './styles';
 import { useTheme } from '../../theme';
@@ -235,6 +236,12 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     };
   }, [chat.activeConversationId]);
   const interfaceMode = useUiModeStore(s => s.interfaceMode);
+  // Voice mode draws a live reply and a finished one as different players, so each keeps its own row.
+  const rowKey = useCallback(
+    (item: Message, index: number) =>
+      interfaceMode === 'audio' ? item.id : chatRowKey(chat.displayMessages, item, index),
+    [chat.displayMessages, interfaceMode],
+  );
   const tabNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   // The chat cannot answer: no model, or the computer it ran on is asleep. Said above the field.
   const textReadiness = useTextModelReadiness();
@@ -399,7 +406,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           // content-size pin below brings it to the end instead.
           onScrollToIndexFailed={ignoreScrollToIndexFailure}
           renderItem={renderItem}
-          keyExtractor={item => item.id}
+          keyExtractor={rowKey}
           extraData={interfaceMode}
           ListFooterComponent={
             <>
