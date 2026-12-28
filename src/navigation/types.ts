@@ -27,7 +27,8 @@ export type RootStackParamList = {
     page?: number;
   };
   // Former SettingsStack
-  ModelSettings: undefined;
+  /** `tab`: open on one tab (the Models screen's voice and transcription tabs open 'voice'). */
+  ModelSettings: { tab?: 'general' | 'text' | 'image' | 'voice' } | undefined;
   RemoteServers: undefined;
   /** `needsKey`: the scan found Off Grid AI Desktop, and it asks for an API key. */
   RemoteServerEditor: { serverId?: string; needsKey?: boolean; preset?: 'boost' } | undefined;
