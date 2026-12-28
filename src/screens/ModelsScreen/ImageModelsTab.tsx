@@ -92,8 +92,9 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
   const variantSuffix = model.variant ? ` \u00B7 ${getVariantLabel(model.variant)}` : '';
   // Where sd.cpp can only use the CPU, say how long an image takes, so nobody starts a long render
   // by surprise (measured: services/sdCppPlacement).
+  const drawn = standardImageModelDefaults(model.displayName);
   const cpuTime = model.backend === 'sd' && imageRec?.sdCppOnCpu
-    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, standardImageModelDefaults(model.displayName).defaultSteps)} min per image on this phone`
+    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, drawn.defaultSteps, drawn.defaultCfg)} min per image on this phone`
     : '';
   return (
     <View>
