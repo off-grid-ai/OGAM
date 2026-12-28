@@ -1,0 +1,33 @@
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -8957,8 +8957,27 @@ static std::vector<ggml_backend_device> ggml_opencl_probe_devices(ggml_backend_r
+     cl_context            shared_context;
+     cl_context_properties properties[] = { (intptr_t) CL_CONTEXT_PLATFORM, (intptr_t) default_device->platform->id, 0 };
+ 
+-    CL_CHECK(
+-        (shared_context = clCreateContext(properties, device_ids.size(), device_ids.data(), NULL, NULL, &err), err));
++    // The phone's own screens draw on this GPU too. At equal priority a long run of kernels keeps them waiting:
++    // on a OnePlus Nord 5 (Adreno 735) Android restarted its system UI 35 times in 11 minutes of one video clip.
++    // Where the driver has cl_qcom_priority_hint, ask for low priority, so the screens go first.
++    const cl_context_properties context_priority_hint_qcom = 0x40C9; // CL_CONTEXT_PRIORITY_HINT_QCOM (cl_ext_qcom.h)
++    const cl_context_properties priority_hint_low_qcom     = 0x40CC; // CL_PRIORITY_HINT_LOW_QCOM
++    size_t extensions_size = 0;
++    clGetDeviceInfo(default_device->id, CL_DEVICE_EXTENSIONS, 0, NULL, &extensions_size);
++    std::string extensions(extensions_size, '\0');
++    clGetDeviceInfo(default_device->id, CL_DEVICE_EXTENSIONS, extensions_size, &extensions[0], NULL);
++
++    shared_context = NULL;
++    if (extensions.find("cl_qcom_priority_hint") != std::string::npos) {
++        cl_context_properties low_priority[] = { (intptr_t) CL_CONTEXT_PLATFORM, (intptr_t) default_device->platform->id,
++                                                 context_priority_hint_qcom, priority_hint_low_qcom, 0 };
++        shared_context = clCreateContext(low_priority, device_ids.size(), device_ids.data(), NULL, NULL, &err);
++    }
++    GGML_LOG_INFO("ggml_opencl: GPU priority: %s\n", shared_context ? "low, the screen goes first" : "the driver's default");
++    if (!shared_context) {
++        CL_CHECK(
++            (shared_context = clCreateContext(properties, device_ids.size(), device_ids.data(), NULL, NULL, &err), err));
++    }
+ 
+     for (auto dev = candidate_devices, dev_end = candidate_devices + n_candidate_devices; dev != dev_end; dev++) {
+         GGML_LOG_INFO("\nggml_opencl: device: '%s (%s)'\n", dev->name, dev->version);
