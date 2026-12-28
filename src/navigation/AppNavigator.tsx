@@ -5,7 +5,7 @@ import { OnboardingGuideScreen } from '../screens/OnboardingPicks/OnboardingGuid
 import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Easing, View, StyleSheet } from 'react-native';
+import { Easing, Text, View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useSharedValue,
@@ -128,7 +128,13 @@ const TAB_FADE = {
 
 const mainTabsStyles = StyleSheet.create({
   container: { flex: 1 },
+  label: { ...TYPOGRAPHY.captionSmall, fontWeight: '500', textAlign: 'center' },
 });
+
+/** A tab's name. Six share the width, and a long one ("Einstellungen", "Configurações") gets smaller instead of losing its end. */
+const TabLabel = ({ color, children }: { color: string; children: string }) => (
+  <Text style={[mainTabsStyles.label, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{children}</Text>
+);
 
 /** On an iPad or a DeX window the tabs become a rail down the left edge. 88 cut "Projects" and "Settings" on a Pixel 9 Pro Fold. */
 const RAIL_WIDTH = 96;
@@ -184,16 +190,13 @@ const MainTabs: React.FC = () => {
           tabBarIcon: ({ focused }) => (
             <TabBarIcon name={route.name} focused={focused} />
           ),
-          tabBarLabelStyle: {
-            ...TYPOGRAPHY.captionSmall,
-            fontWeight: '500' as const,
-          },
+          tabBarLabel: TabLabel,
         })}
       >
         <Tab.Screen
           name="HomeTab"
           component={HomeScreen}
-          options={{ tabBarLabel: t('Home'), tabBarButtonTestID: 'home-tab' }}
+          options={{ title: t('Home'), tabBarButtonTestID: 'home-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
@@ -201,7 +204,7 @@ const MainTabs: React.FC = () => {
         <Tab.Screen
           name="ChatsTab"
           component={ChatsTabScreen}
-          options={{ tabBarLabel: t('Chats'), tabBarButtonTestID: 'chats-tab' }}
+          options={{ title: t('Chats'), tabBarButtonTestID: 'chats-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
@@ -209,7 +212,7 @@ const MainTabs: React.FC = () => {
         <Tab.Screen
           name="ProjectsTab"
           component={ProjectsScreen}
-          options={{ tabBarLabel: t('Projects'), tabBarButtonTestID: 'projects-tab' }}
+          options={{ title: t('Projects'), tabBarButtonTestID: 'projects-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
@@ -217,7 +220,7 @@ const MainTabs: React.FC = () => {
         <Tab.Screen
           name="ModelsTab"
           component={ModelsScreen}
-          options={{ tabBarLabel: t('Models'), tabBarButtonTestID: 'models-tab' }}
+          options={{ title: t('Models'), tabBarButtonTestID: 'models-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
@@ -225,7 +228,7 @@ const MainTabs: React.FC = () => {
         <Tab.Screen
           name="ProTab"
           component={ProTabScreen}
-          options={{ tabBarLabel: t('Pro'), tabBarButtonTestID: 'pro-tab' }}
+          options={{ title: t('Pro'), tabBarButtonTestID: 'pro-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
@@ -233,7 +236,7 @@ const MainTabs: React.FC = () => {
         <Tab.Screen
           name="SettingsTab"
           component={SettingsScreen}
-          options={{ tabBarLabel: t('Settings'), tabBarButtonTestID: 'settings-tab' }}
+          options={{ title: t('Settings'), tabBarButtonTestID: 'settings-tab' }}
           listeners={() => ({
             tabPress: () => { triggerHaptic('selection'); },
           })}
