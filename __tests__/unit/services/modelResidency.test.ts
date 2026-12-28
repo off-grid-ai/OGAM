@@ -1305,8 +1305,8 @@ describe('an Android video clip unloads the other models (OnePlus Nord 5, 28 Dec
 
   // 17 frames of Wan 2.2 Turbo need 5126 MB. With the chat model loaded the phone counted 5094 and refused;
   // with it gone the phone had 5674 MB free. A tap on "Free memory & retry" then worked.
-  async function nord5NearMiss(freeAfterUnloadMB: number) {
-    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: 3894 * 1048576 } });
+  async function nord5NearMiss(freeAfterUnloadMB: number, freeMB = 3894) {
+    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: freeMB * 1048576 } });
     const { modelResidencyManager: manager } = require('../../../src/services/modelResidency');
     const { hardwareService: hardware } = require('../../../src/services/hardware');
     await hardware.getDeviceInfo();
@@ -1323,6 +1323,13 @@ describe('an Android video clip unloads the other models (OnePlus Nord 5, 28 Dec
 
   it('starts a clip that is a few MB short once the chat model is really gone', async () => {
     const { manager, unloaded } = await nord5NearMiss(5674);
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded).toEqual(['text']);
+  });
+
+  // "Try again" 15 seconds after Stop: the stopped clip had not given all its memory back (28 Dec 2026).
+  it('starts a clip again right after a stopped one, 525 MB short at first', async () => {
+    const { manager, unloaded } = await nord5NearMiss(5518, 3401);
     expect((await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true })).fits).toBe(true);
     expect(unloaded).toEqual(['text']);
   });

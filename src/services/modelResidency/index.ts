@@ -47,7 +47,7 @@ import {
 const FREED_MEMORY_WAIT_MS = 5000;
 const FREED_MEMORY_POLL_MS = 250;
 /** How far short a model that unloads the others may be before the unload is not worth trying. */
-const NEAR_MISS_MB = 512;
+const NEAR_MISS_MB = 1024;
 
 class ModelResidencyManager {
   private readonly residents = new Map<string, RegisteredResident>();
