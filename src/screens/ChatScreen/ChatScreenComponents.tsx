@@ -20,6 +20,7 @@ import { createStyles } from './styles';
 import { SPACING } from '../../constants';
 import { useTheme } from '../../theme';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
+import { t } from '@offgrid/i18n';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
 import { UNCHECKED_PREVIEW_BLUR_RADIUS } from '../../services/contentSafety';
@@ -201,11 +202,11 @@ export const ChatHeader: React.FC<{
 
 /** What an empty chat says while its first model downloads. */
 function arrivingHint(model: ArrivingChatModel): string {
-  if (model.failed) return `${model.name} stopped downloading.`;
+  if (model.failed) return t('{0} stopped downloading.', model.name);
   const percent = Math.round(model.progress * 100);
   return model.paused
-    ? `${model.name} is paused at ${percent}%. Ask now. It answers once the download finishes.`
-    : `${model.name} is downloading: ${percent}%. Ask now. It answers when it is ready.`;
+    ? t('{0} is paused at {1}%. Ask now. It answers once the download finishes.', model.name, percent)
+    : t('{0} is downloading: {1}%. Ask now. It answers when it is ready.', model.name, percent);
 }
 
 export const EmptyChat: React.FC<{
@@ -242,7 +243,7 @@ export const EmptyChat: React.FC<{
         {starters.hint ?? (arriving && mode === 'chat'
           ? arrivingHint(arriving)
           : activeModelName || activeModel?.name
-            ? `Ask anything. ${activeModelName || activeModel?.name} answers.`
+            ? t('Ask anything. {0} answers.', activeModelName || activeModel?.name)
             : 'Ask anything.')}
       </Text>
     </AnimatedEntry>
