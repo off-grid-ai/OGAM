@@ -41,7 +41,7 @@ describe('happy — image generation shows the correct backend label (heavy entr
     await h.rtl.waitFor(() => { expect(h.boundary.diffusion.calls.generateImage.length).toBe(1); });
     // ...and the user sees the correct backend label in the message details.
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('generation-details-toggle')));
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText(new RegExp(cfg.expected.replace(/[()]/g, '\\$&'), 'i'))).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(cfg.expected, { exact: false })).not.toBeNull(); });
   });
 
   // The Nord 5 said "Optimizing GPU for your device (a few minutes, one-time)..." over a picture its NPU drew.

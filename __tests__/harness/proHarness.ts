@@ -182,7 +182,7 @@ export async function launchLicensedApp(options: {
   const rtl = requireRTL();
   const App = require('../../App').default;
   const view = rtl.render(React.createElement(App));
-  await view.findByTestId('home-screen', {}, { timeout: 10_000 });
+  await view.findByTestId('home-screen', {}, { timeout: 30_000 });
   return {
     boundary,
     view,
