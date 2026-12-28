@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { CATALOG, isVideoWeightAvailableOn, videoArchitecture, videoModelDefaults, videoPackError, videoTakesStartImage, type ModelEntry } from '@offgrid/models';
+import { CATALOG, isVideoWeightAvailableOn, videoArchitecture, videoModelDefaults, videoPackError, videoPackForPhone, videoTakesStartImage, type ModelEntry } from '@offgrid/models';
 
 /** Light and Turbo builds: offered on 11 GB+ phones, below the packs' desktop minimum. */
 const LIGHT_BUILDS_ON_11GB = new Set([
@@ -23,7 +23,7 @@ export function completeVideoPacks(os: string = Platform.OS): ModelEntry[] {
     // iOS holds Wan 2.2 only as Turbo: the 20-step builds with the full decoder did not fit there.
     !(os === 'ios' && /wan2[._]2/i.test(model.id) && !/turbo/i.test(model.id)) &&
     model.files.every(file => !!file.sizeBytes),
-  );
+  ).map(videoPackForPhone);
 }
 
 /**

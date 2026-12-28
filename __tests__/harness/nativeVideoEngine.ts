@@ -66,6 +66,24 @@ interface EngineCore {
 const cores = new WeakMap<NativeVideoEngine, EngineCore>();
 
 /**
+ * The disk holds no real bytes, so a video pack file that arrived whole reports its published checksum, as the
+ * real file does. Any other file is hashed as it is.
+ */
+function publishedChecksums(boundary: NativeBoundary): void {
+  const disk = boundary.fs?.module;
+  if (!disk) return;
+  const hashOf = disk.hash.getMockImplementation()!;
+  disk.hash.mockImplementation(async (path: string, algorithm: string) => {
+    const { CATALOG, videoPackForPhone } = require('@offgrid/models') as typeof import('@offgrid/models');
+    const size = Number((await disk.stat(path)).size);
+    const whole = CATALOG.filter(model => model.kind === 'video')
+      .flatMap(model => [...model.files, ...videoPackForPhone(model).files])
+      .find(file => path.endsWith(`/${file.name}`) && file.sizeBytes === size);
+    return whole?.sha256 ?? hashOf(path, algorithm);
+  });
+}
+
+/**
  * Install both modules. Call from launchApp's `beforeApp`, before anything requires Pro.
  *
  * `carryOver`: the app's JS was started again while the native side kept running (Android keeps the
@@ -73,6 +91,7 @@ const cores = new WeakMap<NativeVideoEngine, EngineCore>();
  * context is gone, so the old promise is never settled, and the new launch finds the job by status.
  */
 export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: NativeVideoEngine): NativeVideoEngine {
+  publishedChecksums(boundary);
   const RN = require('react-native');
   const previous = carryOver ? cores.get(carryOver) : undefined;
   const core: EngineCore = previous ?? {
