@@ -51,7 +51,9 @@ let lastId = 0;
 const waiting = new Map();
 socket.onmessage = event => {
   const message = JSON.parse(event.data);
-  waiting.get(message.id)?.(message.result);
+  const resolve = waiting.get(message.id);
+  waiting.delete(message.id);
+  if (typeof resolve === 'function') resolve(message.result);
 };
 const send = (method, params = {}) => new Promise(resolve => {
   waiting.set(++lastId, resolve);

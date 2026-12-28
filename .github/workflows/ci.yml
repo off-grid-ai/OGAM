@@ -86,6 +86,8 @@ jobs:
     # Jest has no layout engine. This opens Home in the runner image's Chrome at foldable, tablet and
     # phone sizes, and fails when anything sticks out of what holds it.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -440,6 +442,7 @@ jobs:
     needs: [gates, layout, jest, coverage, android, ios, changes, video-android, video-ios]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Every job passed
         env:
