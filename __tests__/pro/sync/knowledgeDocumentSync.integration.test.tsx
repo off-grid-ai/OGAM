@@ -94,6 +94,7 @@ describe('Pro mobile knowledge document sync journey', () => {
       createKnowledgeDocumentTransferMetadata,
     } = require('@offgrid/sync');
     const { AppNavigator } = require('../../../src/navigation/AppNavigator');
+    const { ChoiceSheetHost } = require('../../../src/components/ChoiceSheet');
     const { SyncScreen } = require('../../../pro/ui/SyncScreen');
     const { SyncHomeCard } = require('../../../pro/ui/SyncHomeCard');
     const { registerScreen, _clearScreensForTesting } = require('../../../src/navigation/screenRegistry');
@@ -146,6 +147,7 @@ describe('Pro mobile knowledge document sync journey', () => {
           NavigationContainer,
           null,
           React.createElement(AppNavigator),
+          React.createElement(ChoiceSheetHost),
         ),
       );
 
@@ -479,16 +481,10 @@ describe('Pro mobile knowledge document sync journey', () => {
         },
       ]);
       // The Files screen's add asks A file or Paste text; A file opens the picker.
-      const { Alert } = require('react-native');
-      const ask = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
       rtl.fireEvent.press(view.getByLabelText('Add files'));
-      const [title, , buttons] = ask.mock.calls[0] as [string, unknown, { text: string; onPress?: () => void }[]];
-      ask.mockRestore();
-      expect(title).toBe('Add to Files');
-      expect(buttons.map(button => button.text)).toEqual(['A file', 'Paste text', 'Cancel']);
-      await rtl.act(async () => {
-        buttons.find(button => button.text === 'A file')!.onPress!();
-      });
+      await view.findByText('Add to Files');
+      expect(view.getByText('Paste text')).toBeTruthy();
+      await rtl.act(async () => { rtl.fireEvent.press(view!.getByText('A file')); });
       await rtl.waitFor(
         () => {
           expect(view!.queryByText('phone-notes.txt')).not.toBeNull();

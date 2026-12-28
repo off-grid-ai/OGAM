@@ -26,15 +26,10 @@ const REPLY = 'Keep the passport drawer locked when guests visit.';
 
 let app: AnalyticsApp | undefined;
 
-/** The person picks Slack in the "Talk to us" dialog (the app's react-native instance, after launch). */
-function pickSlack(): void {
-  jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(((
-    _title: string,
-    _message?: string,
-    buttons?: Array<{ text?: string; onPress?: () => void }>,
-  ) => {
-    buttons?.find(b => b.text === 'Join our Slack')?.onPress?.();
-  }) as never);
+/** The person sends the log and picks Slack in the "Talk to us" sheet. */
+async function sendToSlack({ view, rtl }: AnalyticsApp, send: Parameters<AnalyticsApp['rtl']['fireEvent']['press']>[0]) {
+  rtl.fireEvent.press(send);
+  rtl.fireEvent.press(await view.findByTestId('choice-slack'));
 }
 
 afterEach(async () => {
@@ -68,8 +63,7 @@ it('the shared debug log holds the chat trace but none of the prompt or reply', 
   expect(view.queryByText(/passport/)).toBeNull();
 
   expect(shared).toHaveLength(0);
-  pickSlack();
-  rtl.fireEvent.press(send);
+  await sendToSlack(app, send);
   await rtl.waitFor(() => expect(shared).toHaveLength(1));
 
   const message = shared[0].message ?? '';
@@ -95,8 +89,7 @@ it('on iOS the log goes as an attached file, and closing the viewer sends nothin
   expect(shared).toHaveLength(0);
 
   rtl.fireEvent.press(view.getByTestId('settings-report-problem'));
-  pickSlack();
-  rtl.fireEvent.press(await view.findByTestId('debug-logs-send-report'));
+  await sendToSlack(app, await view.findByTestId('debug-logs-send-report'));
   await rtl.waitFor(() => expect(shared).toHaveLength(1));
   expect(shared[0].url).toMatch(/^file:\/\/.*offgrid-debug\.log$/);
   expect(shared[0].message).toContain('For the Off Grid AI Slack');
@@ -118,8 +111,7 @@ it('an unreadable log still opens the share sheet with the support address', asy
   await passOnboarding(app, false);
   await openSettings(app);
   rtl.fireEvent.press(view.getByTestId('settings-report-problem'));
-  pickSlack();
-  rtl.fireEvent.press(await view.findByTestId('debug-logs-send-report'));
+  await sendToSlack(app, await view.findByTestId('debug-logs-send-report'));
   await rtl.waitFor(() => expect(shared).toHaveLength(1));
   expect(shared[0].url).toBeUndefined();
   expect(shared[0].message).toContain('For the Off Grid AI Slack');
@@ -137,8 +129,7 @@ it('with no log on disk yet, the share sheet still gets the support address', as
   await passOnboarding(app, false);
   await openSettings(app);
   rtl.fireEvent.press(view.getByTestId('settings-report-problem'));
-  pickSlack();
-  rtl.fireEvent.press(await view.findByTestId('debug-logs-send-report'));
+  await sendToSlack(app, await view.findByTestId('debug-logs-send-report'));
   await rtl.waitFor(() => expect(shared).toHaveLength(1));
   expect(shared[0].message).toContain('For the Off Grid AI Slack');
   expect(shared[0].message).not.toContain('---');

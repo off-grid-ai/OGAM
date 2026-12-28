@@ -1,13 +1,28 @@
-import { Alert, Clipboard, Linking } from 'react-native';
+import React from 'react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Alert, Clipboard, Linking, Modal } from 'react-native';
+import { ChoiceSheetHost } from '../../../src/components/ChoiceSheet';
 import { contactSupport, openSupportSlack, SUPPORT_EMAIL } from '../../../src/utils/support';
 import { SLACK_INVITE_URL } from '../../../src/utils/sharePrompt';
 
-/** The person's tap in an OS dialog: press the button with this label. */
-function pick(label: string) {
-  return jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
-    buttons?.find(b => b.text === label || b.text === 'Open Slack')?.onPress?.();
-  });
+/** Ask, then answer the "Talk to us" sheet the way a person does: tap a row, or tap outside it. */
+async function contactAnd(tap: 'Join our Slack' | 'Email us' | 'outside', message: Parameters<typeof contactSupport>[0]) {
+  const view = render(<ChoiceSheetHost />);
+  let sent!: Promise<void>;
+  act(() => { sent = contactSupport(message); });
+  expect(view.getByText('Talk to us')).toBeTruthy();
+  expect(view.queryByText('Cancel')).toBeNull();
+  if (tap === 'outside') fireEvent(view.UNSAFE_getByType(Modal), 'requestClose');
+  else fireEvent.press(view.getByText(tap));
+  await act(async () => { await sent; });
+  await waitFor(() => expect(view.queryByText('Talk to us')).toBeNull());
 }
+
+/** Slack's one-button "Your details are copied" note. */
+const openSlackFromNote = () =>
+  jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+    buttons?.find(b => b.text === 'Open Slack')?.onPress?.();
+  });
 
 describe('support', () => {
   afterEach(() => {
@@ -17,31 +32,26 @@ describe('support', () => {
   it('offers Slack and email, and Slack opens our invite with the details copied', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
     const copy = jest.spyOn(Clipboard, 'setString').mockImplementation(() => undefined);
-    const alert = pick('Join our Slack');
+    openSlackFromNote();
 
-    await contactSupport({ subject: 'S', intro: 'Hi', details: 'Off Grid AI v1.2.3' });
+    await contactAnd('Join our Slack', { subject: 'S', intro: 'Hi', details: 'Off Grid AI v1.2.3' });
 
-    expect(alert.mock.calls[0]?.[2]?.map(b => b.text)).toEqual(['Join our Slack', 'Email us', 'Cancel']);
     expect(copy).toHaveBeenCalledWith('Off Grid AI v1.2.3');
     expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
   });
 
   it('email opens a mail to support with the subject, the message and the details', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    pick('Email us');
-
-    await contactSupport({ subject: '[Idea] X', intro: 'Hi', details: 'RAM: 8 GB' });
+    await contactAnd('Email us', { subject: '[Idea] X', intro: 'Hi', details: 'RAM: 8 GB' });
 
     const url = openURL.mock.calls[0]?.[0] ?? '';
     expect(url).toContain(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('[Idea] X')}`);
     expect(decodeURIComponent(url)).toContain('RAM: 8 GB');
   });
 
-  it('cancel does nothing', async () => {
+  it('closing the sheet does nothing', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    pick('Cancel');
-
-    await contactSupport({ subject: 'S', intro: 'Hi' });
+    await contactAnd('outside', { subject: 'S', intro: 'Hi' });
 
     expect(openURL).not.toHaveBeenCalled();
   });

@@ -13,6 +13,7 @@ import {
   SafeAreaView,
   Modal,
 } from 'react-native';
+import { ChoiceSheetHost } from '../ChoiceSheet';
 import { TouchableOpacity } from '../Touchable';
 import { LIST_CLIPPING_PROPS } from '../../constants/listClipping';
 import Icon from 'react-native-vector-icons/Feather';
@@ -191,6 +192,7 @@ export const DebugLogsScreen: React.FC<DebugLogsScreenProps> = ({ visible, onClo
             inverted
           />
         )}
+        {onSend ? <ChoiceSheetHost /> : null}
       </SafeAreaView>
     </Modal>
   );

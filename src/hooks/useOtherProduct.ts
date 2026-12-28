@@ -7,7 +7,7 @@
  * in a browser on a computer, which the phone cannot see, so the tap offers both stores.
  */
 import { useCallback } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { t } from '@offgrid/i18n';
@@ -15,6 +15,7 @@ import { extensionStores, productAction, type OtherProduct } from '@offgrid/feat
 import type { RootStackParamList } from '../navigation/types';
 import { useRemoteServerStore } from '../stores';
 import { pairedComputer } from '../services/pairedComputerSearch';
+import { chooseFromSheet } from '../utils/chooseFromSheet';
 import { withUtm } from '../utils/utm';
 
 export interface OtherProductLink {
@@ -44,11 +45,14 @@ export function useOtherProduct(
           label: t(action.label),
           icon: 'external-link',
           external: true,
-          onPress: () =>
-            Alert.alert(t(action.label), t('It installs in the browser on your computer. Pick the store for that browser.'), [
-              ...extensionStores().map(store => ({ text: t(store.name), onPress: () => open(store.url) })),
-              { text: t('Cancel'), style: 'cancel' as const },
-            ]),
+          onPress: () => {
+            chooseFromSheet({
+              sheet: 'extension-stores',
+              title: t(action.label),
+              note: t('It installs in the browser on your computer. Pick the store for that browser.'),
+              choices: extensionStores().map(store => ({ id: store.url, label: t(store.name), icon: 'external-link' })),
+            }).then(url => { if (url) open(url); }, () => undefined);
+          },
         };
       }
       const action = productAction({ product, have: hasDesktop });

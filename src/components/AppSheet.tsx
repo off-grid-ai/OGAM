@@ -71,12 +71,14 @@ function createSheetPanResponder({
   backdropOpacity,
   setModalVisible,
   onCloseRef,
+  onClosedRef,
   dismissibleRef,
 }: {
   translateY: Animated.Value;
   backdropOpacity: Animated.Value;
   setModalVisible: (v: boolean) => void;
   onCloseRef: React.MutableRefObject<() => void>;
+  onClosedRef: React.MutableRefObject<(() => void) | undefined>;
   dismissibleRef: React.MutableRefObject<boolean>;
 }) {
   return PanResponder.create({
@@ -113,6 +115,7 @@ function createSheetPanResponder({
         ]).start(() => {
           setModalVisible(false);
           onCloseRef.current();
+          onClosedRef.current?.();
         });
       } else {
         Animated.spring(translateY, {
@@ -391,6 +394,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       backdropOpacity,
       setModalVisible,
       onCloseRef,
+      onClosedRef,
       dismissibleRef,
     }),
   ).current;

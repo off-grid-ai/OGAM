@@ -1,4 +1,5 @@
 import { Alert, Clipboard, Linking } from 'react-native';
+import { chooseFromSheet } from './chooseFromSheet';
 import { SLACK_INVITE_URL } from './sharePrompt';
 
 /**
@@ -11,17 +12,14 @@ export type SupportChannel = 'slack' | 'email';
 
 /** Ask Slack or email. Resolves null when the person dismisses the choice. */
 export function chooseSupportChannel(): Promise<SupportChannel | null> {
-  return new Promise(resolve => {
-    Alert.alert(
-      'Talk to us',
-      'Join our Slack to chat with the team and other people using Off Grid AI, or send us an email.',
-      [
-        { text: 'Join our Slack', onPress: () => resolve('slack') },
-        { text: 'Email us', onPress: () => resolve('email') },
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(null) },
-    );
+  return chooseFromSheet<SupportChannel>({
+    sheet: 'talk-to-us',
+    title: 'Talk to us',
+    note: 'Chat with the team and other people using Off Grid AI, or write to us.',
+    choices: [
+      { id: 'slack', label: 'Join our Slack', icon: 'slack' },
+      { id: 'email', label: 'Email us', icon: 'mail' },
+    ],
   });
 }
 

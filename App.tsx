@@ -70,6 +70,7 @@ import { startEnginePacks } from './src/services/enginePacks';
 import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
 import { AppUpdateSheet } from './src/components/AppUpdateSheet';
+import { ChoiceSheetHost } from './src/components/ChoiceSheet';
 
 import { SPACING, TYPOGRAPHY } from './src/constants';
 LogBox.ignoreAllLogs(); // Suppress all logs
@@ -592,6 +593,7 @@ function App() {
         </NavigationContainer>
         <AnalyticsConsentPrompt />
         <AppUpdateSheet />
+        <ChoiceSheetHost />
         <ShareCardHost />
         </React.Fragment>
         {__DEV__ && showSyncStatusBar ? <DevSyncStrip /> : null}
