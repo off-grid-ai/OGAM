@@ -37,18 +37,23 @@ import { benchLiteRT, measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_T
  * @offgrid/models (planMobileFastestSettings); this is the IO around them.
  */
 
-/** The whole benchmark stops after this long; a backend not reached by then has no result. */
-const BENCHMARK_BUDGET_MS = 60_000;
+/**
+ * Each chip gets this long, loading included. The first GPU load compiles the engine's kernels (48 s on a Nord 5),
+ * and a Tensor NPU load maps a 1-3 GB file (about a minute on a Pixel 8). One minute shared by every chip left the
+ * GPU no time to answer, and the app then said it had stopped (28 Dec 2026).
+ */
+const CHIP_BUDGET_MS = 180_000;
 /** A short prompt read and a short generation: enough to rank backends, cheap enough to repeat. */
 const BENCH_PROMPT_TOKENS = 64;
 const BENCH_GENERATED_TOKENS = 16;
 /** Room for BENCH_QUESTION, a page of about 450 tokens. */
 const BENCH_CONTEXT = 1024;
 
-async function readMobileDevice(): Promise<MobileDevice> {
+/** `model`: some NPUs are only offered for the models checked on them, so the answer depends on it. */
+async function readMobileDevice(model?: string): Promise<MobileDevice> {
   const [info, acceleration] = await Promise.all([
     hardwareService.getDeviceInfo(),
-    hardwareService.getAccelerationCapability(),
+    hardwareService.getAccelerationCapability(model),
   ]);
   return {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
@@ -135,24 +140,21 @@ async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promi
 }
 
 /**
- * Measure each backend the device class may run, within the budget. The text model is unloaded
+ * Measure each backend the device class may run, each within its own budget. The text model is unloaded
  * first and the measuring runs under the residency lock, so no other load can overlap it.
  */
 async function benchmarkBackends(
   modelPath: string,
   backends: readonly MobileBackend[],
   signal?: AbortSignal,
-  budgetMs: number = BENCHMARK_BUDGET_MS,
 ): Promise<BackendBenchResult[]> {
   await activeModelService.unloadTextModel(true);
   return modelResidencyManager.runExclusive('benchmark:backends', async () => {
     const fileType = await readModelFileType(modelPath);
-    const deadline = Date.now() + budgetMs;
     const results: BackendBenchResult[] = [];
     for (const backend of backends) {
-      const remaining = deadline - Date.now();
-      if (signal?.aborted || remaining <= 0) break;
-      const result = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, remaining, signal));
+      if (signal?.aborted) break;
+      const result = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
       const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, read ${result.readTokensPerSecond?.toFixed(0) ?? '?'} tok/s, answered ${JSON.stringify(result.answer)}`;
       logger.log(`[SPEED] ${backend}: ${measured}`);
       results.push(result);
@@ -171,8 +173,6 @@ export interface FastestSettingsOutcome {
   detail?: string;
 }
 
-/** A Tensor NPU load maps a 1-3 GB file (about a minute on a Pixel 8), then three replies; the CPU leg the same. */
-const TENSOR_LEG_BUDGET_MS = 180_000;
 /** READ_PROMPT (about 1,000 tokens) and its short answer, or the bench question, with room to spare. */
 const TENSOR_TWIN_CONTEXT = 2048;
 
@@ -236,7 +236,7 @@ async function applyTensorNpuFastest(model: DownloadedModel, signal?: AbortSigna
     measureTensorNpu(
       model,
       useAppStore.getState().downloadedModels,
-      async twin => benchGgufTwin(twin.filePath, await readModelFileType(twin.filePath), TENSOR_LEG_BUDGET_MS, signal),
+      async twin => benchGgufTwin(twin.filePath, await readModelFileType(twin.filePath), CHIP_BUDGET_MS, signal),
       signal,
     ));
   if (signal?.aborted) return { backend, applied: false, placements: [] };
@@ -285,7 +285,7 @@ async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBacke
   if (!twin) return null;
   await activeModelService.unloadTextModel(true);
   const legs = await modelResidencyManager.runExclusive('benchmark:litert-gpu', async () => {
-    const gguf = await benchGgufTwin(model.filePath, await readModelFileType(model.filePath), TENSOR_LEG_BUDGET_MS, signal, benched);
+    const gguf = await benchGgufTwin(model.filePath, await readModelFileType(model.filePath), CHIP_BUDGET_MS, signal, benched);
     const gpu = signal?.aborted ? null : await benchLiteRT(twin, 'gpu', signal);
     return { gguf, gpu };
   });
@@ -319,7 +319,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const active = downloadedModels.find(model => model.id === activeModelId);
   if (active?.engine === 'litert' && liteRtNpuSocOf(active.fileName) !== null) return applyTensorNpuFastest(active, opts.signal);
-  const device = await readMobileDevice();
+  const device = await readMobileDevice(active?.id);
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
   if (opts.modelPath && active && row.benchBackends.length > 1) {

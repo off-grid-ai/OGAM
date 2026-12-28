@@ -66,7 +66,7 @@ export const FastestSettingsButton: React.FC = () => {
         <Text style={styles.desc}>
           {tensorBuild
             ? 'Measures the NPU against the CPU with this model in about 2 minutes.'
-            : 'Measures this phone with your model in about a minute. You can still change each setting.'}
+            : 'Measures this phone with your model in a minute or two. You can still change each setting.'}
         </Text>
       </View>
       <View style={styles.buttons}>

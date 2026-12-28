@@ -18,6 +18,8 @@
  *  - A chip that could not be measured is named as that, never as wrong, and can still be chosen.
  *  - A chip that closes the app while it is measured is remembered: after reopening, the app says so and the
  *    next run leaves that chip out and finishes. A newer build of the app measures it again.
+ *  - A chip that is slow to get ready (the first GPU load compiles for most of a minute) is still measured.
+ *  - On a chip whose NPU runs only checked models, a checked model is measured there too.
  *  - Cancel stops the run and changes nothing.
  */
 import { closeApp, setupChatScreen } from '../../harness/chatHarness';
@@ -46,7 +48,7 @@ function npuPhone(launch: Partial<Parameters<typeof setupChatScreen>[0]> = {}) {
     engine: 'llama',
     deferInitialLoad: true,
     deviceHardware: 'qcom',
-    socModel: 'SM8650',
+    socModel: launch.socModel ?? 'SM8650',
     modelFileSizeBytes: 500 * MB,
   });
 }
@@ -179,6 +181,46 @@ describe('Use fastest settings', () => {
     expect(loads.map((p: { n_gpu_layers?: number }) => p.n_gpu_layers)).toEqual([0]);
     expect(h.view!.queryByText(/The GPU answers wrongly with this model, so it runs on the CPU/)).not.toBeNull();
   }, 30000);
+
+  it('chips that take most of a minute to get ready are all measured', async () => {
+    const h = await npuPhone();
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 14, opencl: 24 });
+    const screen = await openModelSettingsAdvanced(h);
+    // Every load takes 40 seconds on the phone's clock.
+    const init = h.boundary.llama!.module.initLlama as jest.Mock;
+    const load = init.getMockImplementation()!;
+    const realNow = Date.now;
+    let ahead = 0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => realNow() + ahead);
+    init.mockImplementation(async (...args: unknown[]) => { ahead += 40_000; return load(...args); });
+    try {
+      await measure(h, screen);
+    } finally {
+      clock.mockRestore();
+      init.mockImplementation(load);
+    }
+
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'opencl']);
+    expect(screen.queryByText('GPU layers')).not.toBeNull();
+  });
+
+  it('a Nord 5 measures its NPU with a model checked there, and picks it when it is fastest', async () => {
+    const checked = 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf';
+    const h = await npuPhone({
+      socModel: 'SM8635',
+      extraModels: [{ id: checked, name: 'LFM3-VL-2B', fileName: 'LFM3-VL-2B-Q4_K_M.gguf', fileSizeBytes: 500 * MB, engine: 'llama' }],
+    });
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 14 });
+    const screen = await openModelSettingsAdvanced(h);
+    // The first model has not been checked on this NPU: the app says so, and does not offer it.
+    await h.rtl.waitFor(() => expect(screen.queryByTestId('backend-npu-not-offered')).not.toBeNull());
+    await h.rtl.act(async () => h.useAppStore.getState().setActiveModelId(checked));
+    await h.rtl.waitFor(() => expect(screen.queryByTestId('backend-htp-button')).not.toBeNull());
+    await measure(h, screen);
+
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'opencl']);
+    expect(screen.queryByText('NPU layers')).not.toBeNull();
+  });
 
   it('a chip that could not be measured is not called wrong, and can still be chosen', async () => {
     const h = await npuPhone();
