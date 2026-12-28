@@ -437,13 +437,13 @@ jobs:
   # One check to require, and the name the single job had: green only when every job above is. The
   # video runtime jobs may be skipped only when the pull request leaves their inputs alone.
   ci:
-    needs: [gates, jest, coverage, android, ios, changes, video-android, video-ios]
+    needs: [gates, layout, jest, coverage, android, ios, changes, video-android, video-ios]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ needs.gates.result }} ${{ needs.jest.result }} ${{ needs.coverage.result }} ${{ needs.changes.result }}
+          RESULTS: ${{ needs.gates.result }} ${{ needs.layout.result }} ${{ needs.jest.result }} ${{ needs.coverage.result }} ${{ needs.changes.result }}
           NATIVE: ${{ needs.changes.outputs.native }}
           NATIVE_RESULTS: ${{ needs.android.result }} ${{ needs.ios.result }}
           VIDEO: ${{ needs.changes.outputs.video }}
