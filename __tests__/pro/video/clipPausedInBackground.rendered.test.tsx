@@ -138,3 +138,26 @@ it('deleting the chat of a paused clip drops the clip and its saved step', async
   expect(engine.generations).toHaveLength(1);
   await rtl.waitFor(async () => expect(await savedStep(boundary)).toBe(false));
 }, 90_000);
+
+it('a paused clip whose app iOS then closed says why it stopped', async () => {
+  const { app: { view, rtl, boundary } } = await clipInFlight();
+  await rtl.act(async () => boundary.emitAppStateChange('background'));
+  await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+
+  // iOS closes the app while it is away; the person opens it again later.
+  view.unmount();
+  app!.endpoint.restore();
+  let engine!: NativeVideoEngine;
+  app = await launchApp({ release: false, relaunch: true, beforeApp: next => {
+    next.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 5.9 * GB });
+    engine = installNativeVideoEngine(next);
+  } });
+  await require('../../harness/proHarness').installPro();
+  // The card is in the clip's own chat.
+  app.rtl.fireEvent.press((await app.view.findAllByText(new RegExp(PROMPT), {}, { timeout: 10_000 }))[0]);
+
+  expect(await app.view.findByText('Clip paused', {}, { timeout: 10_000 })).toBeTruthy();
+  expect(app.view.getByText('Clip paused while the app was in the background.')).toBeTruthy();
+  expect(app.view.queryByText(/app closed before the clip was done/)).toBeNull();
+  expect(engine.generations).toHaveLength(0);
+}, 90_000);
