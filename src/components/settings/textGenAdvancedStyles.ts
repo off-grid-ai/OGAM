@@ -1,5 +1,10 @@
+import { Platform } from 'react-native';
 import type { ThemeColors } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
+
+/** Room above a label's own line, which iPhone needs to keep it from shrinking to 4 points. Android needs none. */
+export const iosLabelMinHeight = (): number | undefined =>
+  Platform.OS === 'ios' ? TYPOGRAPHY.body.lineHeight + 2 : undefined;
 
 /**
  * Shared pill-button styles for the advanced text-generation setting sections.
@@ -55,8 +60,9 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     // As wide as its button. At its own width, iOS shrank "Off" and "On" to 4 points to fit them.
     alignSelf: 'stretch' as const,
     // And a little taller than its line. A row that lands a third of a point short made iOS shrink the label to
-    // 4 points: a smaller font never makes a fixed line height fit.
-    minHeight: TYPOGRAPHY.body.lineHeight + 2,
+    // 4 points: a smaller font never makes a fixed line height fit. iPhone only: on Android the extra height
+    // grew the button and left its label at the top.
+    minHeight: iosLabelMinHeight(),
   },
   buttonTextActive: {
     color: colors.primary,

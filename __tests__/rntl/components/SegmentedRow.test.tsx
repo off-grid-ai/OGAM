@@ -5,7 +5,7 @@
  * The component and the real theme run as they ship; nothing of ours is mocked.
  */
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import { SegmentedRow } from '../../../src/components/settings/segmentedRow';
 
@@ -41,6 +41,18 @@ describe('SegmentedRow', () => {
       // And it is taller than its line: a box a third of a point short drew "Off" at 4 points (iPhone, 28 Dec 2026).
       const { lineHeight, minHeight } = StyleSheet.flatten(text.props.style);
       expect(minHeight).toBeGreaterThanOrEqual(lineHeight + 1);
+    }
+  });
+
+  // The iPhone's extra height grew Android's buttons and left "Manual" and "5s" at the top of them (Nord 5, 28 Dec 2026).
+  it('adds no height above the line on Android, where the label then sits off centre', () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'android' });
+    try {
+      const { getByText } = render(<Row />);
+      expect(StyleSheet.flatten(getByText('Off').props.style).minHeight).toBeUndefined();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
     }
   });
 
