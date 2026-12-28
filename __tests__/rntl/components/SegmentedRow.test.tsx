@@ -38,6 +38,9 @@ describe('SegmentedRow', () => {
       expect(text.props.minimumFontScale).toBe(0.8);
       // It fits the button's width, not its own: iOS shrank "Off" to 4 points against its own width.
       expect(StyleSheet.flatten(text.props.style)).toMatchObject({ textAlign: 'center', alignSelf: 'stretch' });
+      // And it is taller than its line: a box a third of a point short drew "Off" at 4 points (iPhone, 28 Dec 2026).
+      const { lineHeight, minHeight } = StyleSheet.flatten(text.props.style);
+      expect(minHeight).toBeGreaterThanOrEqual(lineHeight + 1);
     }
   });
 

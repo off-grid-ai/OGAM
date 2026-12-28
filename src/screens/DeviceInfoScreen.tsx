@@ -217,6 +217,8 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.text,
     width: 84,
+    // Taller than its line, or iOS can shrink it to 4 points (see textGenAdvancedStyles buttonText).
+    minHeight: TYPOGRAPHY.body.lineHeight + 2,
   },
   // Chosen is the grey fill; the name stays ink (hand test 60: an emerald "Flagship").
   tierNameActive: {

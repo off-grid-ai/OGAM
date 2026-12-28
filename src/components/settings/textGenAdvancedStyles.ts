@@ -54,6 +54,9 @@ export const createTextGenAdvancedStyles = (colors: ThemeColors) => ({
     textAlign: 'center' as const,
     // As wide as its button. At its own width, iOS shrank "Off" and "On" to 4 points to fit them.
     alignSelf: 'stretch' as const,
+    // And a little taller than its line. A row that lands a third of a point short made iOS shrink the label to
+    // 4 points: a smaller font never makes a fixed line height fit.
+    minHeight: TYPOGRAPHY.body.lineHeight + 2,
   },
   buttonTextActive: {
     color: colors.primary,
