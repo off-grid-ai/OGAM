@@ -68,6 +68,8 @@ Pair it with **[Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/rele
 
 Most "local LLM" apps give you a text chatbot and call it a day. Off Grid AI is a **complete offline AI suite** — text generation, image generation, vision AI, voice transcription, tool calling, and document analysis, all running natively on your phone's or Mac's hardware.
 
+It runs on [**OGAI-E**](https://github.com/off-grid-ai/ogai-e), our open-source engine. It picks the best chip your phone has for each job, and every reply tells you where it ran. It's MIT, so you can put the same engine in your own app.
+
 ---
 
 ## What can it do?
@@ -89,7 +91,7 @@ Most "local LLM" apps give you a text chatbot and call it a day. Off Grid AI is 
 
 **Text Generation** — Run Qwen 3, Llama 3.2, Gemma 3, Phi-4, and any GGUF model. Streaming responses, thinking mode, markdown rendering, 15-30 tok/s on flagship devices. Bring your own `.gguf` files too.
 
-**GPU & NPU Acceleration** — Your phone has silicon sitting idle. Off Grid uses it. Adreno GPUs via OpenCL run 20-40 tok/s on a Snapdragon 8 Gen 2+, against 15-30 on CPU; Apple Silicon uses Metal. The app detects what your device has and defaults to the fastest backend that works, and you can override it in Settings. The Hexagon NPU (Snapdragon) is there too, marked experimental because it is — it only accelerates `Q4_0` and `Q8_0` quants, a K-quant silently falls back to CPU, and some model architectures come out garbled on it. Models that can actually use the GPU or NPU are badged in the model list, so you pick the right quant before you download 4GB.
+**GPU & NPU Acceleration** — Your phone has silicon sitting idle. Off Grid uses it. Adreno GPUs via OpenCL run 20-40 tok/s on a Snapdragon 8 Gen 2+, against 15-30 on CPU; Apple Silicon uses Metal. [OGAI-E](https://github.com/off-grid-ai/ogai-e) detects what your device has and defaults to the fastest backend that works, and you can override it in Settings. The Hexagon NPU (Snapdragon) is there too, marked experimental because it is — it only accelerates `Q4_0` and `Q8_0` quants, a K-quant silently falls back to CPU, and some model architectures come out garbled on it. Models that can actually use the GPU or NPU are badged in the model list, so you pick the right quant before you download 4GB.
 
 **Remote LLM Servers** — Connect to any OpenAI-compatible server on your local network (Ollama, LM Studio, LocalAI). Discover models automatically, stream responses via SSE, store API keys securely in the system keychain. Switch seamlessly between local and remote models.
 
@@ -207,7 +209,7 @@ Contributions welcome! Fork, branch, PR. See [development guidelines](docs/ARCHI
 
 ## Acknowledgments
 
-Built on the shoulders of giants:
+The app runs on our own engine, [OGAI-E](https://github.com/off-grid-ai/ogai-e), and it's built on the shoulders of giants:
 [llama.cpp](https://github.com/ggerganov/llama.cpp) | [whisper.cpp](https://github.com/ggerganov/whisper.cpp) | [llama.rn](https://github.com/mybigday/llama.rn) | [whisper.rn](https://github.com/mybigday/whisper.rn) | [local-dream](https://github.com/xororz/local-dream) | [ml-stable-diffusion](https://github.com/apple/ml-stable-diffusion) | [MNN](https://github.com/alibaba/MNN) | [Hugging Face](https://huggingface.co)
 
 ---
