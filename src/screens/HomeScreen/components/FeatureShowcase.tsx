@@ -13,6 +13,7 @@ import { cardSurface } from '../../../theme/surface';
 import { SPACING, TYPOGRAPHY } from '../../../constants';
 import { useWideLayout } from '../../../hooks/useWideLayout';
 import { boostPromoCopy } from '@offgrid/models';
+import { t } from '@offgrid/i18n';
 
 const BOOST_COPY = boostPromoCopy('phone');
 
@@ -329,7 +330,7 @@ export const FeatureShowcase: React.FC<{
             testID="feature-showcase-see-all"
           >
             <Text style={styles.seeAll}>
-              {showAll ? 'Show fewer' : `See all ${features.length}`}
+              {showAll ? 'Show fewer' : t('See all {0}', features.length)}
             </Text>
           </AnimatedPressable>
         ) : null}
