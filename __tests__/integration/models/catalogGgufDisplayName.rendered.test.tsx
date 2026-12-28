@@ -36,7 +36,7 @@ const REPO_BASENAME = 'LFM2.5-8B-A1B-GGUF';
 const CATALOG_NAME = 'LFM2.5 8B A1B';
 const FILE_NAME = 'LFM2.5-8B-A1B-Q4_K_M.gguf';
 const FILE_SIZE = 1200 * MB;
-const RENDER_WAIT = { timeout: 20_000 };
+const RENDER_WAIT = { timeout: 8000 };
 
 /** The Hugging Face API as the phone sees it: one catalog repo with a Q4_K_M file, every other repo
  *  without GGUF files. The fake answers by path only; it decides nothing about names. */
