@@ -1,3 +1,4 @@
+import { t } from '@offgrid/i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -166,10 +167,10 @@ export const KnowledgeBaseScreen: React.FC = () => {
   const chooseAdd = async () => {
     const choice = await chooseFromSheet({
       sheet: 'add-to-files',
-      title: 'Add to Files',
+      title: t('Add to Files'),
       choices: [
-        { id: 'file', label: 'A file', icon: 'file' },
-        { id: 'paste', label: 'Paste text', icon: 'clipboard' },
+        { id: 'file', label: t('A file'), icon: 'file' },
+        { id: 'paste', label: t('Paste text'), icon: 'clipboard' },
       ],
     });
     if (choice === 'paste') setPasting(true);

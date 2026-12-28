@@ -1,4 +1,4 @@
-import { activeLocale, t } from '@offgrid/i18n';
+import { activeLocale, msg, t } from '@offgrid/i18n';
 import type { RootStackParamList } from '../navigation/types';
 
 /** The four pages Settings opens (Mac, 28 Dec 2026: one long list was too much on one screen). */
@@ -35,37 +35,37 @@ export function settingsGroups(sync: SyncRow): SettingsGroup[] {
     {
       id: 'general',
       icon: 'settings',
-      title: 'General',
+      title: msg('General'),
       desc: t('Appearance, language and features'),
       rows: [
         // The language in use, in its own name: "Deutsch".
-        { icon: 'globe', title: 'Language', desc: activeLocale().name, screen: 'Language', testID: 'open-language' },
-        { icon: 'star', title: 'Features', desc: t("Star what you use, switch off what you don't"), screen: 'FeaturesSettings', testID: 'open-features-settings' },
+        { icon: 'globe', title: msg('Language'), desc: activeLocale().name, screen: 'Language', testID: 'open-language' },
+        { icon: 'star', title: msg('Features'), desc: t("Star what you use, switch off what you don't"), screen: 'FeaturesSettings', testID: 'open-features-settings' },
       ],
     },
     {
       id: 'models',
       icon: 'sliders',
-      title: 'Models',
+      title: msg('Models'),
       desc: t('Replies, document search and engines'),
       rows: [
-        { icon: 'sliders', title: 'Model settings', desc: t('Instructions, replies, and speed'), screen: 'ModelSettings', testID: 'open-model-settings' },
+        { icon: 'sliders', title: msg('Model settings'), desc: t('Instructions, replies, and speed'), screen: 'ModelSettings', testID: 'open-model-settings' },
         // What it does for you; the model's name is one tap in, on its own screen.
-        { icon: 'search', title: 'Document search', desc: t('How chats find the right part of a file'), screen: 'SearchModel', testID: 'open-search-model' },
-        { icon: 'cpu', title: 'Engine updates', desc: t('What runs your models'), screen: 'EngineUpdates', testID: 'open-engine-updates' },
+        { icon: 'search', title: msg('Document search'), desc: t('How chats find the right part of a file'), screen: 'SearchModel', testID: 'open-search-model' },
+        { icon: 'cpu', title: msg('Engine updates'), desc: t('What runs your models'), screen: 'EngineUpdates', testID: 'open-engine-updates' },
       ],
     },
     {
       id: 'connections',
       icon: 'wifi',
-      title: 'Connections',
+      title: msg('Connections'),
       desc: sync === 'none' ? t('Remote servers and Gateway') : t('Remote servers, Gateway and Sync'),
       rows: [
-        { icon: 'wifi', title: 'Remote servers', desc: t('Your computer, Ollama or LM Studio'), screen: 'RemoteServers' },
-        { icon: 'radio', title: 'Gateway', desc: t("Let your computer use this phone's model"), screen: 'Gateway', testID: 'open-gateway' },
+        { icon: 'wifi', title: msg('Remote servers'), desc: t('Your computer, Ollama or LM Studio'), screen: 'RemoteServers' },
+        { icon: 'radio', title: msg('Gateway'), desc: t("Let your computer use this phone's model"), screen: 'Gateway', testID: 'open-gateway' },
         ...(sync === 'none' ? [] : [{
           icon: 'refresh-cw',
-          title: sync === 'unlocked' ? 'Sync' : 'Sync with Pro',
+          title: sync === 'unlocked' ? msg('Sync') : msg('Sync with Pro'),
           desc: sync === 'unlocked' ? t('Chats and files on all your devices') : t('Chats and files on all your devices, with Pro'),
           screen: 'Sync' as const,
           testID: 'open-sync-settings',
@@ -75,12 +75,12 @@ export function settingsGroups(sync: SyncRow): SettingsGroup[] {
     {
       id: 'privacy',
       icon: 'lock',
-      title: 'Privacy & storage',
+      title: msg('Privacy & storage'),
       desc: t('App lock, storage and this device'),
       rows: [
-        { icon: 'lock', title: 'Security', desc: t('Passphrase and app lock'), screen: 'SecuritySettings' },
-        { icon: 'hard-drive', title: 'Storage', desc: t('Models and data usage'), screen: 'StorageSettings' },
-        { icon: 'smartphone', title: 'Device information', desc: t('Hardware and compatibility'), screen: 'DeviceInfo' },
+        { icon: 'lock', title: msg('Security'), desc: t('Passphrase and app lock'), screen: 'SecuritySettings' },
+        { icon: 'hard-drive', title: msg('Storage'), desc: t('Models and data usage'), screen: 'StorageSettings' },
+        { icon: 'smartphone', title: msg('Device information'), desc: t('Hardware and compatibility'), screen: 'DeviceInfo' },
       ],
     },
   ];

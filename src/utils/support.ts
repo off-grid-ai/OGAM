@@ -1,3 +1,4 @@
+import { t } from '@offgrid/i18n';
 import { Alert, Clipboard, Linking } from 'react-native';
 import { chooseFromSheet } from './chooseFromSheet';
 import { SLACK_INVITE_URL } from './sharePrompt';
@@ -14,11 +15,11 @@ export type SupportChannel = 'slack' | 'email';
 export function chooseSupportChannel(): Promise<SupportChannel | null> {
   return chooseFromSheet<SupportChannel>({
     sheet: 'talk-to-us',
-    title: 'Talk to us',
-    note: 'Chat with the team and other people using Off Grid AI, or write to us.',
+    title: t('Talk to us'),
+    note: t('Chat with the team, or write to us.'),
     choices: [
-      { id: 'slack', label: 'Join our Slack', icon: 'slack' },
-      { id: 'email', label: 'Email us', icon: 'mail' },
+      { id: 'slack', label: t('Join our Slack'), icon: 'slack' },
+      { id: 'email', label: t('Email us'), icon: 'mail' },
     ],
   });
 }
