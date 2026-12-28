@@ -166,6 +166,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     continueChat,
     handleDeleteConversation,
   } = useHomeScreen(navigation);
+  const galleryCounts = [
+    `${generatedImages.length} ${generatedImages.length === 1 ? 'image' : 'images'}`,
+    `${generatedVideos.length} ${generatedVideos.length === 1 ? 'video' : 'videos'}`,
+  ];
 
   // ── Collapsed Models control ──────────────────────────────────────────────
   const [modelsManagerOpen, setModelsManagerOpen] = React.useState(false);
@@ -519,14 +523,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 hapticType="selection"
                 testID="home-gallery-card"
                 accessibilityRole="button"
-                accessibilityLabel={`Gallery, ${generatedImages.length} images, ${generatedVideos.length} videos`}
+                accessibilityLabel={`Gallery, ${galleryCounts.join(', ')}`}
               >
                 <Icon name="grid" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>Gallery</Text>
                   <Text style={styles.galleryCardMeta}>
-                    {generatedImages.length} images · {generatedVideos.length}{' '}
-                    videos
+                    {galleryCounts.join(' · ')}
                   </Text>
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
