@@ -123,7 +123,7 @@ describe('saved voice message transcription after reopening chat', () => {
     await waitFor(() => expect(reopened.getByText('•••')).toBeTruthy());
     fireEvent.press(reopened.getByText('•••'));
     fireEvent.press(await reopened.findByTestId('action-transcribe-again'));
-    fireEvent.press(reopened.getByText('Show transcript'));
+    // Transcripts are shown by default (the person's remembered choice): nothing to open.
 
     await waitFor(() =>
       expect(
@@ -135,7 +135,7 @@ describe('saved voice message transcription after reopening chat', () => {
     chat.setActiveConversation(null);
     chat.setActiveConversation(conversationId);
     const reopenedAgain = render(<ReopenedSavedVoiceMessage />);
-    fireEvent.press(reopenedAgain.getByText('Show transcript'));
+    // Transcripts are shown by default (the person's remembered choice): nothing to open.
     expect(
       await reopenedAgain.findByText('replacement transcript'),
     ).toBeTruthy();
@@ -186,14 +186,14 @@ describe('saved voice message transcription after reopening chat', () => {
     const input = await firstOpen.findByPlaceholderText('Enter message...');
     fireEvent.changeText(input, 'draw a horse');
     fireEvent.press(firstOpen.getByText('SAVE & RESEND'));
-    fireEvent.press(firstOpen.getByText('Show transcript'));
+    // Transcripts are shown by default (the person's remembered choice): nothing to open.
     expect(await firstOpen.findByText('draw a horse')).toBeTruthy();
     firstOpen.unmount();
 
     chat.setActiveConversation(null);
     chat.setActiveConversation(conversationId);
     const reopened = render(<ReopenedSavedVoiceMessage />);
-    fireEvent.press(reopened.getByText('Show transcript'));
+    // Transcripts are shown by default (the person's remembered choice): nothing to open.
     expect(await reopened.findByText('draw a horse')).toBeTruthy();
   });
 });

@@ -136,6 +136,10 @@ export type AppSettings = {
   chatsSortBy?: ChatSortBy;
   cacheType: CacheType;
   showGenerationDetails: boolean;
+  /** Voice-mode bubbles show their words under the player. One choice for every bubble, kept across
+   *  launches: most transcripts are a few lines, so they start shown. Optional so installs persisted
+   *  before it read as shown. */
+  showVoiceTranscripts?: boolean;
   /**
    * How a voice turn begins and ends.
    *
