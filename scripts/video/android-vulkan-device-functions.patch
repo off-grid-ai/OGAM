@@ -1,0 +1,32 @@
+diff --git a/src/ggml-vulkan/ggml-vulkan.cpp b/src/ggml-vulkan/ggml-vulkan.cpp
+index 24863e5..16eaa56 100644
+--- a/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -5164,6 +5164,27 @@ vk_device ggml_vk_get_device(size_t idx) {
+         device_create_info.setPNext(&device_features2);
+         device->device = device->physical_device.createDevice(device_create_info);
+ 
++        // An older Vulkan loader returns null for functions newer than itself when it is asked through the
++        // instance, although the driver has them (Android 10 on Mali-G77: vkGetBufferDeviceAddress).
++        // Load only those from the device: the dispatcher is shared, so a function that works for every
++        // device must not be replaced by one that works for this device alone.
++        {
++            auto & dispatch = VULKAN_HPP_DEFAULT_DISPATCHER;
++            const auto load_missing = [&](auto & function, const char * name, const char * extension_name) {
++                using function_type = std::decay_t<decltype(function)>;
++                for (const char * candidate : { name, extension_name }) {
++                    if (function == nullptr) {
++                        function = reinterpret_cast<function_type>(dispatch.vkGetDeviceProcAddr(device->device, candidate));
++                    }
++                }
++            };
++            load_missing(dispatch.vkGetBufferDeviceAddress, "vkGetBufferDeviceAddress", "vkGetBufferDeviceAddressKHR");
++            load_missing(dispatch.vkWaitSemaphores, "vkWaitSemaphores", "vkWaitSemaphoresKHR");
++            load_missing(dispatch.vkResetQueryPool, "vkResetQueryPool", "vkResetQueryPoolEXT");
++            // Without the function, shaders that take buffer addresses cannot run: use the descriptor ones.
++            device->buffer_device_address = device->buffer_device_address && dispatch.vkGetBufferDeviceAddress != nullptr;
++        }
++
+         if (device->device_fault) {
+             device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
+                 vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");

@@ -8,6 +8,7 @@
 #
 # A platform applies its patches in this order. A new patch goes here, or no build applies it.
 ggml android-vulkan-dispatch.patch android
+ggml android-vulkan-device-functions.patch android
 ggml android-vulkan-device-fault.patch android
 ggml android-vulkan-pipeline-diagnostics.patch android
 ggml android-vulkan-matvec-fallback.patch android
