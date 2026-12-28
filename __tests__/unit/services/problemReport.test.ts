@@ -213,17 +213,22 @@ describe('Report a problem', () => {
     expect(mail.body).toContain('What went wrong:');
   });
 
-  it('asks Slack or email first, and sends nothing when the person cancels', async () => {
+  it('asks Slack or email first, and sends nothing when the person closes the sheet', async () => {
     const app = load('android');
     stop = app.stop;
-    jest.spyOn(rn.Alert, 'alert').mockImplementation(((_t: string, _m: string, buttons: Array<{ text: string; onPress?: () => void }>) => {
-      buttons.find(b => b.text === 'Cancel')?.onPress?.();
-    }) as never);
+    const React = require('react');
+    const { act, fireEvent, render } = require('@testing-library/react-native');
+    const { ChoiceSheetHost } = require('../../../src/components/ChoiceSheet');
+    const view = render(React.createElement(ChoiceSheetHost));
 
-    await app.sendProblemReport();
+    let sent!: Promise<void>;
+    act(() => { sent = app.sendProblemReport(); });
+    expect(view.getByText('Join our Slack')).toBeTruthy();
+    expect(view.getByText('Email us')).toBeTruthy();
+    fireEvent(view.UNSAFE_getByType(rn.Modal), 'requestClose');
+    await act(async () => { await sent; });
 
     expect(app.shared).toHaveLength(0);
     expect(composed).toHaveLength(0);
-    jest.restoreAllMocks();
   });
 });
