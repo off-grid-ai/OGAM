@@ -43,6 +43,10 @@ import {
   stripUnload,
 } from './residents';
 
+/** How long a model that runs alone waits for the memory of the models unloaded for it, and how often it looks. */
+const FREED_MEMORY_WAIT_MS = 5000;
+const FREED_MEMORY_POLL_MS = 250;
+
 class ModelResidencyManager {
   private readonly residents = new Map<string, RegisteredResident>();
   private readonly residentRegistrations = new Map<string, symbol>();
@@ -330,6 +334,13 @@ class ModelResidencyManager {
       }
     }
     await hardwareService.refreshMemoryInfo().catch(() => {});
+    // The system hands an unloaded model's memory back a little later: a clip was refused at 4918 MB just
+    // after the unload, on a phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026).
+    const lateBy = Date.now() + (evicted.length > 0 ? FREED_MEMORY_WAIT_MS : 0);
+    while (Date.now() < lateBy && !runsAloneFits(headroomMB(), spec.sizeMB)) {
+      await new Promise<void>(resolve => setTimeout(resolve, FREED_MEMORY_POLL_MS));
+      await hardwareService.refreshMemoryInfo().catch(() => {});
+    }
     const afterMB = headroomMB();
     const fits = runsAloneFits(afterMB, spec.sizeMB);
     logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${Math.round(spec.sizeMB)} headroomAfterUnloadMB=${afterMB} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);

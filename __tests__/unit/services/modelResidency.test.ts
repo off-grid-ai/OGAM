@@ -1232,6 +1232,16 @@ describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () =>
     expect(fits).toBe(true);
   });
 
+  it('waits for the unloaded memory to come back before it decides (4918 MB, then 5252 MB)', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => {
+      await headroomMB(4918);
+      setTimeout(() => boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 5252 * 1048576 }), 600);
+    }, 1);
+
+    expect((await manager.makeRoomFor(clip)).fits).toBe(true);
+  });
+
   it('is refused when the unload frees less than the chat model was counted as', async () => {
     await headroomMB(2946);
     manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => headroomMB(4700), 1);
