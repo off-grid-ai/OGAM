@@ -97,9 +97,9 @@ it('a model shows its versions, standard first; a version downloads and can be c
   expect(view.getByText(REPO_NAME)).toBeTruthy();
 }, 60_000);
 
-it('on a phone where the 20-step models take an hour, their cards say so before the download, and Turbo\'s does not', async () => {
+it('on a phone where the 20-step models are too slow, their cards say so before the download, and Turbo\'s does not', async () => {
   const { view, rtl } = await videoTab({ socModel: 'SM8650-AB' });
-  const slow = /A clip can take an hour or more on this phone\. Wan 2\.2 Turbo takes about 20 minutes\./;
+  const slow = /Too slow for this phone: a clip takes an hour or more, or does not finish\. Wan 2\.2 Turbo takes about 20 minutes\./;
   const wan = rtl.within(await view.findByTestId('video-model-card-off-grid-ai/Wan2.1-T2V-1.3B-GGUF-Q4'));
   expect(wan.getByText(slow)).toBeTruthy();
   // The choice stays: the slow model can still be downloaded.

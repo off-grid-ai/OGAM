@@ -12,12 +12,14 @@ const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
 
 /**
  * The Snapdragons whose GPU was timed drawing whole clips (Test Lab, 28 Dec 2026). On `turbo` ones a 4-step
- * Turbo clip takes 13 to 23 minutes and a 20-step Wan 2.1 clip about an hour; on `all` ones both take 5 to 16.
+ * Turbo clip takes 10 to 23 minutes, and a 20-step Wan 2.1 clip takes about an hour or is killed by Android; on
+ * `all` ones both take 5 to 16.
  * A chip not listed was not timed, and keeps what its memory alone allows.
  */
 const TIMED_SNAPDRAGONS: Readonly<Record<number, 'turbo' | 'all'>> = {
   6475: 'turbo', // Adreno 710
   8550: 'turbo', // Adreno 740
+  8635: 'turbo', // Adreno 735
   8650: 'turbo', // Adreno 750
   8750: 'all', // Adreno 830
 };
@@ -56,7 +58,7 @@ export function videoPacksForPhone(
   );
 }
 
-/** What a person reads before downloading a video model that takes about an hour a clip here. Its download
+/** What a person reads before downloading a video model that is too slow here. Its download
  *  stays: the choice is theirs. */
 export function slowVideoNote(
   modelId: string,
@@ -64,7 +66,7 @@ export function slowVideoNote(
   snapdragon: number | undefined = hardwareService.snapdragonNumber,
 ): string | undefined {
   if (modelId === TURBO || timed(os, snapdragon) !== 'turbo') return undefined;
-  return 'A clip can take an hour or more on this phone. Wan 2.2 Turbo takes about 20 minutes.';
+  return 'Too slow for this phone: a clip takes an hour or more, or does not finish. Wan 2.2 Turbo takes about 20 minutes.';
 }
 
 /**
