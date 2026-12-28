@@ -27,8 +27,9 @@ export const SpeculativeDecodingToggle: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     installedDraftHead(modelPath)
-      .catch(() => null)
-      .then(head => { if (!cancelled) setHasHead(head !== null); });
+      .then(head => head !== null, () => false)
+      .then(found => { if (!cancelled) setHasHead(found); })
+      .catch(() => undefined);
     return () => { cancelled = true; };
   }, [modelPath]);
   const current: Choice = settings.speculativeDecoding ? settings.speculativeMode : 'off';
