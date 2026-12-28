@@ -44,6 +44,8 @@ describe('T049 (rendered) — remote LM Studio reasoning is shown (DEV-B16)', ()
     // The remote answer arrives (proves the remote send + transport ran).
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/The answer is 42/)).not.toBeNull(); }, RENDER_WAIT);
 
+    // The work is open while the reply streams and folds when it ends: a tap before that would close it.
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Work done')).not.toBeNull(); }, RENDER_WAIT);
     h.rtl.fireEvent.press(h.view!.getByTestId('assistant-work-toggle'));
     // SPEC: the reasoning the model actually sent is shown to the user (in the thinking block).
     // The panel can appear after the streamed answer; wait for its rendered state.
