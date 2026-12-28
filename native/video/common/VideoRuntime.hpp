@@ -238,14 +238,12 @@ class VideoRuntime {
 #endif
       config.n_threads = request.threads;
 #ifdef __ANDROID__
+      std::string openClTypeRules;  // the engine reads it while it loads
       if (wanOpenCl) {
         const bool encoderOnGpu = wanEncoderFitsGpu(request.weight, request.encoder);
         config.backend = encoderOnGpu ? "GPUOpenCL,vae=cpu" : "GPUOpenCL,te=cpu,vae=cpu";
-        // ggml's OpenCL Q4_K matmul is wrong on Adreno and faults the GPU on large matrices: test-backend-ops
-        // on a OnePlus Nord 5 (Adreno 735) failed MUL_MAT q4_K m=4096 k=1024 (err 338), then the process was
-        // killed, as the Q4_K Wan DiT was in the app (2026-10-30). Q4_0, Q8_0 and F16 pass, and Q4_0 has
-        // Qualcomm's Adreno kernels. What runs on the GPU is requantized to Q4_0 as it loads.
-        config.tensor_type_rules = encoderOnGpu ? "diffusion_model=q4_0,text_encoders=q4_0" : "diffusion_model=q4_0";
+        openClTypeRules = wanOpenClTypeRules(gpuDescription, encoderOnGpu);
+        config.tensor_type_rules = openClTypeRules.empty() ? nullptr : openClTypeRules.c_str();
       }
       if (request.cpuOnly || (wanCpu && !wanOpenCl) || imageCpu) {
 #else

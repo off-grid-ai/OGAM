@@ -18,3 +18,16 @@ inline std::string wanOpenClBlockReason(bool openClAborted) {
 inline std::string wanOpenClMarker(const std::string &checkpointDir) {
   return checkpointDir.empty() ? "" : checkpointDir + "-opencl-aborted";
 }
+
+// Which weights are converted as they load for a clip on OpenCL, as sd.cpp tensor type rules ("" = none).
+// The Wan diffusion model runs as downloaded, in Q4_K: converting it to Q4_0 on the phone drew yellow and cyan
+// blocks into Wan 2.1 clips, and on Linux the same conversion draws the same blocks. Unconverted, Wan 2.2 Turbo
+// at 960x544 is clean on Adreno 710, 740, 750 and 830 at the same speed (Test Lab, 2026-12-28).
+// Adreno 735 keeps the conversion: there ggml's OpenCL Q4_K matmul failed test-backend-ops (MUL_MAT q4_K m=4096
+// k=1024, err 338) and the process was killed, for Wan (2026-10-30) and for Q4_K chat models (2026-12-27).
+// A text encoder on the GPU is still converted: it was only run unconverted on the CPU.
+inline std::string wanOpenClTypeRules(const std::string &gpuDescription, bool encoderOnGpu) {
+  std::string rules = gpuDescription.find("735") != std::string::npos ? "diffusion_model=q4_0" : "";
+  if (encoderOnGpu) rules += rules.empty() ? "text_encoders=q4_0" : ",text_encoders=q4_0";
+  return rules;
+}

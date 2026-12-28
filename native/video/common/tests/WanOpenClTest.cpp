@@ -21,6 +21,12 @@ int main() {
   expect(wanOpenClMarker("/data/cache/video-checkpoint") == "/data/cache/video-checkpoint-opencl-aborted",
          "the marker sits beside the checkpoint");
   expect(wanOpenClMarker("").empty(), "no checkpoint folder, no marker");
+
+  // The diffusion model runs as downloaded; only the Adreno 735, whose driver fails on Q4_K, converts it.
+  expect(wanOpenClTypeRules("Adreno (TM) 740", false).empty(), "the diffusion model is not converted");
+  expect(wanOpenClTypeRules("Adreno (TM) 830", true) == "text_encoders=q4_0", "an encoder on the GPU is still converted");
+  expect(wanOpenClTypeRules("Adreno (TM) 735", false) == "diffusion_model=q4_0", "the Adreno 735 converts the diffusion model");
+  expect(wanOpenClTypeRules("Adreno (TM) 735", true) == "diffusion_model=q4_0,text_encoders=q4_0", "and its encoder on the GPU");
   if (failures) return 1;
   std::printf("WanOpenClTest: all passed\n");
   return 0;
