@@ -55,7 +55,7 @@ import { SLOTS, useSlot } from '../../bootstrap/slotRegistry';
 import { useHasRegisteredScreen } from '../../navigation/screenRegistry';
 import { useOpenSync } from '../../hooks/useOpenSync';
 import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabels';
-import { openSupportEmail } from '../../utils/supportEmail';
+import { contactSupport } from '../../utils/support';
 import { SCROLL_DEPTH_PROPS } from '../../constants/scrollDepth';
 import { useGetPro } from '../../hooks/useGetPro';
 import { boostPromoVisible } from '@offgrid/models';
@@ -586,23 +586,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               {/* A row like its neighbours, not a row with a button in it (design philosophy: rhythm). */}
               <AnimatedPressable
                 style={styles.galleryCard}
-                onPress={() =>
-                  openSupportEmail({
+                onPress={() => {
+                  contactSupport({
                     subject: '[Idea] Off Grid AI Mobile',
-                    body: 'Hi,\n\nI would like to see this in Off Grid AI Mobile:\n\n',
-                  })
-                }
+                    intro: 'Hi,\n\nI would like to see this in Off Grid AI Mobile:\n\n',
+                  }).catch(() => undefined);
+                }}
                 hapticType="selection"
-                testID="home-support-email"
+                testID="home-support-slack"
                 accessibilityRole="button"
-                accessibilityLabel="What should we build next? Write to us."
+                accessibilityLabel="What should we build next? Tell us in Slack or by email."
               >
                 <Icon name="message-square" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>What should we build next?</Text>
                   <Text style={styles.galleryCardMeta} numberOfLines={1}>Tell us, and it may be in the next update.</Text>
                 </View>
-                <Icon name="mail" size={16} color={colors.textMuted} />
+                <IconMC name="slack" size={16} color={colors.textMuted} />
               </AnimatedPressable>
             </ListGroup>
           </AnimatedEntry>

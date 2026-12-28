@@ -8,12 +8,18 @@ jest.mock('react-native-fs', () => {
 });
 
 /**
- * Report a problem sends the debug log to support.
+ * Report a problem sends the debug log to us, in Slack or by email.
  *
- * The person must land in a mail they can send as is: support's address already in To, a subject
- * that names the version, and the log. Only the OS is faked here - the mail composer, the share
- * sheet and the file system (in memory). The log is written by the real log sink.
+ * Slack: the share sheet opens with a subject that names the version, a header that says where it
+ * goes, and the log. Email: a mail the person can send as is (support's address in To, the subject,
+ * the log). Only the OS is faked here - the mail composer, the share sheet and the file system
+ * (in memory). The log is written by the real log sink.
  */
+
+interface Shared {
+  content: { title?: string; message?: string; url?: string };
+  options: { subject?: string };
+}
 
 interface Composed {
   to: string;
@@ -22,20 +28,12 @@ interface Composed {
   attachmentPath?: string;
 }
 
-interface Shared {
-  content: { title?: string; message?: string; url?: string };
-  options: { subject?: string };
-}
-
-// The OS side. Set before the service loads, since it reads NativeModules at import.
-const composed: Composed[] = [];
 const shared: Shared[] = [];
+const composed: Composed[] = [];
 let mailApp = true;
-let mailAppCrashes = false;
 const rn = require('react-native');
 rn.NativeModules.ProblemReportModule = {
   composeEmail: async (to: string, subject: string, body: string, attachmentPath?: string) => {
-    if (mailAppCrashes) throw new Error('No activity found to handle the mail intent');
     if (!mailApp) return false;
     composed.push({ to, subject, body, attachmentPath });
     return true;
@@ -53,16 +51,14 @@ Object.defineProperty(rn.Share, 'share', {
 const logFile = require('../../../src/utils/debugLogFile');
 const { sendProblemReport } = require('../../../src/services/problemReport');
 
-function load(os: 'android' | 'ios', hasMailApp: boolean) {
+function load(os: 'android' | 'ios') {
   rn.Platform.OS = os;
-  mailApp = hasMailApp;
   logFile.initDebugLogFile();
   return {
-    sendProblemReport: sendProblemReport as () => Promise<void>,
+    sendProblemReport: sendProblemReport as (channel?: 'slack' | 'email') => Promise<void>,
     log: (line: string) => logFile.appendDebugLine('log', line),
     logPath: logFile.getDebugLogPath() as string,
     stop: logFile.stopDebugLogFile as () => void,
-    composed,
     shared,
   };
 }
@@ -74,9 +70,9 @@ describe('Report a problem', () => {
   beforeEach(() => {
     modelTransferFsBoundary.reset();
     modelTransferFsBoundary.seedDir(modelTransferFsBoundary.DocumentDirectoryPath);
-    composed.length = 0;
     shared.length = 0;
-    mailAppCrashes = false;
+    composed.length = 0;
+    mailApp = true;
   });
 
   afterEach(() => {
@@ -84,117 +80,116 @@ describe('Report a problem', () => {
     rn.Platform.OS = originalOS;
   });
 
-  it('on Android opens a mail to support with the subject and the log in the message', async () => {
-    const app = load('android', true);
+  it('on Android shares the subject, a Slack header and the log in the message', async () => {
+    const app = load('android');
     stop = app.stop;
     app.log('video render failed at frame 4');
 
-    await app.sendProblemReport();
-
-    expect(app.composed).toHaveLength(1);
-    const [mail] = app.composed;
-    expect(mail.to).toBe('support@getoffgridai.co');
-    expect(mail.subject).toBe('[Problem] Off Grid AI v0.0.103');
-    expect(mail.body).toContain('What went wrong:');
-    expect(mail.body).toContain('video render failed at frame 4');
-    expect(mail.body).not.toContain('To: ');
-    expect(app.shared).toHaveLength(0);
-  });
-
-  it('on iOS opens a mail to support with the full log file attached', async () => {
-    const app = load('ios', true);
-    stop = app.stop;
-    app.log('sync replay stalled');
-
-    await app.sendProblemReport();
-
-    const [mail] = app.composed;
-    expect(mail.to).toBe('support@getoffgridai.co');
-    expect(mail.subject).toBe('[Problem] Off Grid AI v0.0.103');
-    expect(mail.body).not.toContain('To: ');
-    expect(mail.attachmentPath).toBe(app.logPath);
-    const attached = await modelTransferFsBoundary.module.readFile(mail.attachmentPath!, 'utf8');
-    expect(attached).toContain('sync replay stalled');
-  });
-
-  it('with no mail app, the share sheet still carries the subject, the address and the log', async () => {
-    const app = load('android', false);
-    stop = app.stop;
-    app.log('download stopped at 40%');
-
-    await app.sendProblemReport();
+    await app.sendProblemReport('slack');
 
     expect(app.shared).toHaveLength(1);
     const [{ content, options }] = app.shared;
     expect(content.title).toBe('[Problem] Off Grid AI v0.0.103');
     expect(options.subject).toBe('[Problem] Off Grid AI v0.0.103');
-    expect(content.message).toContain('support@getoffgridai.co');
-    expect(content.message).toContain('download stopped at 40%');
+    expect(content.message).toContain('For the Off Grid AI Slack');
+    expect(content.message).toContain('What went wrong:');
+    expect(content.message).toContain('video render failed at frame 4');
+    expect(content.message).not.toContain('@getoffgridai.co');
   });
 
-  it('when the mail app fails to open, the share sheet takes over with the log file on iOS', async () => {
-    const app = load('ios', true);
+  it('on iOS shares the full log file', async () => {
+    const app = load('ios');
     stop = app.stop;
-    app.log('model load timed out');
-    mailAppCrashes = true;
+    app.log('sync replay stalled');
 
-    await app.sendProblemReport();
+    await app.sendProblemReport('slack');
 
-    expect(app.composed).toHaveLength(0);
-    expect(app.shared).toHaveLength(1);
     const [{ content }] = app.shared;
-    expect(content.message).toContain('support@getoffgridai.co');
     expect(content.url).toBe(`file://${app.logPath}`);
+    const attached = await modelTransferFsBoundary.module.readFile(app.logPath, 'utf8');
+    expect(attached).toContain('sync replay stalled');
+    expect(content.message).toContain('What went wrong:');
   });
 
   it('a log the phone cannot read still sends the report, without the log', async () => {
-    const app = load('android', true);
+    const app = load('android');
     stop = app.stop;
     app.log('this line cannot be read back');
     // The disk refuses the read (the file-system boundary).
     modelTransferFsBoundary.module.readFile.mockRejectedValueOnce(new Error('EIO: i/o error'));
 
-    await app.sendProblemReport();
+    await app.sendProblemReport('slack');
 
-    const [mail] = app.composed;
-    expect(mail.subject).toBe('[Problem] Off Grid AI v0.0.103');
-    expect(mail.body).toContain('What went wrong:');
-    expect(mail.body).not.toContain('this line cannot be read back');
+    const [{ content }] = app.shared;
+    expect(content.message).toContain('What went wrong:');
+    expect(content.message).not.toContain('this line cannot be read back');
   });
 
-  it('with no log on disk, iOS still opens the mail, with nothing attached', async () => {
-    const app = load('ios', true);
+  it('with no log on disk, iOS still shares the report, with nothing attached', async () => {
+    const app = load('ios');
     stop = app.stop;
     app.stop();
     stop = undefined;
     await modelTransferFsBoundary.module.unlink(app.logPath).catch(() => undefined);
 
-    await app.sendProblemReport();
+    await app.sendProblemReport('slack');
 
-    const [mail] = app.composed;
-    expect(mail.to).toBe('support@getoffgridai.co');
-    expect(mail.attachmentPath).toBe('');
-    expect(mail.body).toContain('What went wrong:');
+    const [{ content }] = app.shared;
+    expect(content.url).toBeUndefined();
+    expect(content.message).toContain('What went wrong:');
   });
 
-  it('an app build without the mail module goes straight to the share sheet', async () => {
-    const app = load('android', true);
+  it('by email on Android opens a mail to support with the subject and the log in the message', async () => {
+    const app = load('android');
     stop = app.stop;
-    app.log('older build');
-    const module = rn.NativeModules.ProblemReportModule;
-    delete rn.NativeModules.ProblemReportModule;
-    try {
-      let sendWithoutMail: () => Promise<void> = async () => undefined;
-      jest.isolateModules(() => {
-        sendWithoutMail = require('../../../src/services/problemReport').sendProblemReport;
-      });
-      await sendWithoutMail();
-    } finally {
-      rn.NativeModules.ProblemReportModule = module;
-    }
+    app.log('video render failed at frame 4');
 
-    expect(app.composed).toHaveLength(0);
-    expect(app.shared).toHaveLength(1);
-    expect(app.shared[0].content.message).toContain('support@getoffgridai.co');
+    await app.sendProblemReport('email');
+
+    expect(composed).toHaveLength(1);
+    const [mail] = composed;
+    expect(mail.to).toBe('support@getoffgridai.co');
+    expect(mail.subject).toBe('[Problem] Off Grid AI v0.0.103');
+    expect(mail.body).toContain('video render failed at frame 4');
+    expect(app.shared).toHaveLength(0);
+  });
+
+  it('by email on iOS attaches the full log file', async () => {
+    const app = load('ios');
+    stop = app.stop;
+    app.log('sync replay stalled');
+
+    await app.sendProblemReport('email');
+
+    const [mail] = composed;
+    expect(mail.to).toBe('support@getoffgridai.co');
+    expect(mail.attachmentPath).toBe(app.logPath);
+  });
+
+  it('by email with no mail app, the share sheet carries the address and the log', async () => {
+    const app = load('android');
+    stop = app.stop;
+    app.log('download stopped at 40%');
+    mailApp = false;
+
+    await app.sendProblemReport('email');
+
+    const [{ content }] = app.shared;
+    expect(content.message).toContain('support@getoffgridai.co');
+    expect(content.message).toContain('download stopped at 40%');
+  });
+
+  it('asks Slack or email first, and sends nothing when the person cancels', async () => {
+    const app = load('android');
+    stop = app.stop;
+    jest.spyOn(rn.Alert, 'alert').mockImplementation(((_t: string, _m: string, buttons: Array<{ text: string; onPress?: () => void }>) => {
+      buttons.find(b => b.text === 'Cancel')?.onPress?.();
+    }) as never);
+
+    await app.sendProblemReport();
+
+    expect(app.shared).toHaveLength(0);
+    expect(composed).toHaveLength(0);
+    jest.restoreAllMocks();
   });
 });

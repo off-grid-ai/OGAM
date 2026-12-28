@@ -37,7 +37,7 @@ import { useProStatusLabel } from '../hooks/useProStatusLabel';
 import { useOpenSync } from '../hooks/useOpenSync';
 import { appBuildLabel, appVersion } from '../utils/appVersion';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { openSupportEmail } from '../utils/supportEmail';
+import { contactSupport } from '../utils/support';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { ScreenField } from '../components/LivingField';
 import { useGetPro } from '../hooks/useGetPro';
@@ -112,17 +112,19 @@ export const SettingsScreen: React.FC = () => {
       ? `Device: ${deviceInfo.deviceModel} (${deviceInfo.systemName} ${deviceInfo.systemVersion})`
       : 'Device: Unknown';
 
-    const subject = `[Feedback] Off Grid AI v${appVersion()}`;
-    const body =
-      `Hi,\n\n[Describe your feedback or issue here]\n\n` +
-        `---\n` +
-        `App: ${appBuildLabel()}\n` +
-        `${deviceLine}\n` +
-        `RAM: ${ramGB} GB · Tier: ${tier}\n` +
-        `Model: ${modelLine}\n` +
-        `Free storage: ${freeGB} GB\n` +
-        `Remote server: ${remoteServer}`;
-    await openSupportEmail({ subject, body });
+    const details =
+      `Off Grid AI v${appVersion()}\n` +
+      `App: ${appBuildLabel()}\n` +
+      `${deviceLine}\n` +
+      `RAM: ${ramGB} GB · Tier: ${tier}\n` +
+      `Model: ${modelLine}\n` +
+      `Free storage: ${freeGB} GB\n` +
+      `Remote server: ${remoteServer}`;
+    await contactSupport({
+      subject: `[Feedback] Off Grid AI v${appVersion()}`,
+      intro: 'Hi,\n\n[Describe your feedback or issue here]',
+      details,
+    });
   };
 
   // DEV-only: flip the Pro auto-unlock. Disabling also clears the cached license

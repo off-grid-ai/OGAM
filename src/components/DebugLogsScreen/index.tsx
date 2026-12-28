@@ -140,7 +140,7 @@ export const DebugLogsScreen: React.FC<DebugLogsScreenProps> = ({ visible, onClo
               testID="debug-logs-send-report"
             >
               <Icon name="send" size={16} color={theme.colors.primary} style={styles.actionIcon} />
-              <Text style={styles.actionButtonText}>Send to support</Text>
+              <Text style={styles.actionButtonText}>Send to us</Text>
             </TouchableOpacity>
           </View>
         )}

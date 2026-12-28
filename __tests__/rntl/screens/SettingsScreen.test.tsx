@@ -9,12 +9,12 @@
  */
 
 import React from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { SUPPORT_EMAIL } from '../../../src/utils/support';
 // Import the SAME shared URL constants the screen uses, so the tap assertions ride on the
 // single source of truth (test-side DRY) rather than re-hardcoding the URL strings.
 import { FOLLOW_X_URL, SLACK_INVITE_URL } from '../../../src/utils/sharePrompt';
-import { SUPPORT_EMAIL } from '../../../src/utils/supportEmail';
 
 import { SettingsScreen } from '../../../src/screens/SettingsScreen';
 import { useAppStore } from '../../../src/stores/appStore';
@@ -180,8 +180,28 @@ describe('SettingsScreen', () => {
     openURL.mockRestore();
   });
 
-  it('sends feedback to the shared support address', async () => {
+  it('sends feedback to Slack with the device details copied', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      buttons?.find(b => b.text === 'Join our Slack' || b.text === 'Open Slack')?.onPress?.();
+    });
+    const { getByText } = renderSettings();
+
+    fireEvent.press(getByText('Send feedback'));
+
+    await waitFor(() => {
+      expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
+    });
+    expect(alert).toHaveBeenCalledWith('Your details are copied', expect.any(String), expect.any(Array), expect.any(Object));
+    openURL.mockRestore();
+    alert.mockRestore();
+  });
+
+  it('sends feedback by email to the support address when the person picks email', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      buttons?.find(b => b.text === 'Email us')?.onPress?.();
+    });
     const { getByText } = renderSettings();
 
     fireEvent.press(getByText('Send feedback'));
@@ -190,6 +210,7 @@ describe('SettingsScreen', () => {
       expect(openURL.mock.calls[0]?.[0]).toContain(`mailto:${SUPPORT_EMAIL}?`);
     });
     openURL.mockRestore();
+    alert.mockRestore();
   });
 
   it('no longer renders the removed Connectors row', () => {
