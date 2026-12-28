@@ -1,5 +1,7 @@
-import type { SettingsGroupId } from '../screens/settingsGroups';
 import { NavigatorScreenParams } from '@react-navigation/native';
+
+/** The four pages Settings opens (Mac, 28 Dec 2026: one long list was too much on one screen). */
+export type SettingsGroupId = 'general' | 'models' | 'connections' | 'privacy';
 
 export type RootStackParamList = {
   Onboarding: undefined;

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** One row of a choice sheet. */
-export interface SheetChoice<Id extends string = string> {
+interface SheetChoice<Id extends string = string> {
   id: Id;
   label: string;
   /** A Feather icon name. */

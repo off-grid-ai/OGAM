@@ -1,8 +1,5 @@
 import { activeLocale, msg, t } from '@offgrid/i18n';
-import type { RootStackParamList } from '../navigation/types';
-
-/** The four pages Settings opens (Mac, 28 Dec 2026: one long list was too much on one screen). */
-export type SettingsGroupId = 'general' | 'models' | 'connections' | 'privacy';
+import type { RootStackParamList, SettingsGroupId } from '../navigation/types';
 
 type SettingsRoute = Extract<
   keyof RootStackParamList,
