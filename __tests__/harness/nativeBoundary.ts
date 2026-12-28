@@ -378,6 +378,8 @@ export interface LlamaFake {
   scriptCompletions(results: LlamaCompletionScript[]): void;
   /** Release a stream held via scriptCompletion({ pauseAfter }). No-op if not paused. */
   releaseStream(): void;
+  /** How many tokens the engine counts in any text from now on (default 3), e.g. a nearly full chat. */
+  scriptTokenCount(count: number): void;
   /** No GPU driver opened but the NPU did: a load that names no device goes to the NPU, and hangs. */
   scriptNoGpuDriver(): void;
   /** Make every GPU/HTP context init (initLlama with n_gpu_layers > 0) REJECT, as a real hung/timed-out
@@ -405,6 +407,8 @@ export interface LlamaFake {
   calls: {
     completion: unknown[][];
     clearCache: boolean[];
+    /** Every context.tokenize(text): the engine counting a text, which on a phone takes real time. */
+    tokenize: string[];
     /** What happened to the engine's one chat memory, in order: a prompt was run over it, it was
      *  copied aside, put back, or wiped. */
     memory: Array<'run' | 'hold' | 'restore' | 'clear'>;
@@ -446,6 +450,7 @@ function makeLlamaFake(
   const calls: LlamaFake['calls'] = {
     completion: [],
     clearCache: [],
+    tokenize: [],
     memory: [],
     initLlama: [],
     bench: [],
@@ -680,6 +685,7 @@ function makeLlamaFake(
           timings: { prompt_ms: 50, predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
       };
+  let tokenCount = 3;
   const context: Record<string, jest.Mock> = {
     // Faithful to llama.rn: completion(params, onToken) STREAMS token-by-token through the callback
     // (each call carries the delta `token` + the cumulative `content`, as the native lib does) BEFORE
@@ -770,7 +776,10 @@ function makeLlamaFake(
     release: jest.fn(async () => {
       setTimeout(() => onRelease?.(), 50);
     }),
-    tokenize: jest.fn().mockResolvedValue({ tokens: [1, 2, 3] }),
+    tokenize: jest.fn(async (text: string) => {
+      calls.tokenize.push(text);
+      return { tokens: new Array(tokenCount).fill(1) };
+    }),
     initMultimodal: jest.fn().mockResolvedValue(vision || audio),
     // llama.rn renders the chat with the model's template; each media part becomes its marker and
     // its path joins media_paths, in order.
@@ -913,6 +922,9 @@ function makeLlamaFake(
       completionQueue.length = 0;
       completionQueue.push(...results.map(prepareCompletion));
       pending = { text: '' };
+    },
+    scriptTokenCount: count => {
+      tokenCount = count;
     },
     releaseStream: () => {
       const f = releaseFn;

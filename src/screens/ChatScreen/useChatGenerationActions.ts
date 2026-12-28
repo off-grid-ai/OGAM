@@ -14,7 +14,6 @@ import type {
 import { Dispatch, SetStateAction } from 'react';
 import { AlertState, showAlert, hideAlert } from '../../components';
 import { generationSession } from '../../services/generationSession';
-import { APP_CONFIG } from '../../constants';
 import {
   llmService,
   intentClassifier,
@@ -565,62 +564,28 @@ export type StartGenerationCall = {
   messageText: string;
   assistantEnabled?: boolean;
 };
-async function prepareContext(
-  setDebugInfo: SetState<any>,
-  systemPrompt: string,
+/**
+ * The context use a reply starts with. An estimate from the text alone: this runs between the send tap
+ * and the model, so it never calls the engine (counting the whole prompt here cost most of a second on a
+ * phone, before the engine counted it again). The engine's exact count replaces it when the reply ends.
+ * A prompt too long for the window is the engine's to report (compaction and the retry below), and it
+ * drops stale cache itself, so nothing is cleared here: a clear made every send re-read the whole chat.
+ */
+function startingContextUsage(
   messages: Message[],
-): Promise<
-  | Pick<
-      GenerationMeta,
-      'contextPromptTokens' | 'contextWindowTokens' | 'contextEstimate'
-    >
-  | undefined
+): Pick<
+  GenerationMeta,
+  'contextPromptTokens' | 'contextWindowTokens' | 'contextEstimate'
 > {
-  const estimatedPromptTokens = Math.ceil(
-    JSON.stringify(messages.map(m => ({ role: m.role, content: m.content })))
-      .length / 4,
-  );
-  const remoteStore = useRemoteServerStore.getState();
-  if (remoteStore.activeServerId) {
-    const contextWindowTokens = activeContextTokens();
-    setDebugInfo(null);
-    return {
-      contextPromptTokens: estimatedPromptTokens,
-      ...(contextWindowTokens && contextWindowTokens > 0
-        ? { contextWindowTokens }
-        : {}),
-      contextEstimate: true,
-    };
-  }
-  try {
-    const contextDebug = await llmService.getContextDebugInfo(messages);
-    setDebugInfo({ systemPrompt, ...contextDebug });
-    if (
-      contextDebug.truncatedCount > 0 ||
-      contextDebug.contextUsagePercent > 70
-    ) {
-      await llmService.clearKVCache(false).catch(() => {});
-    }
-    const contextWindowTokens =
-      contextDebug.maxContextLength ||
-      useAppStore.getState().settings.contextLength ||
-      APP_CONFIG.maxContextLength;
-    return {
-      contextPromptTokens:
-        contextDebug.estimatedTokens || estimatedPromptTokens,
-      contextWindowTokens,
-      contextEstimate: true,
-    };
-  } catch {
-    const contextWindowTokens =
-      useAppStore.getState().settings.contextLength ||
-      APP_CONFIG.maxContextLength;
-    return {
-      contextPromptTokens: estimatedPromptTokens,
-      contextWindowTokens,
-      contextEstimate: true,
-    };
-  }
+  const contextWindowTokens = activeContextTokens();
+  return {
+    contextPromptTokens: Math.ceil(
+      JSON.stringify(messages.map(m => ({ role: m.role, content: m.content })))
+        .length / 4,
+    ),
+    ...(contextWindowTokens > 0 ? { contextWindowTokens } : {}),
+    contextEstimate: true,
+  };
 }
 /** Compact before the prompt budget is full; keep the context-full retry as a fallback. */
 async function generateWithCompactionRetry(
@@ -651,9 +616,13 @@ async function generateWithCompactionRetry(
   );
   if (capabilityIssue) throw new Error(capabilityIssue);
   const gen = async (msgs: Message[]) => {
-    const contextUsage = setDebugInfo
-      ? await prepareContext(setDebugInfo, opts.prompt, msgs)
-      : undefined;
+    // Kept for the debug sheet, which has the engine count it only when the sheet is opened.
+    setDebugInfo?.(
+      useRemoteServerStore.getState().activeServerId
+        ? null
+        : { systemPrompt: opts.prompt, messages: msgs },
+    );
+    const contextUsage = setDebugInfo ? startingContextUsage(msgs) : undefined;
     return enabledTools.length > 0 || extCount > 0
       ? generationService.generateWithTools(opts.id, msgs, {
           enabledToolIds: enabledTools,
