@@ -29,6 +29,37 @@ const timed = (os: string, chip: string): 'turbo' | 'all' | undefined => {
   return TURBO_ONLY_CHIPS.test(chip) ? 'turbo' : TIMED_SNAPDRAGONS[chip.split('-')[0].toUpperCase()];
 };
 
+/** Minutes one whole Turbo clip took at its recommended 960x544, 17 frames and 4 steps (Test Lab, 28 Dec 2026). */
+const TURBO_CLIP_MINUTES: ReadonlyArray<readonly [RegExp, number]> = [
+  [/^SM8750/i, 6],
+  [/^SM8635/i, 10],
+  [/^SM8650/i, 16],
+  [/^SM8550/i, 18],
+  [/^SM6475/i, 23],
+  [/^Tensor G5/i, 14],
+  [/^Tensor G4/i, 20],
+  [/^s5e8845/i, 17],
+];
+
+/**
+ * About how long a Turbo clip with these settings takes on this phone, or undefined on a chip that was not timed.
+ * Drawing is about three quarters of a clip. It grows faster than the clip: on a OnePlus Nord 5 a step of 121
+ * frames, 6.2 times the picture data of 17, took 16 times as long (28 Dec 2026), a power of 1.5.
+ */
+export function turboClipMinutes(
+  weight: string,
+  clip: { width: number; height: number; frames: number; steps: number },
+  chip: string = hardwareService.chipName,
+  os: string = Platform.OS,
+): number | undefined {
+  if (os !== 'android' || !/turbo/i.test(weight)) return undefined;
+  const minutes = TURBO_CLIP_MINUTES.find(([name]) => name.test(chip))?.[1];
+  if (!minutes) return undefined;
+  const data = (width: number, height: number, frames: number) => width * height * ((frames - 1) / 4 + 1);
+  const drawing = (data(clip.width, clip.height, clip.frames) / data(960, 544, 17)) ** 1.5 * (clip.steps / 4);
+  return minutes * (0.25 + 0.75 * drawing);
+}
+
 /**
  * Where the native runtime draws a clip with this model (WanOpenCl.hpp): Wan goes through OpenCL on Adreno,
  * through Vulkan on an Exynos, and on the CPU on any other phone, where Vulkan is slower or crashes.

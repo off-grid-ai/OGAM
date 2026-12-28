@@ -940,6 +940,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "video-restarted-after-background",
   "video-restyle",
   "video-settings-advanced-toggle",
+  "video-settings-clip-time",
   "video-settings-recommended",
   "video-settings-try-full-size",
   "video-settings-use-recommended",

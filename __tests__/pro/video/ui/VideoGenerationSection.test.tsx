@@ -77,4 +77,21 @@ describe('VideoGenerationSection', () => {
     const { getByTestId } = render(<VideoGenerationSection alwaysOpen />);
     expect(getByTestId('video-settings-recommended')).toHaveTextContent(/, 20 steps\./);
   });
+
+  it('warns above the recommended frames, keeps the choice, and is quiet again at the recommended ones', () => {
+    const weight = 'Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf';
+    useAppStore.setState({
+      activeVideoModelId: 'v',
+      downloadedVideoModels: [{ id: 'v', name: 'Video', files: [{ role: 'primary', name: weight }] }] as never,
+    });
+    useAppStore.getState().updateSettings({ videoParams: { [weight]: { frames: 121 } } as never });
+    const { getByTestId, getByText, queryByTestId, queryByText } = render(<VideoGenerationSection alwaysOpen />);
+
+    expect(getByTestId('video-settings-clip-time')).toHaveTextContent('121 frames take much longer on this phone. 17 is recommended.');
+    expect(getByText('Frames')).toBeTruthy();
+
+    fireEvent.press(getByTestId('video-settings-use-recommended'));
+    expect(queryByText(/is recommended\.$/)).toBeNull();
+    expect(queryByTestId('video-settings-clip-time')).toBeNull();
+  });
 });

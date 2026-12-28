@@ -94,3 +94,27 @@ describe('the default video model, of those installed', () => {
     expect(bestInstalledVideoModel([])).toBeUndefined();
   });
 });
+
+describe('how long a Turbo clip takes on this phone', () => {
+  const { turboClipMinutes } = require('../../../../src/services/phoneVideoPacks');
+  const TURBO_WEIGHT = 'Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf';
+  const recommended = { width: 960, height: 544, frames: 17, steps: 4 };
+
+  it('is the time measured on that chip at the recommended settings', () => {
+    expect(turboClipMinutes(TURBO_WEIGHT, recommended, 'SM8635', 'android')).toBe(10);
+    expect(turboClipMinutes(TURBO_WEIGHT, recommended, 'SM8750-AC', 'android')).toBe(6);
+  });
+
+  // Each of the 4 steps took about 24 minutes on the Nord 5 at 121 frames.
+  it('says close to two hours for 121 frames on the Nord 5', () => {
+    const minutes = turboClipMinutes(TURBO_WEIGHT, { ...recommended, frames: 121 }, 'SM8635', 'android');
+    expect(minutes).toBeGreaterThan(96);
+    expect(minutes).toBeLessThan(125);
+  });
+
+  it('says nothing for a chip, model or system that was not timed', () => {
+    expect(turboClipMinutes(TURBO_WEIGHT, recommended, 'SM7125', 'android')).toBeUndefined();
+    expect(turboClipMinutes('Wan2.1-T2V-1.3B-calibrated-Q4_K_S.gguf', recommended, 'SM8635', 'android')).toBeUndefined();
+    expect(turboClipMinutes(TURBO_WEIGHT, recommended, 'A19 Pro', 'ios')).toBeUndefined();
+  });
+});
