@@ -129,8 +129,8 @@ const mainTabsStyles = StyleSheet.create({
   container: { flex: 1 },
 });
 
-/** On an iPad or a DeX window the tabs become a rail down the left edge. */
-const RAIL_WIDTH = 88;
+/** On an iPad or a DeX window the tabs become a rail down the left edge. 88 cut "Projects" and "Settings" on a Pixel 9 Pro Fold. */
+const RAIL_WIDTH = 96;
 
 // Main Tab Navigator
 const MainTabs: React.FC = () => {
