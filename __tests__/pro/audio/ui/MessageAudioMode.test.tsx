@@ -97,6 +97,12 @@ describe('MessageAudioMode', () => {
     expect(getByText('•••')).toBeTruthy();
   });
 
+  it('shows an answer from a document without its source tag, which is a link only in text', () => {
+    const view = renderMode(createAssistantMessage('The gate code is tangeline-42 [S1].'));
+    expect(view.getByText('The gate code is tangeline-42.')).toBeTruthy();
+    expect(view.queryByText(/\[S1\]/)).toBeNull();
+  });
+
   it('keeps a Hindi assistant answer visible in Voice Mode', () => {
     const msg = createAssistantMessage('बाहर ही रहे आप प्लीज');
     const { getByTestId } = renderMode(msg);
