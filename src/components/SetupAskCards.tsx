@@ -62,5 +62,5 @@ const createStyles = (colors: ThemeColors) => ({
   added: { color: colors.primary },
   removed: { color: colors.error },
   undo: { ...TYPOGRAPHY.meta, color: colors.textSecondary, marginTop: SPACING.xs },
-  buttons: { flexDirection: 'row' as const, justifyContent: 'flex-end' as const, gap: SPACING.sm, marginTop: SPACING.sm },
+  buttons: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, justifyContent: 'flex-end' as const, gap: SPACING.sm, marginTop: SPACING.sm },
 });
