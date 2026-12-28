@@ -5,14 +5,14 @@
  * chat said one was.
  *
  * Real stack: ChatScreen, the real send path and history. The chat already holds the clip as the video
- * service writes it. The model must read the clip as a note of what the app did, never as a reply of
- * its own that it can repeat, and the chat model is told it makes no pictures or clips itself.
+ * service writes it. The model must read the clip as a fact on the person's own request, never as a turn
+ * of its own that it can repeat (Qwen3 0.6B answered with the note itself, iPhone, 28 Dec 2026), and the chat model is told it makes no pictures or clips itself.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
 jest.unmock('@react-navigation/native');
 
-it('a clip the video model made reaches the chat model as an app note, not as a reply to copy', async () => {
+it('a clip the video model made reaches the chat model on the request it answered, never as a reply to copy', async () => {
   const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
   h.render();
   const prompt = '[test] A red ball bouncing on a wooden floor';
@@ -40,7 +40,10 @@ it('a clip the video model made reaches the chat model as an app note, not as a 
 
   const sent = JSON.stringify(h.boundary.llama!.calls.completion.at(-1)![0]);
   expect(sent).not.toContain('Generated video for');
-  expect(sent).toContain("[App note: the app's video model made a clip for the request above.]");
+  expect(sent).toContain("The app's video model made a clip for this.");
+  const { messages } = h.boundary.llama!.calls.completion.at(-1)![0] as { messages: Array<{ role: string; content: unknown }> };
+  const itsOwnTurns = messages.filter(turn => turn.role === 'assistant').map(turn => JSON.stringify(turn.content));
+  expect(itsOwnTurns).toEqual(['"Red."']);
   // And the chat model is told it makes no pictures or clips itself here (no Pro video in this
   // build), so it never claims one: with the copied line gone, Gemma said "Here is an image of a
   // paper boat… (Image generation in progress…)".

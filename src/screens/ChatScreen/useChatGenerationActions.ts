@@ -277,12 +277,13 @@ function buildMessagesForContext(
     .getState()
     .conversations.find(c => c.id === conversationId);
   // The shown thread: each turn's chosen version, never the versions beside it.
-  const allMessages = modelHistory(shownMessages(conversation?.messages || []));
-  const { prefix, filtered } = applyCompactionPrefix(
+  const { prefix, filtered: shown } = applyCompactionPrefix(
     conversation,
     systemPrompt,
-    allMessages,
+    shownMessages(conversation?.messages || []),
   );
+  // After the cut-off: it may name a made clip's own reply, which the model's history leaves out.
+  const filtered = modelHistory(shown);
   const lastMsg = filtered.at(-1);
   const userMessageForContext = (
     lastMsg?.role === 'user' ? { ...lastMsg, content: messageText } : lastMsg

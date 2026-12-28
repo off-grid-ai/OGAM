@@ -36,25 +36,36 @@ export function shownMessages(messages: readonly Message[], until?: string): Mes
   });
 }
 
-/** What the chat model reads in place of a reply the app's video or image model made. */
-const MADE_VIDEO_NOTE = "[App note: the app's video model made a clip for the request above.]";
-const MADE_IMAGE_NOTE = "[App note: the app's image model made an image for the request above.]";
+/** What the chat model reads, on the person's request, about the clip or picture the app made for it. */
+const MADE_VIDEO_NOTE = "(The app's video model made a clip for this. It is shown in this chat.)";
+const MADE_IMAGE_NOTE = "(The app's image model made an image for this. It is shown in this chat.)";
 
 /**
  * The shown thread as the chat model reads it: without device notices, and with a reply the app's
- * video or image model made written as a note of what happened, not as an answer the model gave.
- * Reading 'Generated video for: "…"' as its own earlier reply, Gemma 4 E2B answered the same prompt
- * with that line while Video was off, and no clip was made (iPhone 17 Pro Max, 27 Dec 2026).
+ * video or image model made left out, its fact noted on the request it answered. It must never read as
+ * a turn of the model's own, which a model repeats as its next answer: Gemma 4 E2B copied 'Generated
+ * video for: "…"' (iPhone 17 Pro Max, 27 Dec 2026), and with a note in its place Qwen3 0.6B copied the
+ * note in 55 of 144 replies. Two requests in a row are joined by the engines (alternatingTurns).
  */
 export function modelHistory(messages: readonly Message[]): Message[] {
-  return messages
-    .filter(message => !message.isSystemInfo)
-    .map(message => {
-      if (message.role !== 'assistant') return message;
-      const made = message.attachments?.find(item => item.type === 'video' || item.type === 'image');
-      if (!made) return message;
-      return { ...message, content: made.type === 'video' ? MADE_VIDEO_NOTE : MADE_IMAGE_NOTE };
-    });
+  const history: Message[] = [];
+  for (const message of messages) {
+    if (message.isSystemInfo) continue;
+    const made =
+      message.role === 'assistant' &&
+      message.attachments?.find(item => item.type === 'video' || item.type === 'image');
+    if (!made) {
+      history.push(message);
+      continue;
+    }
+    const note = made.type === 'video' ? MADE_VIDEO_NOTE : MADE_IMAGE_NOTE;
+    const asked = history.map(item => item.role).lastIndexOf('user');
+    if (asked >= 0) {
+      const request = history[asked];
+      history[asked] = { ...request, content: [request.content, note].filter(Boolean).join('\n\n') };
+    }
+  }
+  return history;
 }
 
 /** What a message appended at the end stores: its parent, only once the chat has versions. */
