@@ -496,7 +496,7 @@ describe('an install upgraded from v0.0.119', () => {
     noCrash();
     back();
 
-    // ── Settings → Storage opens.
+    // ── Settings → Privacy & storage → Storage opens.
     await view.findByTestId('open-model-settings', {}, WAIT);
     back();
     fireEvent.press(await waitFor(() => view.getByTestId('settings-open-privacy'), WAIT));

@@ -115,7 +115,7 @@ describe("alerts from a model's detail view", () => {
     rtl.fireEvent.press(screen.getByLabelText('Download granite-4.0-micro-Q8_0'));
 
     await rtl.waitFor(() => expect(screen.getAllByText('Download Failed')).toHaveLength(1));
-    const message = `Not enough space. This needs ${formatFileSize(bigBytes + 500 * MB)} and your phone has ${formatFileSize(1 * GB)} free. Free up space in Settings → Storage, then try again.`;
+    const message = `Not enough space. This needs ${formatFileSize(bigBytes + 500 * MB)} and your phone has ${formatFileSize(1 * GB)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`;
     // The alert's one OK button.
     expect(screen.getAllByLabelText('OK')).toHaveLength(1);
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
