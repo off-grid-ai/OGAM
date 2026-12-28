@@ -368,7 +368,7 @@ class ModelResidencyManager {
     // Conservative = ONE model at a time (evict everything else). Override ("Load Anyway")
     // also evicts everything to free maximum RAM. Aggressive is NOT single-model — it
     // co-resides like balanced, just with a larger RAM budget.
-    const singleModel = this.loadPolicy === 'conservative' || override;
+    const singleModel = this.loadPolicy === 'conservative' || override || !!spec.unloadsOthers;
     const plan = this.planFor(spec, residents, budgetMB, singleModel);
     // [MEM-SM] trace (kept forever): the exact numbers behind every fit decision.
     // budgetForSpec already folds in the live os_proc budget under dirty pressure, so

@@ -1277,3 +1277,35 @@ describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () =>
     expect((await manager.makeRoomFor(clip)).fits).toBe(false);
   });
 });
+
+describe('an Android video clip unloads the other models (OnePlus Nord 5, 28 Dec 2026)', () => {
+  // The Nord 5 was on "Aggressive": 3819 MB free, a 2837 MB picture model and a 1584 MB chat model loaded.
+  // Unloading the picture model alone met the budget, so the chat model stayed and the phone swapped.
+  const clip = { key: 'video', type: 'video' as const, sizeMB: 5748, dirtyMemory: true, canEvict: () => false };
+
+  async function nord5() {
+    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: 3819 * 1048576 } });
+    const { modelResidencyManager: manager } = require('../../../src/services/modelResidency');
+    const { hardwareService: hardware } = require('../../../src/services/hardware');
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+    manager.setLoadPolicy('aggressive');
+    const unloaded: string[] = [];
+    manager.register({ key: 'image', type: 'image', sizeMB: 2837, dirtyMemory: true }, async () => { unloaded.push('image'); }, 1);
+    manager.register({ key: 'text', type: 'text', sizeMB: 1584 }, async () => { unloaded.push('text'); }, 2);
+    return { boundary, manager, unloaded };
+  }
+
+  it('unloads the chat model too, though the budget would keep it', async () => {
+    const { manager, unloaded } = await nord5();
+    expect((await manager.makeRoomFor({ ...clip, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded.sort()).toEqual(['image', 'text']);
+  });
+
+  it('unloads nothing for a clip that cannot fit anyway', async () => {
+    const { manager, unloaded } = await nord5();
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 11000, unloadsOthers: true })).fits).toBe(false);
+    expect(unloaded).toEqual([]);
+  });
+});

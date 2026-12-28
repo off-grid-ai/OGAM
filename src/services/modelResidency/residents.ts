@@ -55,6 +55,12 @@ export interface ResidentSpec {
    * peak is about 5 GB of the iPhone's 6 GB limit, so it never fits beside a chat model.
    */
   runsAlone?: boolean;
+  /**
+   * Unload every other model we may, even when the budget would hold them too. An Android video clip is one:
+   * it runs for 6 to 35 minutes, and a chat model kept beside it on a 12 GB OnePlus Nord 5 left 0.8 GB free
+   * and 5.8 GB in swap. The chat model loads again in seconds.
+   */
+  unloadsOthers?: boolean;
   /** A prefersCopy model that loads mapped from the start (it died loading as a copy before): it is
    *  still never refused on the budget, but no room is made for a copy. */
   startsMapped?: boolean;
