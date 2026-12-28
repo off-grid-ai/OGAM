@@ -81,10 +81,21 @@ function createSheetPanResponder({
   onClosedRef: React.MutableRefObject<(() => void) | undefined>;
   dismissibleRef: React.MutableRefObject<boolean>;
 }) {
+  const snapBack = () => {
+    Animated.spring(translateY, {
+      toValue: 0,
+      damping: 28,
+      stiffness: 300,
+      useNativeDriver: true,
+    }).start();
+  };
   return PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
+    // Taken at the first touch: Android never offers the drag to a view that let the touch start go by,
+    // so a swipe did nothing there (Nord 5, 28 Dec 2026). A button in the title row still gets its own tap.
+    onStartShouldSetPanResponder: () => dismissibleRef.current,
     onMoveShouldSetPanResponder: (_, { dy }) =>
       dismissibleRef.current && Math.abs(dy) > 8,
+    onPanResponderTerminate: snapBack,
     onPanResponderMove: (_, { dy }) => {
       if (dismissibleRef.current && dy > 0) {
         translateY.setValue(dy);
@@ -92,12 +103,7 @@ function createSheetPanResponder({
     },
     onPanResponderRelease: (_, { dy, vy }) => {
       if (!dismissibleRef.current) {
-        Animated.spring(translateY, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 300,
-          useNativeDriver: true,
-        }).start();
+        snapBack();
         return;
       }
       if (dy > 80 || vy > 0.5) {
@@ -118,12 +124,7 @@ function createSheetPanResponder({
           onClosedRef.current?.();
         });
       } else {
-        Animated.spring(translateY, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 300,
-          useNativeDriver: true,
-        }).start();
+        snapBack();
       }
     },
   });
@@ -454,9 +455,10 @@ export const AppSheet: React.FC<AppSheetProps> = ({
             },
           ]}
         >
-          {/* Handle — swipe target */}
+          {/* The handle and the title row: drag either down to close */}
+          <View {...panResponder.panHandlers}>
           {showHandle && (
-            <View {...panResponder.panHandlers} style={styles.handleContainer}>
+            <View style={styles.handleContainer}>
               <View
                 style={[
                   styles.handle,
@@ -506,6 +508,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
               ) : null}
             </View>
           ) : null}
+          </View>
 
           {/* Content */}
           <LiftedAboveKeyboard.Provider value={true}>{children}</LiftedAboveKeyboard.Provider>
