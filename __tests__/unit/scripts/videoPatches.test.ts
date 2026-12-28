@@ -8,6 +8,7 @@
  */
 import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const ROOT = path.join(__dirname, '../../..');
@@ -45,14 +46,53 @@ it.each(['android', 'ios'])('lists the %s patches in the file order', platform =
   expect(list(platform)).toEqual(entries.filter(e => e.platforms.includes(platform)).map(e => e.patch));
 });
 
-// Only Android's routing overlay is named outside the list: it is reversed before the list applies it again.
-it.each([
-  ['scripts/prepare-video-runtime.sh', ['scripts/video/android-attention-query-routing.patch']],
-  ['scripts/build-video-ios.sh', []],
-])('leaves %s no patch list of its own', (script, named) => {
+it.each(['scripts/prepare-video-runtime.sh', 'scripts/build-video-ios.sh'])('leaves %s no patch list of its own', script => {
   const source = fs.readFileSync(path.join(ROOT, script), 'utf8');
   expect(source).toContain('scripts/video/apply-patches.sh');
-  expect(source.match(/scripts\/video\/[\w-]+\.patch/g) ?? []).toEqual(named);
+  expect(source.match(/scripts\/video\/[\w-]+\.patch/g) ?? []).toEqual([]);
+});
+
+// CI prepares the source, then Gradle runs the same step again: the second run must change nothing, even when a
+// later patch rewrote the lines an earlier one added, or the other platform's build used the checkout in between.
+it('applies the patches again over a patched checkout, whichever platform patched it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'video-patches-'));
+  try {
+    const source = path.join(dir, 'source');
+    const file = path.join(source, 'a.cpp');
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', source, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
+    const patch = (name: string, text: string) => {
+      fs.writeFileSync(file, text);
+      fs.writeFileSync(path.join(dir, name), git('diff'));
+      git('commit', '-qam', name);
+    };
+    fs.mkdirSync(path.join(source, 'ggml'), { recursive: true });
+    git('init', '-q');
+    execFileSync('git', ['-C', path.join(source, 'ggml'), 'init', '-q']);
+    execFileSync('git', ['-C', path.join(source, 'ggml'), '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'g']);
+    fs.writeFileSync(file, 'one\ntwo\nthree\n');
+    git('add', 'a.cpp');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD').trim();
+    patch('both.patch', 'one\nTWO\nthree\n');
+    patch('phone.patch', 'one\nTWO, then more\nthree\n');
+    git('reset', '-q', '--hard', base);
+    fs.writeFileSync(path.join(dir, 'patches.txt'), '. both.patch android,ios\n. phone.patch android\n');
+    fs.copyFileSync(path.join(VIDEO, 'apply-patches.sh'), path.join(dir, 'apply-patches.sh'));
+    const apply = (platform: string) =>
+      execFileSync('bash', [path.join(dir, 'apply-patches.sh'), platform, source], { stdio: 'pipe' });
+
+    apply('ios');
+    expect(fs.readFileSync(file, 'utf8')).toBe('one\nTWO\nthree\n');
+    apply('android');
+    expect(fs.readFileSync(file, 'utf8')).toBe('one\nTWO, then more\nthree\n');
+    const before = fs.statSync(file).mtimeMs;
+    apply('android');
+    expect(fs.readFileSync(file, 'utf8')).toBe('one\nTWO, then more\nthree\n');
+    expect(fs.statSync(file).mtimeMs).toBe(before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 it('rejects an unknown platform', () => {
