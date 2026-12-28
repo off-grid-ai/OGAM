@@ -1303,6 +1303,37 @@ describe('an Android video clip unloads the other models (OnePlus Nord 5, 28 Dec
     expect(unloaded.sort()).toEqual(['image', 'text']);
   });
 
+  // 17 frames of Wan 2.2 Turbo need 5126 MB. With the chat model loaded the phone counted 5094 and refused;
+  // with it gone the phone had 5674 MB free. A tap on "Free memory & retry" then worked.
+  async function nord5NearMiss(freeAfterUnloadMB: number) {
+    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: 3894 * 1048576 } });
+    const { modelResidencyManager: manager } = require('../../../src/services/modelResidency');
+    const { hardwareService: hardware } = require('../../../src/services/hardware');
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+    manager.setLoadPolicy('aggressive');
+    const unloaded: string[] = [];
+    manager.register({ key: 'text', type: 'text', sizeMB: 1584 }, async () => {
+      unloaded.push('text');
+      boundary.setRam({ platform: 'android', totalBytes: 11297 * 1048576, availBytes: freeAfterUnloadMB * 1048576 });
+    }, 1);
+    return { manager, unloaded };
+  }
+
+  it('starts a clip that is a few MB short once the chat model is really gone', async () => {
+    const { manager, unloaded } = await nord5NearMiss(5674);
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded).toEqual(['text']);
+  });
+
+  it('still refuses when the unload did not free enough, with the number it measured', async () => {
+    const { manager } = await nord5NearMiss(5200);
+    const result = await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true });
+    expect(result.fits).toBe(false);
+    expect(result.budgetMB).toBeLessThan(5126);
+  }, 15000);
+
   it('unloads nothing for a clip that cannot fit anyway', async () => {
     const { manager, unloaded } = await nord5();
     expect((await manager.makeRoomFor({ ...clip, sizeMB: 11000, unloadsOthers: true })).fits).toBe(false);

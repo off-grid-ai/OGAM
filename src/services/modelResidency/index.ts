@@ -46,6 +46,8 @@ import {
 /** How long a model that runs alone waits for the memory of the models unloaded for it, and how often it looks. */
 const FREED_MEMORY_WAIT_MS = 5000;
 const FREED_MEMORY_POLL_MS = 250;
+/** How far short a model that unloads the others may be before the unload is not worth trying. */
+const NEAR_MISS_MB = 512;
 
 class ModelResidencyManager {
   private readonly residents = new Map<string, RegisteredResident>();
@@ -320,8 +322,22 @@ class ModelResidencyManager {
       // The number that was compared: the free memory now reads lower while a chat model is still loaded.
       return { evicted: [], fits: false, budgetMB: atBestMB - RUNS_ALONE_MARGIN_MB };
     }
+    const { evicted, failed } = await this.unloadEach(evictable);
+    if (failed) return { evicted, fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
+    await this.waitForFreedMemory(evicted, () => runsAloneFits(headroomMB(), spec.sizeMB));
+    const afterMB = headroomMB();
+    const fits = runsAloneFits(afterMB, spec.sizeMB);
+    logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${Math.round(spec.sizeMB)} headroomAfterUnloadMB=${afterMB} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);
+    return { evicted, fits, budgetMB: afterMB - RUNS_ALONE_MARGIN_MB };
+  }
+
+  /**
+   * Unloads each model. One whose native unload rejects still holds its memory, so it stays counted
+   * (phantom-freed memory over-commits the next load) and the rest are left alone.
+   */
+  private async unloadEach(victims: { key: string }[]): Promise<{ evicted: string[]; failed: boolean }> {
     const evicted: string[] = [];
-    for (const victim of evictable) {
+    for (const victim of victims) {
       const reg = this.residents.get(victim.key);
       if (!reg) continue;
       try {
@@ -330,21 +346,40 @@ class ModelResidencyManager {
         evicted.push(victim.key);
       } catch (err) {
         logger.log(`[ModelResidency] unload ${victim.key} failed:`, err);
-        return { evicted, fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
+        return { evicted, failed: true };
       }
     }
+    return { evicted, failed: false };
+  }
+
+  /**
+   * The system hands an unloaded model's memory back a little later: a clip was refused at 4918 MB just
+   * after the unload, on a phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026).
+   */
+  private async waitForFreedMemory(evicted: string[], fits: () => boolean): Promise<void> {
     await hardwareService.refreshMemoryInfo().catch(() => {});
-    // The system hands an unloaded model's memory back a little later: a clip was refused at 4918 MB just
-    // after the unload, on a phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026).
     const lateBy = Date.now() + (evicted.length > 0 ? FREED_MEMORY_WAIT_MS : 0);
-    while (Date.now() < lateBy && !runsAloneFits(headroomMB(), spec.sizeMB)) {
+    while (Date.now() < lateBy && !fits()) {
       await new Promise<void>(resolve => setTimeout(resolve, FREED_MEMORY_POLL_MS));
       await hardwareService.refreshMemoryInfo().catch(() => {});
     }
-    const afterMB = headroomMB();
-    const fits = runsAloneFits(afterMB, spec.sizeMB);
-    logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${Math.round(spec.sizeMB)} headroomAfterUnloadMB=${afterMB} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);
-    return { evicted, fits, budgetMB: afterMB - RUNS_ALONE_MARGIN_MB };
+  }
+
+  /**
+   * A near miss for a model that unloads the others (an Android video clip): unload them, then measure. A
+   * resident's registered size is a guess at what it frees. On a OnePlus Nord 5 a clip that needs 5126 MB
+   * was refused at 5094 with the chat model counted, and had 5290 once that model was gone (28 Dec 2026).
+   */
+  private async unloadThenMeasure(
+    spec: ResidentSpec, victims: { key: string }[],
+  ): Promise<{ evicted: string[]; fits: boolean; budgetMB: number }> {
+    const { evicted, failed } = await this.unloadEach(victims);
+    if (failed) return { evicted, fits: false, budgetMB: this.budgetForSpec(spec) };
+    await this.waitForFreedMemory(evicted, () => spec.sizeMB <= this.budgetForSpec(spec));
+    const budgetMB = this.budgetForSpec(spec);
+    const fits = spec.sizeMB <= budgetMB;
+    logger.log(`[MEM-SM] makeRoomFor ${spec.key} near miss sizeMB=${Math.round(spec.sizeMB)} budgetAfterUnloadMB=${Math.round(budgetMB)} evicted=[${evicted.join(',')}] fits=${fits}`);
+    return { evicted, fits, budgetMB };
   }
 
   async makeRoomFor(
@@ -397,6 +432,10 @@ class ModelResidencyManager {
     // alreadyResident rule, which likewise charges the incoming 0 when it's already resident.
     const dirtyCeilingExceeded = exceedsDirtyCeiling(residents, spec, plan, dirtyCeilingMB);
 
+    if (!plan.fits && !override && !dirtyCeilingExceeded && spec.unloadsOthers
+      && plan.evict.length > 0 && spec.sizeMB - budgetMB <= NEAR_MISS_MB) {
+      return this.unloadThenMeasure(spec, plan.evict);
+    }
     if ((!plan.fits || dirtyCeilingExceeded) && !override) {
       // Won't fit even after the planned evictions (total budget OR the dirty ceiling) - DON'T
       // evict (otherwise we'd strand the device with nothing). The caller blocks the load (overridable).
@@ -413,24 +452,7 @@ class ModelResidencyManager {
     if (!plan.fits && override) {
       logger.log(formatOverrideForcingLine(spec.key, plan.evict));
     }
-    const actuallyEvicted: string[] = [];
-    let unloadFailed = false;
-    for (const victim of plan.evict) {
-      const reg = this.residents.get(victim.key);
-      if (!reg) continue;
-      try {
-        await reg.unload();
-        this.residents.delete(victim.key);
-        actuallyEvicted.push(victim.key);
-      } catch (err) {
-        // The native unload REJECTED — the victim still holds its RAM. Do NOT delete it
-        // from the budget map (counting phantom-freed memory over-commits the incoming
-        // load → OOM). Keep it resident and abort the fit.
-        logger.log(`[ModelResidency] unload ${victim.key} failed:`, err);
-        unloadFailed = true;
-        break;
-      }
-    }
+    const { evicted: actuallyEvicted, failed: unloadFailed } = await this.unloadEach(plan.evict);
     if (unloadFailed) {
       return { evicted: actuallyEvicted, fits: false, budgetMB };
     }
