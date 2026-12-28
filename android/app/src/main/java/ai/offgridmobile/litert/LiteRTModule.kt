@@ -729,12 +729,15 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         val dispatchLibPresent = File(reactContext.applicationInfo.nativeLibraryDir, TensorTpu.DISPATCH_LIB).exists()
         // Only probe the vendor library on a phone that passed the cheap checks.
         val eligible = generation != null && sdk >= TensorTpu.MIN_SDK && dispatchLibPresent
+        val vendorLoads = eligible && vendorLibLoads()
+        val driver = if (vendorLoads) TensorDriver.version() else null
         val reason = TensorTpu.unsupportedReason(
             generation, sdk, Build.ID ?: "", dispatchLibPresent,
-            vendorLibLoads = !eligible || vendorLibLoads(),
+            vendorLibLoads = !eligible || vendorLoads,
             previousInitCrashed = tpuLoadCrashedBefore(),
+            driver = driver,
         )
-        Log.i(TAG, "getNpuSupport — soc=$socModel/$socManufacturer build=${Build.ID} tensorGeneration=$generation sdk=$sdk dispatchLib=$dispatchLibPresent reason=$reason")
+        Log.i(TAG, "getNpuSupport — soc=$socModel/$socManufacturer build=${Build.ID} tensorGeneration=$generation sdk=$sdk dispatchLib=$dispatchLibPresent driver=$driver reason=$reason")
         safe.resolve(Arguments.createMap().apply {
             putBoolean("supported", reason == null)
             if (generation != null) putString("vendor", "google-tensor") else putNull("vendor")
@@ -743,6 +746,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             putString("buildId", Build.ID ?: "")
             if (generation != null) putInt("tensorGeneration", generation) else putNull("tensorGeneration")
             if (reason != null) putString("reason", reason) else putNull("reason")
+            if (driver != null) putString("driver", driver) else putNull("driver")
         })
     }
 

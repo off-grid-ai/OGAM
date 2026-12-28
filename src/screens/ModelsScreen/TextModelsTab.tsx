@@ -38,7 +38,7 @@ import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRT
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { liteRTFileMeta, liteRTRecommendedModel, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
 import { modelManager } from '../../services';
-import { liteRtFileRunsHere, liteRtNpuSocOf } from '@offgrid/models';
+import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
 import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
@@ -128,6 +128,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
   const liteRtPhone = useLiteRtPhone();
   // A build for THIS phone's NPU is listed.
+  const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
   const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
 
   // Pre-set the next pending (Download Manager icon) so it fires regardless of
@@ -301,10 +302,12 @@ const ModelDetailView: React.FC<DetailProps> = ({
           </View>
         )}
       </Card>
-      {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && DeviceInfo.getModel().toLowerCase().includes('pixel 10') && (
+      {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
-          <Text style={styles.deviceBannerText}>{!tpuBuildListed
+          <Text style={styles.deviceBannerText}>{npuDriverIssue
+            ? `${npuDriverIssue} Until then, models run on the CPU.`
+            : !tpuBuildListed
             ? 'GPU acceleration is not yet supported on Pixel 10. Models will run on CPU. Support coming soon.'
             : "Pixel 10 can't run LiteRT models on its GPU. Tensor NPU builds run on the NPU; the other files run on the CPU."}</Text>
         </Card>

@@ -62,7 +62,7 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
   // Gemma 3 1B for Tensor G5 (Pixel 10): litert-community build, int4 weights, 16-bit activations,
   // int8 KV cache. sha256 543d82d9… (the repo's MANIFEST.md). Files from before 2026-12-22 ran at
   // ~0.1 tok/s on LiteRT-LM 0.20+. Only builds that answered right on their own Pixel's NPU are kept:
-  // the G5 file on a Pixel 10 (Test Lab tpu10-g5, 27 Dec). The G3, G4 and G6 builds follow once proven.
+  // the G5 file on a Pixel 10 (Test Lab tpu10-g5, 27 Dec). The G3 and G4 builds follow once proven.
   // Not offered: on a Pixel 10 (tpu11-g5) its first word tied the same model on the CPU (2.52 s vs 2.59 s)
   // and it wrote 2.2x slower (17.1 vs 36.9 tok/s); 3 of 6 long first messages with tools came back empty
   // (tpu13-pre). Offered again when a build has a quicker first word and answers every time.
@@ -77,6 +77,44 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
     liteRTAudio: false,
     maxContextTokens: 4096,
     offered: false,
+  },
+  // Gemma 4 E2B for Tensor G5, Google's own build. On a Pixel 10 Pro XL with current firmware it reads 1,955 tok/s
+  // against 257 on the CPU, first word 0.18 s against 1.07 s (AI Edge Gallery, 28 Dec 2026). It needs NPU driver
+  // 0.18 (TensorTpu.kt); Test Lab's Pixel 10 has 0.14 and refuses it. The file carries picture and sound encoders.
+  {
+    fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm',
+    hfRepoId: 'litert-community/gemma-4-E2B-it-litert-lm',
+    commitHash: 'c6a1202a829ddd234650c1adaebfa7215c935c8b',
+    sizeBytes: 3206299658,
+    displayName: 'Gemma 4 E2B (Tensor NPU)',
+    highlight: 'Runs on the Pixel 10 Tensor NPU',
+    liteRTVision: true,
+    liteRTAudio: true,
+    maxContextTokens: 4096,
+  },
+  // The same two models for Tensor G6 (Pixel 11 range), behind the same driver check. Gemma 3 1B: its publisher
+  // measured 771 tok/s reading, 29.8 writing and a first word in 0.20 s on a Pixel 11 Pro XL (22 Dec 2026).
+  {
+    fileName: 'gemma-4-E2B-it_Google_Tensor_G6.litertlm',
+    hfRepoId: 'litert-community/gemma-4-E2B-it-litert-lm',
+    commitHash: 'c6a1202a829ddd234650c1adaebfa7215c935c8b',
+    sizeBytes: 3453960202,
+    displayName: 'Gemma 4 E2B (Tensor NPU)',
+    highlight: 'Runs on the Pixel 11 Tensor NPU',
+    liteRTVision: true,
+    liteRTAudio: true,
+    maxContextTokens: 4096,
+  },
+  {
+    fileName: 'Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G6.litertlm',
+    hfRepoId: 'litert-community/Gemma3-1B-IT-Tensor-NPU',
+    commitHash: '18ac343ded21d819579563dd4a71b143ef681294',
+    sizeBytes: 1062256016,
+    displayName: 'Gemma 3 1B (Tensor NPU)',
+    highlight: 'Runs on the Pixel 11 Tensor NPU',
+    liteRTVision: false,
+    liteRTAudio: false,
+    maxContextTokens: 4096,
   },
 ];
 registerBundledCatalog('litert', CURATED_LITERT_ENTRIES);

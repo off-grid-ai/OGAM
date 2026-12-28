@@ -580,9 +580,9 @@ class HardwareService {
     const mod = getLiteRTModule();
     if (Platform.OS !== 'android' || !mod?.getNpuSupport) return none;
     try {
-      const res: { supported: boolean; soc?: string | null; reason: string | null } = await mod.getNpuSupport();
+      const res: { supported: boolean; soc?: string | null; reason: string | null; driver?: string | null } = await mod.getNpuSupport();
       logger.log(`[WIRE-TPU] ${JSON.stringify(res)}`); // [WIRE] real NPU probe (gates NPU routing + the NPU model cards)
-      return { soc: res.soc ?? null, npuUsable: res.supported };
+      return { soc: res.soc ?? null, npuUsable: res.supported, npuReason: res.reason ?? null, npuDriver: res.driver ?? null };
     } catch {
       return none;
     }

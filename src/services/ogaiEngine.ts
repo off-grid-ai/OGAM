@@ -3,6 +3,7 @@ import {
   engineRanOn,
   phoneEngines,
   liteRtNpuChipFor,
+  liteRtNpuDriverSentence,
   phoneReportedDevice,
   planRoute,
   unsizedModel,
@@ -51,6 +52,8 @@ export function loadPhoneFacts(): Promise<PhoneFacts> {
     const npu = os === 'android' ? await hardwareService.getLiteRtPhone() : null;
     const tensorTpu = !!npu?.npuUsable && liteRtNpuChipFor(npu.soc)?.vendor === 'google-tensor';
     facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl: /opencl/i.test(gpu), vulkan: /vulkan/i.test(gpu), tensorTpu };
+    const blocked = npu ? liteRtNpuDriverSentence(npu) : null;
+    if (blocked) facts.tensorTpuBlocked = blocked;
     logger.log(`[OGAI-E] phone facts ${JSON.stringify(facts)}`);
     return facts;
   })();
@@ -100,7 +103,10 @@ export function chatRanOn(liteRT: boolean, setting: InferenceBackend | undefined
   if (!facts) return undefined;
   const step = chatPlan(facts, liteRT, setting, more.liteRTAsked).steps[0];
   if (!step) return undefined;
-  return engineRanOn(step, backend, phoneReportedDevice(facts, backend), undefined, more.movedBecause);
+  const ran = engineRanOn(step, backend, phoneReportedDevice(facts, backend), undefined, more.movedBecause);
+  // A Pixel 10 or 11 whose NPU driver is too old: the NPU would have led, so every reply names it and why.
+  if (!facts.tensorTpuBlocked) return ran;
+  return { ...ran, fallback_from: [...ran.fallback_from, { runtime: 'litert-lm', device: 'tensor-tpu', reason: facts.tensorTpuBlocked }] };
 }
 
 /** A device as people say it on the phone: the NPU, the GPU or the CPU. */

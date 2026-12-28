@@ -55,6 +55,17 @@ it('refuses a Tensor G5 build before native when the phone has no usable Tensor 
   expect(boundary.litert.calls.loadModel).toEqual([]);
 });
 
+it('says the NPU driver is too old, with both versions, when a Pixel 10 cannot run its own build', async () => {
+  const boundary = installNativeBoundary();
+  boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: false, soc: 'Tensor G5', tensorGeneration: 5, reason: 'npu_driver_too_old', driver: '0.14.0' });
+  const { liteRTService } = require('../../../src/services/litert');
+  await expect(liteRTService.loadModel(TENSOR_G5_FILE, 'cpu')).rejects
+    .toThrow("This model runs only on the NPU. This phone's NPU driver is too old (0.14.0, needs 0.18). A system update brings the new one.");
+  // A file for another chip: a new driver would not help it.
+  await expect(liteRTService.loadModel('/models/Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G3.litertlm', 'cpu')).rejects.toThrow("This model runs only on an NPU this phone can't use. Pick another model.");
+  expect(boundary.litert.calls.loadModel).toEqual([]);
+});
+
 it('refuses a Tensor G5 build on a Pixel 8 (Tensor G3) before native', async () => {
   const boundary = installNativeBoundary();
   boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: true, soc: 'Tensor G3', tensorGeneration: 3, reason: null });

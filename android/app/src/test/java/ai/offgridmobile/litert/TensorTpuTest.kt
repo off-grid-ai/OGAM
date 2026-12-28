@@ -48,6 +48,26 @@ class TensorTpuTest {
         assertEquals("previous_tpu_load_crashed", reason(previousInitCrashed = true))
     }
 
+    @Test
+    fun `a Pixel 10 or 11 needs NPU driver 0_18 or newer`() {
+        assertEquals("npu_driver_too_old", reason(generation = 6, driver = "0.17.2"))
+        assertEquals("npu_driver_unknown", reason(generation = 6, driver = null))
+        assertNull(reason(generation = 6, driver = "0.18.0"))
+        assertEquals("npu_driver_too_old", reason(driver = "0.14.0"))
+        assertEquals("npu_driver_too_old", reason(driver = "0.9.3"))
+        assertNull(reason(driver = "0.18"))
+        assertNull(reason(driver = "0.21.4-rc1"))
+        assertNull(reason(driver = "1.0.0"))
+        assertEquals("npu_driver_unknown", reason(driver = null))
+        assertEquals("npu_driver_unknown", reason(driver = "unknown"))
+    }
+
+    @Test
+    fun `an earlier Pixel has no driver minimum`() {
+        assertNull(reason(generation = 3, driver = "0.9.0"))
+        assertNull(reason(generation = 4, driver = null))
+    }
+
     private fun reason(
         generation: Int? = 5,
         sdkInt: Int = 36,
@@ -55,5 +75,6 @@ class TensorTpuTest {
         dispatchLibPresent: Boolean = true,
         vendorLibLoads: Boolean = true,
         previousInitCrashed: Boolean = false,
-    ) = TensorTpu.unsupportedReason(generation, sdkInt, buildId, dispatchLibPresent, vendorLibLoads, previousInitCrashed)
+        driver: String? = "0.18.0",
+    ) = TensorTpu.unsupportedReason(generation, sdkInt, buildId, dispatchLibPresent, vendorLibLoads, previousInitCrashed, driver)
 }

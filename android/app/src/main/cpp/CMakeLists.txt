@@ -72,3 +72,7 @@ add_library(offgrid_video SHARED video/video-jni.cpp)
 target_include_directories(offgrid_video PRIVATE "${SD_SOURCE}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/video/common")
 target_link_libraries(offgrid_video PRIVATE stable-diffusion android log)
 target_link_options(offgrid_video PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+# Reads the Pixel's NPU driver version (litert/TensorDriver.kt). Its own library, so a chat never loads the video engine.
+add_library(offgrid_tensor SHARED litert/tensor-driver.c)
+target_link_libraries(offgrid_tensor PRIVATE dl)
+target_link_options(offgrid_tensor PRIVATE "-Wl,-z,max-page-size=16384")

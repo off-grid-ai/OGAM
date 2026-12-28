@@ -12,7 +12,7 @@
 import { NativeModules, NativeEventEmitter, EmitterSubscription } from 'react-native';
 import logger from '../utils/logger';
 import { writingSpeed } from '../utils/writingSpeed';
-import { alternatingTurns, liteRtBackendFor, liteRtNpuSocOf } from '@offgrid/models';
+import { alternatingTurns, liteRtBackendFor, liteRtNpuDriverSentence, liteRtNpuSocOf, squashSoc } from '@offgrid/models';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
 import { hardwareService } from './hardware';
 
@@ -47,7 +47,9 @@ async function resolveLiteRTBackend(modelPath: string, requested: LiteRTBackend)
   const backend = liteRtBackendFor(fileName, phone, requested);
   if (backend === null) {
     logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, refused: liteRtNpuSocOf(fileName), phone: phone.soc, npuUsable: phone.npuUsable, path: modelPath })}`);
-    throw new Error("This model runs only on an NPU this phone can't use. Pick another model.");
+    // An old driver is named only for a file made for this phone's own chip: an update would not help another chip's file.
+    const driver = phone.soc !== null && liteRtNpuSocOf(fileName) === squashSoc(phone.soc) ? liteRtNpuDriverSentence(phone) : null;
+    throw new Error(driver ? `This model runs only on the NPU. ${driver}` : "This model runs only on an NPU this phone can't use. Pick another model.");
   }
   return backend;
 }
