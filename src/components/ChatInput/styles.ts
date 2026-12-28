@@ -162,9 +162,10 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     maxHeight: 88,
     justifyContent: 'flex-end' as const,
     overflow: 'hidden' as const,
-    // Android's text field insets its text by 4 more.
+    // Android's text field insets its text by 4 more, and centres it.
     paddingHorizontal: Platform.OS === 'android' ? SPACING.md : SPACING.sm,
-    paddingVertical: SPACING.sm,
+    paddingTop: Platform.OS === 'android' ? SPACING.xs : SPACING.sm,
+    paddingBottom: Platform.OS === 'android' ? SPACING.md : SPACING.sm,
   },
   liveWords: {
     ...TYPOGRAPHY.h2,
