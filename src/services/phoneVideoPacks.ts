@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { hardwareService } from './hardware';
 import { CATALOG, isVideoWeightAvailableOn, videoArchitecture, videoModelDefaults, videoPackError, videoPackForPhone, videoTakesStartImage, type ModelEntry } from '@offgrid/models';
 
 /** Light and Turbo builds: offered on 11 GB+ phones, below the packs' desktop minimum. */
@@ -7,12 +8,25 @@ const LIGHT_BUILDS_ON_11GB = new Set([
   'off-grid-ai/Wan2.2-TI2V-5B-GGUF-Q4',
 ]);
 
+const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+
 /**
- * Turbo from 11 GB on iPhones only: a 12 GB iPhone reports about 11 GB and runs it on the GPU
- * (jc-builds/Wan2.2-TI2V-5B-Turbo-iOS). Android runs Wan diffusion on the CPU (the Hexagon and
- * Adreno paths fail for Wan), where a 12 GB OnePlus Nord 5 did not finish one Turbo step in 18 min.
+ * The Snapdragons whose GPU was timed drawing whole clips (Test Lab, 28 Dec 2026). On `turbo` ones a 4-step
+ * Turbo clip takes 13 to 23 minutes and a 20-step Wan 2.1 clip about an hour; on `all` ones both take 5 to 16.
+ * A chip not listed was not timed, and keeps what its memory alone allows.
  */
-const TURBO_ON_11GB_IPHONE = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+const TIMED_SNAPDRAGONS: Readonly<Record<number, 'turbo' | 'all'>> = {
+  6475: 'turbo', // Adreno 710
+  8550: 'turbo', // Adreno 740
+  8650: 'turbo', // Adreno 750
+  8750: 'all', // Adreno 830
+};
+const timed = (os: string, snapdragon: number | undefined) =>
+  os === 'android' && snapdragon !== undefined ? TIMED_SNAPDRAGONS[snapdragon] : undefined;
+
+/** Turbo from 11 GB, below its own minimum: a 12 GB phone reports about 11. On iPhones (it runs on the GPU,
+ *  jc-builds/Wan2.2-TI2V-5B-Turbo-iOS) and on the Snapdragons timed above. */
+const turboOn11GB = (os: string, snapdragon: number | undefined) => os === 'ios' || !!timed(os, snapdragon);
 
 /** Video packs a phone on this OS can download whole: listed, sized, with a weight this OS runs. */
 export function completeVideoPacks(os: string = Platform.OS): ModelEntry[] {
@@ -30,11 +44,27 @@ export function completeVideoPacks(os: string = Platform.OS): ModelEntry[] {
  * The video packs this phone can run. Empty means the phone cannot make videos itself, and they are
  * made on a paired computer instead.
  */
-export function videoPacksForPhone(ramGB: number, os: string = Platform.OS): ModelEntry[] {
+export function videoPacksForPhone(
+  ramGB: number,
+  os: string = Platform.OS,
+  snapdragon: number | undefined = hardwareService.snapdragonNumber,
+): ModelEntry[] {
   return completeVideoPacks(os).filter(model =>
-    model.minRamGb! <= ramGB ||
-    (ramGB >= 11 && (LIGHT_BUILDS_ON_11GB.has(model.id) || (os === 'ios' && model.id === TURBO_ON_11GB_IPHONE))),
+    (model.minRamGb! <= ramGB ||
+      (ramGB >= 11 && (LIGHT_BUILDS_ON_11GB.has(model.id) || (model.id === TURBO && turboOn11GB(os, snapdragon))))) &&
+    !slowVideoNote(model.id, os, snapdragon),
   );
+}
+
+/** What a person reads before downloading a video model that takes about an hour a clip here. Its download
+ *  stays: the choice is theirs. */
+export function slowVideoNote(
+  modelId: string,
+  os: string = Platform.OS,
+  snapdragon: number | undefined = hardwareService.snapdragonNumber,
+): string | undefined {
+  if (modelId === TURBO || timed(os, snapdragon) !== 'turbo') return undefined;
+  return 'A clip can take an hour or more on this phone. Wan 2.2 Turbo takes about 20 minutes.';
 }
 
 /**

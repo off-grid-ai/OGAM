@@ -10,7 +10,7 @@
  * A pure rule over the shipped catalog: nothing to fake.
  */
 import { CATALOG, isVideoWeightAvailableOn, type ModelEntry } from '@offgrid/models';
-import { completeVideoPacks, videoPacksForPhone } from '../../../../src/services/phoneVideoPacks';
+import { completeVideoPacks, slowVideoNote, videoPacksForPhone } from '../../../../src/services/phoneVideoPacks';
 
 const ids = (packs: ModelEntry[]) => packs.map(pack => pack.id);
 const primary = (pack: ModelEntry) => pack.files.find(file => file.role === 'primary')?.name ?? '';
@@ -51,6 +51,28 @@ describe.each(['ios', 'android'])('on %s', os => {
     const offeredToBiggestPhone = ids(videoPacksForPhone(128, os));
     for (const pack of CATALOG.filter(entry => entry.kind === 'video' && !isVideoWeightAvailableOn(primary(entry), os)))
       expect(offeredToBiggestPhone).not.toContain(pack.id);
+  });
+});
+
+describe('a Snapdragon whose GPU was timed drawing clips', () => {
+  const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+  const WAN21 = 'off-grid-ai/Wan2.1-T2V-1.3B-GGUF-Q4';
+  it.each([6475, 8550, 8650])('SM%i is offered Turbo alone, at any memory, and is told why the others are slow', chip => {
+    for (const ram of [11, 16, 24]) expect(ids(videoPacksForPhone(ram, 'android', chip))).toEqual([TURBO]);
+    expect(videoPacksForPhone(8, 'android', chip)).toEqual([]);
+    expect(slowVideoNote(WAN21, 'android', chip)).toBe('A clip can take an hour or more on this phone. Wan 2.2 Turbo takes about 20 minutes.');
+    expect(slowVideoNote(TURBO, 'android', chip)).toBeUndefined();
+  });
+  it('SM8750 is offered both', () => {
+    const offered = ids(videoPacksForPhone(11, 'android', 8750));
+    expect(offered).toContain(TURBO);
+    expect(offered).toContain(WAN21);
+    expect(slowVideoNote(WAN21, 'android', 8750)).toBeUndefined();
+  });
+  it('a chip that was not timed keeps what its memory allows, with no claim about its speed', () => {
+    expect(ids(videoPacksForPhone(11, 'android', 8635))).toEqual(ids(videoPacksForPhone(11, 'android', undefined)));
+    expect(slowVideoNote(WAN21, 'android', 8635)).toBeUndefined();
+    expect(slowVideoNote(WAN21, 'ios', undefined)).toBeUndefined();
   });
 });
 

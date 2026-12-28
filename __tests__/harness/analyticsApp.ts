@@ -39,6 +39,8 @@ export async function launchApp(options: {
   platform?: 'ios' | 'android';
   /** The native background-download module, for journeys that download a model. */
   download?: boolean;
+  /** The phone's chip, e.g. 'SM8650-AB'. Default: none reported. */
+  socModel?: string;
   /** More device boundaries, placed after the native boundary and before the App loads. */
   beforeApp?: (boundary: NativeBoundary) => void;
 }): Promise<AnalyticsApp> {
@@ -47,6 +49,7 @@ export async function launchApp(options: {
     llama: true,
     fs: true,
     download: options.download,
+    socModel: options.socModel,
     ram: { platform: options.platform ?? 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
   });
   const endpoint = installPostHogEndpoint();
