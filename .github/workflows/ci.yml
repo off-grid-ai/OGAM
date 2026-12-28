@@ -81,6 +81,37 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test-native-video.sh
 
+  layout:
+    name: home layout in a browser
+    # Jest has no layout engine. This opens Home in the runner image's Chrome at foldable, tablet and
+    # phone sizes, and fails when anything sticks out of what holds it.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup-mobile
+        with:
+          private-token: ${{ github.event_name != 'workflow_dispatch' && secrets.PRO_SUBMODULE_PAT || '' }}
+
+      - name: Build the web preview
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: mkdir -p preview/dist && npm run build:preview
+
+      - name: Measure Home at six screen sizes
+        run: mkdir -p "$RUNNER_TEMP/layout" && npm run check:layout -- preview/dist "$RUNNER_TEMP/layout"
+
+      - name: Upload the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-layout
+          path: ${{ runner.temp }}/layout
+          retention-days: 7
+          if-no-files-found: ignore
+
   jest:
     name: jest (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest

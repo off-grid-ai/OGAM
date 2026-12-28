@@ -1,7 +1,7 @@
 // Opens Home in the web preview at foldable, tablet and phone sizes and fails when anything sticks out
 // of the card or column that holds it, or a sentence is squeezed into a sliver.
 //
-//   npm run build:preview && node scripts/check-layout.mjs [preview folder] [folder for pictures]
+//   npm run build:preview && npm run check:layout -- [preview folder] [folder for pictures]
 //
 // Needs Chrome or Chromium (CHROME=/path/to/it). Reads a real layout, which jest cannot: it has none.
 import { spawn } from 'node:child_process';
@@ -59,6 +59,11 @@ const send = (method, params = {}) => new Promise(resolve => {
 });
 const run = async fn => (await send('Runtime.evaluate', { expression: `(${fn})()`, returnByValue: true })).result.value;
 
+/** The preview page is a phone-wide column for translators; here the app gets the whole window. */
+const fullWidth = () => {
+  document.addEventListener('DOMContentLoaded', () => { document.querySelector('#root').style.maxWidth = 'none'; });
+};
+
 /** The preview starts with a model; the card that broke is the one a person with no model sees. */
 const withoutModel = () => {
   const set = Storage.prototype.setItem;
@@ -99,7 +104,7 @@ const problems = () => {
 
 let failed = false;
 await send('Page.enable');
-await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${withoutModel})()` });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${withoutModel})();(${fullWidth})()` });
 for (const { name, width, height } of SIZES) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
   await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?size=${name}` });
