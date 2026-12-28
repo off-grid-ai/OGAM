@@ -50,11 +50,11 @@ describe('the verdict line', () => {
     expect(tensorVerdictLine(verdict({ results: [cpu, npu], fastest: 'npu' }))).toBe('NPU 25.7 tok/s, first word 0.4 s · CPU 11.2 tok/s, first word 2.1 s');
   });
 
-  it('says plainly that the model runs only on the NPU when the same model writes faster on the CPU', () => {
+  it('says plainly that the model runs only on the NPU when the same model finishes sooner on the CPU', () => {
     const npu = { ...leg('npu', 11.1), firstWordSeconds: 0.9 };
     const cpu = { ...leg('cpu', 38), firstWordSeconds: 2.1 };
     expect(tensorVerdictLine(verdict({ results: [cpu, npu], fastest: 'cpu' }), 'Gemma 3 1B'))
-      .toBe('This model runs only on the NPU (11.1 tok/s, first word 0.9 s). On the CPU, Gemma 3 1B writes faster (38.0 tok/s, first word 2.1 s).');
+      .toBe('This model runs only on the NPU (11.1 tok/s, first word 0.9 s). On the CPU, Gemma 3 1B finishes its answer sooner (38.0 tok/s, first word 2.1 s).');
   });
 
   it('says how to get a CPU number when there is no CPU file of this model', () => {

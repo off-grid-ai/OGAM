@@ -52,7 +52,7 @@ describe('Use fastest settings with a Tensor NPU build', () => {
     const outcome = await applyFastestSettings();
     expect(outcome.applied).toBe(true);
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
-    expect(outcome.detail).toBe('This model runs only on the NPU (3.2 tok/s, first word 0.4 s). On the CPU, Gemma 3 1B writes faster (20.0 tok/s, first word 0.1 s).');
+    expect(outcome.detail).toBe('This model runs only on the NPU (3.2 tok/s, first word 0.4 s). On the CPU, Gemma 3 1B finishes its answer sooner (20.0 tok/s, first word 0.1 s).');
   }, 60000);
 
   it('does not report the text model on the NPU when the NPU did not start', async () => {
@@ -81,5 +81,19 @@ describe('Use fastest settings with a Tensor NPU build', () => {
     const outcome = await applyFastestSettings();
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
     expect(outcome.detail).toMatch(/wrong answer/);
+  }, 60000);
+
+  // A Pixel 10 with a new driver reads many times faster than its CPU and writes slower: the reply still ends sooner.
+  it('names the NPU fastest when it writes slower but its whole reply ends sooner', async () => {
+    const { boundary, applyFastestSettings } = pixel10WithTwin();
+    // The CPU leg writes 20.0 tok/s with its first word at 0.1 s.
+    boundary.litert.scriptTurns([
+      { content: COUNT, benchmark: { decodeTokensPerSecond: 19.95, decodeTokenCount: 60 } },
+      { content: ' The date, the wind.', benchmark: { ttft: 0.01 } },
+      { content: ' Lisbon.' },
+    ]);
+    const outcome = await applyFastestSettings();
+    expect(outcome.placements.find((p: { modality: string }) => p.modality === 'llm')).toEqual(expect.objectContaining({ place: 'npu' }));
+    expect(outcome.detail).not.toMatch(/On the CPU/);
   }, 60000);
 });

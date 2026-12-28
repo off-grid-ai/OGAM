@@ -25,6 +25,9 @@ export type TensorBenchResult = BackendBenchResult<TensorBenchBackend> & {
 export const SPEED_PROMPT = 'Count from 1 to 100, with the numbers separated by commas.';
 /** Tokens the CPU leg may write for SPEED_PROMPT; the NPU leg writes until it stops, about the same. */
 export const SPEED_REPLY_TOKENS = 320;
+/** About how many tokens READ_PROMPT is. */
+const READ_TOKENS = 1000;
+const readSpeed = (firstWordSeconds: number | null | undefined): number | null => (firstWordSeconds ? READ_TOKENS / firstWordSeconds : null);
 const READ_LINE = 'The lighthouse keeper wrote the date, the wind and the colour of the sea in the log every evening. ';
 /**
  * About 1,000 tokens to read before a one-word answer: what a chat sends ahead of the first message
@@ -137,9 +140,11 @@ export async function measureTensorNpu(
     }
   }
   if (!signal?.aborted) results.push(await benchLiteRT(model, 'npu', signal));
+  // Ranked by a whole chat turn, reading and writing: the NPU reads many times faster than the CPU and writes slower.
+  const turns = results.map(result => ({ ...result, readTokensPerSecond: readSpeed(result.firstWordSeconds) }));
   const verdict: TensorNpuVerdict = {
     results,
-    fastest: fastestBenchedBackend(results, 'cpu'),
+    fastest: fastestBenchedBackend(turns, 'cpu'),
     wrong: wrongBenchedBackends(results),
     cpuTwin: twin,
   };
@@ -168,7 +173,7 @@ export function tensorVerdictLine(verdict: TensorNpuVerdict, modelName = 'this m
   const cpu = verdict.results.find(r => r.backend === 'cpu');
   const npuRight = npu?.tokensPerSecond != null && !verdict.wrong.includes('npu');
   if (npu && cpu?.tokensPerSecond != null && npuRight && verdict.fastest === 'cpu') {
-    return `This model runs only on the NPU (${figures(npu)}). On the CPU, ${modelName} writes faster (${figures(cpu)}).`;
+    return `This model runs only on the NPU (${figures(npu)}). On the CPU, ${modelName} finishes its answer sooner (${figures(cpu)}).`;
   }
   const parts = [npu?.tokensPerSecond != null ? `NPU ${figures(npu)}` : 'NPU did not run'];
   if (verdict.wrong.includes('npu')) parts[0] = `NPU ${speed(npu)}, wrong answer`;
