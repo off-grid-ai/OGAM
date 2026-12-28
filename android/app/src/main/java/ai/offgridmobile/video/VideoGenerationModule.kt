@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class VideoGenerationModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context), LifecycleEventListener {
     companion object {
-        init { System.loadLibrary("offgrid_video") }
+        init { VideoLibrary.load() }
         // JNI owns one process-wide runtime, even when React recreates its bridge.
         private val busy = AtomicBoolean(false)
         @Volatile private var activeVideo: VideoGenerationModule? = null
