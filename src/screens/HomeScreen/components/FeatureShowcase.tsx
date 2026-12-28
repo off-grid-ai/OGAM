@@ -283,6 +283,8 @@ export function showcaseFeatures(
 
 /** How many cards Home shows before "See all" (Hick: six choices, the rest one tap away). */
 export const SHOWCASE_SHOWN = 6;
+/** Rows of cards a wide window shows before "See all". */
+const WIDE_ROWS = 4;
 /** The narrowest a card gets: two to a row on a phone, more on a wide window. */
 const GRID_CARD_MIN = 160;
 
@@ -309,13 +311,16 @@ export const FeatureShowcase: React.FC<{
   const setShowAll = (next: boolean) => (onShowAllChange ? onShowAllChange(next) : setOwnShowAll(next));
   if (features.length === 0) return null;
 
-  const extra = features.length - SHOWCASE_SHOWN;
-  const shown = showAll || extra <= 0 ? features : features.slice(0, SHOWCASE_SHOWN);
   // As many columns as fit at GRID_CARD_MIN each, at least two; on a phone always two.
   const fit = Math.floor((gridWidth + SPACING.sm) / (GRID_CARD_MIN + SPACING.sm));
   const columns = wide ? Math.max(2, Math.min(3, fit)) : 2;
-  // Whole points: a fraction too many and the last card drops to its own row (Pixel Fold, 28 Dec 2026).
-  const cardWidth = gridWidth > 0 ? Math.floor((gridWidth - SPACING.sm * (columns - 1)) / columns) : undefined;
+  // A point to spare, in whole points: the reported width can be rounded up, and a fraction too many
+  // drops the last card to its own row (Pixel Fold, 28 Dec 2026).
+  const cardWidth = gridWidth > 0 ? Math.floor((gridWidth - 1 - SPACING.sm * (columns - 1)) / columns) : undefined;
+  // A wide window has room beside its places: whole rows that fill it, not six cards over a blank half.
+  const count = wide ? columns * WIDE_ROWS : SHOWCASE_SHOWN;
+  const extra = features.length - count;
+  const shown = showAll || extra <= 0 ? features : features.slice(0, count);
 
   return (
     <View style={styles.showcase} testID="feature-showcase">
@@ -354,8 +359,8 @@ export const FeatureShowcase: React.FC<{
                 size={ICON}
                 color={colors.textSecondary}
               />
-              {/* Three lines: on a phone the grid card is narrow, and a title cut mid-word says less than one that wraps. */}
-              <Text style={styles.title} numberOfLines={3}>
+              {/* Four lines: the grid card is narrow, and a title cut mid-word says less than one that wraps. */}
+              <Text style={styles.title} numberOfLines={4}>
                 {feature.title}
               </Text>
               {/* Pro is said once, quietly, inside the card's padding (ui-balance: optical alignment). */}

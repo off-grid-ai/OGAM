@@ -156,8 +156,8 @@ describe('FeatureShowcase', () => {
     expect(card('mac-models').props.accessibilityLabel).toBe(`${of('mac-models').title} ${of('mac-models').line} On your computer.`);
     expect(badge('mac-recall')).toBeTruthy();
     expect(card('mac-recall').props.accessibilityLabel).toMatch(/ On your computer\. Pro\.$/);
-    // A title may run to three lines: the phone's grid card is narrow, and a title cut mid-word says less.
-    expect(view.getByText(of('mac-dictation').title).props.numberOfLines).toBe(3);
+    // A title may run to four lines: the phone's grid card is narrow, and a title cut mid-word says less.
+    expect(view.getByText(of('mac-dictation').title).props.numberOfLines).toBe(4);
     // No pips: the grid is the whole list.
     expect(view.queryAllByRole('tab')).toHaveLength(0);
   });
@@ -194,6 +194,16 @@ describe('FeatureShowcase', () => {
     expect(width).toBe(Math.floor(width));
     expect(2 * width + StyleSheet.flatten(grid.props.style).gap).toBeLessThan(311.64);
     expect(2 * width).toBeGreaterThan(300);
+  });
+
+  it('a row measured half a point too wide still holds two cards', () => {
+    // 312 reported, 311.5 there: the web preview at an open foldable's size showed one column.
+    const features = all();
+    const view = render(<FeatureShowcase features={features} />);
+    const grid = view.getByTestId('showcase-grid');
+    fireEvent(grid, 'layout', { nativeEvent: { layout: { width: 312, height: 400, x: 0, y: 0 } } });
+    const width = StyleSheet.flatten(view.getByTestId(`feature-showcase-${features[0].key}`).props.style).width;
+    expect(2 * width + StyleSheet.flatten(grid.props.style).gap).toBeLessThanOrEqual(311.5);
   });
 
   it('See all held by the screen stays open when the grid is mounted anew (phone and wide layouts)', () => {

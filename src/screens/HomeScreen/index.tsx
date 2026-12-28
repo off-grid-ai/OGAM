@@ -18,6 +18,7 @@ import {
   showAlert,
   ModelSelectorModal,
 } from '../../components';
+import { ButtonRow } from '../../components/ButtonRow';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { ScreenField } from '../../components/LivingField';
@@ -105,11 +106,16 @@ function homeModelLabels(input: {
   };
 }
 
+/** Below this window width Home's two columns are equal; from here the side column takes two fifths. */
+const EVEN_COLUMNS_BELOW = 1000;
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const focusTrigger = useFocusTrigger();
   const scrollRef = useAliveScrollRef();
   const { colors, isDark } = useTheme();
-  const { wide, portrait } = useWideLayout();
+  const { wide, portrait, width } = useWideLayout();
+  // An open foldable: two fifths of it is too narrow to read, so the columns are equal.
+  const evenColumns = width < EVEN_COLUMNS_BELOW;
   // An upright iPad's columns are tall and narrow: your picks move beside what you can do, so the two
   // columns end near the same line instead of one running on past a blank half.
   const picksBeside = wide && portrait;
@@ -339,21 +345,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   ? 'Select a text, image, or video model to start'
                   : 'Choose a model here or on your network.'}
               </Text>
-              <View style={styles.setupActions}>
-                <Button
-                  title="Add Remote Server"
-                  variant="outline"
-                  size="small"
-                  onPress={() => navigation.navigate('RemoteServers')}
-                  testID="add-server-button"
-                />
+              <ButtonRow>
                 <Button
                   title={
                     downloadedModels.length > 0 || remoteTextModels.length > 0
                       ? 'Select Model'
                       : 'Browse Models'
                   }
-                  variant="outline"
+                  variant="primary"
                   size="small"
                   onPress={() =>
                     downloadedModels.length > 0 || remoteTextModels.length > 0
@@ -362,7 +361,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   }
                   testID="browse-models-button"
                 />
-              </View>
+                <Button
+                  title="Add Remote Server"
+                  variant="outline"
+                  size="small"
+                  onPress={() => navigation.navigate('RemoteServers')}
+                  testID="add-server-button"
+                />
+              </ButtonRow>
             </Card>
           )}
     </>
@@ -447,7 +453,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               sideways, an iPad rotated): reshaped in place, the left column kept the stacked layout's
               measurements and its grid was crushed to a sliver beside a full-width side column. */}
           <View key={wide ? 'wide' : 'stack'} style={wide ? styles.wideColumns : styles.stack}>
-          <View style={wide ? styles.wideMain : styles.stack}>
+          <View style={wide ? [styles.wideMain, evenColumns && styles.wideEven] : styles.stack}>
           {/* What you picked in onboarding comes next, one tap from each. */}
           {picksBeside ? null : <HomePicks />}
 
@@ -469,7 +475,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {wide ? showcaseGrid : null}
           </View>
-          <View style={wide ? styles.wideSide : styles.stack}>
+          <View style={wide ? [styles.wideSide, evenColumns && styles.wideEven] : styles.stack}>
           {wide ? modelsAndSetup : null}
           {/* After your recent work: Clipboard, Sync, Gallery, Notes and feedback in one surface with hairlines
               (desktop's one surface), not a stack of boxes. Pro's Sync slot renders bare rows. */}
@@ -507,7 +513,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   <Icon name={row.icon} size={18} color={colors.textSecondary} />
                   <View style={styles.galleryCardInfo}>
                     <Text style={styles.galleryCardTitle}>{row.title}</Text>
-                    <Text style={styles.galleryCardMeta} numberOfLines={1}>{row.about}</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={2}>{row.about}</Text>
                   </View>
                   {memoryUnlocked ? null : (
                     <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -553,7 +559,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <Icon name="file-text" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>Notes</Text>
-                  <Text style={styles.galleryCardMeta} numberOfLines={1}>Write privately, with your model's help.</Text>
+                  <Text style={styles.galleryCardMeta} numberOfLines={2}>Write privately, with your model's help.</Text>
                 </View>
                 {notesUnlocked ? null : (
                   <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -578,7 +584,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   <Icon name="lock" size={18} color={colors.textSecondary} />
                   <View style={styles.galleryCardInfo}>
                     <Text style={styles.galleryCardTitle}>Vault</Text>
-                    <Text style={styles.galleryCardMeta} numberOfLines={1}>Your passwords, sealed on this phone.</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={2}>Your passwords, sealed on this phone.</Text>
                   </View>
                   {vaultUnlocked ? null : (
                     <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -603,7 +609,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <Icon name="message-square" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>What should we build next?</Text>
-                  <Text style={styles.galleryCardMeta} numberOfLines={1}>Tell us, and it may be in the next update.</Text>
+                  <Text style={styles.galleryCardMeta} numberOfLines={2}>Tell us, and it may be in the next update.</Text>
                 </View>
                 <IconMC name="slack" size={16} color={colors.textMuted} />
               </AnimatedPressable>
