@@ -8,6 +8,7 @@
 #include "BlankImage.hpp"
 #include "EngineErrorLog.hpp"
 #include "GpuBudgets.hpp"
+#include "StopCheck.hpp"
 #include "WanOpenCl.hpp"
 #include <atomic>
 #include <cstdio>
@@ -432,11 +433,13 @@ public:
       const std::function<void(int, int)> &progress;
       const std::function<void(const sd_image_t &)> &frame;
     } observer{decodeProgress, preview};
+    StopCheck stopCheck{cancelled};
     auto cleanup = [&] {
       free_sd_video_generation_result(result);
       result = nullptr;
       sd_set_video_decode_callback(nullptr, nullptr, nullptr);
       sd_set_progress_callback(nullptr, nullptr);
+      sd_set_backend_eval_callback(nullptr, nullptr);
       sd_set_video_checkpoint_dir(nullptr);
 #ifdef __ANDROID__
       markOpenClAbort("");
@@ -464,6 +467,13 @@ public:
         try { static_cast<DecodeObserver *>(data)->frame(*image); }
         catch (...) { /* The optional preview must not fail generation. */ }
       }, &observer);
+#ifdef __ANDROID__
+      // Not on the NPU, which runs its own plan of the whole graph. An iPhone's step takes about 14 s.
+      if (preferred.empty())
+        sd_set_backend_eval_callback([](struct ggml_tensor *, bool ask, void *data) {
+          return (*static_cast<StopCheck *>(data))(ask);
+        }, &stopCheck);
+#endif
       sd_vid_gen_params_t params;
       sd_vid_gen_params_init(&params);
       params.prompt = request.prompt.c_str(); params.negative_prompt = request.negative.c_str();
