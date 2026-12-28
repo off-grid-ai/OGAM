@@ -1372,7 +1372,7 @@ extension DownloadManagerModule {
         NSLog("[DownloadManager] Download #%@ (%@) got no file: HTTP %d, %lld of %lld bytes, from %@",
               downloadId, info.fileName, http?.statusCode ?? -1, received, expected, http?.url?.host ?? "?")
         try? FileManager.default.removeItem(at: location)
-        self.handleError(taskId: taskId, error: DownloadManagerModule.badResponse(code, status: http?.statusCode))
+        self.handleError(taskId: taskId, error: DownloadManagerModule.badResponse(code, status: http?.statusCode, host: http?.url?.host))
         return
       }
 
@@ -1551,8 +1551,8 @@ extension DownloadManagerModule {
     return received == 0 && expected > 0 ? "empty_response" : nil
   }
 
-  static func badResponse(_ code: String, status: Int?) -> NSError {
-    let text = code == "empty_response" ? "The server sent an empty file" : "The server answered HTTP \(status ?? 0)"
+  static func badResponse(_ code: String, status: Int?, host: String? = nil) -> NSError {
+    let text = "\(code == "empty_response" ? "An empty file arrived" : "The server refused the file"), HTTP \(status ?? 0) from \(host ?? "?")"
     return NSError(domain: badResponseDomain, code: status ?? 0,
                    userInfo: [NSLocalizedDescriptionKey: text, badResponseCodeKey: code])
   }
