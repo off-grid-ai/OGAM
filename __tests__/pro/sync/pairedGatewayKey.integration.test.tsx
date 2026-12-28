@@ -126,7 +126,8 @@ describe('a paired computer lends this phone its gateway', () => {
       </NavigationContainer>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
-    await waitFor(() => expect(ui!.getByText('Model settings')).toBeTruthy());
+    await waitFor(() => expect(ui!.getByTestId('settings-open-connections')).toBeTruthy());
+    fireEvent.press(ui.getByTestId('settings-open-connections'));
     fireEvent.press(ui.getByTestId('open-sync-settings'));
     await waitFor(() => expect(ui!.getByTestId('sync-pairing-code-value')).toBeTruthy());
     const phone = useSyncStore.getState().thisDevice;
@@ -192,6 +193,26 @@ describe('a paired computer lends this phone its gateway', () => {
     });
     await waitFor(() => expect(pairedServer()).toMatchObject({ endpoint: moved, computerId: DESKTOP_ID }));
     expect(remoteServerManager.getServers()).toHaveLength(1);
+  }, 60_000);
+
+  it('shows the computer by its own name once it says it, and keeps a name typed on this phone', async () => {
+    // Mac's phone listed three computers, all "Off Grid AI Desktop" (28 Dec 2026).
+    const { phoneId } = await pairWithDesktop();
+    lan = installLanProbe(desktopGateway('192.168.1.70'));
+    const introduce = (name: string) => desktop!.engine.sendApp(phoneId, GATEWAY_ACCESS_CHANNEL, {
+      version: 1, computerId: DESKTOP_ID, name, endpoint: GATEWAY, key: GATEWAY_KEY,
+    });
+    introduce('Off Grid AI Desktop');
+    await connectsWithItsKey();
+    await remoteServerManager.updateServer(`paired:${DESKTOP_ID}`, { name: 'Off Grid AI Desktop' });
+
+    introduce('Studio Mac');
+    await waitFor(() => expect(pairedServer()?.name).toBe('Studio Mac'));
+
+    await remoteServerManager.updateServer(`paired:${DESKTOP_ID}`, { name: 'My desk', apiKey: '' });
+    introduce('Studio Mac');
+    await connectsWithItsKey();
+    expect(pairedServer()?.name).toBe('My desk');
   }, 60_000);
 
   it('ignores a key that names another computer than the one that sent it', async () => {
