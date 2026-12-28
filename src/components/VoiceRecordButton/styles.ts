@@ -167,21 +167,4 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     backgroundColor: colors.textMuted,
     transform: [{ rotate: '-45deg' }],
   },
-  partialResultContainer: {
-    position: 'absolute' as const,
-    right: 48,
-    maxWidth: 240,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: colors.surface,
-    borderRadius: RADIUS.lg,
-  },
-  partialResultText: {
-    ...TYPOGRAPHY.caption,
-    color: colors.text,
-  },
-  /** Words still a guess: lighter, until their slice settles. */
-  partialResultInterim: {
-    color: colors.textMuted,
-  },
 });

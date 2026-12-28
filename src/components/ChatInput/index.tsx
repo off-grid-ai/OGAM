@@ -9,6 +9,7 @@ import { useTheme, useThemedStyles } from '../../theme';
 import { ImageModeState, MediaAttachment } from '../../types';
 import { VoiceRecordButton, type VoiceRecordInteractionMode } from '../VoiceRecordButton';
 import { RecordingHint } from './RecordingHint';
+import { LiveWords } from './LiveWords';
 import { ComposerIconsRow } from './ComposerIconsRow';
 import { triggerHaptic } from '../../utils/haptics';
 import logger from '../../utils/logger';
@@ -372,6 +373,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     voiceInteractionMode !== 'idle' ||
     isStartingRecording ||
     isTranscribing;
+  // In an empty box the live words take the text's place. The field stays mounted behind them, so an
+  // open keyboard stays open and the mic stays under the finger holding it.
+  const liveWordsOnly = isRecording && message.length === 0;
 
   const thinkingEnabled = useAppStore(state => state.settings.thinkingEnabled);
   const updateAppSettings = useAppStore(state => state.updateSettings);
@@ -668,7 +672,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         voiceAvailable={voiceAvailable}
         isModelLoading={isModelLoading}
         isTranscribing={isTranscribing}
-        partialResult={partialResult}
         error={error}
         onStartRecording={startRecordingAfterStop}
         onStopRecording={stopRecording}
@@ -712,7 +715,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }
 
   // Pro-only inline Chat↔Audio toggle (empty slot in free builds → null).
-  const actionButton = canSend ? (
+  // While recording the mic stays, whatever is typed: it is the only way to stop.
+  const actionButton = canSend && !isRecording ? (
     <TouchableOpacity
       testID="send-button"
       accessibilityRole="button"
@@ -741,7 +745,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       isModelLoading={isModelLoading}
       isTranscribing={isTranscribing}
       asSendButton
-      partialResult={partialResult}
       error={error}
       disabled={disabled || micResting}
       onStartRecording={startRecordingAfterStop}
@@ -808,7 +811,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           onDismiss={() => useNextMessageStore.getState().clear(conversationId)}
         />
       ) : null}
-      <View style={styles.textRow} testID="composer-pill" accessibilityState={{ selected: isFocused }}>
+      <View
+        style={[styles.textRow, liveWordsOnly && styles.textRowBehind]}
+        pointerEvents={liveWordsOnly ? 'none' : 'auto'}
+        testID="composer-pill"
+        accessibilityState={{ selected: isFocused }}
+      >
         <TextInput
           ref={inputRef}
           testID="chat-input"
@@ -831,6 +839,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           {ScribeText ? <ScribeText text={message} /> : null}
         </TextInput>
       </View>
+      {isRecording ? (
+        <LiveWords fallbackText={partialResult} placeholder={liveWordsOnly ? placeholder : undefined} />
+      ) : null}
       <View style={styles.controlsRow}>
         {showVoiceStatus ? (
           <RecordingHint

@@ -31,7 +31,6 @@ import {
   ButtonIcon,
 } from './states';
 import { deriveVoiceButtonState } from './derive';
-import { LivePreview } from './LivePreview';
 import { useWhisperStore } from '../../stores';
 import { useMicPermissionDenied } from '../../hooks/useMicPermissionDenied';
 import logger from '../../utils/logger';
@@ -45,15 +44,14 @@ import {
 export type { VoiceRecordInteractionMode } from './voiceRecordGesture';
 
 const DOWNLOAD_MODEL_SIZE_MB = 142;
-/** The 44 pt mic grows by up to 6.6 pt a side while recording: inside the message box's 8 pt padding. */
-const RECORDING_SCALE = { rest: 1.2, peak: 1.3 };
+/** The 44 pt mic grows by up to 4.4 pt a side while recording: inside the message box's 8 pt padding. */
+const RECORDING_SCALE = { rest: 1.12, peak: 1.2 };
 
 interface VoiceRecordButtonProps {
   isRecording: boolean;
   isAvailable: boolean;
   isModelLoading?: boolean;
   isTranscribing?: boolean;
-  partialResult: string;
   error?: string | null;
   disabled?: boolean;
   onStartRecording: () => void;
@@ -157,7 +155,6 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   isAvailable,
   isModelLoading,
   isTranscribing,
-  partialResult,
   error: _error,
   disabled,
   onStartRecording,
@@ -464,7 +461,6 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   // ready/loading so the hold + slide + release gesture is continuous even through a cold load.
   return (
     <View style={styles.container}>
-      {isRecording && <LivePreview fallbackText={partialResult} />}
       {isRecording && (
         <ReanimatedAnimated.View style={[styles.rippleRing, rippleStyle]} />
       )}

@@ -149,6 +149,31 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     flexDirection: 'row' as const,
     paddingHorizontal: SPACING.sm,
   },
+  /** The empty field while live words show in its place: mounted, out of the layout, unseen. */
+  textRowBehind: {
+    position: 'absolute' as const,
+    left: SPACING.sm,
+    right: SPACING.sm,
+    opacity: 0,
+  },
+  /** The text row's size and inset; past three lines the oldest words slide out at the top. */
+  liveWordsRow: {
+    minHeight: 44,
+    maxHeight: 88,
+    justifyContent: 'flex-end' as const,
+    overflow: 'hidden' as const,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.sm,
+  },
+  liveWords: {
+    ...TYPOGRAPHY.h2,
+    color: colors.text,
+    includeFontPadding: false,
+  },
+  /** Words still a guess: lighter, until their slice settles. */
+  liveWordsGuess: {
+    color: colors.textMuted,
+  },
   controlsRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,

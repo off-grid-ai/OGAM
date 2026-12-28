@@ -68,7 +68,6 @@ function renderLayout(overrides: Partial<React.ComponentProps<typeof AudioModeLa
     voiceAvailable: true,
     isModelLoading: false,
     isTranscribing: false,
-    partialResult: '',
     error: null,
     onStartRecording: jest.fn(),
     onStopRecording: jest.fn(),
