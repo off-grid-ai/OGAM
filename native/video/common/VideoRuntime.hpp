@@ -242,7 +242,7 @@ class VideoRuntime {
       if (wanOpenCl) {
         const bool encoderOnGpu = wanEncoderFitsGpu(request.weight, request.encoder);
         config.backend = encoderOnGpu ? "GPUOpenCL,vae=cpu" : "GPUOpenCL,te=cpu,vae=cpu";
-        openClTypeRules = wanOpenClTypeRules(gpuDescription, encoderOnGpu);
+        openClTypeRules = wanOpenClTypeRules(gpuDescription, vaeName == "wan2.2_vae.safetensors", encoderOnGpu);
         config.tensor_type_rules = openClTypeRules.empty() ? nullptr : openClTypeRules.c_str();
       }
       if (request.cpuOnly || (wanCpu && !wanOpenCl) || imageCpu) {
