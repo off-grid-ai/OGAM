@@ -939,6 +939,8 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "video-progress",
   "video-restarted-after-background",
   "video-restyle",
+  "video-screen-off",
+  "video-screen-off-settings",
   "video-settings-advanced-toggle",
   "video-settings-clip-time",
   "video-settings-recommended",

@@ -338,6 +338,9 @@ export interface AppState extends ProAccessSlice {
   }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
+  /** The person opened this phone's settings from the "finish with the screen off" line, so it is not shown again. */
+  screenOffHintDone: boolean;
+  setScreenOffHintDone: () => void;
   /** The Boost promo version the person closed; a newer version shows the promo once more. */
   boostPromoClosedVersion: string | null;
   closeBoostPromo: (version: string) => void;
@@ -739,6 +742,8 @@ export const useAppStore = create<AppState>()(
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
+      screenOffHintDone: false,
+      setScreenOffHintDone: () => set({ screenOffHintDone: true }),
       setToolCountHintDismissed: () => set({ toolCountHintDismissed: true }),
       boostPromoClosedVersion: null,
       closeBoostPromo: version => set({ boostPromoClosedVersion: version }),
@@ -790,6 +795,7 @@ function persistedAppState(state: AppState) {
     textGenerationCount: state.textGenerationCount,
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
+    screenOffHintDone: state.screenOffHintDone,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
     measuredChips: state.measuredChips,
     measuringBackend: state.measuringBackend,

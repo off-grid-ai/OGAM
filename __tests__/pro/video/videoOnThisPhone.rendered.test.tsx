@@ -149,6 +149,46 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   expect(current.engine.generations[0].prompt).toMatch(/^a hummingbird hovering over a red flower\. Realistic video footage/);
 }, 90_000);
 
+/** The phone's maker, as Android reports it: read before the app starts. */
+function madeBy(manufacturer: string): void {
+  const { Platform } = require('react-native');
+  Object.defineProperty(Platform, 'constants', { configurable: true, value: { ...Platform.constants, Manufacturer: manufacturer } });
+}
+
+it('on a OnePlus, a clip being made says how to let it finish with the screen off, until its settings are opened once', async () => {
+  const current = await launch();
+  madeBy('OnePlus');
+  const { view, rtl } = current;
+  await downloadVideoModel(current);
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+
+  expect(view.getByTestId('video-screen-off')).toHaveTextContent(
+    'This phone pauses apps when the screen is off. To let your video finish, open Battery usage and choose Allow background activity.  Open settings',
+  );
+  const before = current.boundary.settingsOpenedCount();
+  rtl.fireEvent.press(view.getByTestId('video-screen-off-settings'));
+
+  expect(current.boundary.settingsOpenedCount()).toBe(before + 1);
+  expect(view.queryByTestId('video-screen-off')).toBeNull();
+  // The clip is not disturbed by the trip to settings.
+  current.engine.release();
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+}, 90_000);
+
+it('on a phone that keeps working with the screen off, a clip being made says nothing about it', async () => {
+  const current = await launch();
+  madeBy('samsung');
+  await downloadVideoModel(current);
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await current.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  expect(current.view.queryByTestId('video-screen-off')).toBeNull();
+  current.engine.release();
+  await current.view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+}, 90_000);
+
 it('stops a clip midway', async () => {
   const current = await launch();
   const { view, rtl } = current;
