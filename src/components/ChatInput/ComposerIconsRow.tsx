@@ -5,17 +5,13 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
 import { createStyles } from './styles';
 
-type TriggerRef = React.RefObject<React.ElementRef<typeof TouchableOpacity> | null>;
-
 interface ComposerIconsRowProps {
   /** Collapses the options icon once the user starts typing. Attach stays: a file is often the second
    *  thing a message needs, after its words. */
   hasText: boolean;
   iconsAnim: Animated.Value;
   optionsIconWidth: number;
-  attachTriggerRef: TriggerRef;
   onAttachPress: () => void;
-  quickSettingsTriggerRef: TriggerRef;
   onQuickSettingsPress: () => void;
   showSettingsDot: boolean;
   disabled?: boolean;
@@ -26,15 +22,14 @@ interface ComposerIconsRowProps {
  * the user types. Extracted from ChatInput so that render stays under the max-lines lint budget.
  */
 export const ComposerIconsRow: React.FC<ComposerIconsRowProps> = ({
-  hasText, iconsAnim, optionsIconWidth, attachTriggerRef, onAttachPress,
-  quickSettingsTriggerRef, onQuickSettingsPress, showSettingsDot, disabled,
+  hasText, iconsAnim, optionsIconWidth, onAttachPress,
+  onQuickSettingsPress, showSettingsDot, disabled,
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.pillIcons}>
       <TouchableOpacity
-        ref={attachTriggerRef}
         testID="attach-button"
         accessibilityRole="button"
         accessibilityLabel="Attach"
@@ -54,7 +49,6 @@ export const ComposerIconsRow: React.FC<ComposerIconsRowProps> = ({
         }]}
       >
         <TouchableOpacity
-          ref={quickSettingsTriggerRef}
           testID="quick-settings-button"
           accessibilityRole="button"
           accessibilityLabel="Chat options"

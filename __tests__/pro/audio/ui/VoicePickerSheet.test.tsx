@@ -1,5 +1,5 @@
 /**
- * VoicePickerPopover tests
+ * VoicePickerSheet tests
  *
  * The TTS voice selector popover shown from the audio-mode input row. It runs on the real TTS
  * stack: the real useTTSStore, the real Kokoro engine from the real registry, and its real
@@ -24,7 +24,7 @@ jest.mock('react-native-vector-icons/Feather', () => {
   return ({ name, color }: any) => <Text testID={`feather-${name}`} style={{ color }}>{name}</Text>;
 });
 
-import { VoicePickerPopover } from '@offgrid/pro/audio/ui/VoicePickerPopover';
+import { VoicePickerSheet } from '@offgrid/pro/audio/ui/VoicePickerSheet';
 import { useTTSStore } from '@offgrid/pro/audio/ttsStore';
 import { ttsRegistry, KOKORO_VOICES } from '@offgrid/pro/audio/engine';
 import { getTheme } from '@offgrid/core/theme';
@@ -35,7 +35,7 @@ const HEART = voice('af_heart');
 const MICHAEL = voice('am_michael');
 const { colors } = getTheme('light');
 
-const baseProps = { visible: true, onClose: jest.fn(), anchorY: 0, anchorX: 0 };
+const baseProps = { visible: true, onClose: jest.fn() };
 
 let cache: ReturnType<typeof installKokoroResourceBoundary>;
 const speechHook = useTextToSpeech as jest.Mock;
@@ -55,7 +55,7 @@ function renderPicker(props: Partial<typeof baseProps> = {}) {
   return render(
     <>
       {Bridge ? <Bridge /> : null}
-      <VoicePickerPopover {...baseProps} {...props} />
+      <VoicePickerSheet {...baseProps} {...props} />
     </>,
   );
 }
@@ -72,10 +72,10 @@ afterEach(async () => {
   });
 });
 
-describe('VoicePickerPopover', () => {
+describe('VoicePickerSheet', () => {
   it('renders an empty popover (no rows) before any engine has published voices', () => {
     // First in the file: the store starts with no voices until setEngine runs.
-    const { queryAllByTestId } = render(<VoicePickerPopover {...baseProps} />);
+    const { queryAllByTestId } = render(<VoicePickerSheet {...baseProps} />);
     expect(queryAllByTestId('feather-user')).toHaveLength(0);
   });
 

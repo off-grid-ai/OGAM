@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { VoicePickerPopover } from '../../../pro/audio/ui/VoicePickerPopover';
+import { VoicePickerSheet } from '../../../pro/audio/ui/VoicePickerSheet';
 import { TTSButton } from '../../../pro/audio/ui/TTSButton';
 import { remoteServerManager } from '../../../src/services/remoteServerManager';
 
@@ -25,12 +25,12 @@ describe('remote voice in the rendered chat controls', () => {
       return { ok: true, json: async () => ({ voices: ['af_heart', 'am_puck'] }) } as Response;
     }) as typeof fetch;
 
-    const view = render(<VoicePickerPopover visible onClose={() => {}} anchorX={8} anchorY={60} />);
+    const view = render(<VoicePickerSheet visible onClose={() => {}} />);
     await waitFor(() => expect(view.getByText('Heart')).toBeTruthy());
     expect(view.getByText('Puck')).toBeTruthy();
     fireEvent.press(view.getByText('Puck'));
 
-    view.rerender(<VoicePickerPopover visible onClose={() => {}} anchorX={8} anchorY={60} />);
+    view.rerender(<VoicePickerSheet visible onClose={() => {}} />);
     await waitFor(() => expect(view.getByText('Puck')).toBeTruthy());
     expect(view.getByRole('button', { name: 'Puck', selected: true })).toBeTruthy();
     view.unmount();

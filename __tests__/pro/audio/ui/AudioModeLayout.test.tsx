@@ -44,11 +44,9 @@ const styles: any = {
 
 function popover() {
   return {
-    triggerRef: React.createRef(),
     visible: false,
     show: jest.fn(),
     hide: jest.fn(),
-    anchor: { x: 0, y: 0 },
   };
 }
 
@@ -234,11 +232,6 @@ describe('AudioModeLayout — right zone voice picker', () => {
 });
 
 describe('AudioModeLayout — left/right trigger controls dispatch popover intents', () => {
-  // NOTE: the "+ dispatches onAttachPress" case was removed — it was mockist (mounted with a
-  // jest.fn and asserted only toHaveBeenCalled), which our testing doctrine forbids. The voice-mode
-  // reroute (+ → native ActionSheetIOS on iOS, not the JS popover) is verified on-device; the native
-  // sheet can't be exercised in jsdom, so there is no honest unit assertion to keep here.
-
   it('opening quick settings calls its show()', () => {
     const quickSettings = popover();
     const { getAllByTestId } = renderLayout({ quickSettings });

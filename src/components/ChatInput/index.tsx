@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useStopTapGuard } from './useStopTapGuard';
-import { View, Text, TextInput, Animated, Platform, ActionSheetIOS } from 'react-native';
+import { View, Text, TextInput, Animated, Platform } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { GodIcon } from '../GodIcon';
@@ -18,8 +18,7 @@ import { QueueRow, type QueueActions, type QueueView } from './Toolbar';
 import { AttachmentPreview, useAttachments } from './Attachments';
 import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
-import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
-import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
+import { QuickSettingsSheet, AttachSheet, useSheetOpen, type AttachChoice } from './ComposerSheets';
 import { hardwareEnterSends, hardwareKeyboardConnected, insertedLineBreak, lastEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
@@ -292,10 +291,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     blocked ??
     // A refused microphone is a choice the person made: the crossed-out mic says why, and how to undo it.
     (micDenied ? permissionReadiness('microphone', 'blocked') : null);
-  const quickSettings = useKeyboardAwarePopover();
-  const attachPicker = useKeyboardAwarePopover();
+  const quickSettings = useSheetOpen();
+  const attachPicker = useSheetOpen();
   const [foldersOpen, setFoldersOpen] = useState(false);
-  const voicePicker = useKeyboardAwarePopover();
+  const voicePicker = useSheetOpen();
   const inputRef = useRef<TextInput>(null);
   const assistantTransitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachmentsRef = useRef<MediaAttachment[]>([]);
@@ -316,7 +315,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   }, []);
 
-  const { attachments, removeAttachment, clearAttachments, handlePickImage, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
+  const { attachments, removeAttachment, clearAttachments, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
   attachmentsRef.current = attachments;
   const interfaceMode = useUiModeStore((s) => s.interfaceMode);
   const isAudioMode = interfaceMode === 'audio';
@@ -551,19 +550,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }, [startMode, imagesOn, videoOn]);
 
   const handleVisionPress = () => {
-    if (!supportsVision) {
-      // A vision model missing its file is repaired in Downloads; any other model is swapped for one that sees.
-      if (visionNeedsRepair && !isRemote)
-        setAlertState(buildNoVisionAlert({ isRemote, needsRepair: true, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
-      else
-        setBlocked(modelReadiness({
-          need: 'vision',
-          ready: false,
-          canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
-        }));
-      return;
-    }
-    handlePickImage();
+    // A vision model missing its file is repaired in Downloads; any other model is swapped for one that sees.
+    if (visionNeedsRepair && !isRemote)
+      setAlertState(buildNoVisionAlert({ isRemote, needsRepair: true, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
+    else
+      setBlocked(modelReadiness({
+        need: 'vision',
+        ready: false,
+        canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
+      }));
   };
 
   const handleStop = () => {
@@ -645,14 +640,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const handleAttachPress = () => {
     logger.log(`[COMPOSER-SM] attach pressed platform=${Platform.OS} supportsVision=${supportsVision}`);
-    if (Platform.OS === 'ios') {
-      const options = [...attachChoices.map(choice => choice.label), 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, index =>
-        attachChoices[index]?.onPress(),
-      );
-    } else {
-      attachPicker.show();
-    }
+    attachPicker.show();
   };
 
   // ─── Audio mode: pro renders the mic-only layout via a slot ─────────────────
@@ -886,9 +874,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 hasText={hasText}
                 iconsAnim={iconsAnim}
                 optionsIconWidth={PILL_ICON_SIZE}
-                attachTriggerRef={attachPicker.triggerRef}
                 onAttachPress={handleAttachPress}
-                quickSettingsTriggerRef={quickSettings.triggerRef}
                 onQuickSettingsPress={handleQuickSettingsPress}
                 showSettingsDot={showSettingsDot}
                 disabled={disabled}
@@ -901,21 +887,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       </View>
       </View>
 
-      {Platform.OS !== 'ios' && (
-        <AttachPickerPopover
-          visible={attachPicker.visible}
-          onClose={attachPicker.hide}
-          anchorY={attachPicker.anchor.y}
-          anchorX={attachPicker.anchor.x}
-          choices={attachChoices}
-        />
-      )}
+      <AttachSheet visible={attachPicker.visible} onClose={attachPicker.hide} choices={attachChoices} />
 
-      <QuickSettingsPopover
+      <QuickSettingsSheet
         visible={quickSettings.visible}
         onClose={quickSettings.hide}
-        anchorY={quickSettings.anchor.y}
-        anchorX={quickSettings.anchor.x}
         imageMode={imageMode}
         onImageModeToggle={handleImageModeToggle}
         onVideoModeToggle={handleVideoModeToggle}
