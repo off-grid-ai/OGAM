@@ -321,10 +321,13 @@ describe('Pro mobile state sync journey', () => {
       </>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
-    fireEvent.press(ui.getByText('Model settings'));
+    fireEvent.press(ui.getByTestId('settings-open-models'));
+    fireEvent.press(ui.getByTestId('open-model-settings'));
     fireEvent.press(ui.getByTestId('model-settings-tab-general'));
     fireEvent.press(ui.getByTestId('show-gen-details-on-button'));
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
 
     const mobile = useSyncStore.getState().thisDevice;
@@ -450,6 +453,7 @@ describe('Pro mobile state sync journey', () => {
 
     fireEvent.press(ui.getByLabelText('Back'));
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('projects-tab')));
     await waitFor(() => expect(ui!.getByText('Desktop Research')).toBeTruthy());
     fireEvent.press(ui.getByTestId('chats-tab'));
@@ -695,7 +699,8 @@ describe('Pro mobile state sync journey', () => {
     fireEvent.press(ui.getByLabelText('Back'));
 
     fireEvent.press(ui.getByTestId('settings-tab'));
-    fireEvent.press(ui.getByText('Model settings'));
+    fireEvent.press(ui.getByTestId('settings-open-models'));
+    fireEvent.press(ui.getByTestId('open-model-settings'));
     fireEvent.press(
       await waitFor(() => ui!.getByTestId('model-settings-tab-text')),
     );
@@ -777,7 +782,8 @@ describe('Pro mobile state sync journey', () => {
     );
 
     fireEvent.press(ui.getByLabelText('Back'));
-    fireEvent.press(ui.getByTestId('home-tab'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('home-tab')));
     remoteBackfillDelayMs = 100;
     const progressSettings = [
       ['topP', '0.8'],
@@ -825,7 +831,8 @@ describe('Pro mobile state sync journey', () => {
       </NavigationContainer>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
-    fireEvent.press(ui.getByText('Model settings'));
+    fireEvent.press(ui.getByTestId('settings-open-models'));
+    fireEvent.press(ui.getByTestId('open-model-settings'));
     fireEvent.press(
       await waitFor(() => ui!.getByTestId('model-settings-tab-text')),
     );

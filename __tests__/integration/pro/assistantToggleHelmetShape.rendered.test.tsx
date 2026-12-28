@@ -111,6 +111,7 @@ it('the Assistant control shows the helmet outlined when off and filled when on,
     await rtl.act(async () => { await syncService.start(); });
     // Pair the Desktop from the phone's Sync screen.
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     const code = await pairingCodeOnScreen(view);
     const { useSyncStore } = require('../../../pro/sync/syncStore');
@@ -128,6 +129,7 @@ it('the Assistant control shows the helmet outlined when off and filled when on,
     });
     // Pick a model and open a chat.
     rtl.fireEvent.press(view.getByLabelText('Back'));
+    rtl.fireEvent.press(await view.findByLabelText('Back'));
     rtl.fireEvent.press(view.getByTestId('home-tab'));
     rtl.fireEvent.press(view.getByTestId('browse-models-button'));
     rtl.fireEvent.press(await view.findByTestId('text-model-row-m'));

@@ -25,6 +25,7 @@ import {
   HomeScreen,
   ModelsScreen,
   SettingsScreen,
+  SettingsGroupScreen,
   ProjectsScreen,
   ProjectDetailScreen,
   ProjectEditScreen,
@@ -291,6 +292,7 @@ export const AppNavigator: React.FC = () => {
         />
         <RootStack.Screen name="KnowledgeBase" component={KnowledgeBaseScreen} />
         <RootStack.Screen name="DocumentPreview" component={DocumentPreviewScreen} />
+        <RootStack.Screen name="SettingsGroup" component={SettingsGroupScreen} />
         <RootStack.Screen name="ModelSettings" component={ModelSettingsScreen} />
         <RootStack.Screen name="RemoteServers" component={RemoteServersScreen} />
         <RootStack.Screen name="RemoteServerEditor" component={RemoteServerEditorScreen} />

@@ -227,6 +227,7 @@ describe('Pro mobile model transfer journey', () => {
       </>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
     // The device card marks the Sync screen having arrived. Previously this waited for the word
     // "Discoverable", which was only ever standing in for "the screen is here" - the card no longer

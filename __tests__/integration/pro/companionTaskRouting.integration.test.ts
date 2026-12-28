@@ -115,6 +115,7 @@ describe('Mobile companion task routing integration', () => {
     const officeCalls: ReceivedCall[] = [];
     const studioCalls: ReceivedCall[] = [];
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     const office: PairedPeer = await startPairedPeer({
       mesh, device: OFFICE, onAppMessage: answerLikeDesktop(officeCalls, 'Office Mac'),

@@ -83,9 +83,11 @@ describe('a knowledge document synced from Desktop, in the project chat', () => 
     // Pair the Desktop by the code on the Sync screen.
     desktop = await startPairedPeer({ mesh, device: { id: 'desktop-kb-chat-peer', name: 'Studio Mac' } });
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     const phoneId = await desktop.pairWithPhone(view);
     rtl.fireEvent.press(view.getByLabelText('Back'));
+    rtl.fireEvent.press(await view.findByLabelText('Back'));
 
     // The Desktop puts the PDF into a project: the file first, then the project and the document.
     const sync = require('@offgrid/sync');

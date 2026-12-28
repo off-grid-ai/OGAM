@@ -187,7 +187,8 @@ describe('Video Studio over Sync', () => {
     );
     // Settings › Sync, and the Mac pairs with the code on screen.
     fireEvent.press(ui.getByTestId('settings-tab'));
-    await waitFor(() => expect(ui!.getByText('Model settings')).toBeTruthy());
+    await waitFor(() => expect(ui!.getByTestId('settings-open-connections')).toBeTruthy());
+    fireEvent.press(ui.getByTestId('settings-open-connections'));
     fireEvent.press(ui.getByTestId('open-sync-settings'));
     await waitFor(() => expect(ui!.getByTestId('sync-pairing-code-value')).toBeTruthy());
     const phone = useSyncStore.getState().thisDevice;
@@ -197,6 +198,7 @@ describe('Video Studio over Sync', () => {
 
     // Home › Image Gallery › Videos: Your videos.
     fireEvent.press(ui.getAllByLabelText('Back').pop()!);
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('home-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText('Gallery')));
     fireEvent.press(await waitFor(() => ui!.getByText(/^Videos \(/)));

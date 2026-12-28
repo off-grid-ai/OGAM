@@ -86,9 +86,11 @@ describe('a synced message among versions', () => {
     // Pair the Desktop by the code on the Sync screen.
     desktop = await startPairedPeer({ mesh, device: { id: 'desktop-versions-peer', name: 'Studio Mac' } });
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     await desktop.pairWithPhone(view);
     rtl.fireEvent.press(view.getByLabelText('Back'));
+    rtl.fireEvent.press(await view.findByLabelText('Back'));
 
     // A chat on the phone: two turns, then Retry on the first answer.
     rtl.fireEvent.press(view.getByTestId('home-tab'));

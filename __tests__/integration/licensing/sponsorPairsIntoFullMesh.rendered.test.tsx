@@ -48,6 +48,7 @@ async function openProScreen(app: App) {
 async function openDevicesFromSettings(app: App) {
   const { view, rtl } = app;
   rtl.fireEvent.press(view.getByTestId('settings-tab'));
+  rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
   rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
   await view.findByTestId('sync-pairing-code-value');
 }
@@ -108,7 +109,9 @@ describe('sponsoring a new device into a full licence', () => {
     expect(phone.view.getByText('New iPad')).toBeTruthy();
     expect(phone.view.getByText('Work Mac')).toBeTruthy();
     expect(phone.view.getByText(`${SEATS} of ${SEATS} devices saved`)).toBeTruthy();
-    // And still Pro right now.
+    // And still Pro right now: back through Connections to Settings.
+    phone.rtl.fireEvent.press(phone.view.getByLabelText('Back'));
+    await phone.view.findByTestId('open-sync-settings');
     phone.rtl.fireEvent.press(phone.view.getByLabelText('Back'));
     await openProScreen(phone);
     expect(await phone.view.findByText('Pro Active')).toBeTruthy();

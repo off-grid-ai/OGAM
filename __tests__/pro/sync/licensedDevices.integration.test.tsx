@@ -66,6 +66,7 @@ async function openSync() {
     </NavigationContainer>,
   );
   fireEvent.press(ui.getByTestId('settings-tab'));
+  fireEvent.press(await waitFor(() => ui.getByTestId('settings-open-connections')));
   fireEvent.press(await waitFor(() => ui.getByTestId('open-sync-settings')));
   return ui;
 }

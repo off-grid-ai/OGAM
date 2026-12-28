@@ -482,6 +482,7 @@ it('M28: the Assistant control exposes its off and on states after pairing a Des
     device.port = peer.transport.boundPort;
     await rtl.act(async () => { await syncService.start(); });
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     const code = await pairingCodeOnScreen(view);
     const { useSyncStore } = require('../../pro/sync/syncStore');
@@ -497,6 +498,7 @@ it('M28: the Assistant control exposes its off and on states after pairing a Des
       });
     });
     rtl.fireEvent.press(view.getByLabelText('Back'));
+    rtl.fireEvent.press(await view.findByLabelText('Back'));
     rtl.fireEvent.press(view.getByTestId('home-tab'));
     await selectTextAndOpenChat(app);
     expect(view.getByRole('button', { name: 'Assistant', selected: false })).toBeTruthy();

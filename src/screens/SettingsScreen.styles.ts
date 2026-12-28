@@ -28,6 +28,9 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1,
     minWidth: 0,
   },
+  // Wide: the four groups two by two, in the same gaps as the columns below.
+  groupGrid: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: SPACING.xl },
+  groupCell: { flexGrow: 1, flexBasis: '40%' as const },
   content: {
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.lg,

@@ -54,7 +54,8 @@ async function openEngineUpdates(
   rtl.fireEvent.press(view.getByTestId('auto-setup-skip'));
   await rtl.waitFor(() => expect(view.getByTestId('settings-tab')).toBeTruthy());
   rtl.fireEvent.press(view.getByTestId('settings-tab'));
-  await rtl.waitFor(() => expect(view.getByTestId('open-engine-updates')).toBeTruthy());
+  await rtl.waitFor(() => expect(view.getByTestId('settings-open-models')).toBeTruthy());
+  rtl.fireEvent.press(view.getByTestId('settings-open-models'));
   rtl.fireEvent.press(view.getByTestId('open-engine-updates'));
   await rtl.waitFor(() => expect(view.getByTestId('engine-running')).toBeTruthy());
   return { view, rtl, fetched };
@@ -98,7 +99,7 @@ it('iOS: the engine updates with the app, with no switch and no Check now', asyn
   expect(view.queryByTestId('engine-updates-switch')).toBeNull();
   expect(view.queryByTestId('engine-check-now')).toBeNull();
 
-  // Back returns to Settings, where the screen was opened.
+  // Back returns to the group it was opened from.
   rtl.fireEvent.press(view.getByLabelText('Back'));
   await rtl.waitFor(() => expect(view.queryByTestId('engine-running')).toBeNull());
   expect(view.getByTestId('open-engine-updates')).toBeTruthy();

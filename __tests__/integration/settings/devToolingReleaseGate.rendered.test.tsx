@@ -205,6 +205,7 @@ describe('Load demo data in a developer build (rendered, real App)', () => {
 
     // Pair Alex's Mac by the code the Sync screen shows.
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     await view.findByTestId('sync-pairing-code-value');
     const { startPairedPeer } = require('../../harness/proHarness');
@@ -218,6 +219,8 @@ describe('Load demo data in a developer build (rendered, real App)', () => {
     expect(view.queryByText('Acme_rollout_v3.pdf')).toBeNull();
     back();
     await view.findByTestId('sync-open-activity');
+    back();
+    await view.findByTestId('open-sync-settings');
     back();
 
     // The developer taps Load demo data.
@@ -257,8 +260,10 @@ describe('Load demo data in a developer build (rendered, real App)', () => {
     expect(titleColour('Pilot email draft ready')).toBe(getTheme('light').colors.text);
     back();
     rtl.fireEvent.press(await view.findByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-general'));
     rtl.fireEvent.press(await view.findByTestId('theme-option-dark'));
-    rtl.fireEvent.press(view.getByTestId('projects-tab'));
+    back();
+    rtl.fireEvent.press(await view.findByTestId('projects-tab'));
     rtl.fireEvent.press(await view.findByText('Acme Corp pilot'));
     await view.findByTestId('project-detail-screen');
     await rtl.waitFor(() => expect(titleColour('Pilot email draft ready')).toBe(getTheme('dark').colors.text));
@@ -272,6 +277,7 @@ describe('Load demo data in a developer build (rendered, real App)', () => {
 
     // Two Desktop transfers, listed under the paired Mac.
     rtl.fireEvent.press(await view.findByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     rtl.fireEvent.press(await view.findByTestId('sync-open-activity'));
     rtl.fireEvent.press(await view.findByTestId('sync-activity-open-filters'));

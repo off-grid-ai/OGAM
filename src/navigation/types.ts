@@ -1,3 +1,4 @@
+import type { SettingsGroupId } from '../screens/settingsGroups';
 import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type RootStackParamList = {
@@ -32,6 +33,8 @@ export type RootStackParamList = {
   RemoteServers: undefined;
   /** `needsKey`: the scan found Off Grid AI Desktop, and it asks for an API key. */
   RemoteServerEditor: { serverId?: string; needsKey?: boolean; preset?: 'boost' } | undefined;
+  /** One of Settings' four groups. */
+  SettingsGroup: { group: SettingsGroupId };
   DeviceInfo: undefined;
   StorageSettings: undefined;
   SearchModel: undefined;
