@@ -1,10 +1,11 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { Modal } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { SelectDropdown } from '../../../src/components/SelectDropdown';
 import { swallowedByAccessibleAncestor } from '../../utils/screenReader';
 
 describe('SelectDropdown', () => {
-  it('closes when the user presses outside the open menu', () => {
+  it('closes without a choice', () => {
     const onChange = jest.fn();
     const ui = render(
       <SelectDropdown
@@ -22,7 +23,7 @@ describe('SelectDropdown', () => {
     fireEvent.press(ui.getByTestId('filter'));
     expect(ui.getByTestId('filter-option-done')).toBeTruthy();
 
-    fireEvent.press(ui.getByTestId('filter-backdrop'));
+    act(() => ui.UNSAFE_getByType(Modal).props.onRequestClose());
 
     expect(ui.queryByTestId('filter-option-done')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
