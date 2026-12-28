@@ -45,6 +45,8 @@ import {
 export type { VoiceRecordInteractionMode } from './voiceRecordGesture';
 
 const DOWNLOAD_MODEL_SIZE_MB = 142;
+/** The 44 pt mic grows by up to 6.6 pt a side while recording: inside the message box's 8 pt padding. */
+const RECORDING_SCALE = { rest: 1.2, peak: 1.3 };
 
 interface VoiceRecordButtonProps {
   isRecording: boolean;
@@ -281,16 +283,16 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
     if (isRecording) {
       // Jump the mic noticeably bigger the instant it's pressed (like WhatsApp), so it's obvious the
       // hold registered, then breathe gently around that enlarged size while recording.
-      pulseAnim.setValue(1.4);
+      pulseAnim.setValue(RECORDING_SCALE.rest);
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.5,
+            toValue: RECORDING_SCALE.peak,
             duration: 600,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
-            toValue: 1.4,
+            toValue: RECORDING_SCALE.rest,
             duration: 600,
             useNativeDriver: true,
           }),
