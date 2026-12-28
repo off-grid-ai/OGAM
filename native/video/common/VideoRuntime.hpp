@@ -8,6 +8,7 @@
 #include "BlankImage.hpp"
 #include "EngineErrorLog.hpp"
 #include "GpuBudgets.hpp"
+#include "ImageDecode.hpp"
 #include "StopCheck.hpp"
 #include "WanOpenCl.hpp"
 #include <atomic>
@@ -258,6 +259,10 @@ class VideoRuntime {
         preferred.clear();
 #endif
       }
+#ifdef __ANDROID__
+      // Direct convolutions keep a picture decoded in one piece small (ImageDecode.hpp).
+      if (image && lastLoadOnCpu) config.vae_conv_direct = true;
+#endif
       sd_ctx_t *loaded = nullptr;
       // Each attempt starts with an empty error log: a failed load names what its LAST attempt hit.
 #ifdef __ANDROID__
@@ -398,6 +403,9 @@ public:
       params.sample_params.sample_method = imageSampler;
       params.sample_params.scheduler = imageScheduler;
       params.vae_tiling_params.enabled = true;
+#ifdef __ANDROID__
+      params.vae_tiling_params.enabled = !decodePictureWhole(imagePlace == ImagePlace::cpu, request.width, request.height, availableRamKb());
+#endif
       bool made = generate_image(imageContext, &params, &result) && produced();
       // A graph that fails on an accelerated backend gets one more try one step down (NPU -> GPU,
       // GPU -> CPU), as loading falls back: the person gets an image, not an error.
