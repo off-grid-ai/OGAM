@@ -261,6 +261,8 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     marginBottom: SPACING.md,
     gap: SPACING.md,
   },
+  // The way on for most people: the same outline as its neighbour, in the app's green.
+  setupMain: { color: colors.primary },
   setupText: {
     ...TYPOGRAPHY.body,
     color: colors.text,

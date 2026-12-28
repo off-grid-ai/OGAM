@@ -352,7 +352,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                       ? 'Select Model'
                       : 'Browse Models'
                   }
-                  variant="primary"
+                  variant="outline"
+                  textStyle={styles.setupMain}
                   size="small"
                   onPress={() =>
                     downloadedModels.length > 0 || remoteTextModels.length > 0
