@@ -1223,7 +1223,6 @@ export const TEMPLATE_ACTION_IDS: ReadonlyArray<readonly [string, string]> = [
   ["^sync-pair-.+$", "sync-pair"],
   ["^todo-keep-.+$", "todo-keep"],
   ["^todo-open-.+$", "todo-open"],
-  ["^.+-backdrop$", "backdrop"],
   ["^.+-continue$", "continue"],
   ["^.+-viewport$", "viewport"],
   ["^ambient-.+-.+$", "ambient"],

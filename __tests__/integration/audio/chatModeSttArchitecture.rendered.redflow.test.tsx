@@ -40,7 +40,6 @@ describe('T080/T075 (rendered) — chat-mode STT must transcribe the recording t
 
     // SPEC (OGAM ground truth): the spoken words are transcribed to TEXT in the input.
     // HEAD: realtime-only path got no data, never transcribes the recording → input EMPTY → RED.
-    const input = await h.rtl.waitFor(() => h.view!.getByTestId('chat-input'));
-    expect(input.props.value).toContain('hello world');
+    await h.rtl.waitFor(() => expect(h.view!.getByTestId('chat-input').props.value).toContain('hello world'));
   });
 });

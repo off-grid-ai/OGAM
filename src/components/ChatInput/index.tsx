@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useStopTapGuard } from './useStopTapGuard';
-import { View, Text, TextInput, Animated, Platform } from 'react-native';
+import { View, Text, TextInput, Platform } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { GodIcon } from '../GodIcon';
@@ -13,7 +13,8 @@ import { ComposerIconsRow } from './ComposerIconsRow';
 import { triggerHaptic } from '../../utils/haptics';
 import logger from '../../utils/logger';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../CustomAlert';
-import { createStyles, PILL_ICON_SIZE, ANIM_DURATION_IN, ANIM_DURATION_OUT } from './styles';
+import { createStyles } from './styles';
+import { SPACING } from '../../constants';
 import { QueueRow, type QueueActions, type QueueView } from './Toolbar';
 import { AttachmentPreview, useAttachments } from './Attachments';
 import { useVoiceInput } from './Voice';
@@ -176,6 +177,9 @@ const buildNoVisionAlert = (opts: {
 
 // ─── Main Component ─────────────────────────────────────────────────────────
 
+/** How long the helmet shows its busy state after a switch. */
+const ASSISTANT_SETTLE_MS = 180;
+
 export const ChatInput: React.FC<ChatInputProps> = ({
   onSend,
   onStop,
@@ -298,17 +302,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const inputRef = useRef<TextInput>(null);
   const assistantTransitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachmentsRef = useRef<MediaAttachment[]>([]);
-  const hasText = message.length > 0;
-  const iconsAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(iconsAnim, {
-      toValue: hasText ? 1 : 0,
-      duration: hasText ? ANIM_DURATION_IN : ANIM_DURATION_OUT,
-      useNativeDriver: false,
-    }).start();
-  }, [hasText, iconsAnim]);
-
   useEffect(() => () => {
     if (assistantTransitionTimer.current) {
       clearTimeout(assistantTransitionTimer.current);
@@ -588,7 +581,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     assistantTransitionTimer.current = setTimeout(() => {
       setAssistantTransitioning(false);
       assistantTransitionTimer.current = null;
-    }, ANIM_DURATION_IN);
+    }, ASSISTANT_SETTLE_MS);
   };
 
   const assistantGate =
@@ -654,7 +647,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     return (
       <>
       {/* The composer owns the footer inset; this branch returns before it, so it clears the home indicator here. */}
-      <View style={{ paddingBottom: bottomInset }}>
+      <View style={{ paddingBottom: SPACING.sm + bottomInset }}>
       <AudioInput
         styles={styles}
         disabled={disabled}
@@ -778,10 +771,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           </Text>
         ) : null}
       </View>
-      {/* One box across the full width, down to the screen's bottom edge; in image or video mode the styles
-          are its top, the input and send below. */}
-      {/* Full width down to the screen's bottom edge: the home-indicator inset is padding inside it. */}
-      <View style={[styles.composer, isFocused && styles.composerFocused, { paddingBottom: 8 + bottomInset }]}>
+      {/* One rounded box in line with the messages: what you attach, the text, then the controls. */}
+      <View style={[styles.composer, { marginBottom: SPACING.sm + bottomInset }]}>
       {/* What you attach sits inside the box it goes with, on the same surface (brand Mobile profile;
           Mac, 2026-11-06: a photo above the composer read as a separate white tile). */}
       <AttachmentPreview attachments={attachments} onRemove={removeAttachment} onImagePress={onImagePress} />
@@ -817,17 +808,45 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           onDismiss={() => useNextMessageStore.getState().clear(conversationId)}
         />
       ) : null}
-      <View style={styles.mainRow}>
-        <View style={[styles.pill, styles.pillInComposer]} testID="composer-pill" accessibilityState={{ selected: isFocused }}>
-          {showVoiceStatus ? (
-            <RecordingHint
-              awaitingSpeech={isAwaitingSpeech}
-              interactionMode={voiceInteractionMode}
-              processing={voiceProcessingState}
-            />
-          ) : (
-            <>
-              {assistantOn ? <Button
+      <View style={styles.textRow} testID="composer-pill" accessibilityState={{ selected: isFocused }}>
+        <TextInput
+          ref={inputRef}
+          testID="chat-input"
+          style={styles.pillInput}
+          value={ScribeText ? undefined : message}
+          onChangeText={handleChangeText}
+          onSelectionChange={e => setSelection(e.nativeEvent.selection)}
+          placeholder={
+            imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
+          }
+          placeholderTextColor={colors.textMuted}
+          multiline
+          scrollEnabled
+          editable={!disabled}
+          blurOnSubmit={false}
+          returnKeyType="default"
+          onFocus={handleFocus}
+          onBlur={() => setIsFocused(false)}
+        >
+          {ScribeText ? <ScribeText text={message} /> : null}
+        </TextInput>
+      </View>
+      <View style={styles.controlsRow}>
+        {showVoiceStatus ? (
+          <RecordingHint
+            awaitingSpeech={isAwaitingSpeech}
+            interactionMode={voiceInteractionMode}
+            processing={voiceProcessingState}
+          />
+        ) : (
+          <ComposerIconsRow
+            onAttachPress={handleAttachPress}
+            onQuickSettingsPress={handleQuickSettingsPress}
+            showSettingsDot={showSettingsDot}
+            disabled={disabled}
+          >
+            {assistantOn ? (
+              <Button
                 title=""
                 variant="ghost"
                 size="small"
@@ -848,42 +867,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   strokeWidth={1.5}
                   color={assistantEnabled ? colors.primary : colors.textSecondary}
                 />}
-              /> : null}
-              <TextInput
-                ref={inputRef}
-                testID="chat-input"
-                style={styles.pillInput}
-                value={ScribeText ? undefined : message}
-                onChangeText={handleChangeText}
-                onSelectionChange={e => setSelection(e.nativeEvent.selection)}
-                placeholder={
-                  imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
-                }
-                placeholderTextColor={colors.textMuted}
-                multiline
-                scrollEnabled
-                editable={!disabled}
-                blurOnSubmit={false}
-                returnKeyType="default"
-                onFocus={handleFocus}
-                onBlur={() => setIsFocused(false)}
-              >
-                {ScribeText ? <ScribeText text={message} /> : null}
-              </TextInput>
-              <ComposerIconsRow
-                hasText={hasText}
-                iconsAnim={iconsAnim}
-                optionsIconWidth={PILL_ICON_SIZE}
-                onAttachPress={handleAttachPress}
-                onQuickSettingsPress={handleQuickSettingsPress}
-                showSettingsDot={showSettingsDot}
-                disabled={disabled}
               />
-            </>
-          )}
-        </View>
-
-        <View style={styles.actionSlot}>{actionButton}</View>
+            ) : null}
+          </ComposerIconsRow>
+        )}
+        {actionButton}
       </View>
       </View>
 

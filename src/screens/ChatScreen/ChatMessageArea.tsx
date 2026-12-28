@@ -565,10 +565,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
         styles={styles}
         colors={colors}
       />
-      <View
-        onLayout={e => setInputHeight(e.nativeEvent.layout.height)}
-        style={{ backgroundColor: colors.background }}
-      >
+      <View onLayout={e => setInputHeight(e.nativeEvent.layout.height)}>
         <RestyleSheet
           onSend={(prompt, kind) => chat.handleSend(prompt, undefined, kind === 'video' ? 'video' : 'force')}
         />

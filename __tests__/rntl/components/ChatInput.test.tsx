@@ -1566,62 +1566,17 @@ describe('ChatInput', () => {
   });
 
   // ============================================================================
-  // Icon collapse animation (triggered by text content)
+  // The controls under the text
   // ============================================================================
-  describe('icon collapse animation', () => {
-    it('starts Animated.timing to collapse when text is entered', () => {
-      const timingSpy = jest.spyOn(require('react-native').Animated, 'timing');
-      const { getByTestId } = render(<ChatInput {...defaultProps} />);
+  describe('the controls under the text', () => {
+    it('attach and chat options still open while there is text', () => {
+      const { getByTestId, getByText } = render(<ChatInput {...defaultProps} />);
+      fireEvent.changeText(getByTestId('chat-input'), 'a longer message');
 
-      fireEvent.changeText(getByTestId('chat-input'), 'a');
-
-      expect(timingSpy).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({ toValue: 1 }),
-      );
-      timingSpy.mockRestore();
-    });
-
-    it('starts Animated.timing to expand when text is cleared', () => {
-      const timingSpy = jest.spyOn(require('react-native').Animated, 'timing');
-      const { getByTestId } = render(<ChatInput {...defaultProps} />);
-
-      fireEvent.changeText(getByTestId('chat-input'), 'a');
-      timingSpy.mockClear();
-      fireEvent.changeText(getByTestId('chat-input'), '');
-
-      expect(timingSpy).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({ toValue: 0 }),
-      );
-      timingSpy.mockRestore();
-    });
-
-    it('disables pointer events on pill icons when text is present', () => {
-      const { getByTestId, UNSAFE_queryAllByProps } = render(
-        <ChatInput {...defaultProps} />
-      );
-
-      // Before typing, icons should be interactive
-      expect(getByTestId('attach-button')).toBeTruthy();
-
-      fireEvent.changeText(getByTestId('chat-input'), 'hello');
-
-      // After typing, the Animated.View wrapping icons should have pointerEvents='none'
-      const pointerNoneViews = UNSAFE_queryAllByProps({ pointerEvents: 'none' });
-      expect(pointerNoneViews.length).toBeGreaterThan(0);
-    });
-
-    it('re-enables pointer events on pill icons when text is cleared', () => {
-      const { getByTestId, UNSAFE_queryAllByProps } = render(
-        <ChatInput {...defaultProps} />
-      );
-
-      fireEvent.changeText(getByTestId('chat-input'), 'hello');
-      fireEvent.changeText(getByTestId('chat-input'), '');
-
-      const pointerNoneViews = UNSAFE_queryAllByProps({ pointerEvents: 'none' });
-      expect(pointerNoneViews.length).toBe(0);
+      fireEvent.press(getByTestId('quick-settings-button'));
+      expect(getByText('Chat options')).toBeTruthy();
+      fireEvent.press(getByTestId('attach-button'));
+      expect(getByText('Document')).toBeTruthy();
     });
 
     it('icons remain accessible when input is empty', () => {
