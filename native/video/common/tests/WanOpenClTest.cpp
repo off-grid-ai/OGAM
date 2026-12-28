@@ -28,6 +28,11 @@ int main() {
   expect(wanOpenClTypeRules("Adreno (TM) 735", false, false) == "diffusion_model=q4_0", "the Adreno 735 converts Wan 2.1");
   expect(wanOpenClTypeRules("Adreno (TM) 735", true, false).empty(), "and runs Wan 2.2 Turbo as downloaded");
   expect(wanOpenClTypeRules("Adreno (TM) 735", false, true) == "diffusion_model=q4_0,text_encoders=q4_0", "and its encoder on the GPU");
+
+  // Vulkan draws Wan only where it was faster than the CPU.
+  expect(wanOnVulkan("Samsung Xclipse 530"), "an Xclipse draws Wan through Vulkan");
+  for (const char *gpu : {"Mali-G77", "Mali-G715", "Immortalis-G720", "PowerVR D-Series DXT-48-1536", "Adreno (TM) 750", ""})
+    expect(!wanOnVulkan(gpu), "every other GPU leaves Vulkan alone");
   if (failures) return 1;
   std::printf("WanOpenClTest: all passed\n");
   return 0;

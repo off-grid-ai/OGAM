@@ -1,5 +1,5 @@
 #pragma once
-// Whether Wan may run on the Adreno GPU through OpenCL. Pure (no ggml calls) so it can be tested on its
+// Which processor draws Wan on Android. Pure (no ggml calls) so it can be tested on its
 // own: native/video/common/tests/WanOpenClTest.cpp.
 #include <string>
 
@@ -12,6 +12,13 @@
 inline std::string wanOpenClBlockReason(bool openClAborted) {
   if (openClAborted) return "an earlier OpenCL clip aborted the app; drawing on the CPU";
   return "";
+}
+
+// Whether Wan draws on this GPU through Vulkan. Only Samsung's Xclipse was faster there than on the CPU (Exynos
+// 1480: 1003 s a Turbo clip against 1327 s). Mali took over 42 minutes, or crashed, where the CPU took 21 to 33;
+// the Pixel 10's PowerVR crashed at 837 s where the CPU took 24 minutes (Test Lab, 2026-12-28).
+inline bool wanOnVulkan(const std::string &gpuDescription) {
+  return gpuDescription.find("Xclipse") != std::string::npos;
 }
 
 // The file an OpenCL abort leaves, beside the clip's checkpoint folder.

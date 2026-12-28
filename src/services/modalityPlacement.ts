@@ -4,6 +4,8 @@ import { useWhisperStore } from '../stores/whisperStore';
 import type { MobileBackend } from '@offgrid/models';
 import logger from '../utils/logger';
 import { hardwareService } from './hardware';
+import { loadPhoneFacts, phoneFacts } from './ogaiEngine';
+import { videoDevice } from './phoneVideoPacks';
 import { embeddingService } from './rag/embedding';
 import { activeEmbeddingModel } from './documents/store';
 import { isNpuSearchModel } from './onnxSearch';
@@ -43,11 +45,12 @@ async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement>
 }
 
 /**
- * Video (sd.cpp) draws on the GPU: Metal on iOS, OpenCL for Wan on Adreno, Vulkan on other Android
- * GPUs. The native runtime picks between them and moves to the CPU itself if the GPU cannot load it.
+ * Video (sd.cpp) draws on the GPU, except Wan on a phone whose GPU is slower than its CPU (videoDevice). The
+ * native runtime makes that choice, and moves to the CPU itself if the GPU cannot load the model.
  */
-function placeVideo(): ModalityPlacement {
-  return { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
+async function placeVideo(modelId: string): Promise<ModalityPlacement> {
+  await loadPhoneFacts();
+  return { modality: 'video', place: videoDevice(modelId, !!phoneFacts()?.opencl) === 'cpu' ? 'cpu' : 'gpu', engine: 'sd.cpp' };
 }
 
 /** Image runs where its installed variant was built for: Core ML or QNN on the NPU, MNN on the CPU. */
@@ -71,7 +74,7 @@ export async function placeOtherModalities(signal?: AbortSignal): Promise<Modali
   const app = useAppStore.getState();
   const placements: ModalityPlacement[] = [];
   placements.push(await placeEmbeddings(signal).catch(() => ({ modality: 'embeddings' as const, place: 'cpu' as const, engine: 'llama.cpp' })));
-  if (app.downloadedVideoModels.length) placements.push(placeVideo());
+  if (app.downloadedVideoModels.length) placements.push(await placeVideo(app.activeVideoModelId ?? ''));
   const image = placeImage();
   if (image) placements.push(image);
   if (useWhisperStore.getState().presentModelIds.length)

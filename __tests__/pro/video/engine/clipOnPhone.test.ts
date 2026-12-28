@@ -171,3 +171,22 @@ it('draws on the GPU of an Adreno phone, also after Fastest settings once saved 
   const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');
   expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'opencl' });
 });
+
+it('draws Wan on the CPU of a Mali phone and says so, and through Vulkan on an Exynos', async () => {
+  await ready();
+  const { hardwareService } = require('../../../../src/services/hardware');
+  const { placeOtherModalities } = require('../../../../src/services/modalityPlacement');
+  const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');
+  const video = async () => (await placeOtherModalities()).find((item: { modality: string }) => item.modality === 'video');
+
+  hardwareService.chipName = 'Tensor G4';
+  expect(await video()).toMatchObject({ place: 'cpu' });
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'cpu' });
+
+  hardwareService.chipName = 'SM8475';
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'opencl' });
+
+  hardwareService.chipName = 's5e8845';
+  expect(await video()).toMatchObject({ place: 'gpu' });
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'vulkan' });
+});

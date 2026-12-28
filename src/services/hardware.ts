@@ -71,8 +71,8 @@ type EngineDevice = { deviceName: string; description?: string };
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   private cachedSoCInfo: SoCInfo | null = null;
-  /** 8650 on an SM8650-AB; undefined on another chip, or before getDeviceInfo has answered. */
-  snapdragonNumber: number | undefined;
+  /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
+  chipName = '';
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
   private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
   private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
@@ -95,7 +95,7 @@ class HardwareService {
       DeviceInfo.getSystemVersion(),
       DeviceInfo.isEmulator(),
     ]);
-    if (Platform.OS === 'android') this.snapdragonNumber = await this.getSnapdragonNumber();
+    if (Platform.OS === 'android') this.chipName = await this.fetchSoCModel();
     this.cachedDeviceInfo = {
       totalMemory,
       usedMemory,

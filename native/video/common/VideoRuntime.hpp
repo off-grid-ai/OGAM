@@ -169,8 +169,8 @@ class VideoRuntime {
       const bool adrenoWan = wanVae && gpuDescription.find("Adreno") != std::string::npos;
       // The Hexagon backend returns a constant Wan DiT output: it ignores the
       // latent, timestep and prompt, so sampling leaves the start noise intact.
-      // Adreno Vulkan crashes in the same DiT graph. Wan diffusion runs on CPU.
-      const bool wanCpu = adrenoWan || (wanVae && !gpuDevice);
+      // Adreno Vulkan crashes in the same DiT graph, and Mali and PowerVR are slower than the CPU or crash.
+      const bool wanCpu = wanVae && !wanOnVulkan(gpuDescription);
       // Adreno Vulkan also crashes in the SD/SDXL UNet graph (SIGSEGV in ggml_vk_build_graph,
       // ggml-vulkan.cpp:12252; OnePlus SM8635, RealVisXL Lightning Q4, 2026-10-27), and a crash ends the
       // process before any fallback can run. SD images on Adreno run on the CPU, as Wan diffusion does.

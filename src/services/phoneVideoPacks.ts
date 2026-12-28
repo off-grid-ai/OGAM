@@ -11,24 +11,39 @@ const LIGHT_BUILDS_ON_11GB = new Set([
 const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
 
 /**
- * The Snapdragons whose GPU was timed drawing whole clips (Test Lab, 28 Dec 2026). On `turbo` ones a 4-step
- * Turbo clip takes 10 to 23 minutes, and a 20-step Wan 2.1 clip takes about an hour or is killed by Android; on
- * `all` ones both take 5 to 16.
- * A chip not listed was not timed, and keeps what its memory alone allows.
+ * The Snapdragons timed drawing whole clips on their GPU (Test Lab, 28 Dec 2026). On `turbo` ones a 4-step Turbo
+ * clip takes 10 to 23 minutes, and a 20-step Wan 2.1 clip takes about an hour or is killed by Android; on `all`
+ * ones both take 5 to 16. A Snapdragon not listed was not timed, and keeps what its memory alone allows.
  */
-const TIMED_SNAPDRAGONS: Readonly<Record<number, 'turbo' | 'all'>> = {
-  6475: 'turbo', // Adreno 710
-  8550: 'turbo', // Adreno 740
-  8635: 'turbo', // Adreno 735
-  8650: 'turbo', // Adreno 750
-  8750: 'all', // Adreno 830
+const TIMED_SNAPDRAGONS: Readonly<Record<string, 'turbo' | 'all'>> = {
+  SM6475: 'turbo', // Adreno 710
+  SM8550: 'turbo', // Adreno 740
+  SM8635: 'turbo', // Adreno 735
+  SM8650: 'turbo', // Adreno 750
+  SM8750: 'all', // Adreno 830
 };
-const timed = (os: string, snapdragon: number | undefined) =>
-  os === 'android' && snapdragon !== undefined ? TIMED_SNAPDRAGONS[snapdragon] : undefined;
+/** Tensor, Dimensity and Exynos: on the six timed, Turbo took 17 to 34 minutes and no Wan 2.1 clip ended in 42. */
+const TURBO_ONLY_CHIPS = /^(tensor|mt\d|s5e|exynos)/i;
+const timed = (os: string, chip: string): 'turbo' | 'all' | undefined => {
+  if (os !== 'android') return undefined;
+  return TURBO_ONLY_CHIPS.test(chip) ? 'turbo' : TIMED_SNAPDRAGONS[chip.split('-')[0].toUpperCase()];
+};
+
+/**
+ * Where the native runtime draws a clip with this model (WanOpenCl.hpp): Wan goes through OpenCL on Adreno,
+ * through Vulkan on an Exynos, and on the CPU on any other phone, where Vulkan is slower or crashes.
+ */
+export function videoDevice(modelId: string, hasOpenCl: boolean): 'metal' | 'opencl' | 'vulkan' | 'cpu' {
+  if (Platform.OS === 'ios') return 'metal';
+  if (!/wan/i.test(modelId)) return 'vulkan';
+  // A Snapdragon whose GPU chat may not use (Adreno 730) still draws clips on it.
+  if (hasOpenCl || /^sm\d/i.test(hardwareService.chipName)) return 'opencl';
+  return /^(s5e|exynos)/i.test(hardwareService.chipName) ? 'vulkan' : 'cpu';
+}
 
 /** Turbo from 11 GB, below its own minimum: a 12 GB phone reports about 11. On iPhones (it runs on the GPU,
- *  jc-builds/Wan2.2-TI2V-5B-Turbo-iOS) and on the Snapdragons timed above. */
-const turboOn11GB = (os: string, snapdragon: number | undefined) => os === 'ios' || !!timed(os, snapdragon);
+ *  jc-builds/Wan2.2-TI2V-5B-Turbo-iOS) and on the chips timed above. */
+const turboOn11GB = (os: string, chip: string) => os === 'ios' || !!timed(os, chip);
 
 /** Video packs a phone on this OS can download whole: listed, sized, with a weight this OS runs. */
 export function completeVideoPacks(os: string = Platform.OS): ModelEntry[] {
@@ -49,12 +64,12 @@ export function completeVideoPacks(os: string = Platform.OS): ModelEntry[] {
 export function videoPacksForPhone(
   ramGB: number,
   os: string = Platform.OS,
-  snapdragon: number | undefined = hardwareService.snapdragonNumber,
+  chip: string = hardwareService.chipName,
 ): ModelEntry[] {
   return completeVideoPacks(os).filter(model =>
     (model.minRamGb! <= ramGB ||
-      (ramGB >= 11 && (LIGHT_BUILDS_ON_11GB.has(model.id) || (model.id === TURBO && turboOn11GB(os, snapdragon))))) &&
-    !slowVideoNote(model.id, os, snapdragon),
+      (ramGB >= 11 && (LIGHT_BUILDS_ON_11GB.has(model.id) || (model.id === TURBO && turboOn11GB(os, chip))))) &&
+    !slowVideoNote(model.id, os, chip),
   );
 }
 
@@ -63,10 +78,10 @@ export function videoPacksForPhone(
 export function slowVideoNote(
   modelId: string,
   os: string = Platform.OS,
-  snapdragon: number | undefined = hardwareService.snapdragonNumber,
+  chip: string = hardwareService.chipName,
 ): string | undefined {
-  if (modelId === TURBO || timed(os, snapdragon) !== 'turbo') return undefined;
-  return 'Too slow for this phone: a clip takes an hour or more, or does not finish. Wan 2.2 Turbo takes about 20 minutes.';
+  if (modelId === TURBO || timed(os, chip) !== 'turbo') return undefined;
+  return 'Too slow for this phone: a clip takes an hour or more, or does not finish. Wan 2.2 Turbo takes 10 to 35 minutes.';
 }
 
 /**
