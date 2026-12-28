@@ -44,7 +44,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   documentPreview: {
     width: '100%' as const,
     height: '100%' as const,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceLight,
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
     padding: SPACING.xs,
@@ -187,7 +187,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     paddingVertical: 0,
   },
   assistantGateContent: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.md,
     paddingBottom: SPACING.xl,
     gap: SPACING.lg,
@@ -330,6 +330,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   // Voice cycle button — shows icon + voice name
   audioVoiceButton: {
+    flexShrink: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.xs,
@@ -341,6 +342,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     backgroundColor: colors.surface,
   },
   audioVoiceLabel: {
+    flexShrink: 1,
     ...TYPOGRAPHY.meta,
     color: colors.textSecondary,
   },
