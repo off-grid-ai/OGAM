@@ -106,4 +106,7 @@ it('on a phone where the 20-step models are too slow, their cards say so before 
   expect(wan.getByLabelText('Download Wan 2.1 (1.3B), Light')).toBeTruthy();
   const turbo = rtl.within(view.getByTestId('video-model-card-hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF'));
   expect(turbo.queryByText(slow)).toBeNull();
+  // The one this phone makes in minutes is the first card, not third under two slow ones.
+  const cards = view.getAllByTestId(/^video-model-card-[^/]+\/[^/]+$/).map(card => card.props.testID);
+  expect(cards[0]).toBe('video-model-card-hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF');
 }, 60_000);
