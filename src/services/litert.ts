@@ -15,6 +15,7 @@ import { writingSpeed } from '../utils/writingSpeed';
 import { alternatingTurns, liteRtBackendFor, liteRtNpuDriverSentence, liteRtNpuSocOf, squashSoc } from '@offgrid/models';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
 import { hardwareService } from './hardware';
+import { loadPhoneFacts } from './ogaiEngine';
 
 const TAG = '[LiteRTService]';
 
@@ -169,6 +170,8 @@ class LiteRTService {
 
   async loadModel(modelPath: string, preferredBackend: LiteRTBackend, opts: { supportsVision?: boolean; supportsAudio?: boolean; maxNumTokens?: number } = {}): Promise<void> {
     if (!this.isAvailable()) throw new Error('LiteRT is not available on this platform');
+    // OGAI-E: read the chip once, so the first reply can already say where it ran (llm.ts does the same).
+    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     const requestedBackend = preferredBackend;
     preferredBackend = await resolveLiteRTBackend(modelPath, preferredBackend);
     this.requestedBackend = preferredBackend;

@@ -879,6 +879,17 @@ describe('ChatMessage', () => {
       expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU/);
     });
 
+    it('names the NPU of a reply saved without an engine record, not "GPU (NPU)"', () => {
+      const meta = createGenerationMeta({ gpu: true, gpuBackend: 'NPU' });
+      const message = createAssistantMessage('NPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the NPU'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU/);
+    });
+
     it('names the NPU from the engine record when the reply ran on Hexagon', () => {
       const meta = createGenerationMeta({
         gpu: true,

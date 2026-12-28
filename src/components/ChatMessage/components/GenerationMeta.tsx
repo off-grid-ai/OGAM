@@ -73,6 +73,8 @@ function whereItRan(meta: NonNullable<Message['generationMeta']>): string | unde
     return `ran on the ${deviceWord(ran.device)}${detail}${shared}`;
   }
   if (meta.gpu === undefined && !meta.gpuBackend) return undefined;
+  // A LiteRT reply saved before its chip was recorded: `gpu` only means "not the CPU".
+  if (meta.gpuBackend === 'NPU') return 'ran on the NPU';
   return `ran on the ${onGpu ? 'GPU' : 'CPU'}${detail}`;
 }
 

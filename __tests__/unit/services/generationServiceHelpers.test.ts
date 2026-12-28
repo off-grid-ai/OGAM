@@ -159,6 +159,23 @@ describe('speed details — LiteRT', () => {
     expect(answer.generationMeta).toEqual(expect.objectContaining({ gpu: true, gpuBackend: 'NPU' }));
   });
 
+  // Test Lab, Pixel 11: the first reply after launch said "GPU (NPU)", and only the second said NPU.
+  it('says which chip the first reply after launch ran on: the NPU of a Tensor phone', async () => {
+    d = await launchGeneration({ engine: 'litert', load: false });
+    require('react-native-device-info').getModel.mockReturnValue('Pixel 10');
+    d.boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
+    const model = d.useAppStore.getState().downloadedModels[0];
+    const filePath = model.filePath.replace(/[^/]+$/, 'gemma-4-E2B-it_Google_Tensor_G5.litertlm');
+    d.boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
+    d.useAppStore.getState().setDownloadedModels([{ ...model, filePath, fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm' }]);
+    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'npu', maxNumTokens: 4096 });
+    await d.activeModelService.loadTextModel('m');
+
+    const answer = await liteRTReply(d, ['Paris.'], { prefillTokenCount: 64 });
+
+    expect(answer.generationMeta.engine).toMatchObject({ device: 'tensor-tpu', planned: { device: 'tensor-tpu' }, fallback_from: [] });
+  });
+
   it('estimates the tokens and speed of a reply stopped before native reported anything, on the CPU', async () => {
     d = await liteRTOn('cpu', { name: 'Gemma-3' });
     const text = 'abcd'.repeat(10);
