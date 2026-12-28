@@ -69,7 +69,6 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   const {
     downloadedImageModels, setDownloadedImageModels, addDownloadedImageModel,
     activeImageModelId, setActiveImageModelId,
-    onboardingChecklist,
   } = useAppStore();
   const downloads = useDownloadStore((s) => s.downloads);
   const resumingDownloadKeysRef = useRef<Set<string>>(new Set());
@@ -79,7 +78,6 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
     activeImageModelId,
     setActiveImageModelId,
     setAlertState,
-    triedImageGen: onboardingChecklist.triedImageGen,
   });
 
   const loadDownloadedImageModels = useCallback(async () => {

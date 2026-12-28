@@ -17,7 +17,7 @@ const MODEL_NAME = 'Anything V5 (GPU)';
 const ZIP_SIZE = 400 * 1024 * 1024;
 
 describe('Image tab after a download', () => {
-  it('keeps the downloaded image model listed, now marked downloaded', async () => {
+  it('keeps the downloaded image model listed, now in use: the first one a person downloads is theirs to draw with', async () => {
     const boundary = installNativeBoundary({
       download: true,
       fs: true,
@@ -47,7 +47,7 @@ describe('Image tab after a download', () => {
 
     try {
       const React = require('react');
-      const { render, fireEvent, waitFor, act } = requireRTL();
+      const { render, fireEvent, waitFor, act, within } = requireRTL();
       const AsyncStorage =
         require('@react-native-async-storage/async-storage').default ??
         require('@react-native-async-storage/async-storage');
@@ -57,11 +57,11 @@ describe('Image tab after a download', () => {
       const models = render(React.createElement(ModelsScreen));
       fireEvent.press(models.getByText('Image'));
 
-      // BEFORE: the model is listed and offers a download; it is not marked downloaded.
+      // BEFORE: the model is listed and offers a download; it is not in use.
       await waitFor(() => expect(models.getByText(MODEL_NAME)).toBeTruthy(), { timeout: 4000 });
       expect(models.queryByText(/is ready/)).toBeNull();
       expect(models.getByTestId('image-model-card-0-download')).toBeTruthy();
-      expect(models.queryByTestId('image-model-card-0-downloaded')).toBeNull();
+      expect(models.queryByText('In use')).toBeNull();
 
       fireEvent.press(models.getByTestId('image-model-card-0-download'));
 
@@ -81,8 +81,8 @@ describe('Image tab after a download', () => {
         await new Promise(resolve => setTimeout(resolve, 0));
       });
 
-      // AFTER: the same model is still on the Image tab, marked downloaded, with no download offer.
-      await waitFor(() => expect(models.getByTestId('image-model-card-0-downloaded')).toBeTruthy(), { timeout: 4000 });
+      // AFTER: the same model is still on the Image tab, in use, with no download offer.
+      await waitFor(() => expect(within(models.getByTestId('image-model-card-0')).getByText('In use')).toBeTruthy(), { timeout: 4000 });
       expect(models.getAllByText(MODEL_NAME)).toHaveLength(1);
       expect(models.getByText(/is ready/)).toBeTruthy();
       expect(models.queryByTestId('image-model-card-0-download')).toBeNull();

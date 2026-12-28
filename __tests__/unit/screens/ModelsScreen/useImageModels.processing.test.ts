@@ -60,8 +60,8 @@ async function relaunchWithImageTabOpen() {
   const { useDownloadListeners } = require('../../../../src/hooks/useDownloads');
   const { useImageModels } = require('../../../../src/screens/ModelsScreen/useImageModels');
 
-  // The person has generated an image before, so a finished model becomes the active one.
-  useAppStore.getState().completeChecklistStep('triedImageGen');
+  // Nobody has made a picture here yet: the first model must become the active one too.
+  expect(useAppStore.getState().onboardingChecklist.triedImageGen).toBe(false);
   await hydrateDownloadStore();
 
   const alerts: string[] = [];

@@ -41,7 +41,6 @@ async function download() {
     activeImageModelId: app.activeImageModelId,
     setActiveImageModelId: app.setActiveImageModelId,
     setAlertState: (state: { title: string }) => { alerts.push(state.title); },
-    triedImageGen: true,
   });
   // Let the download finish and its processing settle.
   for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0));

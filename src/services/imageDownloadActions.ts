@@ -234,7 +234,7 @@ function buildImageModel(modelInfo: ImageModelDescriptor, modelPath: string): ON
   };
 }
 
-/** Register a downloaded image model, activate if first, then cleanup + alert. */
+/** Register a downloaded image model, make it the active one, then cleanup + alert. */
 export async function registerAndNotify(
   deps: ImageDownloadDeps,
   opts: { imageModel: ONNXImageModel; modelName: string },
@@ -242,9 +242,9 @@ export async function registerAndNotify(
   const { imageModel, modelName } = opts;
   await modelManager.addDownloadedImageModel(imageModel);
   deps.addDownloadedImageModel(imageModel);
-  // A finished download is the image model you use next, unless onboarding is still active
-  // (Step 13 needs activeImageModelId null).
-  if (deps.triedImageGen) deps.setActiveImageModelId(imageModel.id);
+  // A finished download is the image model you use next, the first one included: a person who had never made a
+  // picture downloaded a model, asked for one, and was told "I can't draw" (28 Dec 2026).
+  deps.setActiveImageModelId(imageModel.id);
   removeStoreEntry(imageModel.id);
   deps.setAlertState(showAlert(`${modelName} is ready`));
 }

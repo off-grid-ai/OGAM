@@ -537,6 +537,5 @@ export const makeImageDownloadDeps = (
   activeImageModelId: null,
   setActiveImageModelId: jest.fn(),
   setAlertState: jest.fn(),
-  triedImageGen: false,
   ...overrides,
 });

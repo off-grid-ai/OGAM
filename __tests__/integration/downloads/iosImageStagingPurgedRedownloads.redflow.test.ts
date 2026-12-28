@@ -100,7 +100,6 @@ describe.each(['ios', 'android'] as const)(
         activeImageModelId: appState.activeImageModelId,
         setActiveImageModelId: appState.setActiveImageModelId,
         setAlertState: () => {},
-        triedImageGen: false,
       };
 
       // Precondition: no native download in flight, and the row is a dead 'failed' (the screenshot state).

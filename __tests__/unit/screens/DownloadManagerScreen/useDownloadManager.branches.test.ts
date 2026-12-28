@@ -99,7 +99,6 @@ function imageDeps() {
     activeImageModelId: app.activeImageModelId,
     setActiveImageModelId: app.setActiveImageModelId,
     setAlertState: () => {},
-    triedImageGen: true,
   };
 }
 

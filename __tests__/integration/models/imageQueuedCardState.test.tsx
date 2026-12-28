@@ -65,7 +65,6 @@ async function queueImageDownloadBehindFullSlots(): Promise<void> {
     activeImageModelId: appState.activeImageModelId,
     setActiveImageModelId: appState.setActiveImageModelId,
     setAlertState: () => {},
-    triedImageGen: false,
   }).catch(() => {});
   await settle();
 }

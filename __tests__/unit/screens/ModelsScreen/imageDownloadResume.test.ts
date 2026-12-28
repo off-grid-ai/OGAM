@@ -58,7 +58,6 @@ async function resume(entry = makeEntry()) {
     activeImageModelId: app.activeImageModelId,
     setActiveImageModelId: app.setActiveImageModelId,
     setAlertState: state => { alertTitle = state.title; },
-    triedImageGen: true,
   });
 }
 

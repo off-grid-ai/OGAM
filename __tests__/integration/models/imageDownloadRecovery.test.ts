@@ -71,7 +71,6 @@ describe('image download recovery integration', () => {
       activeImageModelId: appState.activeImageModelId,
       setActiveImageModelId: appState.setActiveImageModelId,
       setAlertState: (state: unknown) => alerts.push(state),
-      triedImageGen: true,
     });
 
     // The finished download replaced the broken zip and was extracted into the model folder.
