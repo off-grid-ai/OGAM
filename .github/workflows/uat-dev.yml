@@ -15,6 +15,10 @@
 #             GitHub prerelease with the APK, AAB and IPA, and tells Slack (uat.sh --finalize).
 #             A failed build or upload therefore never leaves a tag.
 #
+# To have a beta signed and waiting: dispatch with publish off, check the builds (the run's artifacts),
+# then dispatch again with from_run set to that run's ID. The second run builds nothing: it uploads and
+# tags the first run's own files, and refuses if the branch has moved since.
+#
 # Android builds on Linux: its Hexagon DSP step builds inside a linux/amd64 Docker container, which
 # GitHub's macOS runners do not have. iOS needs macOS (Xcode, and the signing keychain for upload).
 #
@@ -45,6 +49,14 @@ on:
         description: The shared branch the release needs (main unless its shared changes are not merged)
         type: string
         default: main
+      publish:
+        description: Publish what this run builds. Off, it stops after signed builds, and from_run publishes them later
+        type: boolean
+        default: true
+      from_run:
+        description: Publish the builds of this earlier run (its run ID) instead of building; same branch, same commit
+        type: string
+        default: ''
 
 concurrency:
   group: uat-${{ github.ref }}
@@ -54,6 +66,7 @@ concurrency:
 
 permissions:
   contents: write   # finalize pushes the beta bump commit + tag and creates the GH release
+  actions: read     # from_run reads the builds of an earlier run
 
 env:
   # Which platform(s): push events build both; manual dispatch honors the picker.
@@ -64,6 +77,8 @@ env:
   # A release branch (and its shared branch) builds only when the dispatch names it; else main.
   RELEASE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.release_branch || '' }}
   SHARED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.shared_ref || 'main' }}
+  # The run whose builds this one publishes: an earlier one when from_run names it, else this run.
+  BUILDS_RUN: ${{ inputs.from_run || github.run_id }}
   FASTLANE_SKIP_UPDATE_CHECK: '1'
   FASTLANE_HIDE_CHANGELOG: '1'
 
@@ -74,10 +89,10 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || github.actor != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.plan.outputs.UAT_VERSION }}
-      beta_n: ${{ steps.plan.outputs.UAT_BETA_N }}
-      build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER }}
-      shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA }}
+      version: ${{ steps.plan.outputs.UAT_VERSION || steps.earlier.outputs.UAT_VERSION }}
+      beta_n: ${{ steps.plan.outputs.UAT_BETA_N || steps.earlier.outputs.UAT_BETA_N }}
+      build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER || steps.earlier.outputs.UAT_BUILD_NUMBER }}
+      shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA || steps.earlier.outputs.UAT_SHARED_SHA }}
     steps:
       - name: The run builds the release branch it names
         # A named release branch turns off uat.sh's origin/main check, so a run dispatched from any
@@ -109,18 +124,48 @@ jobs:
           workspace: 'false'
       - name: Plan the beta (scripts/uat.sh --plan)
         id: plan
+        if: ${{ inputs.from_run == '' }}
         env:
           UAT_NOTES_OUT: ${{ runner.temp }}/uat-notes.md
-        run: bash scripts/uat.sh --plan $UAT_PLATFORM_ARG
+        run: |
+          bash scripts/uat.sh --plan $UAT_PLATFORM_ARG
+          grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/uat-plan.env"
+          [ "$(wc -l < "$RUNNER_TEMP/uat-plan.env")" -eq 4 ] || { echo "::error::The plan did not name all four values"; exit 1; }
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.from_run == '' }}
         with:
           name: uat-notes
-          path: ${{ runner.temp }}/uat-notes.md
+          path: |
+            ${{ runner.temp }}/uat-notes.md
+            ${{ runner.temp }}/uat-plan.env
           retention-days: 30
+      - name: The earlier run built this commit
+        # Its builds carry the numbers of its own plan, and the tag must name the code inside them.
+        if: ${{ inputs.from_run != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM_RUN: ${{ inputs.from_run }}
+        run: |
+          [[ "$FROM_RUN" =~ ^[0-9]+$ ]] || { echo "::error::from_run is a run ID (digits)"; exit 1; }
+          read -r path sha conclusion < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROM_RUN" --jq '[.path, .head_sha, .conclusion] | join(" ")')
+          [ "$path" = .github/workflows/uat-dev.yml ] || { echo "::error::Run $FROM_RUN is not a beta run ($path)"; exit 1; }
+          [ "$sha" = "$GITHUB_SHA" ] || { echo "::error::Run $FROM_RUN built $sha, and this branch is at $GITHUB_SHA. Build again."; exit 1; }
+          [ "$conclusion" = success ] || { echo "::error::Run $FROM_RUN ended as $conclusion"; exit 1; }
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.from_run != '' }}
+        with:
+          name: uat-notes
+          path: ${{ runner.temp }}/earlier
+          run-id: ${{ env.BUILDS_RUN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Read the earlier run's plan
+        id: earlier
+        if: ${{ inputs.from_run != '' }}
+        run: grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=[A-Za-z0-9.]+$' "$RUNNER_TEMP/earlier/uat-plan.env" >> "$GITHUB_OUTPUT"
 
   build-android:
     needs: plan
-    if: ${{ inputs.platform != 'ios' }}
+    if: ${{ inputs.platform != 'ios' && inputs.from_run == '' }}
     runs-on: ubuntu-latest
     env:
       UAT_VERSION: ${{ needs.plan.outputs.version }}
@@ -195,7 +240,7 @@ jobs:
 
   build-ios:
     needs: plan
-    if: ${{ inputs.platform != 'android' }}
+    if: ${{ inputs.platform != 'android' && inputs.from_run == '' }}
     # Intel Macs: a separate runner pool from arm64, which had no free runners for hours (2026-11-24).
     # A device build cross-compiles for arm64, so the IPA is the same.
     runs-on: macos-15-intel
@@ -271,7 +316,8 @@ jobs:
   upload-android:
     # Every build that runs must have succeeded before anything is published.
     needs: [plan, build-android, build-ios]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.build-android.result == 'success' }}
+    # A skipped build is an earlier run's (from_run) only when that is what was asked for.
+    if: ${{ !cancelled() && inputs.publish != false && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && (needs.build-android.result == 'success' || (inputs.from_run != '' && inputs.platform != 'ios')) }}
     runs-on: ubuntu-latest
     env:
       UAT_VERSION: ${{ needs.plan.outputs.version }}
@@ -290,9 +336,9 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: '3.3', bundler-cache: true }
       - uses: actions/download-artifact@v4
-        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
+        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes', run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - uses: actions/download-artifact@v4
-        with: { name: uat-android, path: android/app/build/outputs }
+        with: { name: uat-android, path: android/app/build/outputs, run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       # Play Store upload is switched off for now (Ali, 2026-12-14). Uncomment to upload to Play again.
       # - name: Decode the Play key
       #   run: |
@@ -308,7 +354,8 @@ jobs:
 
   upload-ios:
     needs: [plan, build-android, build-ios]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.build-ios.result == 'success' }}
+    # A skipped build is an earlier run's (from_run) only when that is what was asked for.
+    if: ${{ !cancelled() && inputs.publish != false && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && (needs.build-ios.result == 'success' || (inputs.from_run != '' && inputs.platform != 'android')) }}
     # Intel Macs: a separate runner pool from arm64, which had no free runners for hours (2026-11-24).
     # A device build cross-compiles for arm64, so the IPA is the same.
     runs-on: macos-15-intel
@@ -330,9 +377,9 @@ jobs:
         id: ruby
         with: { ruby-version: '3.3', bundler-cache: true }
       - uses: actions/download-artifact@v4
-        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
+        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes', run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - uses: actions/download-artifact@v4
-        with: { name: uat-ios, path: build }
+        with: { name: uat-ios, path: build, run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - name: Restore files the setup rewrote
         run: |
           git checkout -- .bundle/config Gemfile.lock 2>/dev/null || true
@@ -375,13 +422,13 @@ jobs:
         with:
           workspace: 'false'
       - uses: actions/download-artifact@v4
-        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes' }
+        with: { name: uat-notes, path: '${{ github.workspace }}/../uat-notes', run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - name: Fetch the Android build
         uses: actions/download-artifact@v4
-        with: { name: uat-android, path: android/app/build/outputs }
+        with: { name: uat-android, path: android/app/build/outputs, run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - name: Fetch the iOS build
         uses: actions/download-artifact@v4
-        with: { name: uat-ios, path: build }
+        with: { name: uat-ios, path: build, run-id: '${{ env.BUILDS_RUN }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
       - name: Configure git for the beta bump commit + push
         # actions/checkout leaves HEAD detached; uat.sh commits the bump and `git push`es it,
         # which needs a real branch with an upstream. Re-attach to the triggering branch.
