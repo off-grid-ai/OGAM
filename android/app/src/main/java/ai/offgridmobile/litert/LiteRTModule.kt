@@ -157,6 +157,8 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
 
     private var engine: Engine? = null
     @Volatile private var conversation: com.google.ai.edge.litertlm.Conversation? = null
+    /** The chat's conversation, kept prefilled while a side call (a suggestion) runs in its own. */
+    @Volatile private var parkedConversation: com.google.ai.edge.litertlm.Conversation? = null
     private var activeBackend: String = "cpu"
     private var supportsVision: Boolean = false
     private var supportsAudio: Boolean = false
@@ -324,6 +326,37 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             }
             ok
         } ?: throw IllegalStateException("All backends failed")
+    }
+
+    // -------------------------------------------------------------------------
+    // useSideConversation — a side call (the next-message suggestion) runs in a
+    // conversation of its own, so the chat's prefilled one is parked, not closed,
+    // and the next turn does not prefill the system prompt, tools and history again.
+    // -------------------------------------------------------------------------
+
+    @ReactMethod
+    fun useSideConversation(on: Boolean, promise: Promise) {
+        val safe = SafePromise(promise, TAG)
+        scope.launch {
+            try {
+                if (on) {
+                    if (parkedConversation == null) {
+                        currentJob?.join()
+                        parkedConversation = conversation
+                        conversation = null
+                    }
+                } else {
+                    closeConversationSafely()
+                    conversation = parkedConversation
+                    parkedConversation = null
+                }
+                debugLog("useSideConversation on=$on parked=${parkedConversation != null}")
+                safe.resolve(parkedConversation != null || conversation != null)
+            } catch (e: Exception) {
+                Log.e(TAG, "useSideConversation — error: ${e.message}", e)
+                safe.reject("LITERT_CONV_ERROR", "Side conversation failed: ${e.message}", e)
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -644,6 +677,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     private suspend fun cleanupEngine() {
         // conversation MUST be closed before engine
         closeConversationSafely()
+        parkedConversation?.let { parked ->
+            parkedConversation = null
+            try { parked.close() } catch (e: Exception) { Log.w(TAG, "cleanupEngine — parked close error: ${e.message}") }
+        }
         try {
             engine?.close()
             Log.d(TAG, "cleanupEngine — engine closed")

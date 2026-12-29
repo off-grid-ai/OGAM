@@ -152,7 +152,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
       }
     }
 
-    // Warmup on GPU/NPU only — primes shader/kernel caches so first real prompt runs at full speed
+    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the NPU.
     if (actualBackend === 'gpu' || actualBackend === 'npu') {
       await liteRTService.warmup();
     }

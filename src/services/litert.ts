@@ -114,6 +114,9 @@ function replayableHistory(history: readonly HistoryTurn[] | undefined): History
   return turns.at(-1)?.role === 'user' ? [...turns, { role: 'assistant', content: '(No answer.)' }] : turns;
 }
 
+/** The conversation a side call prepares; every other one waits until the side call is over. */
+export const SIDE_CONVERSATION_ID = '__standalone__';
+
 class LiteRTService {
   /** Ends the turn in flight when the person stops it: a Stop clears the native event listeners, so
    *  neither litert_complete nor litert_error reaches that turn's callbacks any more. Every sendMessage
@@ -154,6 +157,11 @@ class LiteRTService {
   // Context usage tracking — cumulative tokens across turns, reset on conversation reset
   private cumulativeTokens = 0;
   private configuredMaxTokens = 4096;
+  /** Settles when a side call has handed the chat's conversation back; a turn waits on it. */
+  private sideDone: Promise<void> = Promise.resolve();
+  private inSide = false;
+  /** Moves when the engine is loaded or unloaded: what a side call parked before that is gone. */
+  private engineEpoch = 0;
 
   constructor() {
     if (LiteRTModule) {
@@ -177,6 +185,7 @@ class LiteRTService {
     this.requestedBackend = preferredBackend;
     const { supportsVision = false, supportsAudio = false, maxNumTokens = 4096 } = opts;
     this.configuredMaxTokens = maxNumTokens;
+    this.engineEpoch++;
     logger.log(TAG, `loadModel — path=${modelPath} backend=${preferredBackend} supportsVision=${supportsVision} supportsAudio=${supportsAudio} maxNumTokens=${maxNumTokens}`);
 
     try {
@@ -296,6 +305,7 @@ class LiteRTService {
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     },
   ): Promise<void> {
+    if (conversationId !== SIDE_CONVERSATION_ID) await this.sideDone;
     const toolsJson = opts?.tools && opts.tools.length > 0 ? JSON.stringify(opts.tools) : '';
 
     const maxTokens = this.configuredMaxTokens;
@@ -373,6 +383,12 @@ class LiteRTService {
 
   async warmup(): Promise<void> {
     if (!this.isAvailable() || !this.loaded) return;
+    // The NPU runs graphs compiled ahead of time: there is no shader cache to prime, and the
+    // throwaway turn only delays the first real reply.
+    if (this.activeBackend === 'npu') {
+      logger.log(TAG, 'warmup — skipped on npu');
+      return;
+    }
     logger.log(TAG, 'warmup — starting');
     try {
       await this.resetConversation('');
@@ -635,7 +651,11 @@ class LiteRTService {
   async unloadModel(): Promise<void> {
     if (!this.isAvailable()) return;
     logger.log(TAG, 'unloadModel');
+    this.engineEpoch++;
+    // A side call cut off here ends with what it has: the next turn waits for it to be over.
+    const endSide = this.inSide ? this.endStoppedTurn : null;
     this.clearSubscriptions();
+    endSide?.();
     this.currentToolCallHandler = null;
     this.activeConversationId = null;
     this.activeSystemPrompt = null;
@@ -700,6 +720,61 @@ class LiteRTService {
    */
   invalidateConversation(): void {
     this.activeConversationId = null;
+  }
+
+  /**
+   * Run a side call (the next-message suggestion) in a conversation of its own. Native parks the
+   * chat's prefilled conversation and hands it back after, so the chat's next turn does not
+   * prefill its system prompt, tools and history again. On the NPU only: two open conversations are
+   * not yet proven on LiteRT's GPU and CPU, so there, and without native support, the chat's
+   * conversation is rebuilt on its next turn, as before.
+   */
+  async runSide<T>(run: () => Promise<T>): Promise<T> {
+    const sideConversation = LiteRTModule?.useSideConversation as ((on: boolean) => Promise<boolean>) | undefined;
+    if (!sideConversation || this.activeBackend !== 'npu') {
+      try { return await run(); } finally { this.invalidateConversation(); }
+    }
+    const kept = {
+      id: this.activeConversationId,
+      system: this.activeSystemPrompt,
+      tools: this.activeToolsJson,
+      sampler: this.activeSamplerJson,
+      tokens: this.cumulativeTokens,
+    };
+    let release: () => void = () => {};
+    const previous = this.sideDone;
+    this.sideDone = new Promise<void>(resolve => { release = resolve; });
+    await previous;
+    const epoch = this.engineEpoch;
+    let parked = false;
+    try {
+      parked = await sideConversation(true);
+      this.activeConversationId = null;
+      this.inSide = true;
+      return await run();
+    } finally {
+      this.inSide = false;
+      try {
+        // Unloading closed the parked conversation too, and the one in use now is another model's.
+        const sameEngine = epoch === this.engineEpoch;
+        const back = sameEngine && (await sideConversation(false));
+        if (!sameEngine) {
+          logger.log(TAG, 'runSide — the engine changed meanwhile, nothing to hand back');
+        } else if (parked && back) {
+          this.activeConversationId = kept.id;
+          this.activeSystemPrompt = kept.system;
+          this.activeToolsJson = kept.tools;
+          this.activeSamplerJson = kept.sampler;
+          this.cumulativeTokens = kept.tokens;
+        } else {
+          this.invalidateConversation();
+        }
+      } catch (e) {
+        logger.log(TAG, `runSide — hand back failed, the next turn rebuilds: ${String(e)}`);
+        this.invalidateConversation();
+      }
+      release();
+    }
   }
 
   async getMemoryInfo(): Promise<LiteRTMemoryInfo | null> {

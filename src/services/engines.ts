@@ -1,7 +1,7 @@
 import { useAppStore, useRemoteServerStore } from '../stores';
 import { configuredContextTokens } from './contextWindow';
 import { llmService } from './llm';
-import { liteRTService } from './litert';
+import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
@@ -461,18 +461,17 @@ async function standaloneRaw(
     const systemPrompt = typeof system?.content === 'string' ? system.content : '';
     const userText = typeof lastUser?.content === 'string' ? lastUser.content : '';
     const { settings } = useAppStore.getState();
-    await liteRTService.prepareConversation('__standalone__', systemPrompt, {
-      samplerConfig: { temperature: settings.liteRTTemperature, topP: settings.liteRTTopP },
-      history: [],
-    });
-    try {
-      return await trackStandalone(
+    // Its own conversation: the chat's stays prefilled for its next turn.
+    return liteRTService.runSide(async () => {
+      await liteRTService.prepareConversation(SIDE_CONVERSATION_ID, systemPrompt, {
+        samplerConfig: { temperature: settings.liteRTTemperature, topP: settings.liteRTTopP },
+        history: [],
+      });
+      return trackStandalone(
         () => liteRTService.stopGeneration(),
         () => liteRTService.generateRaw(userText, undefined, { onToken: (t: string) => onToken?.(t) }),
       );
-    } finally {
-      liteRTService.invalidateConversation();
-    }
+    });
   }
   // llama (default engine). Stream tokens for live progress; force thinking OFF so the
   // enhanced prompt is a clean rewrite, never a leaked reasoning chain (B30/B30b).

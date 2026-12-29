@@ -118,21 +118,17 @@ describe('LiteRT — backends', () => {
     expect(d.activeModelService.getLoadedModelIds().textModelId).toBe('l2');
   });
 
-  it('warms an NPU load up with one native turn, and skips the warmup on the CPU', async () => {
-    d = await launchGeneration({ engine: 'litert', load: false, extraModels: [{ id: 'c', name: 'Cpu', engine: 'litert' }] });
-    d.useAppStore.getState().updateSettings({ liteRTBackend: 'npu' });
-    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'npu', maxNumTokens: 4096 });
+  // The warm-up fills the GPU's shader cache. An NPU model is compiled ahead of time, so there it would
+  // only hold up the first reply.
+  it.each([['gpu', ['Hi']], ['npu', []], ['cpu', []]] as const)('a load on the %s sends these warm-up turns: %j', async (backend, turns) => {
+    d = await launchGeneration({ engine: 'litert', load: false });
+    d.useAppStore.getState().updateSettings({ liteRTBackend: backend });
+    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend, maxNumTokens: 4096 });
 
     await d.activeModelService.loadTextModel('m');
-    expect(d.liteRTService.getActiveBackend()).toBe('npu');
-    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(['Hi']);
 
-    d.useAppStore.getState().updateSettings({ liteRTBackend: 'cpu' });
-    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'cpu', maxNumTokens: 4096 });
-    await d.activeModelService.loadTextModel('c');
-
-    expect(d.liteRTService.getActiveBackend()).toBe('cpu');
-    expect(d.boundary.litert.calls.sendMessage).toHaveLength(1); // no second warmup
+    expect(d.liteRTService.getActiveBackend()).toBe(backend);
+    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(turns);
   });
 
   it('hands native the vision flag of a model that carries vision', async () => {
