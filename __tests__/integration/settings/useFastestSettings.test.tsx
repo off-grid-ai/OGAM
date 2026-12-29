@@ -8,10 +8,12 @@
  * them), the disk, the RAM sensor and the SoC identity (Snapdragon 8 Gen 3: Adreno GPU + Hexagon NPU).
  *
  * Product rules pinned (the user's view, on the Inference Backend control):
- *  - On a phone with an NPU, the button measures CPU, NPU and GPU and selects the fastest (here NPU).
+ *  - The button measures the CPU, then the NPU, then the GPU, and stops at the first that is right and faster.
+ *  - Right means it gives the next word the same scores as the CPU, at every prompt length tried and while it
+ *    carries on; its answer is never judged. No list of models or chips decides this.
  *  - A backend that fails, or that silently runs on the CPU, does not win: the phone stays on the CPU.
- *  - A chip that answers a simple question wrongly does not win, however fast, and cannot be chosen until a
- *    later run gets the right answer from it.
+ *  - A chip that computes something else than the CPU does not win, however fast, and cannot be chosen until a
+ *    later run matches.
  *  - What a chip got wrong counts for the model it was measured with, and for no other. That model runs on the
  *    CPU even while the setting names the chip, and the chat says why.
  *  - A chip that starts its answer sooner wins over one that only writes a little faster.
@@ -19,7 +21,7 @@
  *  - A chip that closes the app while it is measured is remembered: after reopening, the app says so and the
  *    next run leaves that chip out and finishes. A newer build of the app measures it again.
  *  - A chip that is slow to get ready (the first GPU load compiles for most of a minute) is still measured.
- *  - On a chip whose NPU runs only checked models, a checked model is measured there too.
+ *  - A model nobody checked on this NPU is tried there, and runs there once it matched the CPU.
  *  - Cancel stops the run and changes nothing.
  */
 import { closeApp, setupChatScreen } from '../../harness/chatHarness';
@@ -71,7 +73,7 @@ async function measure(h: Harness, screen: Awaited<ReturnType<typeof openModelSe
 }
 
 describe('Use fastest settings', () => {
-  it('measures each backend and selects the NPU when it is fastest', async () => {
+  it('tries the NPU first, selects it when it matches the CPU and is faster, and leaves the GPU alone', async () => {
     const h = await npuPhone();
     h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 14 });
     const screen = await openModelSettingsAdvanced(h);
@@ -92,8 +94,8 @@ describe('Use fastest settings', () => {
     h.rtl.fireEvent.press(screen.getByTestId('model-settings-tab-text'));
     h.rtl.fireEvent.press(screen.getByTestId('text-advanced-toggle'));
     expect(String(screen.getByTestId('batch-size-stepper-value').props.children)).toBe('Auto (128)');
-    // Every backend this device class may run was really measured, each on its own load.
-    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'opencl']);
+    // Each was really measured, on its own load; the first one that was right and faster ended the run.
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp']);
     // The measured answer is remembered on this device.
     expect(h.useAppStore.getState().speedBenchmarkBackend).toBe('htp');
   });
@@ -124,7 +126,7 @@ describe('Use fastest settings', () => {
     const h = await npuPhone();
     const llama = h.boundary.llama!;
     llama.scriptBench({ cpu: 9, htp: 'fail', opencl: 40 });
-    llama.scriptBenchAnswers({ opencl: ' </function> </map>' });
+    llama.scriptWrongChips({ opencl: 'always' });
     const screen = await openModelSettingsAdvanced(h);
     await measure(h, screen);
     expect(screen.queryByText(CPU_DESC)).not.toBeNull();
@@ -132,10 +134,48 @@ describe('Use fastest settings', () => {
     h.rtl.fireEvent.press(screen.getByTestId('backend-opencl-button'));
     expect(screen.queryByText('GPU layers')).toBeNull();
 
-    llama.scriptBenchAnswers({});
+    llama.scriptWrongChips({});
     await measure(h, screen);
     expect(screen.queryByText('GPU layers')).not.toBeNull();
     expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
+  });
+
+  it.each(['one length', 'carrying on'] as const)('an NPU that is wrong only at %s does not win; the GPU is tried next', async how => {
+    const h = await npuPhone();
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 40, opencl: 14 });
+    h.boundary.llama!.scriptWrongChips({ htp: how });
+    const screen = await openModelSettingsAdvanced(h);
+    await measure(h, screen);
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'opencl']);
+    expect(screen.queryByText('GPU layers')).not.toBeNull();
+    expect(screen.getByTestId('backend-wrong-answers')).toHaveTextContent(/^The NPU \(Beta\) answered wrongly/);
+  });
+
+  it('a Snapdragon 8 Gen 2 tries its NPU with a model nobody checked there, and chat then runs on it', async () => {
+    const h = await npuPhone({ socModel: 'SM8550', modelName: 'Qwen3.5 0.8B', modelFileName: 'Qwen3.5-0.8B-Q4_0.gguf' });
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 7 });
+    const screen = await openModelSettingsAdvanced(h);
+    await h.rtl.waitFor(() => expect(screen.queryByTestId('backend-npu-not-offered')).not.toBeNull());
+    await measure(h, screen);
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp']);
+    expect(screen.queryByText('NPU layers')).not.toBeNull();
+    const before = h.boundary.llama!.calls.initLlama.length;
+    await h.openTab('HomeTab');
+    h.render();
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(), { timeout: 8000 });
+    expect(h.boundary.llama!.calls.initLlama.slice(before).find((p: { embedding?: boolean }) => !p.embedding)).toEqual(expect.objectContaining({ devices: ['HTP0', 'CPU'] }));
+  }, 30000);
+
+  it.each([['wrong', 'cpu'], ['right', 'opencl']])('a Snapdragon 8 Gen 1 GPU that is %s ends on the %s', async (how, ends) => {
+    const h = await npuPhone({ socModel: 'SM8450' });
+    h.boundary.llama!.scriptBench({ cpu: 9, opencl: 30 });
+    h.boundary.llama!.scriptWrongChips(how === 'wrong' ? { opencl: 'always' } : {});
+    const screen = await openModelSettingsAdvanced(h);
+    await measure(h, screen);
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'opencl']);
+    expect(h.useAppStore.getState().settings.inferenceBackend).toBe(ends);
+    expect(Object.values(h.useAppStore.getState().measuredChips)[0]).toEqual(expect.objectContaining(how === 'wrong' ? { wrong: ['opencl'] } : { right: ['opencl'] }));
   });
 
   it('picks the GPU that starts its answer sooner over a CPU that writes a little faster', async () => {
@@ -156,7 +196,7 @@ describe('Use fastest settings', () => {
     const llama = h.boundary.llama!;
     const { activeModelId: modelA, setActiveModelId } = h.useAppStore.getState();
     llama.scriptBench({ cpu: 9, htp: 'fail', opencl: 40 });
-    llama.scriptBenchAnswers({ opencl: ' quiet and the first bus comes' });
+    llama.scriptWrongChips({ opencl: 'always' });
     const screen = await openModelSettingsAdvanced(h);
     await measure(h, screen);
     expect(screen.getByText(/The GPU answered wrongly when this model was measured/)).toBeTruthy();
@@ -164,7 +204,7 @@ describe('Use fastest settings', () => {
     // Model B: nothing is held against the GPU, and it wins.
     await h.rtl.act(async () => setActiveModelId('b'));
     expect(screen.queryByTestId('backend-wrong-answers')).toBeNull();
-    llama.scriptBenchAnswers({});
+    llama.scriptWrongChips({});
     await measure(h, screen);
     expect(screen.queryByText('GPU layers')).not.toBeNull();
 
@@ -184,7 +224,7 @@ describe('Use fastest settings', () => {
 
   it('chips that take most of a minute to get ready are all measured', async () => {
     const h = await npuPhone();
-    h.boundary.llama!.scriptBench({ cpu: 9, htp: 14, opencl: 24 });
+    h.boundary.llama!.scriptBench({ cpu: 9, htp: 8, opencl: 24 });
     const screen = await openModelSettingsAdvanced(h);
     // Every load takes 40 seconds on the phone's clock.
     const init = h.boundary.llama!.module.initLlama as jest.Mock;
@@ -204,7 +244,7 @@ describe('Use fastest settings', () => {
     expect(screen.queryByText('GPU layers')).not.toBeNull();
   });
 
-  it('a Nord 5 measures its NPU with a model checked there, and picks it when it is fastest', async () => {
+  it('a Nord 5 is not offered its NPU with an unchecked model, and is with one checked there, which wins when it is fastest', async () => {
     const checked = 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf';
     const h = await npuPhone({
       socModel: 'SM8635',
@@ -218,14 +258,14 @@ describe('Use fastest settings', () => {
     await h.rtl.waitFor(() => expect(screen.queryByTestId('backend-htp-button')).not.toBeNull());
     await measure(h, screen);
 
-    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp', 'opencl']);
+    expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp']);
     expect(screen.queryByText('NPU layers')).not.toBeNull();
   });
 
   it('a chip that could not be measured is not called wrong, and can still be chosen', async () => {
     const h = await npuPhone();
     h.boundary.llama!.scriptBench({ cpu: 9, htp: 24, opencl: 'fail' });
-    h.boundary.llama!.scriptBenchAnswers({ htp: ' AI is reshaping the world' });
+    h.boundary.llama!.scriptWrongChips({ htp: 'always' });
     const screen = await openModelSettingsAdvanced(h);
     await measure(h, screen);
 

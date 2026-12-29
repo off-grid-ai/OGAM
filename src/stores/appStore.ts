@@ -750,10 +750,10 @@ export const useAppStore = create<AppState>()(
       textHardwarePicked: false,
       setTextHardwarePicked: () => set({ textHardwarePicked: true }),
       setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
-      setSpeedBenchmark: ({ modelId, fastest, wrong, unmeasured, closedApp }) =>
+      setSpeedBenchmark: ({ modelId, fastest, right, wrong, unmeasured, closedApp }) =>
         set(state => ({
           speedBenchmarkBackend: fastest,
-          measuredChips: { ...state.measuredChips, [modelId]: { wrong, unmeasured, fastest } },
+          measuredChips: { ...state.measuredChips, [modelId]: { right, wrong, unmeasured, fastest } },
           closedAppBackends: closedApp,
         })),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),

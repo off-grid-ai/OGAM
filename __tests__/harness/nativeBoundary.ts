@@ -431,9 +431,10 @@ export interface LlamaFake {
   osAppStateChanged(state: 'active' | 'background' | 'inactive'): void;
   /** Script what context.bench() reports per backend (default: 10 tok/s on every backend). */
   scriptBench(outcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>>): void;
-  /** Script what each backend says to the "Use fastest settings" question (default: the right answer). */
-  scriptBenchAnswers(answers: Partial<Record<LlamaBenchBackend, string>>): void;
-  /** Script how fast each backend reads that question's page, in tokens a second (default: ten times its bench speed). */
+  /** The chips that compute something else than the CPU: from the first word, only at one prompt length, or only
+   *  once they carry on from what they already hold (Qwen3.5 on an Adreno 830). Default: every chip is right. */
+  scriptWrongChips(chips: Partial<Record<LlamaBenchBackend, 'always' | 'one length' | 'carrying on'>>): void;
+  /** Script how fast each backend reads the fixed text of "Use fastest settings", in tokens a second (default: ten times its bench speed). */
   scriptBenchReads(reads: Partial<Record<LlamaBenchBackend, number>>): void;
   /** Release every bench() held by a 'hang' outcome (it then reports 1 tok/s). */
   releaseBench(): void;
@@ -460,7 +461,9 @@ function makeLlamaFake(
   const sessionSidecars: string[] = [];
   // bench(): the backend the context was last initialised on decides what it reports.
   let benchOutcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>> = {};
-  let benchAnswers: Partial<Record<LlamaBenchBackend, string>> = {};
+  let wrongChips: Partial<Record<LlamaBenchBackend, 'always' | 'one length' | 'carrying on'>> = {};
+  let cacheHolds = false; // whether a prompt was read since the last clearCache
+  const fixedTokens = Array.from({ length: 560 }, (_, i) => i); // a tokenizer's count of the fixed text
   let benchReads: Partial<Record<LlamaBenchBackend, number>> = {};
   let initBackend: LlamaBenchBackend = 'cpu';
   const heldBenches: Array<() => void> = [];
@@ -539,12 +542,26 @@ function makeLlamaFake(
           reasoning_content?: string;
         }) => void,
       ) => {
-        // The page "Use fastest settings" reads; not a chat turn, so it takes no scripted reply.
-        if (/^The secret word is Lisbon\..*The secret word is$/.test(String((params as { prompt?: unknown })?.prompt)))
+        // The fixed text "Use fastest settings" reads for its scores; not a chat turn, so it takes no scripted reply.
+        const asked = params as { prompt?: unknown; n_probs?: number; post_sampling_probs?: boolean };
+        const fixedLength = /^fixed text to (\d+)$/.exec(String(asked?.prompt))?.[1];
+        if (fixedLength) {
+          const carriesOn = cacheHolds;
+          cacheHolds = true;
+          const how = wrongChips[initBackend];
+          const wrong = how === 'always' || (how === 'one length' && fixedLength === '460') || (how === 'carrying on' && carriesOn);
+          // The model's own scores for the next word, a little different on each chip because each rounds its own way.
+          const rounding = initBackend === 'cpu' ? 0 : 0.01;
+          const word = Number(fixedLength) % 7;
+          const probs = wrong
+            ? [{ tok_id: 99, tok_str: '!', prob: 1 }]
+            : [{ tok_id: word, tok_str: 'a', prob: 0.7 - rounding }, { tok_id: word + 10, tok_str: 'b', prob: 0.2 + rounding }];
           return {
-            text: benchAnswers[initBackend] ?? ' Lisbon. In the morning',
+            text: 'a',
+            completion_probabilities: asked.n_probs && asked.post_sampling_probs === false ? [{ content: 'a', probs }] : undefined,
             timings: { prompt_per_second: benchReads[initBackend] ?? 10 * (Number(benchOutcomes[initBackend] ?? 10) || 1) },
           };
+        }
         calls.completion.push([params]);
         calls.memory.push('run');
         const scripted = completionQueue.shift() ?? pending;
@@ -724,6 +741,7 @@ function makeLlamaFake(
     }),
     clearCache: jest.fn(async (clearData: boolean = false) => {
       calls.clearCache.push(clearData);
+      cacheHolds = false;
       calls.memory.push('clear');
     }),
     holdState: jest.fn(async () => {
@@ -777,9 +795,12 @@ function makeLlamaFake(
       setTimeout(() => onRelease?.(), 50);
     }),
     tokenize: jest.fn(async (text: string) => {
+      if (text === require('@offgrid/models').AGREEMENT_TEXT) return { tokens: fixedTokens };
       calls.tokenize.push(text);
       return { tokens: new Array(tokenCount).fill(1) };
     }),
+    // Only the fixed text's tokens come back through here: named by their count, which is all the fake needs.
+    detokenize: jest.fn(async (tokens: number[]) => `fixed text to ${tokens.length}`),
     initMultimodal: jest.fn().mockResolvedValue(vision || audio),
     // llama.rn renders the chat with the model's template; each media part becomes its marker and
     // its path joins media_paths, in order.
@@ -964,8 +985,8 @@ function makeLlamaFake(
     scriptBenchReads: reads => {
       benchReads = { ...reads };
     },
-    scriptBenchAnswers: answers => {
-      benchAnswers = { ...answers };
+    scriptWrongChips: chips => {
+      wrongChips = { ...chips };
     },
     releaseBench: () => {
       heldBenches.splice(0).forEach(release => release());

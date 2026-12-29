@@ -34,12 +34,12 @@ it('measures the model already on the phone once, moves it to the fastest chip a
   h.useAppStore.getState().updateSettings({ nThreads: 3, nBatch: 64, speculativeDecoding: true });
   start();
   await finished(h);
-  expect(measured(h)).toEqual(['cpu', 'htp', 'opencl']);
+  expect(measured(h)).toEqual(['cpu', 'htp']);
   expect(h.useAppStore.getState().settings).toEqual(expect.objectContaining({ inferenceBackend: 'htp', nThreads: 3, nBatch: 64, speculativeDecoding: true }));
   stop();
   start();
   await settle(h);
-  expect(measured(h)).toHaveLength(3);
+  expect(measured(h)).toHaveLength(2);
 });
 
 it('measures a model that has just been downloaded', async () => {

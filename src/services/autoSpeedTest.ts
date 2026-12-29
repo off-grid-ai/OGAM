@@ -55,7 +55,7 @@ async function untilQuiet(quietMs: number): Promise<void> {
 async function run(quietMs: number): Promise<void> {
   await untilQuiet(quietMs);
   const model = modelToTest();
-  if (!model || (await backendsToMeasure(model.id)).length < 2) return;
+  if (!model || (await backendsToMeasure()).length < 2) return;
   if (!(await activeModelService.checkMemoryForModel(model.id, 'text')).canLoad) {
     logger.log('[SPEED] automatic test skipped: not enough free memory');
     return;

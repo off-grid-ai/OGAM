@@ -352,7 +352,7 @@ class LLMService {
         logger.warn('[LLM] NPU requested but it is not checked for this model on this chip, falling back to CPU');
         safeGpuLayers = 0;
       } else if (backend === INFERENCE_BACKENDS.HTP) {
-        const gpuCapability = await hardwareService.getGpuCapability();
+        const gpuCapability = await hardwareService.getGpuCapability(params.modelPath);
         fallbackGpuLayers = gpuCapability.supported ? safeGpuLayers : 0;
         // HTP routes to the Hexagon NPU — not subject to Adreno GPU layer caps,
         // but we still respect the RAM-based safeGpuLayers floor (0 on ≤4GB devices).
@@ -361,7 +361,7 @@ class LLMService {
         const socInfo = await hardwareService.getSoCInfo();
         logger.log(`[LLM] HTP backend — offloading ${safeGpuLayers} layers to NPU (${socInfo.qnnVariant ?? 'unknown'})`);
       } else if (backend === INFERENCE_BACKENDS.OPENCL) {
-        const capability = await hardwareService.getGpuCapability();
+        const capability = await hardwareService.getGpuCapability(params.modelPath);
         if (!capability.supported) {
           logger.warn(`[LLM] GPU requested but not supported (${capability.reason}), falling back to CPU`);
           safeGpuLayers = 0;

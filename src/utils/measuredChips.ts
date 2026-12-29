@@ -6,6 +6,8 @@ export interface MeasuredChips {
   wrong: InferenceBackend[];
   /** Could not be measured (would not load, stopped, or ran out of time). Can be chosen. */
   unmeasured: InferenceBackend[];
+  /** Gave the same scores as the CPU for this model on this phone. Missing on a model measured before 0.0.137. */
+  right?: InferenceBackend[];
   /** The one that finished a turn first. Missing on a model measured before 0.0.137. */
   fastest?: InferenceBackend;
 }
@@ -23,4 +25,15 @@ export function chipAnswersModelWrongly(
 ): boolean {
   const model = state.downloadedModels.find(item => item.filePath === modelPath);
   return !!model && chipsMeasuredFor(state.measuredChips, model.id).wrong.includes(chip);
+}
+
+/** Whether this chip was compared with the CPU for this model here and matched. `model`: its id or its file path. */
+export function chipMatchedCpu(
+  state: { measuredChips: Record<string, MeasuredChips>; downloadedModels: DownloadedModel[] },
+  model: string | undefined,
+  chip: InferenceBackend,
+): boolean {
+  if (!model) return false;
+  const id = state.downloadedModels.find(item => item.filePath === model)?.id ?? model;
+  return !!chipsMeasuredFor(state.measuredChips, id).right?.includes(chip);
 }

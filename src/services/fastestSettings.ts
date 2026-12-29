@@ -5,6 +5,7 @@ import {
   MOBILE_BACKEND_ROWS,
   MOBILE_DEVICE_ROWS,
   classifyMobileDevice,
+  compareWithCpu,
   fastestBenchedBackend,
   liteRtBaseKey,
   liteRtGpuTwin,
@@ -15,6 +16,7 @@ import {
   type BackendBenchResult,
   type MobileBackend,
   type MobileDevice,
+  type TokenScore,
 } from '@offgrid/models';
 import logger from '../utils/logger';
 import { useAppStore, waitForAppStateSaved } from '../stores/appStore';
@@ -24,6 +26,7 @@ import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
+import { readFixedText } from './chipCheck';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
@@ -46,15 +49,12 @@ const CHIP_BUDGET_MS = 180_000;
 /** A short prompt read and a short generation: enough to rank backends, cheap enough to repeat. */
 const BENCH_PROMPT_TOKENS = 64;
 const BENCH_GENERATED_TOKENS = 16;
-/** Room for BENCH_QUESTION, a page of about 450 tokens. */
+/** Room for the fixed text both chips read, about 490 tokens. */
 const BENCH_CONTEXT = 1024;
 
-/** `model`: some NPUs are only offered for the models checked on them, so the answer depends on it. */
-async function readMobileDevice(model?: string): Promise<MobileDevice> {
-  const [info, acceleration] = await Promise.all([
-    hardwareService.getDeviceInfo(),
-    hardwareService.getAccelerationCapability(model),
-  ]);
+/** The chips worth trying here; which of them is right for a model is found by measuring. */
+async function readMobileDevice(): Promise<MobileDevice> {
+  const [info, acceleration] = await Promise.all([hardwareService.getDeviceInfo(), hardwareService.getChipsToTry()]);
   return {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     totalRamGb: info.totalMemory / 1024 ** 3,
@@ -80,8 +80,10 @@ function withDeadline<T>(promise: Promise<T>, ms: number, signal?: AbortSignal):
   });
 }
 
-/** Load the model on one backend, measure generation speed, ask it one question, release it. No speed on any failure. */
-async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<BackendBenchResult> {
+type ChipResult = BackendBenchResult & { steps?: TokenScore[][] };
+
+/** Load the model on one backend, measure its speed, take its scores for the fixed text, release it. No speed on any failure. */
+async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<ChipResult> {
   const failed: BackendBenchResult = { backend, tokensPerSecond: null };
   const { baseParams } = buildModelParams(
     modelPath,
@@ -107,12 +109,8 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     );
     // A backend that silently fell back to the CPU did not run where we asked.
     if (backend !== 'cpu' && result.nGpuLayers <= 0) return failed;
-    const reply = await withDeadline(
-      context.completion({ prompt: BENCH_QUESTION.prompt, n_predict: BENCH_QUESTION.tokens, temperature: 0 }),
-      Math.max(1, deadline - Date.now()),
-      signal,
-    );
-    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond: reply.timings?.prompt_per_second ?? null, answer: reply.text };
+    const { steps, readTokensPerSecond } = await withDeadline(readFixedText(context, signal), Math.max(1, deadline - Date.now()), signal);
+    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond, steps };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
     // A load still in flight after the deadline is released when it lands. Stopped by someone who wants a
@@ -143,9 +141,26 @@ async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promi
   }
 }
 
+/** The chip's scores beside the CPU's. Without the CPU's there is nothing to compare with, so it counts as not measured. */
+function compared(result: ChipResult, cpu: ChipResult | undefined): BackendBenchResult {
+  const { steps, ...speeds } = result;
+  if (result.backend === 'cpu' || speeds.tokensPerSecond === null) return speeds;
+  const agreement = compareWithCpu(cpu?.steps ?? [], steps ?? []);
+  return agreement ? { ...speeds, agreement } : { ...speeds, tokensPerSecond: null };
+}
+
+function measuredLine({ tokensPerSecond, readTokensPerSecond, agreement }: BackendBenchResult): string {
+  if (tokensPerSecond === null) return 'failed';
+  const speeds = `${tokensPerSecond.toFixed(1)} tok/s, read ${readTokensPerSecond?.toFixed(0) ?? '?'} tok/s`;
+  if (!agreement) return speeds;
+  const { agrees, sameWord, meanKl, maxKl, steps } = agreement;
+  return `${speeds}, ${agrees ? 'matches the CPU' : 'WRONG'}: same word ${(sameWord * 100).toFixed(0)}%, KL mean ${meanKl.toFixed(4)} max ${maxKl.toFixed(4)} over ${steps} steps`;
+}
+
 /**
- * Measure each backend the device class may run, each within its own budget. The text model is unloaded
- * first and the measuring runs under the residency lock, so no other load can overlap it.
+ * The CPU first, then each chip in the order it is expected to be fastest (NPU, GPU), until one computes the
+ * same as the CPU and finishes a turn sooner. Each has its own budget. The text model is unloaded first and the
+ * measuring runs under the residency lock, so no other load can overlap it.
  */
 async function benchmarkBackends(
   modelPath: string,
@@ -157,12 +172,15 @@ async function benchmarkBackends(
   return modelResidencyManager.runExclusive('benchmark:backends', async () => {
     const fileType = await readModelFileType(modelPath);
     const results: BackendBenchResult[] = [];
+    let cpu: ChipResult | undefined;
     for (const backend of backends) {
       if (signal?.aborted) break;
-      const result = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
-      const measured = result.tokensPerSecond === null ? 'failed' : `${result.tokensPerSecond.toFixed(1)} tok/s, read ${result.readTokensPerSecond?.toFixed(0) ?? '?'} tok/s, answered ${JSON.stringify(result.answer)}`;
-      logger.log(`[SPEED] ${backend}: ${measured}`);
+      const ran = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
+      if (backend === 'cpu') cpu = ran;
+      const result = compared(ran, cpu);
+      logger.log(`[SPEED] ${backend}: ${measuredLine(result)}`);
       results.push(result);
+      if (backend !== 'cpu' && fastestBenchedBackend(results, 'cpu') === backend) break;
     }
     return results;
   }, onWanted);
@@ -319,8 +337,8 @@ async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBacke
  * The backends a run measures. A chip this build closed on is left out, so the run can finish; the next
  * update tries it again. A run nobody asked for never goes back to a chip that closed the app.
  */
-export async function backendsToMeasure(modelId: string | undefined, automatic = true): Promise<MobileBackend[]> {
-  const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(await readMobileDevice(modelId))];
+export async function backendsToMeasure(automatic = true): Promise<MobileBackend[]> {
+  const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(await readMobileDevice())];
   const closed = closedAppBackendsFor(automatic);
   return row.benchBackends.filter(id => !(id in closed));
 }
@@ -342,20 +360,23 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const active = downloadedModels.find(model => model.id === activeModelId);
   if (active?.engine === 'litert' && liteRtNpuSocOf(active.fileName) !== null) return applyTensorNpuFastest(active, opts.signal);
-  const device = await readMobileDevice(active?.id);
+  const device = await readMobileDevice();
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
   if (opts.modelPath && active && row.benchBackends.length > 1) {
     const closedApp = closedAppBackendsFor(!!opts.automatic);
-    const results = await benchmarkBackends(opts.modelPath, await backendsToMeasure(active.id, !!opts.automatic), opts.signal, opts.automatic?.onWanted);
+    const results = await benchmarkBackends(opts.modelPath, await backendsToMeasure(!!opts.automatic), opts.signal, opts.automatic?.onWanted);
     if (opts.signal?.aborted) return { backend: row.defaultBackend, applied: false, placements: [] };
     benched = fastestBenchedBackend(results, row.defaultBackend);
     const { measuredChips, setSpeedBenchmark } = useAppStore.getState();
-    // A chip this run got no answer from keeps the verdict it had.
-    const unanswered = chipsMeasuredFor(measuredChips, active.id).wrong.filter(id => !results.some(r => r.backend === id && r.answer !== undefined));
-    const wrong = [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])];
+    // A chip this run got no scores from, or did not get to, keeps the verdict it had.
+    const checked = results.filter(result => result.agreement);
+    const before = chipsMeasuredFor(measuredChips, active.id);
+    const unanswered = (ids: InferenceBackend[] = []) => ids.filter(id => !checked.some(result => result.backend === id));
+    const wrong = [...unanswered(before.wrong), ...(wrongBenchedBackends(results) as InferenceBackend[])];
+    const right = [...unanswered(before.right), ...checked.filter(result => result.agreement?.agrees).map(result => result.backend as InferenceBackend)];
     const unmeasured = (unmeasuredBenchedBackends(results) as InferenceBackend[]).filter(id => !wrong.includes(id));
-    setSpeedBenchmark({ modelId: active.id, fastest: benched as InferenceBackend, wrong, unmeasured, closedApp });
+    setSpeedBenchmark({ modelId: active.id, fastest: benched as InferenceBackend, right, wrong, unmeasured, closedApp });
   }
   if (opts.automatic) {
     const backend = benched ?? row.defaultBackend;

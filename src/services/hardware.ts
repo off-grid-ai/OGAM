@@ -19,6 +19,9 @@ import {
 } from '../types';
 import { MODEL_RECOMMENDATIONS, RECOMMENDED_MODELS } from '../constants';
 import { withRemoteCatalog } from '../stores/modelCatalogStore';
+import { useAppStore } from '../stores/appStore';
+import { chipMatchedCpu } from '../utils/measuredChips';
+import { INFERENCE_BACKENDS } from '../types';
 import { HTP_ENABLED } from '../config/featureFlags';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
 import { getGpuLayersForDevice, loadDevices } from './llmDeviceLimits';
@@ -86,6 +89,8 @@ class HardwareService {
   /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
   chipName = '';
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
+  /** Set when this GPU is known to answer some models wrongly: only a model that matched the CPU here runs on it. */
+  private gpuNeedsCheck = false;
   private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
   private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
@@ -575,17 +580,30 @@ class HardwareService {
    */
   async getAccelerationCapability(model?: string): Promise<{ hasNpu: boolean; hasGpu: boolean; npuReason?: string }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
-    const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability()]);
+    const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability(model)]);
     const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
-    const npu = textNpuPassed(arch, model);
+    const matched = arch !== undefined && chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.HTP);
+    const npu = matched ? { ok: true } : textNpuPassed(arch, model);
     const hasNpu = HTP_ENABLED && soc.hasNPU && npu.ok;
     return { hasNpu, hasGpu: gpu.supported, ...(!hasNpu && npu.reason ? { npuReason: npu.reason } : {}) };
+  }
+
+  /**
+   * The chips worth trying for text models: those the engine can use here. Whether one computes a model as the CPU
+   * does is found on the phone, by comparing them (chipCheck), not looked up. Left out are only the chips the
+   * engine has no library for, and the GPUs whose driver took the app down or was never run.
+   */
+  async getChipsToTry(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
+    if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
+    const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.findGpu()]);
+    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined, hasGpu: gpu.supported };
   }
 
   /** Whether this chip's NPU is known to get text wrong with this model. Released apps offered it there, so it may still be the saved choice. */
   async textNpuAnswersWrong(model?: string): Promise<boolean> {
     const arch = await this.getHexagonArch();
-    return arch !== undefined && !textNpuPassed(arch, model).ok;
+    return arch !== undefined && !textNpuPassed(arch, model).ok && !chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.HTP);
   }
 
   /** Whether this chip's NPU takes the prepared search model: one file runs on Hexagon v73 and every later one. */
@@ -633,7 +651,13 @@ class HardwareService {
    * on another chip whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the
    * CPU and lost the device mid-run (OnePlus Nord 5, 26 Dec 2026).
    */
-  async getGpuCapability(): Promise<{ supported: boolean; device?: string; reason?: string }> {
+  async getGpuCapability(model?: string): Promise<{ supported: boolean; device?: string; reason?: string }> {
+    const gpu = await this.findGpu();
+    if (!gpu.supported || !this.gpuNeedsCheck || chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.OPENCL)) return gpu;
+    return { supported: false, reason: 'wrong_answers' };
+  }
+
+  private async findGpu(): Promise<{ supported: boolean; device?: string; reason?: string }> {
     if (this.cachedGpuCapability) return this.cachedGpuCapability;
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
@@ -641,7 +665,7 @@ class HardwareService {
       const snapdragon = chip !== undefined || (await DeviceInfo.getHardware()).toLowerCase().includes('qcom');
       // Their GPU (Adreno 730) gives wrong answers: garbled replies on a OnePlus 10T and a Galaxy S22 Ultra
       // that the same phones' CPU got right (Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly.
-      if (chip !== undefined && FLAGSHIP_8GEN1.has(chip)) return (this.cachedGpuCapability = { supported: false, reason: 'wrong_answers' });
+      this.gpuNeedsCheck = chip !== undefined && FLAGSHIP_8GEN1.has(chip);
       const { totalMemory } = await this.getDeviceInfo();
       if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedGpuCapability = { supported: false, reason: 'not_enough_memory' });
       // The engine has a GPU build only for some chips: a Snapdragon without i8mm (6 Gen 3, 778G) loads one
@@ -662,7 +686,7 @@ class HardwareService {
 
   /** The chips an Android load names (see loadDevices), with this phone's own GPU when layers go to it. */
   async loadDevices(gpuLayers: number): Promise<{ devices?: string[] }> {
-    return loadDevices(gpuLayers, gpuLayers > 0 ? (await this.getGpuCapability()).device : undefined);
+    return loadDevices(gpuLayers, gpuLayers > 0 ? (await this.findGpu()).device : undefined);
   }
 }
 export const hardwareService = new HardwareService();
