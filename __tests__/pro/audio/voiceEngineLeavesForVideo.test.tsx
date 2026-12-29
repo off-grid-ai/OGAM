@@ -68,6 +68,20 @@ it('the voice engine comes back when a reply is read aloud', async () => {
   expect(memory().isResident('tts')).toBe(true);
 });
 
+// On the iPhone the speaker went from every reply once a video had the voice's memory, until the app was opened again.
+it('the speaker stays on a reply after the video, and a tap brings the voice back', async () => {
+  await openApp(4595 + VOICE_MB);
+  const React = require('react');
+  const { TTSButton } = require('@offgrid/pro/audio/ui/TTSButton');
+  const reply = rtl.render(React.createElement(TTSButton, { text: 'The Rhône.', messageId: 'reply' }));
+  await videoAsksForRoom();
+  await rtl.waitFor(() => expect(voice().getState().isReady).toBe(false));
+  await outsideAct(async () => {
+    rtl.fireEvent.press(reply.getByTestId('tts-button-reply'));
+    await rtl.waitFor(() => expect(mounted).toBe(true));
+  });
+});
+
 it('never takes the voice away while it is speaking', async () => {
   await openApp(4595 + VOICE_MB);
   rtl.act(() => { voice().setState({ playbackStatus: 'playing' }); });
