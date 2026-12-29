@@ -26,8 +26,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import ai.offgridmobile.SafePromise
 
@@ -312,7 +315,11 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
         return isInsideAny(File(targetPath), allowedDirs)
     }
 
-    private suspend fun moveCompletedDownloadInternal(download: DownloadEntity, targetPath: String): String {
+    /** One move at a time: opening the app during a copy asks for the same move again, and the second waits, then finds it done. */
+    private suspend fun moveCompletedDownloadInternal(download: DownloadEntity, targetPath: String): String =
+        moves.withLock { moveOnce(download, targetPath) }
+
+    private suspend fun moveOnce(download: DownloadEntity, targetPath: String): String {
         val sourceFile = File(download.destination)
         if (targetPath.isEmpty()) {
             withContext(Dispatchers.IO) { downloadDao.deleteDownload(download) }
@@ -342,13 +349,11 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
     }
 
     private suspend fun moveFile(sourceFile: File, targetFile: File): String = withContext(Dispatchers.IO) {
-        if (sourceFile.renameTo(targetFile)) {
-            targetFile.absolutePath
-        } else {
-            sourceFile.copyTo(targetFile, overwrite = true)
+        if (!sourceFile.renameTo(targetFile)) {
+            copyIntoPlace(sourceFile, targetFile)
             if (!sourceFile.delete()) sourceFile.deleteOnExit()
-            targetFile.absolutePath
         }
+        targetFile.absolutePath
     }
 
     @ReactMethod
@@ -553,6 +558,8 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
         const val PREFS_NAME = "OffgridWorkerDownloads"
         const val DOWNLOADS_KEY = "downloads"
 
+        private val moves = Mutex()
+
         /**
          * True when [target] resolves inside one of [allowedDirs]. Compares whole path segments, so
          * a sibling such as `files-evil` does not pass for `files`, and `..` is resolved first.
@@ -562,6 +569,27 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
             return allowedDirs.any { dir ->
                 val root = dir.canonicalPath
                 path == root || path.startsWith(root + File.separator)
+            }
+        }
+
+        /**
+         * Copies [source] to [target] so that [target] is only ever a whole file. Downloads land on
+         * external storage and models live in internal storage, so a finished download is usually
+         * copied, and a model takes seconds. Copied under its own name, a half-written model was
+         * taken for a finished one and refused by the engine.
+         */
+        internal fun copyIntoPlace(
+            source: File,
+            target: File,
+            copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) },
+        ) {
+            val partial = File(target.path + ".part")
+            try {
+                copy(source, partial)
+                if (partial.length() != source.length()) throw IOException("${target.name} was not copied in full")
+                if (!partial.renameTo(target)) throw IOException("${target.name} could not be moved into place")
+            } finally {
+                partial.delete()
             }
         }
 

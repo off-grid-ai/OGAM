@@ -11,7 +11,7 @@ import {
   BackgroundDownloadMetadataCallback,
   BackgroundDownloadContext,
 } from './types';
-import { buildDownloadedModel, persistDownloadedModel } from './storage';
+import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
 import logger from '../../utils/logger';
 import { DownloadFailedError, downloadEventError, failureDetails } from '../../utils/downloadErrors';
 import { useDownloadStore } from '../../stores/downloadStore';
@@ -220,7 +220,7 @@ export async function performBackgroundDownload(opts: PerformBackgroundDownloadO
     ? `${modelsDir}/${mmProjLocalName(file.name, file.mmProjFile?.name)}`
     : null;
 
-  const mainExists = await RNFS.exists(localPath);
+  const mainExists = await keepWholeWeights({ modelId, file, localPath, modelsDir });
   const mmProjExists = await checkMmProjExists(mmProjLocalPath, file.mmProjFile?.size);
 
   if (mainExists && mmProjExists) {
@@ -231,6 +231,56 @@ export async function performBackgroundDownload(opts: PerformBackgroundDownloadO
     modelId, file, localPath, mmProjLocalPath, mmProjExists,
     modelsDir, backgroundDownloadContext, backgroundDownloadMetadataCallback, onProgress,
   });
+}
+
+/**
+ * Whether the weights at `path` have all the bytes the download was for. A copy cut short (a full disk,
+ * the app closed) leaves a shorter file under the model's own name, and the engine refuses it. The same
+ * 0.1% the native downloader allows; an unknown size, and the offgrid/ files it exempts, pass.
+ */
+async function weightsAreWhole(path: string, modelId: string, file: ModelFile): Promise<boolean> {
+  if (!(await RNFS.exists(path))) return false;
+  const expected = file.parts?.[0]?.size ?? file.size;
+  if (!expected || modelId.startsWith('offgrid/')) return true;
+  const actual = (await statFile(path))?.size;
+  return actual === undefined || actual >= expected * 0.999;
+}
+
+/**
+ * Save a transfer of these weights that finished but is not in the models folder yet: the app was closed
+ * before the save, or the save is still copying (the native module then waits for that copy). Nothing to
+ * save, or a save that fails, leaves the caller to download.
+ */
+async function saveFinishedTransfer(modelId: string, file: ModelFile, localPath: string): Promise<void> {
+  try {
+    const rows = await backgroundDownloadService.getActiveDownloads();
+    const finished = rows.find(row => row.status === 'completed' && row.modelId === modelId && row.fileName === file.name);
+    if (finished) await backgroundDownloadService.moveCompletedDownload(finished.downloadId, localPath);
+  } catch (error) {
+    logger.warn(`[ModelManager] could not save the finished download of ${file.name}`, error);
+  }
+}
+
+/** True when the model's weights are here, whole. A short file is removed, so it downloads again. */
+async function keepWholeWeights(opts: { modelId: string; file: ModelFile; localPath: string; modelsDir: string }): Promise<boolean> {
+  const { modelId, file, localPath, modelsDir } = opts;
+  if (await weightsAreWhole(localPath, modelId, file)) return true;
+  if (await RNFS.exists(localPath)) {
+    // Two repos can publish one file name at different sizes: another model's file is never removed. A
+    // `recovered_` row is only the launch scan's name for a file it found, so it does not own one.
+    const ownId = `${modelId}/${file.name}`;
+    const usedByAnother = (await loadDownloadedModels(modelsDir)).some(
+      model => model.fileName === file.name && model.id !== ownId && !model.id.startsWith('recovered_'),
+    );
+    if (usedByAnother) return true;
+  }
+  await saveFinishedTransfer(modelId, file, localPath);
+  if (await weightsAreWhole(localPath, modelId, file)) return true;
+  if (await RNFS.exists(localPath)) {
+    logger.warn(`[ModelManager] ${file.name} is incomplete on disk, downloading it again`);
+    await RNFS.unlink(localPath).catch(() => {});
+  }
+  return false;
 }
 
 async function checkMmProjExists(path: string | null, expectedSize?: number): Promise<boolean> {
@@ -661,14 +711,14 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
       // localUri is cleared but the file is already at ctx.localPath. Restore re-adopts
       // such a record every foreground, so a plain failure here loops forever
       // ("Finalization failed: Download N not completed yet" on every launch). If the
-      // final file is already on disk, finalize from it; only a genuinely-absent file is
-      // a real failure.
+      // final file is already on disk, whole, finalize from it; an absent file, or one a
+      // failed copy left short, is a real failure.
       let movedNatively = true;
       let finalPath: string;
       try {
         finalPath = await backgroundDownloadService.moveCompletedDownload(downloadId, ctx.localPath);
       } catch (moveErr) {
-        if (await RNFS.exists(ctx.localPath)) {
+        if (await weightsAreWhole(ctx.localPath, ctx.modelId, ctx.file)) {
           movedNatively = false;
           finalPath = ctx.localPath;
           logger.log('[DownloadDebug] native move rejected but file present — finalizing from disk (idempotent)', {

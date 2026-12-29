@@ -358,4 +358,40 @@ class DownloadManagerModuleTest {
         assertFalse(DownloadManagerModule.isInsideAny(File(root, "files-evil/a.gguf"), listOf(files)))
         assertFalse(DownloadManagerModule.isInsideAny(File(files, "../elsewhere/a.gguf"), listOf(files)))
     }
+
+    // ── DownloadManagerModule.copyIntoPlace ───────────────────────────────────
+
+    @Test
+    fun aModelBeingCopiedIsNotThereUntilItIsWhole() {
+        val dir = kotlin.io.path.createTempDirectory("models").toFile()
+        val source = File(dir, "download.tmp").apply { writeText("whole model") }
+        val target = File(dir, "model.gguf")
+
+        DownloadManagerModule.copyIntoPlace(source, target) { from, to ->
+            to.writeText("whole")
+            assertFalse(target.exists())
+            from.copyTo(to, overwrite = true)
+        }
+
+        assertEquals("whole model", target.readText())
+        assertEquals(setOf("download.tmp", "model.gguf"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun aCopyThatFailsLeavesNoHalfModelAndKeepsTheDownload() {
+        val dir = kotlin.io.path.createTempDirectory("models").toFile()
+        val source = File(dir, "download.tmp").apply { writeText("whole model") }
+        val target = File(dir, "model.gguf")
+
+        val failure = runCatching {
+            DownloadManagerModule.copyIntoPlace(source, target) { _, to ->
+                to.writeText("whole")
+                throw java.io.IOException("No space left on device")
+            }
+        }
+
+        assertTrue(failure.isFailure)
+        assertEquals(setOf("download.tmp"), dir.list()!!.toSet())
+        assertEquals("whole model", source.readText())
+    }
 }
