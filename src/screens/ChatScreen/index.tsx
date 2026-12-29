@@ -53,6 +53,7 @@ import { transcriptionModelName } from '../../services/whisperModels';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabels';
 import { useChatStore } from '../../stores';
+import { isMediaFailure, useModelFailureStore } from '../../stores/modelFailureStore';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
 import { useIsFocused } from '@react-navigation/native';
 import { MediaJobsButton } from '../../components/MediaJobs/MediaJobsButton';
@@ -86,6 +87,11 @@ export const ChatScreen: React.FC = () => {
   const imageCount = useMemo(
     () => countConversationImages(activeMessages),
     [activeMessages],
+  );
+  // The media sheet opens from the header's icon and from the question whose picture failed.
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const mediaFailure = useModelFailureStore(
+    s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error' && f.conversationId === chat.activeConversationId)?.title ?? null,
   );
   const [assistantSelected, setAssistantSelected] = useState(false);
   // Historical message rows are memoized. Their Retry callback must read the latest composer
@@ -328,6 +334,8 @@ export const ChatScreen: React.FC = () => {
         chat.isGeneratingForThisConversation
       }
       showTryAgain={item.id === unansweredId}
+      mediaFailure={mediaOpen ? null : mediaFailure}
+      onMediaOptions={() => setMediaOpen(true)}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
       onRetry={message => {
@@ -384,6 +392,8 @@ export const ChatScreen: React.FC = () => {
           media={
             <MediaJobsButton
               conversationId={chat.activeConversationId}
+              open={mediaOpen}
+              onOpenChange={setMediaOpen}
               onStop={chat.handleStop}
               onOpenGallery={() => rootNavigation.navigate('Gallery')}
             />

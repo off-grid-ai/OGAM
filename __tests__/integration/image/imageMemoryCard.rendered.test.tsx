@@ -68,3 +68,22 @@ it('memory freed by then: the retry makes the picture', async () => {
   await h.rtl.waitFor(() => expect(h.boundary.diffusion.calls.generateImage.length).toBe(1), { timeout: 5000 });
   expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
 });
+
+it('says why under the question, and one tap opens its ways on', async () => {
+  const h = await chatOnPhoneWith(12 * GB, 0.4 * GB);
+  await h.tapSend('a fox in the snow');
+
+  // The reason sits where the picture would have been, not only behind the header's icon.
+  expect(await h.view!.findByTestId('unanswered-media-failure', {}, { timeout: 5000 })).toHaveTextContent(/Not enough memory/);
+  expect(h.view!.getByTestId('unanswered-retry')).toBeTruthy();
+
+  h.rtl.fireEvent.press(h.view!.getByTestId('unanswered-media-options'));
+  expect(await h.view!.findByTestId('model-failure-retry-image')).toBeTruthy();
+  expect(h.view!.getByTestId('model-failure-load-anyway-image')).toBeTruthy();
+
+  // Closed, the question stops saying it, and can still be asked again.
+  h.rtl.fireEvent.press(h.view!.getByTestId('model-failure-dismiss-image'));
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-sheet')).toBeNull(), { timeout: 5000 });
+  expect(h.view!.queryByTestId('unanswered-media-failure')).toBeNull();
+  expect(h.view!.getByTestId('unanswered-retry')).toBeTruthy();
+});

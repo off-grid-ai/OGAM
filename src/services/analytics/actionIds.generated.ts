@@ -879,6 +879,8 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "ui-background-dots",
   "ui-text-size",
   "ui-touch-animations",
+  "unanswered-media-failure",
+  "unanswered-media-options",
   "unanswered-retry",
   "unlock-cta",
   "use",

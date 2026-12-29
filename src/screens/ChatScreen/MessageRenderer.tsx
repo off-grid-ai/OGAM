@@ -1,8 +1,9 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button, ChatMessage } from '../../components';
 import { ThinkingIndicator } from '../../components/ThinkingIndicator';
-import { SPACING } from '../../constants';
+import { SPACING, TYPOGRAPHY } from '../../constants';
+import { useTheme } from '../../theme';
 import { parseModelOutput, prepareMessageForSpeech } from '../../utils/messageContent';
 import { DocumentCitation, Message } from '../../types';
 import { useChatStore, useUiModeStore } from '../../stores';
@@ -21,6 +22,9 @@ type MessageRendererProps = {
   isBusy?: boolean;
   /** This question ends the chat with no answer (see utils/unansweredQuestion). */
   showTryAgain?: boolean;
+  /** Why this question's picture or clip failed; its ways on (free memory, run anyway) are in the media sheet. */
+  mediaFailure?: string | null;
+  onMediaOptions?: () => void;
   showGenerationDetails: boolean;
   onCopy: (content: string) => void;
   onRetry: (message: Message) => void;
@@ -46,6 +50,8 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     isGeneratingImage,
     isBusy,
     showTryAgain,
+    mediaFailure,
+    onMediaOptions,
     showGenerationDetails,
     onCopy,
     onRetry,
@@ -66,18 +72,26 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     !isStreaming &&
     !isBusy &&
     !isGeneratingImage;
+  const { colors } = useTheme();
   const withRetry = (node: React.ReactElement) =>
     unanswered ? (
       <View>
         {node}
-        <Button
-          title="Try again"
-          variant="ghost"
-          size="small"
-          onPress={() => onRetry(msg)}
-          style={styles.retry}
-          testID="unanswered-retry"
-        />
+        {mediaFailure ? (
+          <Text style={[styles.why, { color: colors.textSecondary }]} testID="unanswered-media-failure">{mediaFailure}</Text>
+        ) : null}
+        <View style={styles.retry}>
+          {mediaFailure && onMediaOptions ? (
+            <Button title="View options" variant="ghost" size="small" onPress={onMediaOptions} testID="unanswered-media-options" />
+          ) : null}
+          <Button
+            title="Try again"
+            variant="ghost"
+            size="small"
+            onPress={() => onRetry(msg)}
+            testID="unanswered-retry"
+          />
+        </View>
       </View>
     ) : (
       node
@@ -181,7 +195,15 @@ const styles = StyleSheet.create({
   },
   retry: {
     alignSelf: 'flex-end',
+    flexDirection: 'row',
+    gap: SPACING.sm,
     marginRight: SPACING.lg,
+  },
+  why: {
+    ...TYPOGRAPHY.bodySmall,
+    alignSelf: 'flex-end',
+    textAlign: 'right',
+    marginHorizontal: SPACING.lg,
   },
 });
 
@@ -213,6 +235,7 @@ export function messageRendererPropsEqual(
     prev.isGeneratingImage === next.isGeneratingImage &&
     prev.isBusy === next.isBusy &&
     prev.showTryAgain === next.showTryAgain &&
+    prev.mediaFailure === next.mediaFailure &&
     prev.showGenerationDetails === next.showGenerationDetails
   );
 }
