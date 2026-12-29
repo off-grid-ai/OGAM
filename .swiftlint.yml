@@ -3,6 +3,7 @@ included:
 
 excluded:
   - ios/Pods
+  - ios/LiteRTLM   # Google's LiteRT-LM wrapper, copied unchanged
   - ios/build
   - ios/OffgridMobile.xcodeproj
   - ios/OffgridMobileTests
