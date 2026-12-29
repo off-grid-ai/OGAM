@@ -216,9 +216,10 @@ const ModelDetailView: React.FC<DetailProps> = ({
     });
   // Three sizes in words; the raw file list sits behind "All files".
   // LiteRT wrote E4B 1.6x as fast as the recommended GGUF (iPhone 17 Pro Max, 30 Dec 2026). When it is also the smaller
-  // file, a "Smaller" GGUF gives up quality for nothing, so that one waits under "All files" unless it is on the phone.
+  // file, a "Smaller" GGUF gives up quality for nothing, so that one waits under "All files" unless it is on the phone or on its way.
   const choices = sizeChoices(runnableFiles).filter(c =>
-    !(twin && c.label === 'Smaller' && downloadBytes(c.file) >= downloadBytes(twin.file) && !isModelDownloaded(selectedModel.id, c.file.name)));
+    !(twin && c.label === 'Smaller' && downloadBytes(c.file) >= downloadBytes(twin.file) 
+      && !isModelDownloaded(selectedModel.id, c.file.name) && !storeDownloads[makeModelKey(selectedModel.id, c.file.name)]));
   const sizeLabelOf = (file: ModelFile) => file === twin?.file ? 'Faster · LiteRT' : (showAllFiles ? undefined : choices.find(c => c.file === file)?.label);
 
   const renderFileItem = ({ item, index }: { item: ModelFile; index: number }) => {
@@ -271,7 +272,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         sizeLabel={sizeLabelOf(item)}
         facts={modelFitTier(downloadBytes(item), ramGB, textModelBudget(ramGB)) === 'tight' ? [fitLabel('tight')] : undefined}
         onDownload={onDownload}
-        onDelete={s.downloaded ? () => handleDeleteModel(`${modelOf(item).id}/${item.name}`) : undefined}
+        onDelete={s.downloaded ? () => handleDeleteModel(s.downloadedModel?.id ?? `${modelOf(item).id}/${item.name}`) : undefined}
         onRepairVision={s.needsVisionRepair && !s.progress && !s.repairingVision ? () => handleRepairMmProj(selectedModel, item) : undefined}
         onCancel={s.canCancel ? () => handleCancelDownload(s.downloadKey) : undefined}
         onPause={storeEntry?.downloadId && s.progress?.status === 'running' ? () => {
