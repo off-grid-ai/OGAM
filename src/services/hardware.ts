@@ -2,6 +2,7 @@ import { Platform, NativeModules } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
 import { getBackendDevicesInfo } from 'llama.rn';
+import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
 import { IPHONE_INFERENCE_THREADS, type LiteRtPhone } from '@offgrid/models';
 import { readPerformanceCoreCount } from './cpuTopologyReader';
@@ -341,6 +342,12 @@ class HardwareService {
   estimateModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number }, multiplier = 1.5): number {
     return this.getModelTotalSize(model) * multiplier;
   }
+  /** Where this phone draws its pictures, for the memory measured there. */
+  imageMemoryPath(): ImageMemoryPath {
+    if (Platform.OS !== 'ios') return 'android';
+    return this.preferGpuForImageGen() ? 'iphoneGpu' : 'neuralEngine';
+  }
+
   /**
    * Whether iOS Core ML image generation should run on the GPU (vs the Neural
    * Engine). On iOS 26 the ANE is degraded for these palettized diffusion models:
@@ -366,8 +373,11 @@ class HardwareService {
    * residency estimate consistent with the path the model will actually load on,
    * so the gate doesn't refuse an ANE load that fits (nor admit a GPU load that
    * OOMs). Android (ONNX/QNN reserves accelerator memory up front) keeps 2.5×.
+   * A model measured on a real phone uses that number instead (measuredImageMemory).
    */
-  estimateImageModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number; backend?: string }): number {
+  estimateImageModelRam(model: { id?: string; fileSize?: number; size?: number; mmProjFileSize?: number; backend?: string }): number {
+    const measured = measuredImageMemory(model, this.imageMemoryPath());
+    if (measured) return measured.needMB * 1024 * 1024;
     // sd.cpp packs carry their text encoders and VAE in the file and stream compute in segments:
     // RealVisXL Lightning Q4 (2.67 GB) peaked at 3.33 GB app memory on a OnePlus (SM8635, 2026-10-27),
     // 1.25x its file. 1.3x keeps that measurement with a little headroom; 2.5x refused it at 6.7 GB.
@@ -457,8 +467,6 @@ class HardwareService {
       return { recommendedBackend: coreml, recommendedModels: ['2-1-base-palettized', 'v1-5-palettized'], bannerText: 'SD 2.1 Palettized recommended \u2014 best quality for your device', compatibleBackends: [coreml] };
     if ((chip === 'A15' || chip === 'A16') && ramGB >= 6)
       return { recommendedBackend: coreml, recommendedModels: ['v1-5-palettized', '2-1-base-palettized'], bannerText: 'SD 1.5 or SD 2.1 Palettized recommended', compatibleBackends: [coreml] };
-    if (ramGB < 4)
-      return { recommendedBackend: coreml, recommendedModels: ['low ram'], bannerText: 'Low RAM models recommended for your device', compatibleBackends: [coreml] };
     return { recommendedBackend: coreml, recommendedModels: ['v1-5-palettized', '2-1-base-palettized'], bannerText: 'SD 1.5 or SD 2.1 Palettized recommended for your device', compatibleBackends: [coreml] };
   }
   private getQualcommImageRec(socInfo: SoCInfo): ImageModelRecommendation {

@@ -225,6 +225,7 @@ class ModelResidencyManager {
       dirtyPressure: hasDirtyPressure(residents, spec),
       residentMB: residents.reduce((sum, r) => sum + r.sizeMB, 0),
       availableMB: this.freeMemoryMB(spec),
+      reserveMB: spec.reserveMB,
     });
   }
 
@@ -233,27 +234,27 @@ class ModelResidencyManager {
     return spec.type === 'image' ? pictureFreeMemoryMB() : hardwareService.getAvailableMemoryGB() * 1024;
   }
 
-  private admissionBudget(input: { totalMB: number; dirtyPressure: boolean; residentMB: number; availableMB: number }): number {
+  private admissionBudget(input: { totalMB: number; dirtyPressure: boolean; residentMB: number; availableMB: number; reserveMB?: number }): number {
     return admissionBudgetMB({
       physicalCapMB: computeBudgetMB(input.totalMB, { policy: this.loadPolicy }),
       floorMB: MIN_BUDGET_MB,
       dirtyPressure: input.dirtyPressure,
       residentMB: input.residentMB,
       availableMB: input.availableMB,
-      headroomMB: dirtyHeadroomMB(input.totalMB, this.loadPolicy, Platform.OS),
+      headroomMB: input.reserveMB ?? dirtyHeadroomMB(input.totalMB, this.loadPolicy, Platform.OS),
     });
   }
 
   /**
    * What the load gate would give an image model (dirty memory) before anyone asks for a picture: its own
    * rule, at the free memory a phone like this usually has, or at what it has now when that is more.
-   * `freeMB` is the free memory that budget comes from.
+   * `freeMB` is the free memory that budget comes from. `reserveMB` is the model's own (ResidentSpec).
    */
-  imageBudget(totalMB: number, typicalFreeMB: number): { budgetMB: number; freeMB: number } {
-    const typicalMB = this.admissionBudget({ totalMB, dirtyPressure: true, residentMB: 0, availableMB: typicalFreeMB });
-    const nowMB = this.budgetForSpec({ key: 'image', type: 'image', sizeMB: 0, dirtyMemory: true });
+  imageBudget(totalMB: number, typicalFreeMB: number, reserveMB?: number): { budgetMB: number; freeMB: number } {
+    const typicalMB = this.admissionBudget({ totalMB, dirtyPressure: true, residentMB: 0, availableMB: typicalFreeMB, reserveMB });
+    const nowMB = this.budgetForSpec({ key: 'image', type: 'image', sizeMB: 0, dirtyMemory: true, reserveMB });
     const budgetMB = Math.max(typicalMB, nowMB);
-    return { budgetMB, freeMB: budgetMB + dirtyHeadroomMB(totalMB, this.loadPolicy, Platform.OS) };
+    return { budgetMB, freeMB: budgetMB + (reserveMB ?? dirtyHeadroomMB(totalMB, this.loadPolicy, Platform.OS)) };
   }
 
   getResidents(): Resident[] {

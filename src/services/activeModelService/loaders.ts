@@ -15,7 +15,7 @@ import { modelManager } from '../modelManager';
 import { recordModelCardReasoning } from '../modelCardReasoning';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
-import { imageModelExceedsPhone, imageModelNeedLabel, imageModelNeedMB } from '../imageModelMemory';
+import { imageModelExceedsPhone, imageModelNeedLabel, imageModelNeedMB, imageModelReserveMB } from '../imageModelMemory';
 import logger from '../../utils/logger';
 import RNFS from 'react-native-fs';
 import {
@@ -412,6 +412,7 @@ export async function checkImageModelCanLoad(
       type: 'image',
       modelId: model.id,
       sizeMB: imageModelNeedMB(model),
+      reserveMB: imageModelReserveMB(model),
       // CoreML/ONNX image weights are dirty (jetsam-counted) memory → gate on real free RAM.
       dirtyMemory: true,
     },

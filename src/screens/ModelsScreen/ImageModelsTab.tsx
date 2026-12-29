@@ -26,7 +26,7 @@ import { t } from '@offgrid/i18n';
 import { formatBytes, getImageModelCompatibility, hfModelToDescriptor, isPickableImageModel } from './utils';
 import { standardImageModelDefaults } from '@offgrid/models';
 import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
-import { imageModelFitsPhone } from '../../services/imageModelMemory';
+import { imageModelFitsPhone, isImageModelWorthPicking } from '../../services/imageModelMemory';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import logger from '../../utils/logger';
@@ -194,7 +194,9 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
   // Where sd.cpp runs only on the CPU, its models stay listed but are not picks: Local Dream is.
   const compatible = availableHFModels.filter(model => isPickableImageModel(model, imageRec));
   const pickedFamilies = new Set(imagePicks(compatible, ramGB, isRecommendedModel).map(({ item }) => imageFamilyName(item.displayName)));
-  const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)));
+  // With every model shown, a variant this phone is never picked (an iPhone's "Low RAM" one) is listed too.
+  const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)) ||
+    (!showRecommendedOnly && !isImageModelWorthPicking(model)));
 
   // Every model was left out for memory: say that once, instead of a hint about best fits and an empty list.
   const noneFit = !!imageRec && !hfModelsLoading && availableHFModels.length > 0 &&

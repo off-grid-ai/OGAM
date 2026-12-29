@@ -15,12 +15,24 @@ import { Platform } from 'react-native';
 import { hardwareService } from './hardware';
 import { modelResidencyManager } from './modelResidency';
 import { memoryReserveMB } from './memoryBudget';
+import { isSlowerVariant, measuredImageMemory } from './measuredImageMemory';
 
-interface SizedImageModel { size: number; backend?: string }
+/** `id` finds the numbers measured for a Core ML model. */
+interface SizedImageModel { id?: string; size: number; backend?: string }
 
 /** The memory the model needs while it runs, in MB: the load gate's own estimate. */
 export function imageModelNeedMB(model: SizedImageModel): number {
   return Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024));
+}
+
+/** The free memory the gate leaves on top of the need, where a measurement set it; otherwise the gate's usual. */
+export function imageModelReserveMB(model: SizedImageModel): number | undefined {
+  return measuredImageMemory(model, hardwareService.imageMemoryPath())?.reserveMB;
+}
+
+/** A model to recommend here, apart from its fit: not one that is slower and larger on this phone than its twin. */
+export function isImageModelWorthPicking(model: SizedImageModel): boolean {
+  return !isSlowerVariant(model, hardwareService.imageMemoryPath());
 }
 
 /** The same need as a person reads it: "2.6 GB". */
@@ -48,20 +60,20 @@ function typicalFreeGB(ramGB: number): number {
   return fromFree + (toFree - fromFree) * ((ramGB - fromTotal) / (toTotal - fromTotal));
 }
 
-function imageBudget(ramGB: number) {
-  return modelResidencyManager.imageBudget(ramGB * 1024, typicalFreeGB(ramGB) * 1024);
+function imageBudget(model: SizedImageModel, ramGB: number) {
+  return modelResidencyManager.imageBudget(ramGB * 1024, typicalFreeGB(ramGB) * 1024, imageModelReserveMB(model));
 }
 
 /** The free memory this model needs before the gate admits it, and what this phone has: "3.8", "2.8" (GB). */
 export function imageModelFreeMemory(model: SizedImageModel, ramGB: number = hardwareService.getTotalMemoryGB()): { needsGB: string; hasGB: string } {
-  const { budgetMB, freeMB } = imageBudget(ramGB);
+  const { budgetMB, freeMB } = imageBudget(model, ramGB);
   const gb = (mb: number) => (mb / 1024).toFixed(1);
   return { needsGB: gb(imageModelNeedMB(model) + freeMB - budgetMB), hasGB: gb(freeMB) };
 }
 
 /** The load gate would admit this model at the free memory this phone usually has (or has now). */
 export function imageModelFitsPhone(model: SizedImageModel, ramGB: number = hardwareService.getTotalMemoryGB()): boolean {
-  return imageModelNeedMB(model) <= imageBudget(ramGB).budgetMB;
+  return imageModelNeedMB(model) <= imageBudget(model, ramGB).budgetMB;
 }
 
 /** The model needs more than the phone has once Android keeps its own share: freeing memory cannot

@@ -42,6 +42,8 @@ export interface ResidentSpec {
    *    so it never loads into swap.
    */
   dirtyMemory?: boolean;
+  /** Free memory to leave on top of `sizeMB`, for a model measured to need less than the usual headroom. */
+  reserveMB?: number;
   /**
    * The model runs fastest copied into dirty memory but loads mapped when a copy will not fit (an
    * Android chat model, whose weights llama.cpp repacks). Eviction makes room for the copy in real

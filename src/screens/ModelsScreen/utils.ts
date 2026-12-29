@@ -6,7 +6,7 @@ import { ImageModelDescriptor, ModelTypeFilter } from './types';
 import { imageBackendLabel } from '../../utils/imageBackend';
 import { looksLikeVisionModel } from '../../utils/visionModel';
 import { sizeToBytes } from '../../utils/fileSize';
-import { imageModelExceedsPhone, imageModelFitsPhone, imageModelNeedLabel } from '../../services/imageModelMemory';
+import { imageModelExceedsPhone, imageModelFitsPhone, imageModelNeedLabel, isImageModelWorthPicking } from '../../services/imageModelMemory';
 
 // Re-export the canonical byte formatter so existing importers keep working while
 // there is only ONE implementation (see src/utils/formatBytes.ts).
@@ -145,7 +145,7 @@ export function getImageModelCompatibility(
 /** A model to pick for this phone: it runs here, and it fits the free memory the phone usually has. Where
  *  sd.cpp draws only on the CPU, its models stay listed but are not picks. */
 export function isPickableImageModel(model: HFImageModel, imageRec: ImageModelRecommendation | null): boolean {
-  return getImageModelCompatibility(model, imageRec).isCompatible && imageModelFitsPhone(model) &&
+  return getImageModelCompatibility(model, imageRec).isCompatible && imageModelFitsPhone(model) && isImageModelWorthPicking(model) &&
     !(model.backend === 'sd' && imageRec?.sdCppOnCpu);
 }
 

@@ -136,7 +136,11 @@ const MB = 1024 * 1024;
 it.each([
   { phone: 'Galaxy S20 FE', soc: 'SM8250', totalMB: 5628, freeMB: 1926, picksSome: false },
   { phone: 'OnePlus Nord CE 2 Lite', soc: 'SM6375', totalMB: 5391, freeMB: 1955, picksSome: false },
+  { phone: 'Galaxy A52s', soc: 'SM7325', totalMB: 5371, freeMB: 2288, picksSome: false },
+  // At 2,962 MB really free, Android closed the app on this phone's first picture.
+  { phone: 'Galaxy S21', soc: 'SM8350', totalMB: 7363, freeMB: 2962, picksSome: false },
   { phone: 'Galaxy S21', soc: 'SM8350', totalMB: 7363, freeMB: 3447, picksSome: true },
+  { phone: 'Galaxy S21', soc: 'SM8350', totalMB: 7363, freeMB: 3461, picksSome: true },
   { phone: 'Galaxy S21', soc: 'SM8350', totalMB: 7363, freeMB: 3549, picksSome: true },
 ])('$phone ($totalMB MB, $freeMB MB free): every recommended model passes the load gate', async ({ soc, totalMB, freeMB, picksSome }) => {
   installNativeBoundary({ fs: true, deviceHardware: 'qcom', socModel: soc, ram: { platform: 'android', totalBytes: totalMB * MB, availBytes: freeMB * MB } });
