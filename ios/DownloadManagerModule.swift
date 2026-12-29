@@ -229,6 +229,8 @@ class DownloadManagerModule: RCTEventEmitter {
   /// Automatic retries after a dropped connection, per download. Reset by a fresh start.
   static let maxAutoRetries = 5
   var autoRetries: [String: Int] = [:]
+  /// Downloads that were running when the app was closed. The app starts them again once (interruptedDownloads.ts).
+  var closedWithApp: Set<String> = []
   /// Task keys the module let go of on purpose (a hand-off, a cancel, a retry, a failed multi-file
   /// download). A late completion from one is not reattached from its description.
   var retiredTaskKeys = Set<Int>()
@@ -336,6 +338,8 @@ class DownloadManagerModule: RCTEventEmitter {
   // MARK: - Session Setup
 
   func setupSession() {
+    // Listed before either session exists, so nothing this run downloads can be among them.
+    let leftovers = DownloadManagerModule.sharedSession == nil ? DownloadManagerModule.leftoverFiles() : []
     if DownloadManagerModule.sharedSession == nil {
       NSLog("[DownloadManager] Creating NEW foreground URLSession")
       // A foreground (.default) session is used instead of a background session:
@@ -386,7 +390,7 @@ class DownloadManagerModule: RCTEventEmitter {
 
     observeLifecycle()
     loadPersistedState()
-    restoreTasksFromSession()
+    restoreTasksFromSession(leftovers: leftovers)
   }
 
   /// The session's key for a task: its own id in the fast session, offset in the background one.
@@ -496,6 +500,16 @@ class DownloadManagerModule: RCTEventEmitter {
     guard var info = downloads[downloadId] else { return }
     if info.isMultiFile { info.fileTasks[oldKey]?.task = nil } else { info.task = nil }
     downloads[downloadId] = info
+  }
+
+  /// Lets go of a task key a download holds. The fast session counts its tasks from 1 again after a
+  /// relaunch, so an old entry's saved key can by now be a newer download's: Retry starts the new one
+  /// first and then cancels the old, which took the new download's key and left it at 100%, never
+  /// saved (iPhone 17 Pro Max, 29 Dec 2026). Call on `queue` with a barrier.
+  func releaseTaskKey(_ key: Int, of downloadId: String) {
+    if let owner = taskToDownloadId[key], owner != downloadId { return }
+    taskToDownloadId.removeValue(forKey: key)
+    retiredTaskKeys.insert(key)
   }
 
   /// Points a download at a new task in place of an old one (a hand-off or an automatic retry).
@@ -750,7 +764,7 @@ class DownloadManagerModule: RCTEventEmitter {
     if UIApplication.shared.applicationState == .active { handOffRunningTasks(toBackground: false) }
   }
 
-  private func restoreTasksFromSession() {
+  private func restoreTasksFromSession(leftovers: [URL]) {
     // Tasks from both sessions: background tasks survive suspension and a system kill.
     var found: [(URLSessionTask, URLSession)] = []
     let group = DispatchGroup()
@@ -801,9 +815,12 @@ class DownloadManagerModule: RCTEventEmitter {
           }
           .map { $0.key }
         for downloadId in orphanedIds {
+          // A paused one waits for the person.
+          if self.downloads[downloadId]?.status != "paused" { self.closedWithApp.insert(downloadId) }
           self.downloads[downloadId]?.status = "failed"
           NSLog("[DownloadManager] Orphaned download #%@ marked failed — no live task after relaunch", downloadId)
         }
+        self.settleLeftovers(leftovers, sessionsIdle: found.isEmpty)
 
         self.persistStateLocked()
         DispatchQueue.main.async(execute: self.returnRestoredTasksIfActive)
@@ -811,6 +828,64 @@ class DownloadManagerModule: RCTEventEmitter {
         self.restoreDone.leave()
       }
     }
+  }
+}
+
+// MARK: - Files the last run left behind
+
+extension DownloadManagerModule {
+  private static let stagedPrefix = "dl_task_"
+  private static let partialPrefix = "CFNetworkDownload_"
+
+  /// Whole files that arrived but were never saved, and the pieces of downloads that were cut off.
+  /// Neither can be reached again, and a model's worth of each is gigabytes.
+  static func leftoverFiles(staging: String = completedStagingDirectory(), temporary: String = NSTemporaryDirectory()) -> [URL] {
+    let list = { (dir: String, prefix: String) -> [URL] in
+      ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+        .filter { $0.hasPrefix(prefix) }
+        .map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
+    }
+    return list(staging, stagedPrefix) + list(temporary, partialPrefix)
+  }
+
+  /// Gives a whole file back to the stopped download it belongs to, so nobody downloads it twice,
+  /// and removes the rest. Call on `queue` with a barrier, once the restore has sorted the downloads.
+  func settleLeftovers(_ files: [URL], sessionsIdle: Bool) {
+    let fileManager = FileManager.default
+    for file in files {
+      let isPartial = file.lastPathComponent.hasPrefix(DownloadManagerModule.partialPrefix)
+      // A transfer still running in the background may be continuing from a piece.
+      if isPartial && !sessionsIdle { continue }
+      if !isPartial, let id = downloadWaiting(for: file), var info = downloads[id] {
+        let saved = file.deletingLastPathComponent().appendingPathComponent("download_\(id)_\(info.fileName)")
+        try? fileManager.removeItem(at: saved)
+        if (try? fileManager.moveItem(at: file, to: saved)) != nil {
+          DownloadManagerModule.excludeFromBackup(at: saved)
+          info.localUri = saved.path
+          info.status = "completed"
+          info.bytesDownloaded = info.totalBytes
+          downloads[id] = info
+          closedWithApp.remove(id)
+          NSLog("[DownloadManager] Download #%@ had already arrived; saved from the last run", id)
+          continue
+        }
+      }
+      NSLog("[DownloadManager] Removing leftover %@", file.lastPathComponent)
+      try? fileManager.removeItem(at: file)
+    }
+  }
+
+  /// The one stopped download this file can be: the same size to the byte, and it arrived after that
+  /// download began. Two that fit is not an answer.
+  private func downloadWaiting(for file: URL) -> String? {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+          let size = (attributes[.size] as? NSNumber)?.int64Value, size > 0,
+          let arrived = attributes[.modificationDate] as? Date else { return nil }
+    let fits = downloads.values.filter {
+      !$0.isMultiFile && $0.status == "failed" && $0.totalBytes == size
+        && $0.startedAt <= arrived.timeIntervalSince1970 * 1000
+    }
+    return fits.count == 1 ? fits.first?.downloadId : nil
   }
 }
 
@@ -1065,15 +1140,11 @@ extension DownloadManagerModule {
       if info.isMultiFile {
         for (_, fileTask) in info.fileTasks {
           fileTask.task?.cancel()
-          self.taskToDownloadId.removeValue(forKey: fileTask.taskIdentifier)
-          self.retiredTaskKeys.insert(fileTask.taskIdentifier)
+          self.releaseTaskKey(fileTask.taskIdentifier, of: id)
         }
       } else {
         info.task?.cancel()
-        if let taskId = info.taskIdentifier ?? info.task?.taskIdentifier {
-          self.taskToDownloadId.removeValue(forKey: taskId)
-          self.retiredTaskKeys.insert(taskId)
-        }
+        if let taskId = info.taskIdentifier ?? info.task?.taskIdentifier { self.releaseTaskKey(taskId, of: id) }
       }
       self.downloads[id]?.status = "failed"
       self.downloads.removeValue(forKey: id)
@@ -1085,7 +1156,8 @@ extension DownloadManagerModule {
 
   @objc func getActiveDownloads(_ resolve: @escaping RCTPromiseResolveBlock,
                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
-    queue.sync {
+    // The list is only true once the last run's downloads are sorted into live and dropped.
+    restoreDone.notify(queue: .global()) { [self] in queue.sync {
       NSLog("[DownloadManager] getActiveDownloads: %d downloads in state", downloads.count)
       let result = downloads.values.map { info -> [String: Any] in
         NSLog("[DownloadManager]   -> #%@: %@ status=%@ bytes=%lld/%lld",
@@ -1104,10 +1176,11 @@ extension DownloadManagerModule {
         ]
         if let modelKey = info.modelKey { entry["modelKey"] = modelKey }
         if let metadataJson = info.metadataJson { entry["metadataJson"] = metadataJson }
+        if info.status == "failed", closedWithApp.contains(info.downloadId) { entry["reasonCode"] = "app_closed" }
         return entry
       }
       resolve(result)
-    }
+    } }
   }
 
   @objc func getDownloadProgress(_ downloadId: String,
@@ -1667,8 +1740,7 @@ extension DownloadManagerModule {
         NSLog("[DownloadManager] Cancelling all remaining tasks for multi-file download#%@", downloadId)
         for (_, fileTask) in info.fileTasks where !fileTask.completed {
           fileTask.task?.cancel()
-          self.taskToDownloadId.removeValue(forKey: fileTask.taskIdentifier)
-          self.retiredTaskKeys.insert(fileTask.taskIdentifier)
+          self.releaseTaskKey(fileTask.taskIdentifier, of: downloadId)
         }
       } else {
         self.taskToDownloadId.removeValue(forKey: taskId)

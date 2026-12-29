@@ -14,6 +14,7 @@ import { Platform } from 'react-native';
 import { modelManager } from '../../modelManager';
 import { backgroundDownloadService } from '../../backgroundDownloadService';
 import { huggingFaceService } from '../../huggingface';
+import { buildCuratedLiteRTUrl, getCuratedLiteRTEntry, LITERT_PARENT_ID } from '../../curatedLiteRTRegistry';
 import { hardwareService } from '../../hardware';
 import { useAppStore } from '../../../stores';
 import { useDownloadStore, isActiveStatus, DownloadEntry } from '../../../stores/downloadStore';
@@ -54,6 +55,13 @@ function weightsFrom(meta: Record<string, any> | null, savedSize: number): Pick<
   return parts?.length ? { parts, size: parts.reduce((total, part) => total + part.size, 0) } : { size: savedSize };
 }
 
+/** Where a restarted download gets its file. The LiteRT builds share one parent id that is no Hugging Face repo,
+ *  so theirs comes from the list: built from the id, every retry on an iPhone failed (2026-12-29). */
+function weightsUrl(entry: DownloadEntry): string {
+  const curated = entry.modelId === LITERT_PARENT_ID ? getCuratedLiteRTEntry(entry.fileName) : undefined;
+  return curated ? buildCuratedLiteRTUrl(curated) : huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName);
+}
+
 async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
@@ -62,7 +70,7 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
     : undefined;
   const file = {
     name: entry.fileName, quantization: entry.quantization,
-    downloadUrl: huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName),
+    downloadUrl: weightsUrl(entry),
     ...(mmProjFile ? { mmProjFile } : {}),
     ...weightsFrom(meta, entry.totalBytes),
   };

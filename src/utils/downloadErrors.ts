@@ -7,6 +7,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   network_timeout:      'Connection timed out. Try again on a stable network.',
   server_unavailable:   'The download server is temporarily unavailable. Please try again later.',
   download_interrupted: 'The connection dropped while downloading. Please try again.',
+  app_closed:           'The download stopped when the app was closed. Try again.',
   disk_full:            'Not enough storage. Free up space and retry.',
   file_corrupted:       'Downloaded file was corrupted. Please retry.',
   empty_response:       'Server returned an empty response. Try again later.',
@@ -104,7 +105,7 @@ export function toUserMessage(reason?: string, code?: string): string {
 }
 
 const RETRYABLE_CODES = new Set([
-  'network_lost', 'network_timeout', 'server_unavailable', 'download_interrupted',
+  'network_lost', 'network_timeout', 'server_unavailable', 'download_interrupted', 'app_closed',
   'http_416', 'http_429', 'empty_response', 'unknown_error', 'save_failed', 'finalize_failed',
   // The app's own fallback codes, for a failure that came with no native code. Before they existed
   // these rows had no code at all, and a row with no code offers Retry; a retry can recover each one
@@ -160,7 +161,7 @@ export class DownloadFailedError extends Error {
 }
 
 export function downloadEventError(event: { reason?: string; reasonCode?: string }): DownloadFailedError {
-  return new DownloadFailedError(event.reason || 'Download failed', event.reasonCode);
+  return new DownloadFailedError(event.reason || toUserMessage(undefined, event.reasonCode), event.reasonCode);
 }
 
 /** The message and code a failed row records, from any thrown value. */

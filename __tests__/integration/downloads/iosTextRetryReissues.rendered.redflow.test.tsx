@@ -93,4 +93,23 @@ describe('iOS text retry (rendered, red-flow)', () => {
     // no status, so the card stayed failed until native events that never arrive here.
     await waitFor(() => { expect(view.queryByTestId('dm-active-failed-count')).toBeNull(); });
   });
+
+  it('retries a LiteRT build from its own repo, not from the id the builds share', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
+    const React = require('react');
+    const { render, waitFor, fireEvent } = requireRTL();
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const { DownloadManagerScreen } = require('../../../src/screens/DownloadManagerScreen');
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { LITERT_PARENT_ID } = require('../../../src/services/curatedLiteRTRegistry');
+    registerCoreDownloadProviders();
+    const fileName = 'gemma-4-E4B-it.litertlm';
+    useDownloadStore.getState().add(failedTextEntry({ modelKey: `${LITERT_PARENT_ID}/${fileName}`, modelId: LITERT_PARENT_ID, fileName }));
+
+    const view = render(React.createElement(DownloadManagerScreen, {}));
+    fireEvent.press(await waitFor(() => view.getByTestId('failed-retry-button')));
+
+    await waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('/litert-community/gemma-4-E4B-it-litert-lm/') })));
+  });
 });
