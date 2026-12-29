@@ -388,8 +388,9 @@ export async function checkImageModelCanLoad(
       return {
         canLoad: false,
         // A missing NPU is a hardware capability gap, not a memory budget — not overridable.
-        error:
-          'NPU models require a Qualcomm Snapdragon processor. Your device does not have a compatible NPU. Please use a GPU model instead.',
+        error: socInfo.vendor === 'qualcomm'
+          ? 'Requires newer Snapdragon'
+          : 'NPU models require a Qualcomm Snapdragon processor. Your device does not have a compatible NPU. Please use a GPU model instead.',
       };
     }
   }
