@@ -5,6 +5,7 @@
 import React from 'react';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { AnimatedPressable } from '../../../src/components/AnimatedPressable';
 import { LivingField } from '../../../src/components/LivingField';
 import { LoadingDots } from '../../../src/components/LoadingDots';
@@ -77,6 +78,16 @@ it('Animations off stops the busy dots', () => {
   expect(moving()).toBe(true);
   act(() => { useAppStore.getState().setAnimations(false); });
   expect(moving()).toBe(false);
+});
+
+it('turning Animations on keeps every row on the screen', async () => {
+  // Reanimated keeps a value between renders; the shared fake starts it again each time.
+  (useSharedValue as jest.Mock).mockImplementation((start: unknown) => React.useRef({ value: start }).current);
+  useAppStore.setState({ animations: false });
+  const view = await openUi();
+  fireEvent(view.getByLabelText('Animations'), 'valueChange', true);
+  await act(async () => {});
+  ['Size', 'Dotted background', 'Animations'].forEach(row => expect(view.getByText(row)).toBeVisible());
 });
 
 it('Touch animations off dims a button instead of pressing it in', async () => {

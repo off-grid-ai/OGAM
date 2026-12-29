@@ -57,6 +57,14 @@ export function AnimatedEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trigger, play]);
 
+  // Held still, the content is simply there. Leaving the starting values would hide it when animations come back on.
+  useEffect(() => {
+    if (!reducedMotion) return;
+    opacity.value = (animate as any).opacity ?? 1;
+    translateY.value = (animate as any).translateY ?? 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion]);
+
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: translateY.value }],
