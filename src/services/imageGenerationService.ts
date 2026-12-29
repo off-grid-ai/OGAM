@@ -415,13 +415,14 @@ class ImageGenerationService {
       }
       // Publish the result message BEFORE announcing 'done': whoever reacts to 'done' (voice mode
       // speaks the finished turn) reads the chat, and the reply must already be in it.
+      if (opts.movedFromGpu) result.device ??= 'cpu';
       const saved = saveImageGenerationResult(result, {
         params,
         activeImageModel,
         messageId: this.state.messageId,
         steps,
         guidanceScale,
-        useOpenCL,
+        useOpenCL: useOpenCL || opts.movedFromGpu === true,
         startTime,
       });
       this.updateState(completedImageGenerationState(result));
@@ -647,7 +648,7 @@ class ImageGenerationService {
         this.updateFor(job, { phase: 'loading', status: 'Preparing image generation...', progress: null, previewPath: null });
         await activeModelService.unloadImageModel(true).catch(() => {});
         const ready = await this._ensureImageModelLoaded(job, activeImageModelId, activeImageModel, { ...opts, desiredThreads: settings.imageThreads ?? 4 });
-        return ready ? this._runGenerationAndSave(job, { ...run, useOpenCL: false }) : null;
+        return ready ? this._runGenerationAndSave(job, { ...run, useOpenCL: false, movedFromGpu: true }) : null;
       } : undefined,
     });
   }

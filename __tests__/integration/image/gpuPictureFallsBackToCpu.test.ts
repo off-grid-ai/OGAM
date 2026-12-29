@@ -70,6 +70,18 @@ it('a picture the graphics chip fails is drawn on the CPU, with no error, and so
   expect(t.asked()).toEqual([true, false, false]);
 });
 
+it('the picture in the chat says it was planned for the graphics chip and the CPU drew it', async () => {
+  const t = await setup(6 * GB);
+  breakGpu(t.boundary);
+  const { useChatStore } = require('../../../src/stores');
+  const conversationId = useChatStore.getState().createConversation('sd');
+  await t.imageGenerationService.generateImage({ prompt: 'a red bicycle', conversationId });
+  const messages = useChatStore.getState().conversations.find((c: any) => c.id === conversationId).messages;
+  const meta = messages[messages.length - 1].generationMeta;
+  expect(meta.gpuBackend).toBe('MNN (CPU)');
+  expect(meta.engine).toMatchObject({ device: 'cpu', fallback_from: [{ device: 'opencl' }] });
+});
+
 it('a picture both fail says so once', async () => {
   const t = await setup(6 * GB);
   t.boundary.diffusion.module.generateImage.mockImplementation(async (params: any) => {

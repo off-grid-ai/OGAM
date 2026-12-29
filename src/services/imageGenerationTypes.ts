@@ -79,4 +79,6 @@ export interface RunGenerationOptions {
   useOpenCL: boolean;
   /** The graphics chip failed before there was a picture: draw it another way. Absent when there is none. */
   onGpuFailed?: () => Promise<GeneratedImage | null>;
+  /** This is that second drawing: the picture says it was planned for the GPU and moved to the CPU. */
+  movedFromGpu?: boolean;
 }
