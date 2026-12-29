@@ -1,5 +1,6 @@
 package ai.offgridmobile.litert
 
+import ai.offgridmobile.devicememory.AvailableMemory
 import android.util.Log
 import android.app.ActivityManager
 import android.content.Context
@@ -447,8 +448,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         return try {
             val b = conv.getBenchmarkInfo()
             val contextUsed = b.lastPrefillTokenCount + b.lastDecodeTokenCount
+            // All the context holds now, instructions and tools included; 0 when the engine will not say.
+            val contextTokens = runCatching { conv.getTokenCount() }.getOrDefault(0)
             debugLog("context — prefill=${b.lastPrefillTokenCount} decoded=${b.lastDecodeTokenCount} total=$contextUsed/$configuredMaxTokens ttft=${b.timeToFirstTokenInSecond}s decode=${b.lastDecodeTokensPerSecond}tok/s")
-            """{"ttft":${b.timeToFirstTokenInSecond},"decodeTokensPerSecond":${b.lastDecodeTokensPerSecond},"prefillTokensPerSecond":${b.lastPrefillTokensPerSecond},"prefillTokenCount":${b.lastPrefillTokenCount},"decodeTokenCount":${b.lastDecodeTokenCount},"maxNumTokens":$configuredMaxTokens,"initTimeSeconds":${b.initTimeInSecond}}"""
+            """{"ttft":${b.timeToFirstTokenInSecond},"decodeTokensPerSecond":${b.lastDecodeTokensPerSecond},"prefillTokensPerSecond":${b.lastPrefillTokensPerSecond},"prefillTokenCount":${b.lastPrefillTokenCount},"decodeTokenCount":${b.lastDecodeTokenCount},"maxNumTokens":$configuredMaxTokens,"contextTokens":$contextTokens,"initTimeSeconds":${b.initTimeInSecond}}"""
         } catch (e: Exception) {
             Log.w(TAG, "getBenchmarkInfo failed: ${e.message}")
             ""
@@ -832,12 +835,16 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         return strikes >= TPU_MAX_STRIKES
     }
 
-    /** Current free system RAM in MB. */
+    /**
+     * Memory the phone can still hand out, in MB: the kernel's own figure, the one the app's load check
+     * reads. `availMem` read 2.2 GB lower on a OnePlus Nord 5, and Gemma 4 E4B got 1,024 tokens where
+     * 4,096 fit: the instructions filled them and replies stopped mid-sentence (30 Dec 2026).
+     */
     private fun availableRamMb(): Long {
         val am = reactContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
         am.getMemoryInfo(info)
-        return info.availMem / (1024 * 1024)
+        return AvailableMemory.bytes(info) / (1024 * 1024)
     }
 
     /**

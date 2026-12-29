@@ -234,9 +234,9 @@ class ModelResidencyManager {
     });
   }
 
-  /** The free memory this load is judged on: a picture has its own reading. */
-  private freeMemoryMB(spec: Pick<ResidentSpec, 'type'>): number {
-    return spec.type === 'image' ? pictureFreeMemoryMB() : hardwareService.getAvailableMemoryGB() * 1024;
+  /** The free memory this load is judged on: a picture, and a model that asks for it, read the kernel's own. */
+  private freeMemoryMB(spec: Pick<ResidentSpec, 'type' | 'readsKernelMemory'>): number {
+    return spec.type === 'image' || spec.readsKernelMemory ? pictureFreeMemoryMB() : hardwareService.getAvailableMemoryGB() * 1024;
   }
 
   private admissionBudget(input: { totalMB: number; dirtyPressure: boolean; residentMB: number; availableMB: number; reserveMB?: number }): number {
