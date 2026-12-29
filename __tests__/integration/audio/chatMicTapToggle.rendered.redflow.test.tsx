@@ -58,4 +58,18 @@ describe('chat mic tap-to-record', () => {
     expect(h.boundary.whisper!.realtimeActive()).toBe(false);
     expect(h.view!.queryByText('Tap mic to stop')).toBeNull();
   }, 30000);
+
+  it('text typed and cleared while recording never blocks the tap that stops it', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', whisper: true });
+    await h.setupWhisperModel('tiny.en');
+    h.render();
+    await h.tapMicOnce();
+    await h.rtl.waitFor(() => expect(h.boundary.whisper!.realtimeActive()).toBe(true));
+    const input = h.view!.getByTestId('chat-input');
+    h.rtl.fireEvent.changeText(input, 'hello');
+    h.rtl.fireEvent.changeText(input, '');
+
+    await h.tapMicOnce({ atOnce: true });
+    await h.rtl.waitFor(() => expect(h.boundary.whisper!.realtimeActive()).toBe(false), { timeout: 4000 });
+  }, 30000);
 });

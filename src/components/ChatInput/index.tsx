@@ -359,8 +359,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     onAutoSend: voiceHandlers.onAutoSend,
   });
   const canSend = (message.trim().length > 0 || attachments.length > 0) && !disabled;
+  // While recording the mic stays, whatever is typed: it is the only way to stop.
+  const sendShown = canSend && !isRecording;
   // The mic takes Stop's or Send's place; a late tap meant for either must not start recording.
-  const { start: startRecordingGuarded, resting: micResting } = useStopTapGuard(isGenerating, startRecording, canSend);
+  const { start: startRecordingGuarded, resting: micResting } = useStopTapGuard(isGenerating, startRecording, sendShown);
 
   const voiceProcessingState = deriveVoiceProcessingState({
     isRecording,
@@ -715,8 +717,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }
 
   // Pro-only inline Chat↔Audio toggle (empty slot in free builds → null).
-  // While recording the mic stays, whatever is typed: it is the only way to stop.
-  const actionButton = canSend && !isRecording ? (
+  const actionButton = sendShown ? (
     <TouchableOpacity
       testID="send-button"
       accessibilityRole="button"
