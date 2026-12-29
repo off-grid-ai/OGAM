@@ -102,3 +102,23 @@ describe('a failed unzip keeps the download', () => {
     expect(await boundary.fs!.exists(zipPath)).toBe(false);
   });
 });
+
+describe('room to unpack', () => {
+  const MB = 1024 * 1024;
+
+  it('a phone with room for the zip but not for what is inside is told before it downloads', async () => {
+    device.serve(URL, { zip: COMPLETE, bytes: ZIP_BYTES });
+    const { proceedWithDownload } = require('../../../src/services/imageDownloadActions');
+    const { useAppStore } = require('../../../src/stores');
+    const app = useAppStore.getState();
+    const deps = {
+      addDownloadedImageModel: app.addDownloadedImageModel, activeImageModelId: app.activeImageModelId,
+      setActiveImageModelId: app.setActiveImageModelId, setAlertState: () => {},
+    };
+    // A 1000 MB package: 1500 MB covers the zip and the spare room, not the files that come out of it.
+    boundary.fs!.setFreeBytes(1600 * MB);
+    await proceedWithDownload({ ...MODEL, size: 1000 * MB }, deps);
+    expect(device.startedUrls()).toEqual([]);
+    expect(row()).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'disk_full' }));
+  });
+});

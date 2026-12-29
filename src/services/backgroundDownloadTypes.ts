@@ -11,6 +11,8 @@ export interface DownloadParams {
   mmProjDownloadId?: string;
   metadataJson?: string;
   totalBytes?: number;
+  /** Free space the whole job needs, when that is more than the file: a zip and what comes out of it. */
+  spaceNeededBytes?: number;
   sha256?: string;
   hideNotification?: boolean;
   /** A dependent sub-download of a main model file (e.g. a vision model's mmproj

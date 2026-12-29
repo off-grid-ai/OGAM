@@ -506,6 +506,9 @@ async function processKeptZip(args: {
   }
 }
 
+/** The zip stays until its files are out, and they take up to 1.31 times its size (65 packs measured, Dec 2026). */
+const ZIP_AND_CONTENTS = 2.35;
+
 export async function proceedWithDownload(
   modelInfo: ImageModelDescriptor,
   deps: ImageDownloadDeps,
@@ -574,6 +577,7 @@ export async function proceedWithDownload(
       modelKey,
       modelType: 'image',
       totalBytes: modelInfo.size,
+      spaceNeededBytes: Math.ceil(modelInfo.size * ZIP_AND_CONTENTS),
       metadataJson: JSON.stringify(metadata),
     });
     // Reconcile the queued placeholder row to the real native downloadId so progress /

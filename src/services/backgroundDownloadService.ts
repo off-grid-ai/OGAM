@@ -188,13 +188,16 @@ class BackgroundDownloadService {
     // It runs after the slot/queue decision (which stays synchronous, so a burst can't over-admit
     // or race the queue), and a queued start is checked when it is admitted, against the space
     // free then. A refusal frees the reserved slot and lets the queue try the next (beginDownload).
-    await assertFreeSpace(Math.max(params.totalBytes ?? 0, params.combinedTotalBytes ?? 0));
+    await assertFreeSpace(Math.max(params.totalBytes ?? 0, params.combinedTotalBytes ?? 0, params.spaceNeededBytes ?? 0));
     // Android 13+: prompt for notification permission so the foreground-service download
-    // notification is visible (the download still runs as an FGS if denied). Best-effort.
+    // notification is visible (the download still runs as an FGS if denied). Best-effort. Asked once
+    // per run of the app: the next download used to ask again minutes after a "Don't allow".
     if (
       Platform.OS === 'android' &&
+      !this.askedForNotifications &&
       typeof DownloadManagerModule.requestNotificationPermission === 'function'
     ) {
+      this.askedForNotifications = true;
       try {
         DownloadManagerModule.requestNotificationPermission();
       } catch {
