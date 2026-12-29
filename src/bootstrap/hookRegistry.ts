@@ -113,6 +113,10 @@ export const HOOKS = {
   /** Video is Pro. Core asks these through `videoSeam`; free builds register none of them. */
   /** () => boolean — a video job (clip or film) is running. */
   videoIsBusy: 'video.isBusy',
+  /** () => VideoJob — the clip's live state; the same object until it changes. */
+  videoJob: 'video.job',
+  /** (listener: () => void) => () => void — hear each change of it. */
+  videoJobSubscribe: 'video.jobSubscribe',
   /** () => boolean — a video is running or requested for after the current reply. */
   videoHasPending: 'video.hasPending',
   /** () => Promise<void> — stop the running video and drop requested ones. */

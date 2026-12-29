@@ -55,6 +55,7 @@ import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabe
 import { useChatStore } from '../../stores';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
 import { useIsFocused } from '@react-navigation/native';
+import { MediaJobsButton } from '../../components/MediaJobs/MediaJobsButton';
 import { LivingField } from '../../components/LivingField';
 import { useGetPro } from '../../hooks/useGetPro';
 
@@ -380,6 +381,14 @@ export const ChatScreen: React.FC = () => {
           modelName={chat.activeModelName || chat.activeModel?.name}
           documentCount={documents.count}
           onOpenDocuments={documents.open}
+          media={
+            <MediaJobsButton
+              conversationId={chat.activeConversationId}
+              onStop={chat.handleStop}
+              onOpenGallery={() => rootNavigation.navigate('Gallery')}
+              onOpenImageSettings={() => rootNavigation.navigate('ModelSettings', { tab: 'image' })}
+            />
+          }
         />
         {documents.sheet}
         <ModelsManagerSheet

@@ -49,6 +49,7 @@ describe('Stop during a Desktop image job', () => {
     // BEFORE: the job is running on Desktop (its second poll is held open) and the chat shows it in
     // progress at Desktop's reported step, with no image yet.
     await h.rtl.waitFor(() => { expect(job.held()).toBe(true); }, { timeout: 8000 });
+    await h.openMediaSheet();
     expect(h.view!.getByText('Generating Image')).toBeTruthy();
     expect(h.view!.getByText('1/4')).toBeTruthy();
     expect(h.view!.queryByTestId('generated-image')).toBeNull();
@@ -59,8 +60,7 @@ describe('Stop during a Desktop image job', () => {
   /** What the user finds afterwards: no image in the chat, on disk, or in the Gallery. */
   async function expectNothingSaved(): Promise<void> {
     // Stopped, not failed: the progress card is gone and no failure card stands in for it.
-    expect(h.view!.queryByText('Generating Image')).toBeNull();
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
     expect(h.view!.queryByTestId('generated-image')).toBeNull();
     expect(h.boundary.fs!.listFiles(imagesDir())).toEqual([]);
 
@@ -76,7 +76,7 @@ describe('Stop during a Desktop image job', () => {
 
     await h.pressImageCardStop();
 
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Generating Image')).toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull(); });
     await h.rtl.waitFor(() => { expect(job.cancels).toEqual(['img-1']); });
     await h.settle(200);
     await expectNothingSaved();
@@ -93,7 +93,7 @@ describe('Stop during a Desktop image job', () => {
 
     await h.pressImageCardStop();
 
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Generating Image')).toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull(); });
     expect(job.cancels).toEqual(['img-1']);
     await expectNothingSaved();
 
@@ -102,7 +102,7 @@ describe('Stop during a Desktop image job', () => {
     await h.rtl.waitFor(() => { expect(job.held()).toBe(true); }, { timeout: 8000 });
     await h.rtl.act(async () => { job.finish(); });
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('generated-image')).not.toBeNull(); }, { timeout: 8000 });
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
   }, 30000);
 
   it('a job that completes as Stop lands is not saved or shown', async () => {

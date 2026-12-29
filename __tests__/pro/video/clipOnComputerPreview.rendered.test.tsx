@@ -10,6 +10,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { closeStudioApp, launchStudioApp, makeClipInChat } from '../../harness/videoStudioApp';
 
 afterEach(() => closeStudioApp(), 90_000);
@@ -20,6 +21,7 @@ it('shows the computer\'s live preview while the clip is made, then the clip', a
   app.jobs.showPreviews();
   app.jobs.hold();
   const making = makeClipInChat(app, 'a lighthouse beam sweeping the sea');
+  await openMediaSheet(view, rtl);
   await view.findByLabelText('Live preview of the clip', {}, { timeout: 15_000 });
   expect(view.getByTestId('video-progress')).toBeTruthy();
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
@@ -27,4 +29,18 @@ it('shows the computer\'s live preview while the clip is made, then the clip', a
   await making;
   await rtl.waitFor(() => expect(view.queryByLabelText('Live preview of the clip')).toBeNull());
   expect(view.getByTestId('chat-clip-card')).toBeTruthy();
+}, 60_000);
+
+it('Cancel in the media sheet stops the clip, and the chat keeps no card for it', async () => {
+  const app = await launchStudioApp();
+  const { view, rtl } = app;
+  app.jobs.hold();
+  const making = makeClipInChat(app, 'a lighthouse beam sweeping the sea').catch(() => undefined);
+  await openMediaSheet(view, rtl);
+  await view.findByTestId('video-progress', {}, { timeout: 15_000 });
+  rtl.fireEvent.press(view.getByTestId('video-job-cancel'));
+  await rtl.waitFor(() => expect(view.queryByTestId('media-jobs-icon')).toBeNull(), { timeout: 15_000 });
+  app.jobs.release();
+  await making;
+  expect(view.queryByTestId('chat-clip-card')).toBeNull();
 }, 60_000);

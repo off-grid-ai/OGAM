@@ -14,6 +14,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { GB } from '../../harness/nativeBoundary';
 import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
 import { installNativeVideoEngine, phoneDownloads, type NativeVideoEngine } from '../../harness/nativeVideoEngine';
@@ -64,6 +65,7 @@ async function clipInFlight(): Promise<{ app: AnalyticsApp; engine: NativeVideoE
   engine.hold();
   rtl.fireEvent.changeText(view.getByTestId('chat-input'), PROMPT);
   rtl.fireEvent.press(view.getByTestId('send-button'));
+  await openMediaSheet(view, rtl);
   await view.findByTestId('video-progress', {}, { timeout: 15_000 });
   return { app: launched, engine };
 }
@@ -85,6 +87,7 @@ it('a clip stopped in the background shows no error and goes on from its last fi
   await rtl.act(async () => boundary.emitAppStateChange('active'));
 
   // Back: the same clip goes on from the step it had finished, and says so.
+  await openMediaSheet(view, rtl);
   expect(await view.findByTestId('video-restarted-after-background', {}, { timeout: 10_000 })).toHaveTextContent(
     'Clip paused while the app was in the background. It went on from step 1 when you came back.',
   );
@@ -180,6 +183,7 @@ it('a paused clip whose app iOS then closed says why it stopped', async () => {
   // The card is in the clip's own chat.
   app.rtl.fireEvent.press((await app.view.findAllByText(new RegExp(PROMPT), {}, { timeout: 10_000 }))[0]);
 
+  await openMediaSheet(app.view, app.rtl);
   expect(await app.view.findByText('Clip paused', {}, { timeout: 10_000 })).toBeTruthy();
   expect(app.view.getByText('Clip paused while the app was in the background.')).toBeTruthy();
   expect(app.view.queryByText(/app closed before the clip was done/)).toBeNull();

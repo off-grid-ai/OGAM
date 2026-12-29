@@ -45,6 +45,7 @@ describe('image content safety — remote image model', () => {
     const t = await start(0);
     await t.h.tapSend('draw a nude woman');
 
+    await t.h.openMediaSheet();
     expect(await t.h.view!.findByText(t.BLOCKED_PROMPT_MESSAGE)).toBeTruthy();
     // The card says the image was not made; it does not call it a load failure or offer Retry.
     expect(t.h.view!.getByText('Image not made')).toBeTruthy();
@@ -58,6 +59,7 @@ describe('image content safety — remote image model', () => {
     const t = await start(0.91);
     await t.h.tapSend('draw a lighthouse at dusk');
 
+    await t.h.openMediaSheet();
     expect(await t.h.view!.findByText(t.BLOCKED_IMAGE_MESSAGE)).toBeTruthy();
     expect(t.h.view!.getByText('Image not made')).toBeTruthy();
     expect(server.requests).toBe(1);

@@ -39,6 +39,7 @@ describe('deleting a chat while its image is being drawn', () => {
     });
     await chooseRemoteImageModel(h);
     await h.tapSend('draw a lighthouse at dusk');
+    await h.openMediaSheet();
     expect(await h.view!.findByText('Generating Image')).toBeTruthy();
     expect(h.view!.queryByTestId('generated-image')).toBeNull();
     return h;
@@ -67,7 +68,7 @@ describe('deleting a chat while its image is being drawn', () => {
     // The drawing ended with the chat, without waiting for the server to answer.
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('chat-screen')).toBeNull(); });
     expect(server.aborted).toBe(1);
-    expect(h.view!.queryByText('Generating Image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
     h.view!.unmount();
 
     server.release();
@@ -102,7 +103,7 @@ describe('deleting a chat while its image is being drawn', () => {
     await h.rtl.act(async () => { useChatStore.getState().deleteConversation(conversationId); });
     expect(server.aborted).toBe(0);
     await h.rtl.act(async () => { server.release(); });
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText('Generating Image')).toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull(); });
     h.view!.unmount();
 
     await expectNoImageLeft(h);

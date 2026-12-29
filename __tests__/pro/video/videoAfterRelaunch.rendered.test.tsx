@@ -12,6 +12,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { closeStudioApp, launchStudioApp, makeClipInChat, relaunchStudioApp, type StudioApp } from '../../harness/videoStudioApp';
 
 afterEach(() => closeStudioApp(), 90_000);
@@ -32,6 +33,7 @@ it('a clip interrupted by closing the app is picked up again with Retry, from th
   first.jobs.hold();
   const making = makeClipInChat(first, CLIP).catch(() => undefined);
   await first.rtl.waitFor(() => expect(first.jobs.submissions).toHaveLength(1), { timeout: 15_000 });
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByTestId('video-progress', {}, { timeout: 10_000 });
 
   const app = await relaunchStudioApp();
@@ -40,6 +42,7 @@ it('a clip interrupted by closing the app is picked up again with Retry, from th
   app.jobs.release();
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(app, CLIP);
+  await openMediaSheet(view, rtl);
   await view.findByText(/The connection was interrupted/, {}, { timeout: 10_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   rtl.fireEvent.press(view.getByTestId('model-failure-retry-video'));
@@ -83,6 +86,7 @@ it('Retry on an interrupted clip the computer could not make says the computer\'
   first.jobs.hold();
   const making = makeClipInChat(first, CLIP).catch(() => undefined);
   await first.rtl.waitFor(() => expect(first.jobs.submissions).toHaveLength(1), { timeout: 15_000 });
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByTestId('video-progress', {}, { timeout: 10_000 });
 
   const app = await relaunchStudioApp();
@@ -90,9 +94,11 @@ it('Retry on an interrupted clip the computer could not make says the computer\'
   const { view, rtl } = app;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(app, CLIP);
+  await openMediaSheet(view, rtl);
   await view.findByText(/The connection was interrupted/, {}, { timeout: 10_000 });
   app.jobs.failRunning('The video model ran out of memory on this computer.');
   app.jobs.release();
+  await openMediaSheet(view, rtl);
   rtl.fireEvent.press(view.getByTestId('model-failure-retry-video'));
   await view.findByText(/The video model ran out of memory on this computer\./, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();

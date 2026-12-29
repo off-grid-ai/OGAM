@@ -17,6 +17,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { GB } from '../../harness/nativeBoundary';
 import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
 import { installNativeVideoEngine, phoneDownloads, type NativeVideoEngine, type PhoneDownloads } from '../../harness/nativeVideoEngine';
@@ -137,6 +138,7 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   current.engine.hold();
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
   // In flight on the phone: the engine's step count, and no clip card yet.
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   // A 24 GB phone renders the model's trained size, so nothing says the clip was made smaller.
@@ -162,6 +164,7 @@ it('on a OnePlus, a clip being made says how to let it finish with the screen of
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a kite over a beach');
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
 
   expect(view.getByTestId('video-screen-off')).toHaveTextContent(
@@ -183,6 +186,7 @@ it('on a phone that keeps working with the screen off, a clip being made says no
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a kite over a beach');
+  await openMediaSheet(current.view, current.rtl);
   await current.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(current.view.queryByTestId('video-screen-off')).toBeNull();
   current.engine.release();
@@ -195,6 +199,7 @@ it('stops a clip midway', async () => {
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'waves rolling onto a sandy beach');
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   rtl.fireEvent.press(view.getByTestId('stop-button'));
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull(), { timeout: 10_000 });
@@ -347,6 +352,7 @@ it('shows the engine\'s first frame while the clip is still being made', async (
   current.engine.showPreviews();
   current.engine.hold();
   await describeClipOnPhone(current, 'a red kite over a hillside');
+  await openMediaSheet(view, rtl);
   await view.findByLabelText('Live preview of the clip', {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   current.engine.release();
@@ -359,6 +365,7 @@ it('on a phone short of free memory, says so before it starts, and Run anyway ma
   const { view } = current;
   await downloadVideoModel(current);
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
+  await openMediaSheet(view, current.rtl);
   const runAnyway = await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 });
   // The refusal quotes the numbers the gate compared: what it needs is more than what it can spare.
   const [, need, spare] = view.getByText(/needs about/).props.children.match(/needs about ([\d.]+) GB.*spare about ([\d.]+) GB/);
@@ -582,6 +589,7 @@ it('a clip still being made when the app is opened again carries on and lands in
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a lantern floating down a dark river');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   first.view.unmount();
   first.endpoint.restore();
@@ -591,6 +599,7 @@ it('a clip still being made when the app is opened again carries on and lands in
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a lantern floating down a dark river');
+  await openMediaSheet(view, rtl);
   await view.findByTestId('video-progress', {}, { timeout: 10_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   current.engine.release();
@@ -604,6 +613,7 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry g
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a paper plane over the rooftops');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   // The engine saved the step it finished in the app's cache, which outlives the app.
   const saved = `${first.boundary.fs!.module.CachesDirectoryPath}/video-checkpoint/latent.bin`;
@@ -617,6 +627,7 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry g
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a paper plane over the rooftops');
+  await openMediaSheet(view, rtl);
   await view.findByText(/The app closed before the clip was done\./, {}, { timeout: 10_000 });
   // Titled as an interrupted clip, never as a model that failed to load.
   expect(view.queryByText(/Video generation interrupted/)).not.toBeNull();
@@ -637,6 +648,7 @@ it('a clip the worker could not finish while the app was away shows the engine\'
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a whale breaching at sunset');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   first.view.unmount();
   first.endpoint.restore();
@@ -647,6 +659,7 @@ it('a clip the worker could not finish while the app was away shows the engine\'
   current.engine.release();
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a whale breaching at sunset');
+  await openMediaSheet(view, rtl);
   await view.findByText(/The video engine ran out of memory\./, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
 }, 90_000);
@@ -659,6 +672,7 @@ it('a phone that cannot hold the trained size makes the clip smaller, and the ca
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a lighthouse at night');
+  await openMediaSheet(view, current.rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 24 GB phone/);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([480, 272]);
@@ -693,7 +707,9 @@ it('a phone judged too small can still ask for the full size in settings, and th
   rtl.fireEvent.changeText(view.getByTestId('chat-input'), 'a lighthouse at night');
   rtl.fireEvent.press(view.getByTestId('send-button'));
   // The full size may not fit, so the phone says what it needs first, and Run anyway makes it.
+  await openMediaSheet(view, rtl);
   rtl.fireEvent.press(await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 }));
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
@@ -711,6 +727,7 @@ it('a smaller clip the person chose on a phone that holds the full size says not
   useAppStore.getState().updateSettings({ videoParams: { default: { width: 320, height: 192 } } });
   current.engine.hold();
   await describeClipOnPhone(current, 'a paper boat on a pond');
+  await openMediaSheet(view, current.rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();

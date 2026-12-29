@@ -38,6 +38,7 @@ describe('happy — a full disk surfaces a storage message on the image failure 
 
     await h.tapSend('a fox in the snow');
 
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Not enough storage to prepare this image model/)).not.toBeNull(); });
     expect(h.view!.queryByText(/Free up space in Settings → Privacy & storage → Storage/)).not.toBeNull();
     // A storage refusal is not a memory problem: the card must not tell the user to close apps for RAM.
@@ -52,6 +53,7 @@ describe('happy — a full disk surfaces a storage message on the image failure 
 
     await h.tapSend('a fox in the snow');
 
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Not enough storage to prepare this image model/)).not.toBeNull(); });
     expect(h.view!.queryByText(/Not enough memory/)).toBeNull();
     // The refusal is not shown as a pipeline crash that "unloaded" the model.

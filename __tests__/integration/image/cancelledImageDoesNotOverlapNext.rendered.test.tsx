@@ -59,6 +59,7 @@ describe('a cancelled image does not overlap the next one', () => {
     llama.scriptMultimodalHold();
     await h.tapSend('draw a lighthouse at dusk');
     await h.rtl.waitFor(() => { expect(llama.multimodalHoldActive()).toBe(true); });
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryAllByText(/Loading text model/i).length).toBeGreaterThan(0); });
 
     // The user stops A while the model is still loading.
@@ -71,6 +72,7 @@ describe('a cancelled image does not overlap the next one', () => {
 
     // A's load completes. Only B goes on to enhance.
     await h.rtl.act(async () => { llama.releaseMultimodalHold(); });
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryAllByText(/Enhancing your prompt/i).length).toBeGreaterThan(0); });
     await h.rtl.act(async () => { await h.settle(300); });
     expect(llama.calls.completion).toHaveLength(1);

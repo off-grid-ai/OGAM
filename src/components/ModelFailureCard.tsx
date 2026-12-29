@@ -8,6 +8,7 @@ import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
 import { GuideHint } from './GuideHint';
 import {
+  isMediaFailure,
   useModelFailureStore,
   type ModelFailure,
 } from '../stores/modelFailureStore';
@@ -44,7 +45,7 @@ function ActionButton({ icon, color, label, testID, onPress, styles }: {
 
 // Close is the person saying "leave it", so it also tells the owner (onDismiss). Retry and Run anyway
 // only take the card away: the owner still needs what it was about (the video journal) to try again.
-function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClose: () => void; onHide: () => void }): React.ReactElement {
+function FailureRow({ failure, onClose, onHide, onLeave }: { failure: ModelFailure; onClose: () => void; onHide: () => void; onLeave?: (go: () => void) => void }): React.ReactElement {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const tint = failure.severity === 'error' ? colors.error : colors.textSecondary;
@@ -59,7 +60,7 @@ function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClo
         </AnimatedPressable>
       </View>
       <Text style={styles.message}>{failure.message}</Text>
-      {failure.severity === 'error' ? <GuideHint testID={`model-failure-guide-${failure.modelType}`} /> : null}
+      {failure.severity === 'error' ? <GuideHint testID={`model-failure-guide-${failure.modelType}`} leave={onLeave} /> : null}
       {(failure.action || failure.onRetry || (failure.overridable && failure.onLoadAnyway)) && (
         <View style={styles.actionsRow}>
           {failure.action && (
@@ -68,7 +69,12 @@ function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClo
               color={colors.primary}
               label={failure.action.label}
               testID={`model-failure-action-${failure.modelType}`}
-              onPress={() => { onHide(); failure.action?.onPress(); }}
+              onPress={() => {
+                onHide();
+                const go = () => failure.action?.onPress();
+                if (onLeave) onLeave(go);
+                else go();
+              }}
               styles={styles}
             />
           )}
@@ -102,10 +108,18 @@ function FailureRow({ failure, onClose, onHide }: { failure: ModelFailure; onClo
  * Renders all active failure cards. Mount once near the chat composer — it reads
  * the store and shows nothing when there are no failures.
  */
-/** `conversationId`: the open chat. A failure from another chat stays there. */
-export const ModelFailureCard: React.FC<{ conversationId?: string | null }> = ({ conversationId = null }) => {
+/**
+ * `conversationId`: the open chat. A failure from another chat stays there.
+ * `media`: pictures and clips (the media sheet), or everything else (above the message box).
+ * `onLeave`: closes the sheet this sits in, then goes.
+ */
+export const ModelFailureCard: React.FC<{
+  conversationId?: string | null;
+  media?: boolean;
+  onLeave?: (go: () => void) => void;
+}> = ({ conversationId = null, media = false, onLeave }) => {
   const all = useModelFailureStore((s) => s.failures);
-  const failures = all.filter((f) => !f.conversationId || f.conversationId === conversationId);
+  const failures = all.filter((f) => isMediaFailure(f) === media && (!f.conversationId || f.conversationId === conversationId));
   const dismiss = useModelFailureStore((s) => s.dismiss);
   if (failures.length === 0) return null;
   return (
@@ -114,6 +128,7 @@ export const ModelFailureCard: React.FC<{ conversationId?: string | null }> = ({
         <FailureRow
           key={f.id}
           failure={f}
+          onLeave={onLeave}
           onHide={() => dismiss(f.id)}
           onClose={() => {
             f.onDismiss?.();

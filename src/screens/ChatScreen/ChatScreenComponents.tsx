@@ -10,7 +10,6 @@ import {
   Image,
 } from 'react-native';
 import { TouchableOpacity } from '../../components/Touchable';
-import { LoadingDots } from '../../components/LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModelSelectorModal } from '../../components';
@@ -23,7 +22,6 @@ import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { t } from '@offgrid/i18n';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
-import { UNCHECKED_PREVIEW_BLUR_RADIUS } from '../../services/contentSafety';
 
 type StylesType = ReturnType<typeof createStyles>;
 type ColorsType = ReturnType<typeof useTheme>['colors'];
@@ -131,7 +129,9 @@ export const ChatHeader: React.FC<{
   /** The model that answers in this chat. The selector names it, so you always see what you talk to;
    *  it still opens the manager for every kind of model. */
   modelName?: string;
-}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName }) => (
+  /** The media icon: what is being made now, and the sheet about it. */
+  media?: React.ReactNode;
+}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName, media }) => (
   <View style={styles.header}>
     <HeaderStatusFill />
     <View style={styles.headerRow}>
@@ -179,6 +179,7 @@ export const ChatHeader: React.FC<{
         </View>
       </View>
       <View style={styles.headerActions}>
+        {media}
         {/* Pro-only Voice mode sits beside the conversation filters. Empty in free builds. */}
         {(() => { const ModeToggle = getSlot(SLOTS.chatInputModeToggle); return ModeToggle ? <ModeToggle /> : null; })()}
         {!!documentCount && onOpenDocuments && (
@@ -294,69 +295,6 @@ export const EmptyChat: React.FC<{
   </View>
   );
 };
-
-export const ImageProgressIndicator: React.FC<{
-  styles: StylesType;
-  colors: ColorsType;
-  imagePreviewPath: string | null | undefined;
-  imageGenerationStatus: string | null | undefined;
-  imageGenerationProgress: { step: number; totalSteps: number } | null | undefined;
-  onStop: () => void;
-}> = ({ styles, colors, imagePreviewPath, imageGenerationStatus, imageGenerationProgress, onStop }) => (
-  <View style={styles.imageProgressContainer}>
-    <View style={styles.imageProgressCard}>
-      <View style={styles.imageProgressRow}>
-        {imagePreviewPath && (
-          <Image source={{ uri: imagePreviewPath }} style={styles.imagePreview} resizeMode="cover" blurRadius={UNCHECKED_PREVIEW_BLUR_RADIUS} />
-        )}
-        <View style={styles.imageProgressContent}>
-          <View style={styles.imageProgressHeader}>
-            {/* The placeholder image glyph is only meaningful BEFORE the live preview renders.
-                Once the preview thumbnail is up (Refining Image), drop it — it just overlapped
-                the real image (device 2026-07-16). */}
-            {!imagePreviewPath && (
-              <View style={styles.imageProgressIconContainer} testID="image-progress-placeholder-icon">
-                {imageGenerationProgress ? (
-                  <Icon name="image" size={18} color={colors.primary} />
-                ) : (
-                  <LoadingDots testID="image-generation-working-indicator" />
-                )}
-              </View>
-            )}
-            <View style={styles.imageProgressInfo}>
-              <Text style={styles.imageProgressTitle}>
-                {imagePreviewPath ? 'Refining Image' : 'Generating Image'}
-              </Text>
-              {imageGenerationStatus && (
-                <Text style={styles.imageProgressStatus}>{imageGenerationStatus}</Text>
-              )}
-            </View>
-            {imageGenerationProgress && (
-              <Text style={styles.imageProgressSteps}>
-                {imageGenerationProgress.step}/{imageGenerationProgress.totalSteps}
-              </Text>
-            )}
-            <TouchableOpacity style={styles.imageStopButton} onPress={onStop}>
-              <Icon name="x" size={16} color={colors.error} />
-            </TouchableOpacity>
-          </View>
-          {imageGenerationProgress && (
-            <View style={styles.imageProgressBarContainer}>
-              <View style={styles.imageProgressBar}>
-                <View
-                  style={[
-                    styles.imageProgressFill,
-                    { width: `${(imageGenerationProgress.step / imageGenerationProgress.totalSteps) * 100}%` },
-                  ]}
-                />
-              </View>
-            </View>
-          )}
-        </View>
-      </View>
-    </View>
-  </View>
-);
 
 export const ImageViewerModal: React.FC<{
   styles: StylesType;

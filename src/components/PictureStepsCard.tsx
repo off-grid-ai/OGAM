@@ -10,14 +10,14 @@ import { hasOwnImageParameters } from '../services/imageParameterPolicy';
 
 /**
  * Said once, to someone whose saved 50 picture steps an update moved to 28 (appStoreMigrations): the first time they
- * make a picture after it, with the way back. A model that keeps its own steps did not change, so it waits for one that did.
+ * open the media sheet on a picture after it, with the way back. A model that keeps its own steps did not change, so it waits for one that did.
  */
-export const PictureStepsCard: React.FC<{ makingPictures: boolean; onChange: () => void }> = ({ makingPictures, onChange }) => {
+export const PictureStepsCard: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const { pictureStepsNoteDue, setPictureStepsNoteShown, downloadedImageModels, activeImageModelId } = useAppStore();
   const model = downloadedImageModels.find(m => m.id === activeImageModelId);
-  const due = pictureStepsNoteDue && makingPictures && !!model && !hasOwnImageParameters(model);
+  const due = pictureStepsNoteDue && !!model && !hasOwnImageParameters(model);
   const [showing, setShowing] = useState(false);
 
   useEffect(() => {
@@ -62,7 +62,6 @@ const createStyles = (colors: ThemeColors) => ({
     paddingTop: SPACING.sm,
     paddingHorizontal: SPACING.md,
     marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.sm,
   },
   row: {
     flexDirection: 'row' as const,

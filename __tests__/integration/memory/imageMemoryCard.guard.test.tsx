@@ -41,7 +41,7 @@ describe('memory OOM-avoidance — image gen + ModelFailureCard (guards)', () =>
     const result = await t.imageGenerationService.generateImage({ prompt: 'a cat' });
     expect(result).toBeNull();
 
-    const view = t.render(t.React.createElement(t.ModelFailureCard, {}));
+    const view = t.render(t.React.createElement(t.ModelFailureCard, { media: true }));
     expect(view.getByText('Image model: Not enough memory')).toBeTruthy();
   });
 
@@ -50,7 +50,7 @@ describe('memory OOM-avoidance — image gen + ModelFailureCard (guards)', () =>
     const result = await t.imageGenerationService.generateImage({ prompt: 'a cat' });
     expect(result).toBeNull(); // refused, not generated
 
-    const view = t.render(t.React.createElement(t.ModelFailureCard, {}));
+    const view = t.render(t.React.createElement(t.ModelFailureCard, { media: true }));
     // The graceful surface the user sees instead of a crash: the failure card + a Load Anyway escape hatch.
     expect(view.getByTestId('model-failure-load-anyway-image')).toBeTruthy();
     expect(view.getByText('Image model: Not enough memory')).toBeTruthy();
@@ -70,7 +70,7 @@ describe('memory OOM-avoidance — image gen + ModelFailureCard (guards)', () =>
     // no memory". After the override attempt the memory-refusal card is gone (the gate admitted the load).
     // Whether the forced 8GB dirty load then survives on the physical device is the native OOM outcome —
     // an on-device run, not something the in-Node fake can honestly assert.
-    const view = t.render(t.React.createElement(t.ModelFailureCard, {}));
+    const view = t.render(t.React.createElement(t.ModelFailureCard, { media: true }));
     expect(view.queryByText('Image model: Not enough memory')).toBeNull();
   });
 });

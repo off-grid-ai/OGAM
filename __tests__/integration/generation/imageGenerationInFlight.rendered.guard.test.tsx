@@ -47,6 +47,7 @@ describe('while an image is generating', () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
     await h.generateImageViaUI({ prompt: 'a fox in the snow', hold: true });
 
+    await h.openMediaSheet();
     // The native progress event, on the channel localDreamGenerator really listens to.
     await h.rtl.act(async () => {
       h.boundary.litertEvents.emit('LocalDreamProgress', { step: 3, totalSteps: 20, progress: 0.15 });
@@ -104,6 +105,7 @@ describe('while an image is generating', () => {
       }
     });
 
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => {
       expect(h.view!.queryByText(/Generating image \(49\/50\)/)).not.toBeNull();
     });

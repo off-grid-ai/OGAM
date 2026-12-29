@@ -16,8 +16,6 @@ import {
   ChatInput,
   ThinkingIndicator,
   ModelFailureCard,
-  ImageGenAdviceCard,
-  PictureStepsCard,
   MtpAdviceCard,
   RequiredThinkingAdviceCard,
   VisionRepairAdviceCard,
@@ -26,7 +24,7 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { generationService } from '../../services';
 import type { QueueActions } from '../../components/ChatInput/Toolbar';
 import { RestyleSheet } from '../../components/MediaStyles/RestyleSheet';
-import { EmptyChat, ImageProgressIndicator, starterMode } from './ChatScreenComponents';
+import { EmptyChat, starterMode } from './ChatScreenComponents';
 import { retryArrivingChatModel } from '../../services/arrivingChatModel';
 import type { ImageModeState, Message } from '../../types';
 import { chatRowKey } from './types';
@@ -40,7 +38,7 @@ import { enableAssistantTools, useAssistantToolAvailability, useExtensionToolCou
 import { offeredTools } from '../../services/tools';
 import { useOpenProTools } from '../../hooks/useOpenProTools';
 import { useIsProActive } from '../../hooks/useIsProActive';
-import { getSlot, useSlot, SLOTS } from '../../bootstrap/slotRegistry';
+import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
@@ -328,8 +326,6 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   // inset value keeps this correct on both iOS and Android without any
   // Platform.OS layout branching.
   const insets = useSafeAreaInsets();
-  // Video is Pro: its live status fills this slot; free builds render nothing here.
-  const VideoStatus = useSlot(SLOTS.videoStatus);
   const keyboardVisible = useKeyboardVisible();
   const footerPaddingBottom = computeFooterPaddingBottom(
     keyboardVisible,
@@ -409,12 +405,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           renderItem={renderItem}
           keyExtractor={rowKey}
           extraData={interfaceMode}
-          ListFooterComponent={
-            <>
-              {VideoStatus ? <VideoStatus conversationId={chat.activeConversationId} /> : null}
-              <SetupAskCards />
-            </>
-          }
+          ListFooterComponent={SetupAskCards}
           contentContainerStyle={styles.messageList}
           onScroll={handleScroll}
           onContentSizeChange={(_w, h) => {
@@ -492,16 +483,6 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           </AnimatedPressable>
         </Animated.View>
       )}
-      {chat.isGeneratingImage && (
-        <ImageProgressIndicator
-          styles={styles}
-          colors={colors}
-          imagePreviewPath={chat.imagePreviewPath}
-          imageGenerationStatus={chat.imageGenerationStatus}
-          imageGenerationProgress={chat.imageGenerationProgress}
-          onStop={chat.handleStop}
-        />
-      )}
       <ModelStatusBar
         // While generating for this chat the loading state is shown inside the
         // reply bubble ("Loading <model>…"), so don't also show it in this bar.
@@ -523,16 +504,9 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           the composer. A flat bar carries a top border edge-to-edge, so putting one above a
           rounded card draws a hard rule across the card's top corners and the card reads as
           clipped. Cards on top, bars at the bottom, and each group keeps its own order. */}
-      {/* Single dismissible surface for every model failure (text/image/tts/stt/
-          embedding). Reads modelFailureStore itself — no props. */}
+      {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
+          the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
-      {/* GPU-path (no-NPU) image tips — shown in chat (not buried in settings) so a user
-          hitting slow/garbled generations sees the fix. Self-hides at good settings. */}
-      <ImageGenAdviceCard />
-      <PictureStepsCard
-        makingPictures={composerMode === 'force' || chat.isGeneratingImage}
-        onChange={() => tabNav.navigate('ModelSettings', { tab: 'image' })}
-      />
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard

@@ -13,8 +13,6 @@ export type { AlertState } from './CustomAlert';
 export { CenteredAlert } from './CenteredAlert';
 ;
 export { ModelFailureCard } from './ModelFailureCard';
-export { ImageGenAdviceCard } from './ImageGenAdviceCard';
-export { PictureStepsCard } from './PictureStepsCard';
 export { MtpAdviceCard } from './MtpAdviceCard';
 export { RequiredThinkingAdviceCard } from './RequiredThinkingAdviceCard';
 export { ThinkingIndicator } from './ThinkingIndicator';

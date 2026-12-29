@@ -32,6 +32,7 @@ async function sendImagePromptOnPhoneWith(systemAvailBytes: number) {
 describe('happy — an iPhone short of pages is refused with the card, not killed mid-load', () => {
   it('the app has headroom but the phone has 100 MB free: the card shows and no image is made', async () => {
     const h = await sendImagePromptOnPhoneWith(100 * 1024 * 1024);
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('model-failure-load-anyway-image')).not.toBeNull(); });
     expect(h.boundary.diffusion.calls.generateImage.length).toBe(0);
   });

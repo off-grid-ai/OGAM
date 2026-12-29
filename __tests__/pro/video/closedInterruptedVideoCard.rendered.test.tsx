@@ -38,7 +38,7 @@ const storedJournal = () => AsyncStorage.getItem(JOURNAL_KEY);
 /** The app opens: the service restores what it left, and the card shows what it reports. */
 async function launch() {
   await act(async () => { await videoGenerationService.restore(); });
-  return render(<ModelFailureCard />);
+  return render(<ModelFailureCard media />);
 }
 
 beforeEach(async () => {

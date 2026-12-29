@@ -29,6 +29,7 @@ it('a model that loaded but could not draw says it could not make the image, wit
   h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(nativeReject('IMAGE_FAILED', 'The image engine produced no image.'));
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
 
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
   expect(h.view!.getByText('The image engine produced no image.')).toBeTruthy();
@@ -41,6 +42,7 @@ it('a model that cannot load keeps "Failed to load model"', async () => {
   h.boundary.diffusion.module.loadModel.mockRejectedValueOnce(nativeReject('LOAD_FAILED', 'Could not load the image model pack.'));
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
 
   expect(await h.view!.findByText(/Failed to load model/)).toBeTruthy();
   expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();

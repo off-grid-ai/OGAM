@@ -31,6 +31,7 @@ it('a model the phone can never hold: says so, with no button that could only fa
   const h = await chatOnPhoneWith(4 * GB, 2 * GB);
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
 
   expect(await h.view!.findByText('Image model: Too big for this phone')).toBeTruthy();
   expect(h.view!.queryByTestId('model-failure-retry-image')).toBeNull();
@@ -43,11 +44,14 @@ it('memory short for now: the retry shows its work, then says what it tried, and
   const h = await chatOnPhoneWith(12 * GB, 0.4 * GB);
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
   h.rtl.fireEvent.press(await h.view!.findByTestId('model-failure-retry-image'));
 
   expect(await h.view!.findByText(/Freeing memory/)).toBeTruthy();
   expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
 
+  await h.rtl.waitFor(() => expect(h.view!.queryByText(/Freeing memory/)).toBeNull(), { timeout: 5000 });
+  await h.openMediaSheet();
   expect(await h.view!.findByText(/Still not enough memory for/, {}, { timeout: 5000 })).toBeTruthy();
   expect(h.view!.getByTestId('model-failure-load-anyway-image')).toBeTruthy();
 });
@@ -55,6 +59,7 @@ it('memory short for now: the retry shows its work, then says what it tried, and
 it('memory freed by then: the retry makes the picture', async () => {
   const h = await chatOnPhoneWith(12 * GB, 0.4 * GB);
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
   const retry = await h.view!.findByTestId('model-failure-retry-image');
 
   h.boundary.setRam({ platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB });

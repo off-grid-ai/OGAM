@@ -54,6 +54,7 @@ it('an engine that crashes while drawing reports its code, not "error"', async (
   );
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
 
   expect(await finishedEvent(h)).toMatchObject({ modality: 'image', outcome: 'failed', error_code: 'SERVER_CRASHED' });
@@ -64,6 +65,7 @@ it('a model that cannot load reports the load code', async () => {
   h.boundary.diffusion.module.loadModel.mockRejectedValueOnce(nativeReject('SERVER_FAILED', 'Server failed to start'));
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
   expect(await h.view!.findByText(/Failed to load model/)).toBeTruthy();
 
   expect(await finishedEvent(h)).toMatchObject({ modality: 'image', outcome: 'failed', error_code: 'SERVER_FAILED' });
