@@ -40,6 +40,9 @@ export interface NativeVideoEngine {
   failNext: (message: string) => void;
   /** From now on the engine also hands back its first decoded frame, as sd.cpp's preview callback does. */
   showPreviews: () => void;
+  /** From now on a clip the background stops takes its time: it ends at `finishStopping()`, not at once. */
+  stopSlowly: () => void;
+  finishStopping: () => void;
   /** Every sd.cpp image the engine was asked to draw. */
   images: Array<Record<string, unknown>>;
   holdImages: () => void;
@@ -59,6 +62,8 @@ interface EngineCore {
   /** The JS context that asked for the running job is still there to hear how it ends. */
   jsAttached: boolean;
   imagePath: string | null;
+  slowStop: boolean;
+  stopping: (() => void) | null;
   holdImages: boolean;
   parkedImages: Array<() => void>;
 }
@@ -105,6 +110,8 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
     status: null,
     jsAttached: true,
     imagePath: null,
+    slowStop: false,
+    stopping: null,
     holdImages: false,
     parkedImages: [],
   };
@@ -119,9 +126,15 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
     if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
       const reason = 'Video generation stopped when the app went into the background. Keep Off Grid AI open and try again.';
       core.events.emit('VideoGenerationProgress', { interruption: reason });
-      core.parked?.();
+      const { running, parked } = core;
       core.parked = null;
-      core.running.reject(coded('VIDEO_BACKGROUND_INTERRUPTED', reason));
+      // sd.cpp only stops between steps, so the person can be back before the promise settles.
+      core.stopping = () => {
+        core.stopping = null;
+        parked?.();
+        running.reject(coded('VIDEO_BACKGROUND_INTERRUPTED', reason));
+      };
+      if (!core.slowStop) core.stopping();
     }
     osAppState(state);
   };
@@ -138,6 +151,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
       core.parked?.();
       core.parked = null;
     },
+    stopSlowly: () => {
+      core.slowStop = true;
+    },
+    finishStopping: () => core.stopping?.(),
     failNext: message => {
       core.failure = message;
     },

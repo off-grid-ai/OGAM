@@ -102,6 +102,26 @@ it('a clip stopped in the background shows no error and goes on from its last fi
   expect(view.queryByTestId('video-restarted-after-background')).toBeNull();
 }, 90_000);
 
+it('a clip goes on when the person is back before the engine has finished stopping', async () => {
+  const { app: { view, rtl, boundary }, engine } = await clipInFlight();
+  engine.stopSlowly();
+
+  // A glance at another app: away and back while the engine is still ending its step.
+  await rtl.act(async () => boundary.emitAppStateChange('background'));
+  await rtl.act(async () => boundary.emitAppStateChange('active'));
+  expect(engine.generations).toHaveLength(1);
+  engine.hold();
+  await rtl.act(async () => engine.finishStopping());
+
+  // No further app change comes, and the clip goes on from its step all the same.
+  expect(await view.findByTestId('video-restarted-after-background', {}, { timeout: 10_000 })).toHaveTextContent(/It went on from step 1/);
+  await rtl.act(async () => engine.release());
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+  expect(engine.generations).toHaveLength(2);
+  expect(engine.generations[1].resume).toBe(true);
+  expect(view.queryByText(/Generation Error|failed|Clip paused/i)).toBeNull();
+}, 90_000);
+
 const savedStep = (boundary: AnalyticsApp['boundary']) =>
   boundary.fs!.exists(`${boundary.fs!.module.CachesDirectoryPath}/video-checkpoint/latent.bin`);
 

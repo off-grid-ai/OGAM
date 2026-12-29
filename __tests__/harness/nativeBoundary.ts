@@ -1612,6 +1612,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     emitAppStateChange: state => {
       // The native engine meets the OS change first (the GPU refuses work at once); JS hears it after.
       llamaFake?.osAppStateChanged(state);
+      RN.AppState.currentState = state; // React Native updates it before its listeners hear the change.
       appState.handle.emit('change', state);
     },
     setMicPermission: status => {
