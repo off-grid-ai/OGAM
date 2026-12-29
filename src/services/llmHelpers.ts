@@ -346,7 +346,7 @@ export function describeGpuFallback(info: { requestedGpuLayers: number; activeGp
   if (info.wrongChip) return `The ${chipName(info.wrongChip)} answers wrongly with this model, so it runs on the CPU. To try again, measure in Model settings.`;
   if (info.crashedChip) {
     const chip = chipName(info.crashedChip);
-    return `The ${chip} closed the app while loading this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
+    return `The ${chip} crashed with this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
   }
   if (info.engineMovedToCpu) return engineFallbackSentence(info.engineReason) || "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed

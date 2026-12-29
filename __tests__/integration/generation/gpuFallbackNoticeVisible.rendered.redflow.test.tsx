@@ -87,7 +87,7 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     await h.send('hello', { text: 'Hi there.' });
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
     expect(chatLoads().map((p: { n_gpu_layers?: number }) => p.n_gpu_layers)).toEqual([0]);
-    expect(h.view!.queryByText(/The GPU closed the app while loading this model, so it runs on the CPU/)).not.toBeNull();
+    expect(h.view!.queryByText(/The GPU crashed with this model, so it runs on the CPU/)).not.toBeNull();
 
     await selectBackendViaUI(h, 'opencl');
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
