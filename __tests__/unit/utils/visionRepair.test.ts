@@ -56,6 +56,10 @@ describe('visionRepair', () => {
       expect(needsVisionRepair({ name, fileName: 'model.gguf' })).toBe(repair);
     });
 
+    it('never asks a LiteRT model for a vision file: it carries its own', () => {
+      expect(needsVisionRepair({ name: 'Gemma Vision', fileName: 'gemma.litertlm', isVisionModel: true, engine: 'litert' })).toBe(false);
+    });
+
     it('detects vision model by fileName containing "vl" when name is generic', () => {
       // Exercises the file.includes('vl') branch in looksLikeVisionByName
       expect(needsVisionRepair({ name: 'Generic Model', fileName: 'qwen2.5-vl-3b-Q4.gguf' })).toBe(true);
