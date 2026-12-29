@@ -42,4 +42,20 @@ describe('chat mic tap-to-record', () => {
       );
     });
   }, 30000);
+
+  it('a second tap on Send, now on the mic that took its place, records nothing', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', whisper: true });
+    await h.setupWhisperModel('tiny.en');
+    h.render();
+    await h.settle(3000); // no reply has just ended, so only Send's own grace can stop the tap
+    const input = await h.rtl.waitFor(() => h.view!.getByTestId('chat-input'));
+    h.rtl.fireEvent.changeText(input, 'hello');
+    h.rtl.fireEvent.press(h.view!.getByTestId('send-button'));
+    expect(h.view!.queryByTestId('send-button')).toBeNull();
+
+    await h.tapMicOnce({ atOnce: true });
+    await h.settle(300);
+    expect(h.boundary.whisper!.realtimeActive()).toBe(false);
+    expect(h.view!.queryByText('Tap mic to stop')).toBeNull();
+  }, 30000);
 });

@@ -798,10 +798,10 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       rtl.fireEvent(btn, 'responderGrant', evt);
     },
 
-    /** One short tap: start recording and lock it until the next tap. */
-    async tapMicOnce() {
+    /** One short tap: start recording and lock it until the next tap. `atOnce` taps with no pause first. */
+    async tapMicOnce({ atOnce = false } = {}) {
       const view = this.view!;
-      await this.settle(require('../../src/components/ChatInput/useStopTapGuard').STOP_TAP_GRACE_MS); // past the late-Stop grace
+      if (!atOnce) await this.settle(require('../../src/components/ChatInput/useStopTapGuard').STOP_TAP_GRACE_MS); // past the late-Stop grace
       const btn = await rtl.waitFor(() =>
         view.getByTestId('voice-record-button'),
       );
