@@ -40,13 +40,15 @@ export interface CapabilityInputs {
    *  first send). Without it the Tools/Thinking affordances were hidden for a just-selected
    *  Gemma 4 until the first send loaded it (device 2026-07-13). Loaded live caps win. */
   llamaPredicted?: PredictedGgufCapabilities;
+  /** The same for a LiteRT model: its Tools and Thinking options were hidden until the first send too. */
+  liteRTPredicted?: PredictedGgufCapabilities;
 }
 
 /**
  * THE single source for "what can the active text model do" — the exact rule previously
  * re-derived in useChatModelStateSync / useChatModelActions / useChatGenerationActions et al.
  * Precedence: remote (declared caps) → LiteRT (vision/audio from the model FLAG, no load needed;
- * tools/thinking only once the engine is loaded) → llama (all from the loaded engine) → none.
+ * tools/thinking predicted by family until the engine is loaded) → llama (all from the loaded engine) → none.
  * Pure and zero-IO so callers keep their own reactive inputs; adding an engine is a branch here (OCP).
  */
 export function deriveEngineCapabilities(i: CapabilityInputs): EngineCapabilities {
@@ -62,8 +64,8 @@ export function deriveEngineCapabilities(i: CapabilityInputs): EngineCapabilitie
     return {
       vision: !!i.liteRTVision, // from the model flag — shown before load (matches state-sync)
       audio: !!i.liteRTAudio,
-      tools: i.liteRTLoaded, // native tool calling, but only once the engine is resident
-      thinking: i.liteRTLoaded,
+      tools: i.liteRTLoaded || !!i.liteRTPredicted?.tools, // native tool calling once the engine is resident
+      thinking: i.liteRTLoaded || !!i.liteRTPredicted?.thinking,
     };
   }
   // llama (and any future engine): the LOADED engine's template-derived capabilities are
@@ -239,6 +241,7 @@ export function activeTextCapabilities(i: {
       thinking: llmService.supportsThinking(),
     },
     llamaPredicted: i.model?.engine === 'llama' ? predictGgufCapabilities(i.model) : undefined,
+    liteRTPredicted: litert ? predictGgufCapabilities(litert) : undefined,
   });
 }
 

@@ -1199,7 +1199,7 @@ describe('BackgroundDownloadService', () => {
         });
       }
 
-      await expect(promise).rejects.toThrow('Download failed');
+      await expect(promise).rejects.toThrow('The download stopped before it finished. Try again.');
     });
   });
 

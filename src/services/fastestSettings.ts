@@ -31,6 +31,7 @@ import { canTryChipsApart, tryChipApart } from './chipProbe';
 import { acceleratorDied } from './acceleratorCrashes';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
+import { isLiteRTAvailable } from './engines';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
 import { savePlacements, type ModalityPlacement } from './modalityBackends';
 import { getCuratedLiteRTEntry } from './curatedLiteRTRegistry';
@@ -310,12 +311,12 @@ const legLine = (label: string, leg: { tokensPerSecond: number | null; firstWord
 };
 
 /**
- * On Android, a GGUF whose same base model is also downloaded as a portable LiteRT build: llama.cpp on the chip
+ * A GGUF whose same base model is also downloaded as a portable LiteRT build: llama.cpp on the chip
  * it was benched fastest on against LiteRT on the GPU, timed the same way, both asked the shared question. LiteRT
  * wins only when it ran on the GPU, answered right and wrote faster. Null when there is no such twin.
  */
 async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBackend, signal?: AbortSignal): Promise<LiteRtGpuVerdict | null> {
-  if (Platform.OS !== 'android') return null;
+  if (!isLiteRTAvailable()) return null;
   const keyOf = (file: DownloadedModel) => {
     const name = getCuratedLiteRTEntry(file.fileName)?.displayName;
     return name ? liteRtBaseKey(name) : '';

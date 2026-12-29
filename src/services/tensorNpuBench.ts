@@ -76,6 +76,9 @@ async function timedReply(prompt: string): Promise<{ text: string; tokensPerSeco
 /** Load a LiteRT file on one backend, time a reply, ask the question, unload. No speed on any failure. */
 export async function benchLiteRT(model: DownloadedModel, backend: TensorBenchBackend, signal?: AbortSignal): Promise<TensorBenchResult> {
   const failed: TensorBenchResult = { backend, tokensPerSecond: null, ranOn: null, fileName: model.fileName };
+  // Cancel ends the reply being written, not only the ones after it.
+  const stop = () => { liteRTService.stopGeneration(); };
+  signal?.addEventListener('abort', stop);
   try {
     await liteRTService.loadModel(model.filePath, backend, { maxNumTokens: backend === 'npu' ? 4096 : 2048 });
     const ranOn = liteRTService.getActiveBackend();
@@ -102,6 +105,7 @@ export async function benchLiteRT(model: DownloadedModel, backend: TensorBenchBa
     logger.warn(`[SPEED] litert ${backend} benchmark failed:`, error);
     return failed;
   } finally {
+    signal?.removeEventListener('abort', stop);
     liteRTService.invalidateConversation();
     await liteRTService.unloadModel().catch(() => {});
   }

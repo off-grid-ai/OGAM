@@ -52,7 +52,7 @@ ${changed}"
 CHANGED_FILES=$(collect_changed_files)
 
 PUSHED_JS=$(printf '%s\n' "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx)$' || true)
-PUSHED_SWIFT=$(printf '%s\n' "$CHANGED_FILES" | grep '\.swift$' | grep -v 'Pods/' | grep -v 'build/' || true)
+PUSHED_SWIFT=$(printf '%s\n' "$CHANGED_FILES" | grep '\.swift$' | grep -v 'Pods/' | grep -v 'ios/LiteRTLM/' | grep -v 'build/' || true)
 PUSHED_KOTLIN=$(printf '%s\n' "$CHANGED_FILES" | grep -E '\.(kt|kts)$' || true)
 
 # Native BUILD gate — moved OUT of CI (the hosted android-build runner hung for 3+ hours on the

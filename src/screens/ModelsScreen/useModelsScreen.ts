@@ -165,7 +165,7 @@ export function useModelsScreen() {
 
       const validationError = validateImportFiles(resolvedFiles);
       if (validationError === 'litert_unsupported') {
-        setAlertState(showAlert('Not Supported', 'LiteRT models are only supported on Android.'));
+        setAlertState(showAlert('Not Supported', 'This version of the app cannot run LiteRT models.'));
         return;
       }
       if (validationError === 'invalid_format') {

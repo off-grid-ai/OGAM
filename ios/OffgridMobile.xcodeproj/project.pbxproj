@@ -18,11 +18,18 @@
 		0A7B3D062F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf in Resources */ = {isa = PBXBuildFile; fileRef = 0A7B3D052F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf */; };
 		0A7B3D072F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */; };
 		0A7B3D092F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */; };
+		CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */; };
 		0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */; };
 		0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */; };
 		0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */; };
 		0ADE3D0D2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */; };
 		0ADE3D152F3A0B1200CC5FA1 /* ProblemReportModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */; };
+		17E4B1A12F3A0B1200CC5FA1 /* LiteRTModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 17E4B0A12F3A0B1200CC5FA1 /* LiteRTModule.m */; };
+		17E4B1A22F3A0B1200CC5FA1 /* LiteRTModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E4B0A22F3A0B1200CC5FA1 /* LiteRTModule.swift */; };
+		17E4B1A32F3A0B1200CC5FA1 /* LiteRTChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E4B0A32F3A0B1200CC5FA1 /* LiteRTChat.swift */; };
+		CACEB1A32F3A0B1200CC5FA1 /* LiteRTCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACEB0A32F3A0B1200CC5FA1 /* LiteRTCache.swift */; };
+		17E4B1A42F3A0B1200CC5FA1 /* LiteRTTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E4B0A42F3A0B1200CC5FA1 /* LiteRTTools.swift */; };
+		17E4B2A32F3A0B1200CC5FA1 /* LiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = 17E4B2A22F3A0B1200CC5FA1 /* LiteRTLM */; };
 		0ADE3D1C2F3A0B1200CC5FA1 /* SystemSpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */; };
 		0ADE3D1D2F3A0B1200CC5FA1 /* SystemSpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */; };
 		0C1A00012F44000100C11A00 /* SyncClipboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0C1A00032F44000100C11A00 /* SyncClipboardModule.m */; };
@@ -158,11 +165,17 @@
 		0A7B3D052F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "all-MiniLM-L6-v2-Q8_0.gguf"; sourceTree = "<group>"; };
 		0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddingModelBundleTests.swift; sourceTree = "<group>"; };
 		0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManagerModuleTests.swift; sourceTree = "<group>"; };
+		CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTCacheTests.swift; sourceTree = "<group>"; };
 		0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DeviceMemoryModule.m; sourceTree = "<group>"; };
 		0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMemoryModule.swift; sourceTree = "<group>"; };
 		0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HardwareKeyboardModule.m; sourceTree = "<group>"; };
 		0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeyboardModule.swift; sourceTree = "<group>"; };
 		0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ProblemReportModule.m; sourceTree = "<group>"; };
+		17E4B0A12F3A0B1200CC5FA1 /* LiteRTModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LiteRTModule.m; sourceTree = "<group>"; };
+		17E4B0A22F3A0B1200CC5FA1 /* LiteRTModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTModule.swift; sourceTree = "<group>"; };
+		17E4B0A32F3A0B1200CC5FA1 /* LiteRTChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTChat.swift; sourceTree = "<group>"; };
+		CACEB0A32F3A0B1200CC5FA1 /* LiteRTCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTCache.swift; sourceTree = "<group>"; };
+		17E4B0A42F3A0B1200CC5FA1 /* LiteRTTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTTools.swift; sourceTree = "<group>"; };
 		0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SystemSpeechModule.m; sourceTree = "<group>"; };
 		0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSpeechModule.swift; sourceTree = "<group>"; };
 		0C1A00032F44000100C11A00 /* SyncClipboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SyncClipboardModule.m; sourceTree = "<group>"; };
@@ -238,6 +251,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				17E4B2A32F3A0B1200CC5FA1 /* LiteRTLM in Frameworks */,
 				04B9D63D2F38E6C400F1A435 /* StableDiffusion in Frameworks */,
 				A084C602C3B4A415DC74D43F /* libPods-OffgridMobile.a in Frameworks */,
 			);
@@ -293,6 +307,11 @@
 				0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */,
 				0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */,
 				0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */,
+				17E4B0A12F3A0B1200CC5FA1 /* LiteRTModule.m */,
+				17E4B0A22F3A0B1200CC5FA1 /* LiteRTModule.swift */,
+				17E4B0A32F3A0B1200CC5FA1 /* LiteRTChat.swift */,
+				CACEB0A32F3A0B1200CC5FA1 /* LiteRTCache.swift */,
+				17E4B0A42F3A0B1200CC5FA1 /* LiteRTTools.swift */,
 				0ADE3D1A2F3A0B1200CC5FA1 /* SystemSpeechModule.m */,
 				0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */,
 				0ADE3D1B2F3A0B1200CC5FA1 /* SystemSpeechModule.swift */,
@@ -426,6 +445,7 @@
 				AABB000200000000000002AA /* OffgridMobileTests.swift */,
 				0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */,
 				0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */,
+				CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */,
 			);
 			path = OffgridMobileTests;
 			sourceTree = "<group>";
@@ -605,6 +625,7 @@
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			packageReferences = (
 				04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */,
+				17E4B2A12F3A0B1200CC5FA1 /* XCLocalSwiftPackageReference "LiteRTLM" */,
 				5A2D31A5F39807ED7DE5F74D /* XCRemoteSwiftPackageReference "swift-sodium" */,
 			);
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -783,6 +804,11 @@
 				0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */,
 				0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */,
 				0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */,
+				17E4B1A12F3A0B1200CC5FA1 /* LiteRTModule.m in Sources */,
+				17E4B1A22F3A0B1200CC5FA1 /* LiteRTModule.swift in Sources */,
+				17E4B1A32F3A0B1200CC5FA1 /* LiteRTChat.swift in Sources */,
+				CACEB1A32F3A0B1200CC5FA1 /* LiteRTCache.swift in Sources */,
+				17E4B1A42F3A0B1200CC5FA1 /* LiteRTTools.swift in Sources */,
 				0ADE3D1C2F3A0B1200CC5FA1 /* SystemSpeechModule.m in Sources */,
 				0ADE3D0D2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift in Sources */,
 				0ADE3D1D2F3A0B1200CC5FA1 /* SystemSpeechModule.swift in Sources */,
@@ -827,6 +853,7 @@
 				AABB000100000000000001AA /* OffgridMobileTests.swift in Sources */,
 				0A7B3D072F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift in Sources */,
 				0A7B3D092F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift in Sources */,
+				CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1329,6 +1356,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		17E4B2A12F3A0B1200CC5FA1 /* XCLocalSwiftPackageReference "LiteRTLM" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LiteRTLM;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -1358,6 +1392,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5A2D31A5F39807ED7DE5F74D /* XCRemoteSwiftPackageReference "swift-sodium" */;
 			productName = Sodium;
+		};
+		17E4B2A22F3A0B1200CC5FA1 /* LiteRTLM */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 17E4B2A12F3A0B1200CC5FA1 /* XCLocalSwiftPackageReference "LiteRTLM" */;
+			productName = LiteRTLM;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

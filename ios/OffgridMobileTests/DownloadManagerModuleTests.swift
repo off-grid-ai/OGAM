@@ -495,6 +495,87 @@ final class DownloadManagerModuleTests: XCTestCase {
       XCTAssertEqual(self.module.downloads["200"]?.status, "running")
     }
   }
+
+  // MARK: - Task numbers start again after a relaunch
+
+  private func entry(_ id: String, status: String, total: Int64 = 10, startedAt: Double = 0, key: Int? = nil) -> DownloadManagerModule.DownloadInfo {
+    DownloadManagerModule.DownloadInfo(
+      downloadId: id, fileName: "m.litertlm", modelId: "x/m", totalBytes: total, bytesDownloaded: 5,
+      status: status, startedAt: startedAt, modelKey: nil, modelType: "text", combinedTotalBytes: total,
+      metadataJson: nil, task: nil, taskIdentifier: key, localUri: nil,
+      fileTasks: [:], multiFileDestDir: nil, isMultiFile: false)
+  }
+
+  func testCancellingAnOldDownloadLeavesTheNewOneItsTask() {
+    module.queue.sync(flags: .barrier) {
+      self.module.downloads["31"] = self.entry("31", status: "failed", key: 1)
+      self.module.downloads["32"] = self.entry("32", status: "running", key: 1)
+      self.module.taskToDownloadId = [1: "32"]
+    }
+    let cancelled = expectation(description: "cancelled")
+    module.cancelDownload("31", resolver: { _ in cancelled.fulfill() }, rejecter: { _, _, _ in XCTFail("not cancelled") })
+    wait(for: [cancelled], timeout: 2)
+    module.queue.sync {
+      XCTAssertNil(self.module.downloads["31"])
+      XCTAssertEqual(self.module.taskToDownloadId[1], "32")
+      XCTAssertFalse(self.module.retiredTaskKeys.contains(1))
+    }
+  }
+
+  // MARK: - Files the last run left behind
+
+  func testAWholeFileFromTheLastRunIsSavedAndTheRestRemoved() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data(count: 1234).write(to: dir.appendingPathComponent("dl_task_40_a.tmp"))
+    try Data(count: 99).write(to: dir.appendingPathComponent("dl_task_2_b.tmp"))
+    try Data(count: 50).write(to: dir.appendingPathComponent("CFNetworkDownload_x.tmp"))
+    try Data(count: 7).write(to: dir.appendingPathComponent("download_9_other.gguf"))
+    let files = DownloadManagerModule.leftoverFiles(staging: dir.path, temporary: dir.path)
+    XCTAssertEqual(files.count, 3)
+    module.queue.sync(flags: .barrier) {
+      self.module.downloads = ["40": self.entry("40", status: "failed", total: 1234)]
+      self.module.settleLeftovers(files, sessionsIdle: true)
+      XCTAssertEqual(self.module.downloads["40"]?.status, "completed")
+      XCTAssertEqual(self.module.downloads["40"]?.localUri, dir.appendingPathComponent("download_40_m.litertlm").path)
+    }
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["download_40_m.litertlm", "download_9_other.gguf"])
+  }
+
+  func testAFileOfTheSameSizeIsNeverGivenToAnotherDownload() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // From a cancelled download, from one that has no id, and one that came up short.
+    for (owner, bytes) in [("2", 64), (nil, 64), ("1", 63)] as [(String?, Int)] {
+      try Data(count: bytes).write(to: dir.appendingPathComponent(DownloadManagerModule.stagedName(for: owner)))
+    }
+    module.queue.sync(flags: .barrier) {
+      self.module.downloads = ["1": self.entry("1", status: "failed", total: 64)]
+      self.module.settleLeftovers(DownloadManagerModule.leftoverFiles(staging: dir.path, temporary: dir.path), sessionsIdle: true)
+      XCTAssertEqual(self.module.downloads["1"]?.status, "failed")
+    }
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
+  }
+
+  /// Closed again before the restart: the next launch still knows why the download stopped.
+  func testADownloadTheClosingStoppedStaysOneAfterASecondClose() throws {
+    let saved: [String: Any] = [
+      "downloadId": "77", "fileName": "m.gguf", "modelId": "x/m", "totalBytes": 10, "bytesDownloaded": 5,
+      "status": "running", "startedAt": 1, "modelType": "text", "isMultiFile": false, "fileTasks": [Any]()
+    ]
+    UserDefaults.standard.set(
+      try JSONSerialization.data(withJSONObject: [saved]), forKey: "ai.offgridmobile.downloadmanager.state.v1")
+    for _ in 0..<2 {
+      module = DownloadManagerModule()
+      waitForRestore(module)
+      module.queue.sync {
+        XCTAssertEqual(self.module.downloads["77"]?.status, "failed")
+        XCTAssertTrue(self.module.closedWithApp.contains("77"))
+      }
+    }
+  }
 }
 
 // MARK: - AppDelegate Background URL Session Tests

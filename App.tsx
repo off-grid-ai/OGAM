@@ -40,6 +40,7 @@ import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension'
 import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
 import { continueSttDownloads } from './src/services/sttDownloadRecovery';
+import { continueInterruptedDownloads } from './src/services/interruptedDownloads';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
 import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
@@ -314,6 +315,7 @@ function App() {
       // becomes the SINGLE owner only once the Download Manager consumes the service
       // and the old recovery paths are folded into the providers.
       registerCoreDownloadProviders();
+      continueInterruptedDownloads();
 
       // Re-surface QUEUED downloads that never started before an app kill. A queued item (waiting for
       // one of the 3 concurrency slots) has no native row, so hydrateDownloadStore can't recover it —

@@ -1,6 +1,7 @@
 import { DownloadedModel, ModelFile } from '../types';
 import type { MobileLiteRTCatalogEntry } from '@offgrid/models';
-import { fileExceedsBudget } from './memoryBudget';
+import { Platform } from 'react-native';
+import { fileExceedsBudget, textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, useWithRemoteCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 
 // Synthetic parent id for the curated LiteRT models. Used both as the model id
@@ -166,7 +167,8 @@ export function curatedLiteRTDownloadWarning(
 ): { title: string; message: string } | null {
   const entry = getCuratedLiteRTEntry(fileName);
   if (!entry?.confirmDownload) return null;
-  if (!fileExceedsBudget(sizeBytes, ramGB)) return null;
+  // An iPhone keeps LiteRT weights in the mapped file, like a GGUF.
+  if (!fileExceedsBudget(sizeBytes, ramGB, Platform.OS === 'ios' ? textModelBudget(ramGB) : undefined)) return null;
   return entry.confirmDownload;
 }
 

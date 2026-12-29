@@ -15,6 +15,7 @@ import {
   ModelType,
   MemoryCheckResult,
   MemoryCheckSeverity,
+  liteRTIPhoneMemoryMB,
   textOverheadMultiplier,
   IMAGE_MODEL_OVERHEAD_MULTIPLIER,
 } from './types';
@@ -45,6 +46,7 @@ const getMemoryWarningThresholdGB = async (): Promise<number> => {
 // ---------------------------------------------------------------------------
 
 export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise<number> {
+  if (model.engine === 'litert' && Platform.OS === 'ios') return liteRTIPhoneMemoryMB(model.fileSize);
   const settings = useAppStore.getState().settings;
   const fallback = hardwareService.estimateModelRam(
     model, textOverheadMultiplier(settings.inferenceBackend),

@@ -1,0 +1,133 @@
+[
+  {
+    "id": "e4b-page",
+    "name": "Gemma 4 E4B sizes",
+    "group": "iPhone",
+    "what": "The model page lists the faster iPhone version first.",
+    "file": "screens/v/e4b-page-2.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "First version",
+        "at": "2026-12-29T17:31:00Z",
+        "file": "screens/v/e4b-page-1.jpg",
+        "what": "The LiteRT row had no reason to pick it, and \"Smaller\" was a bigger download than it."
+      },
+      {
+        "v": 2,
+        "label": "Faster, and a shorter list",
+        "at": "2026-12-29T19:13:00Z",
+        "file": "screens/v/e4b-page-2.jpg",
+        "what": "The row says Faster. The \"Smaller\" size is still under All files."
+      }
+    ]
+  },
+  {
+    "id": "e4b-first",
+    "name": "Gemma 4 E4B, first message",
+    "group": "iPhone",
+    "what": "What you see after sending your first message.",
+    "file": "screens/v/e4b-first-2.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Refused to load",
+        "at": "2026-12-29T18:35:00Z",
+        "file": "screens/v/e4b-first-1.jpg",
+        "what": "The app asked for 7.5 GB and refused to load the model."
+      },
+      {
+        "v": 2,
+        "label": "It answers",
+        "at": "2026-12-29T18:53:00Z",
+        "file": "screens/v/e4b-first-2.jpg",
+        "what": "The model loads and the first word comes in about a second."
+      }
+    ]
+  },
+  {
+    "id": "e4b-leave",
+    "name": "Leaving the app mid-reply",
+    "group": "iPhone",
+    "what": "What is in the chat when you come back.",
+    "file": "screens/v/e4b-leave-2.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Nonsense text",
+        "at": "2026-12-29T18:56:00Z",
+        "file": "screens/v/e4b-leave-1.jpg",
+        "what": "The model kept writing without the graphics chip and filled the chat with nonsense."
+      },
+      {
+        "v": 2,
+        "label": "Stops cleanly",
+        "at": "2026-12-29T19:01:00Z",
+        "file": "screens/v/e4b-leave-2.jpg",
+        "what": "The reply stops where you left, with a note to retry."
+      }
+    ]
+  },
+  {
+    "id": "desk-69",
+    "name": "Chat at UI Size 69%",
+    "group": "Desktop",
+    "what": "Zoomed out on a 1912 px window.",
+    "file": "screens/v/after-size69-1912.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Floating in the middle",
+        "at": "2026-12-29T16:25:00Z",
+        "file": "screens/v/before-size69-1912.jpg",
+        "what": "The page stopped growing and drifted away from the left rail."
+      },
+      {
+        "v": 2,
+        "label": "Fills the window",
+        "at": "2026-12-29T18:03:00Z",
+        "file": "screens/v/after-size69-1912.jpg",
+        "what": "The page stays attached to the rail at every size."
+      }
+    ]
+  },
+  {
+    "id": "desk-2880",
+    "name": "Chat on a wide window",
+    "group": "Desktop",
+    "what": "A 2880 px window at normal size.",
+    "file": "screens/v/after-w2880.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Floating in the middle",
+        "at": "2026-12-29T16:25:00Z",
+        "file": "screens/v/before-w2880.jpg",
+        "what": "The same gap showed on a wide window."
+      },
+      {
+        "v": 2,
+        "label": "Fills the window",
+        "at": "2026-12-29T18:03:00Z",
+        "file": "screens/v/after-w2880.jpg",
+        "what": "No gap between the rail and the page."
+      }
+    ]
+  },
+  {
+    "id": "desk-popup",
+    "name": "Setup popup and Send",
+    "group": "Desktop",
+    "what": "The setup popup while you write a long message.",
+    "file": "screens/v/after-100-tall-message.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Clear of Send",
+        "at": "2026-12-29T18:03:00Z",
+        "file": "screens/v/after-100-tall-message.jpg",
+        "what": "The popup sits above the message box and moves up as it grows."
+      }
+    ]
+  }
+]

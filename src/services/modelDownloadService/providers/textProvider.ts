@@ -14,6 +14,7 @@ import { Platform } from 'react-native';
 import { modelManager } from '../../modelManager';
 import { backgroundDownloadService } from '../../backgroundDownloadService';
 import { huggingFaceService } from '../../huggingface';
+import { buildCuratedLiteRTUrl, getCuratedLiteRTEntry, LITERT_PARENT_ID } from '../../curatedLiteRTRegistry';
 import { hardwareService } from '../../hardware';
 import { useAppStore } from '../../../stores';
 import { useDownloadStore, isActiveStatus, DownloadEntry } from '../../../stores/downloadStore';
@@ -54,15 +55,25 @@ function weightsFrom(meta: Record<string, any> | null, savedSize: number): Pick<
   return parts?.length ? { parts, size: parts.reduce((total, part) => total + part.size, 0) } : { size: savedSize };
 }
 
+/** Where a restarted download gets its file. The LiteRT builds share one parent id that is no Hugging Face repo,
+ *  so theirs comes from the list: built from the id, every retry on an iPhone failed (2026-12-29). */
+function weightsUrl(entry: DownloadEntry): string {
+  const curated = entry.modelId === LITERT_PARENT_ID ? getCuratedLiteRTEntry(entry.fileName) : undefined;
+  return curated ? buildCuratedLiteRTUrl(curated) : huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName);
+}
+
 async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
-  const mmProjFile = entry.mmProjFileName && entry.mmProjFileSize && meta?.mmProjDownloadUrl
-    ? { name: entry.mmProjFileName, size: entry.mmProjFileSize, downloadUrl: meta.mmProjDownloadUrl }
+  // After a relaunch the row has these only in the details saved with the download.
+  const mmProjName = entry.mmProjFileName ?? meta?.mmProjFileName;
+  const mmProjSize = entry.mmProjFileSize ?? meta?.mmProjFileSize;
+  const mmProjFile = mmProjName && mmProjSize && meta?.mmProjDownloadUrl
+    ? { name: mmProjName, size: mmProjSize, downloadUrl: meta.mmProjDownloadUrl }
     : undefined;
   const file = {
     name: entry.fileName, quantization: entry.quantization,
-    downloadUrl: huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName),
+    downloadUrl: weightsUrl(entry),
     ...(mmProjFile ? { mmProjFile } : {}),
     ...weightsFrom(meta, entry.totalBytes),
   };
@@ -71,7 +82,17 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   // stuck behind the 3-download cap looked like retry did nothing). No-op if the store entry lost its
   // downloadId; the re-issue below still restores it.
   if (entry.downloadId) useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
-  const info = await modelManager.downloadModelBackground(entry.modelId, file);
+  let info;
+  try {
+    info = await modelManager.downloadModelBackground(entry.modelId, file);
+  } catch (error) {
+    // Refused before it began (no space): the row says so instead of waiting for a start that never comes.
+    const row = useDownloadStore.getState().downloads[entry.modelKey];
+    if (row?.downloadId === entry.downloadId && row.status === 'pending' && !(error as { cancelled?: boolean }).cancelled) {
+      useDownloadStore.getState().setStatus(entry.downloadId, 'failed', failureDetails(error as Error));
+    }
+    throw error;
+  }
   reattach(info.downloadId, chooseOnArrival);
 }
 

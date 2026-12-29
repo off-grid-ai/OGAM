@@ -16,6 +16,8 @@
  * on load) rather than promising a capability we cannot honor.
  */
 
+import type { DownloadedModel } from '../types';
+
 /** Model families whose GGUF chat templates emit native reasoning (thinking). */
 export const GGUF_THINKING_NAME_PATTERNS: readonly string[] = [
   'gemma-4', 'gemma4', 'qwen3', 'deepseek-r1', 'smollm3', 'gpt-oss', 'magistral', 'minicpm5',
@@ -46,4 +48,11 @@ export function predictGgufCapabilities(
     thinking: GGUF_THINKING_NAME_PATTERNS.some((p) => hay.includes(p)),
     vision: !!model.mmProjPath,
   };
+}
+
+/** The same prediction for a downloaded model on either engine. A LiteRT build carries its picture
+ *  reader inside the one file, so its own flag says whether it sees; tools and thinking go by family. */
+export function predictModelCapabilities(model: DownloadedModel): PredictedGgufCapabilities {
+  const predicted = predictGgufCapabilities(model);
+  return model.engine === 'litert' ? { ...predicted, vision: model.liteRTVision } : predicted;
 }

@@ -1,5 +1,5 @@
 /**
- * LiteRTService — JS bridge to the native LiteRTModule (Android).
+ * LiteRTService — JS bridge to the native LiteRTModule (LiteRTModule.kt on Android, LiteRTChat.swift on iPhone).
  *
  * Architecture notes:
  * - The native Conversation object holds turn history internally.
@@ -33,6 +33,9 @@ const SUMMARY_SESSION_RESERVE_TOKENS = 260;
 
 /** The smallest context native gives a load it can afford (LiteRTModule's MIN_TOKEN_FLOOR). */
 const MIN_USABLE_CONTEXT_TOKENS = 1024;
+
+/** Past any normal answer to the warm-up's "Hi" (about 10 pieces). */
+const WARMUP_MAX_PIECES = 24;
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
 
@@ -85,6 +88,8 @@ interface LiteRTBenchmarkStats {
   decodeTokenCount: number;
   maxNumTokens?: number;
   initTimeSeconds: number;
+  /** The person left the app mid-reply, and iOS allows no GPU work off screen. */
+  endedEarly?: boolean;
 }
 
 interface LiteRTMemoryInfo {
@@ -393,8 +398,11 @@ class LiteRTService {
     try {
       await this.resetConversation('');
       await new Promise<void>((resolve) => {
+        let pieces = 0;
         this.sendMessage('Hi', {
-          onToken: () => {},
+          // The first words prime the chip. A model that never ends its reply held the person's own first
+          // message for 104 s, until its whole context was full (iPhone 17 Pro Max, 30 Dec 2026).
+          onToken: () => { if (++pieces === WARMUP_MAX_PIECES) this.stopGeneration().then(resolve, resolve); },
           onReasoning: () => {},
           onComplete: () => resolve(),
           onError: () => resolve(),
@@ -479,9 +487,11 @@ class LiteRTService {
         let nativeDecodeCount = jsDecodeTokenCount;
         // The engine's own speeds (LiteRT-LM getBenchmarkInfo), when it measured them.
         let native: Record<string, number> = {};
+        let endedEarly = false;
         if (benchmarkJson) {
           try {
             native = JSON.parse(benchmarkJson) as Record<string, number>;
+            endedEarly = 'endedEarly' in native;
             nativePrefillCount = native.prefillTokenCount ?? 0;
             nativeDecodeCount = native.decodeTokenCount ?? jsDecodeTokenCount;
           } catch { /* use JS fallback counts */ }
@@ -514,6 +524,7 @@ class LiteRTService {
           decodeTokenCount: nativeDecodeCount,
           maxNumTokens: this.configuredMaxTokens,
           initTimeSeconds: 0,
+          ...(endedEarly ? { endedEarly } : {}),
         };
 
         callbacks.onComplete(this.currentContent, this.currentReasoning, wallClockStats);
