@@ -45,7 +45,9 @@ describe.each(['ios', 'android'] as const)(
       Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
     });
 
-    it('re-issues a fresh download when the completed bytes are gone at finalize', async () => {
+    // 'processing' is how a finished picture download comes back after a relaunch (downloadHydration). It sat at
+    // 100% "processing" for good on an iPhone (2026-12-29). It must offer Retry, and Retry must download.
+    it.each(['failed', 'processing'] as const)('re-issues a fresh download when the completed bytes are gone at finalize (row %s)', async (status) => {
       const boundary = installNativeBoundary({ download: true, fs: true });
       const { Platform } = require('react-native');
       Object.defineProperty(Platform, 'OS', { value: platform, configurable: true });
@@ -68,7 +70,7 @@ describe.each(['ios', 'android'] as const)(
         fileName,
         quantization: '',
         modelType: 'image',
-        status: 'failed',
+        status,
         bytesDownloaded: total,
         totalBytes: total,
         combinedTotalBytes: total,
@@ -102,12 +104,17 @@ describe.each(['ios', 'android'] as const)(
         setAlertState: () => {},
       };
 
-      // Precondition: no native download in flight, and the row is a dead 'failed' (the screenshot state).
+      // Precondition: no native download in flight, and the row is dead (the screenshot state).
       expect(boundary.download!.active().length).toBe(0);
-      expect(useDownloadStore.getState().downloads[modelKey].status).toBe('failed');
+      expect(useDownloadStore.getState().downloads[modelKey].status).toBe(status);
 
       // ACT: the retry/resume-finalize path for an all-bytes-present image download.
       await resumeImageDownload(entry, deps);
+      if (status === 'processing') {
+        expect(boundary.download!.active().length).toBe(0); // gigabytes are not fetched again unasked
+        expect(useDownloadStore.getState().downloads[modelKey]).toMatchObject({ status: 'failed', errorCode: 'files_missing' });
+        await resumeImageDownload(useDownloadStore.getState().downloads[modelKey], deps); // the person presses Retry
+      }
 
       // Recovery: a FRESH download is now in flight (real native row) and the row is active again —
       // not stuck 'failed'. RED before the fix: no new row, status stays 'failed'.

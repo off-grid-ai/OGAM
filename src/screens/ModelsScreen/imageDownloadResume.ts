@@ -92,6 +92,12 @@ async function reDownloadFromMetadata(ctx: ResumeCtx): Promise<void> {
     });
     return;
   }
+  if (ctx.entry.status === 'processing') {
+    // Nobody pressed Retry: the app found this row after a relaunch. It counts as running, so a new start was
+    // refused and it said "processing" for good. Offer Retry; gigabytes are not fetched again unasked.
+    useDownloadStore.getState().setStatus(ctx.entry.downloadId, 'failed', { message: 'Download files missing. Please retry.', code: 'files_missing' });
+    return;
+  }
   logger.log(`[ImageDownload] resumeImageDownload zip - staged bytes gone, re-downloading ${modelId}`);
   await proceedWithDownload(imageDescriptorFromMetadata(modelId, metadata), deps);
 }
