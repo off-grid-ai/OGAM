@@ -297,6 +297,15 @@ class DownloadManagerModule: RCTEventEmitter {
     return dir
   }
 
+  /// Where a saved path is now. An update can give the app a new container, so a full path saved
+  /// before it points nowhere while the file sits in the new Documents: a finished picture model
+  /// then stayed at 100% "processing" (iPhone, 2026-12-29).
+  static func currentPath(_ saved: String) -> String {
+    guard let documents = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first,
+          let inside = saved.range(of: "/Documents/") else { return saved }
+    return (documents as NSString).appendingPathComponent(String(saved[inside.upperBound...]))
+  }
+
   // MARK: - RCTEventEmitter
 
   override init() {
@@ -592,7 +601,7 @@ class DownloadManagerModule: RCTEventEmitter {
       fileTasks[persistedTask.taskIdentifier] = FileTask(
         url: url,
         relativePath: persistedTask.relativePath,
-        destinationDir: persistedTask.destinationDir,
+        destinationDir: DownloadManagerModule.currentPath(persistedTask.destinationDir),
         task: nil,
         taskIdentifier: persistedTask.taskIdentifier,
         bytesDownloaded: persistedTask.bytesDownloaded,
@@ -614,9 +623,9 @@ class DownloadManagerModule: RCTEventEmitter {
       metadataJson: persisted.metadataJson,
       task: nil,
       taskIdentifier: persisted.taskIdentifier,
-      localUri: persisted.localUri,
+      localUri: persisted.localUri.map(DownloadManagerModule.currentPath),
       fileTasks: fileTasks,
-      multiFileDestDir: persisted.multiFileDestDir,
+      multiFileDestDir: persisted.multiFileDestDir.map(DownloadManagerModule.currentPath),
       isMultiFile: persisted.isMultiFile
     )
   }
@@ -718,11 +727,11 @@ class DownloadManagerModule: RCTEventEmitter {
       taskIdentifier: nil,
       localUri: nil,
       fileTasks: [:],
-      multiFileDestDir: desc.destinationDir,
+      multiFileDestDir: desc.destinationDir.map(DownloadManagerModule.currentPath),
       isMultiFile: desc.isMultiFile
     )
     if desc.isMultiFile {
-      guard let relativePath = desc.relativePath, let destinationDir = desc.destinationDir else { return nil }
+      guard let relativePath = desc.relativePath, let destinationDir = desc.destinationDir.map(DownloadManagerModule.currentPath) else { return nil }
       restoreMultiFileTask(downloadTask, key: key, desc: desc, relativePath: relativePath, destinationDir: destinationDir, info: &info)
     } else {
       info.task = downloadTask

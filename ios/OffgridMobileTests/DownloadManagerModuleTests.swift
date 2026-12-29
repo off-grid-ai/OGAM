@@ -299,6 +299,39 @@ final class DownloadManagerModuleTests: XCTestCase {
     waitForExpectations(timeout: 2)
   }
 
+  /// An update moves the app's container. The finished file moves with it, the saved full path does not.
+  func testAFinishedDownloadIsFoundAfterAnUpdateMovesTheApp() throws {
+    let name = "download_300_\(UUID().uuidString).zip"
+    let staged = DownloadManagerModule.completedStagingDirectory() + "/" + name
+    let target = NSTemporaryDirectory() + "moved_\(name)"
+    XCTAssertTrue(FileManager.default.createFile(atPath: staged, contents: Data(repeating: 0xAB, count: 256)))
+    defer { [staged, target].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+    let oldPath = "/var/mobile/Containers/Data/Application/\(UUID().uuidString)/Documents/.download-staging/\(name)"
+    let saved: [String: Any] = [
+      "downloadId": "300", "fileName": "picture.zip", "modelId": "image:picture", "totalBytes": 256,
+      "bytesDownloaded": 256, "status": "completed", "startedAt": 1, "modelType": "image",
+      "localUri": oldPath, "isMultiFile": false, "fileTasks": [Any](),
+    ]
+    UserDefaults.standard.set(
+      try JSONSerialization.data(withJSONObject: [saved]), forKey: "ai.offgridmobile.downloadmanager.state.v1")
+    module = DownloadManagerModule()
+    waitForRestore(module)
+
+    let moved = expectation(description: "the file is found where the app is now")
+    module.moveCompletedDownload("300", targetPath: target, resolver: { _ in
+      XCTAssertTrue(FileManager.default.fileExists(atPath: target))
+      moved.fulfill()
+    }, rejecter: { code, message, _ in
+      XCTFail("\(code ?? ""): \(message ?? "")")
+      moved.fulfill()
+    })
+    waitForExpectations(timeout: 5)
+  }
+
+  func testAPathOutsideDocumentsIsLeftAlone() {
+    XCTAssertEqual(DownloadManagerModule.currentPath("/private/tmp/model.gguf"), "/private/tmp/model.gguf")
+  }
+
   /// Verifies that moveCompletedDownload actually moves a file from source to target.
   func testMoveCompletedDownloadMovesFileToTargetPath() {
     let fileManager = FileManager.default
