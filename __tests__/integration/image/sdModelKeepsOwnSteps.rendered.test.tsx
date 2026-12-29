@@ -27,7 +27,7 @@ async function launchSliders(activeImageModelId: string, overrides?: Record<stri
   await AsyncStorage.setItem('local-llm-app-storage', JSON.stringify({
     state: {
       downloadedImageModels: [LIGHTNING, NATIVE], activeImageModelId,
-      settings: { imageSteps: 50, imageGuidanceScale: 7.5, imageWidth: 512, imageHeight: 512, ...(overrides ? { imageParameterOverrides: overrides } : {}) },
+      settings: { imageSteps: 35, imageGuidanceScale: 7.5, imageWidth: 512, imageHeight: 512, ...(overrides ? { imageParameterOverrides: overrides } : {}) },
     },
     version: 0,
   }));
@@ -51,9 +51,9 @@ it('a Lightning model starts at its own steps, and a change stays with it', asyn
   const saved = first.useAppStore.getState().settings.imageParameterOverrides;
   first.view.unmount();
 
-  // The native engine's model, after a relaunch with what was saved: still the global 50.
+  // The native engine's model, after a relaunch with what was saved: still the global 35.
   const native = await launchSliders(NATIVE.id, saved);
-  expect(stepsShown(native.view)).toBe(50);
+  expect(stepsShown(native.view)).toBe(35);
   native.view.unmount();
 
   // Back on the Lightning model: its own 6.

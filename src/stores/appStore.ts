@@ -68,7 +68,7 @@ import {
   type SwitchableFeature,
 } from '@offgrid/features';
 import { repairedTextSelection } from '../services/activeModelService/selectedTextModel';
-import { defaultImageSteps } from '../utils/imageGenAdvice';
+import { DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
 
 type OnboardingChecklist = {
   downloadedModel: boolean;
@@ -385,7 +385,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoParams: {},
   videoSeed: -1,
   videoNegative: '',
-  imageSteps: defaultImageSteps(Platform.OS),
+  imageSteps: DEFAULT_IMAGE_STEPS,
   imageGuidanceScale: 7.5,
   imageThreads: 4,
   imageWidth: 512,

@@ -1,3 +1,5 @@
+import { standardImageModelDefaults } from '@offgrid/models';
+
 /**
  * Advice for the GPU (mnn) image-generation path — the slow, quality-sensitive one used
  * when the device has no compatible NPU. Warn about settings below the minimum
@@ -22,19 +24,14 @@ export const QUALITY_STEP_FLOOR = 20;
  */
 export const SWEET_SPOT_SIZE = 256;
 
-/** Platform step counts. */
+/** The most steps the slider offers. */
 export const MAX_IMAGE_STEPS = 50;
-const IMAGE_STEP_DEFAULTS = {
-  android: MAX_IMAGE_STEPS,
-  ios: MAX_IMAGE_STEPS,
-} as const;
-
-/** One owner for the platform default. Persisted user values still take precedence. */
-export function defaultImageSteps(platform: string): number {
-  return platform === 'ios'
-    ? IMAGE_STEP_DEFAULTS.ios
-    : IMAGE_STEP_DEFAULTS.android;
-}
+/**
+ * The steps a picture on a native engine (MNN, QNN, Core ML) takes until the person picks a number: the shared
+ * default of its model family. A few-step model has its own (hasOwnImageParameters). Absolute Reality's author asks for 25 to 30 (civitai.com/models/81458). It was 50: a picture on a OnePlus 10T's CPU took 15
+ * minutes (Test Lab, 29 Dec 2026).
+ */
+export const DEFAULT_IMAGE_STEPS = standardImageModelDefaults('').defaultSteps;
 
 export function getImageGenAdvice(opts: {
   backend?: string | null;

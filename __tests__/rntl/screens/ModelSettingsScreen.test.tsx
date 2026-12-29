@@ -1050,7 +1050,7 @@ describe('ModelSettingsScreen', () => {
 
       const view = renderTab('image');
       // Verify fallback values are used
-      expect(view.getByText('50')).toBeTruthy(); // imageSteps || the platform default
+      expect(view.getByText('28')).toBeTruthy(); // imageSteps || the shared default
       expect(view.getByText('7.5')).toBeTruthy(); // imageGuidanceScale || 7.5
       openTab(view, 'text');
       expect(view.getByText('0.70')).toBeTruthy(); // temperature || 0.7

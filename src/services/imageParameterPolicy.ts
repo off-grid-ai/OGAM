@@ -1,19 +1,28 @@
-import { Platform } from 'react-native';
 import {
   effectiveImageParameter,
   resolveImageParameters,
+  standardImageModelDefaults,
   type ImageParameterStore,
 } from '@offgrid/models';
-import { defaultImageSteps, SWEET_SPOT_SIZE } from '../utils/imageGenAdvice';
+import { DEFAULT_IMAGE_STEPS, SWEET_SPOT_SIZE } from '../utils/imageGenAdvice';
 
 type ImageParameterModel = { id: string; name?: string; backend?: string };
 
+/** The model keeps its own steps and guidance: every sd.cpp model, and a few-step one on a native engine. The two
+ *  offered for the NPU, Realistic Vision Hyper and HyperSpire, are made for about 10 steps at low guidance. */
+export function hasOwnImageParameters(model: ImageParameterModel): boolean {
+  return model.backend === 'sd' || standardImageModelDefaults(model.name || model.id).fewStep;
+}
+
 /** Native legacy packs keep their fixed size limit; SD uses the shared model policy. */
-export function mobileImageParameterDefaults(model: ImageParameterModel, platform: string) {
+export function mobileImageParameterDefaults(model: ImageParameterModel) {
   const defaults = resolveImageParameters(model, undefined);
-  return model.backend === 'sd'
-    ? { steps: defaults.steps, guidanceScale: defaults.cfgScale, size: defaults.size }
-    : { steps: defaultImageSteps(platform), guidanceScale: 7.5, size: 512 };
+  return {
+    ...(hasOwnImageParameters(model)
+      ? { steps: defaults.steps, guidanceScale: defaults.cfgScale }
+      : { steps: DEFAULT_IMAGE_STEPS, guidanceScale: 7.5 }),
+    size: model.backend === 'sd' ? defaults.size : 512,
+  };
 }
 
 export function mobileImageSizeLimit(model: ImageParameterModel): number {
@@ -44,13 +53,15 @@ export function resolveMobileImageParameters(
   settings: MobileImageParameterSettings,
   request: MobileImageParameterRequest = {},
 ): { steps: number; guidanceScale: number; size: number } {
-  // sd.cpp models read their own overrides (the shared per-model store); the global settings belong
-  // to the native engines, whose packs share one step count.
-  const resolved = resolveImageParameters(model, model.backend === 'sd' ? settings.imageParameterOverrides : null);
-  if (model.backend !== 'sd') {
-    const defaults = mobileImageParameterDefaults(model, Platform.OS);
+  // A model with its own values reads the shared per-model store; the other native packs share one global set.
+  const own = hasOwnImageParameters(model);
+  const resolved = resolveImageParameters(model, own ? settings.imageParameterOverrides : null);
+  const defaults = mobileImageParameterDefaults(model);
+  if (!own) {
     resolved.steps = positiveFinite(settings.imageSteps) ?? defaults.steps;
     resolved.cfgScale = positiveFinite(settings.imageGuidanceScale) ?? defaults.guidanceScale;
+  }
+  if (model.backend !== 'sd') {
     resolved.size = positiveFinite(settings.imageWidth) ?? defaults.size;
   }
   return {
