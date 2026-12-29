@@ -40,6 +40,9 @@ export interface IntegrityResult {
   missing: string[];
 }
 
+/** Folders below the model's own that its files may sit in. */
+const MODEL_DIR_DEPTH = 4;
+
 const BASE_REQUIRED = ['pos_emb.bin', 'token_emb.bin', 'tokenizer.json'] as const;
 
 /**
@@ -117,8 +120,8 @@ export function checkImageModelFiles(files: ImageDirEntry[], backend: ImageBacke
 
 /**
  * Locate the resolved model dir (the one containing the UNet) — mirrors the native
- * LocalDreamModule.resolveModelDir: check `modelPath` itself, then one level of
- * subdirs. Returns null if no UNet marker is found anywhere.
+ * LocalDreamModule.resolveModelDir: check `modelPath` itself, then its subfolders.
+ * Returns null if no UNet marker is found anywhere.
  */
 export async function resolveImageModelDir(modelPath: string, backend: ImageBackend): Promise<string | null> {
   const marker = backend === 'mnn' ? 'unet.mnn' : 'unet.bin';
@@ -131,21 +134,21 @@ export async function resolveImageModelDir(modelPath: string, backend: ImageBack
       return await RNFS.exists(`${dir}/${marker}`);
     } catch { return false; }
   };
-  if (await hasMarker(modelPath)) return modelPath;
-  let items: ReadDirItem[];
-  try { items = await RNFS.readDir(modelPath); } catch { return null; }
-  for (const item of items) {
-    if (item.isDirectory()) {
-      if (await hasMarker(item.path)) return item.path;
-      // One more level (e.g. output_512/qnn_models_min for qnn).
-      let sub: ReadDirItem[];
-      try { sub = await RNFS.readDir(item.path); } catch { continue; }
-      for (const s of sub) {
-        if (s.isDirectory() && await hasMarker(s.path)) return s.path;
-      }
+  // As deep as the engine looks (LocalDreamModule.resolveModelDir). DreamShaper, MeinaMix, DarkSushi and
+  // SuperInvincible sit three folders down (Name/output_512/qnn_models_8gen2): one level short, every
+  // download of them was thrown away as incomplete.
+  const search = async (dir: string, below: number): Promise<string | null> => {
+    if (await hasMarker(dir)) return dir;
+    if (below === 0) return null;
+    let items: ReadDirItem[];
+    try { items = await RNFS.readDir(dir); } catch { return null; }
+    for (const item of items) {
+      const found = item.isDirectory() ? await search(item.path, below - 1) : null;
+      if (found) return found;
     }
-  }
-  return null;
+    return null;
+  };
+  return search(modelPath, MODEL_DIR_DEPTH);
 }
 
 /**
