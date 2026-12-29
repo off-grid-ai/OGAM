@@ -69,6 +69,7 @@ import { usageSnapshot } from './src/services/analytics/usageSnapshot';
 import { startEnginePacks } from './src/services/enginePacks';
 import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
+import { startAutoSpeedTest } from './src/services/autoSpeedTest';
 import { AppUpdateSheet } from './src/components/AppUpdateSheet';
 import { ChoiceSheetHost } from './src/components/ChoiceSheet';
 
@@ -465,7 +466,7 @@ function App() {
       checkOtaUpdate(__DEV__ ? null : otaClient).catch(logger.warn); // never throws
       if (generation === startupGeneration.current) {
         stopUpdates?.();
-        const stops = [startAppUpdates(), startPlayUpdates()];
+        const stops = [startAppUpdates(), startPlayUpdates(), startAutoSpeedTest()];
         stopUpdates = () => stops.forEach(stop => stop());
       }
 

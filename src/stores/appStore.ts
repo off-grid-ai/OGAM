@@ -339,6 +339,9 @@ export interface AppState extends ProAccessSlice, UiSlice {
   measuringBackend: { backend: InferenceBackend; build: string } | null;
   /** The chips the app closed on while measuring, with the app build it happened in. That build does not measure them again. */
   closedAppBackends: Partial<Record<InferenceBackend, string>>;
+  /** The person tapped a choice under Text model hardware: the app never changes it by itself. */
+  textHardwarePicked: boolean;
+  setTextHardwarePicked: () => void;
   setMeasuringBackend: (measuring: { backend: InferenceBackend; build: string } | null) => void;
   setSpeedBenchmark: (result: MeasuredChips & {
     modelId: string; fastest: InferenceBackend; closedApp: Partial<Record<InferenceBackend, string>>;
@@ -744,11 +747,13 @@ export const useAppStore = create<AppState>()(
       measuredChips: {},
       measuringBackend: null,
       closedAppBackends: {},
+      textHardwarePicked: false,
+      setTextHardwarePicked: () => set({ textHardwarePicked: true }),
       setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
       setSpeedBenchmark: ({ modelId, fastest, wrong, unmeasured, closedApp }) =>
         set(state => ({
           speedBenchmarkBackend: fastest,
-          measuredChips: { ...state.measuredChips, [modelId]: { wrong, unmeasured } },
+          measuredChips: { ...state.measuredChips, [modelId]: { wrong, unmeasured, fastest } },
           closedAppBackends: closedApp,
         })),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
@@ -819,6 +824,7 @@ function persistedAppState(state: AppState) {
     measuredChips: state.measuredChips,
     measuringBackend: state.measuringBackend,
     closedAppBackends: state.closedAppBackends,
+    textHardwarePicked: state.textHardwarePicked,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
     proDeviceAdmission: state.proDeviceAdmission,

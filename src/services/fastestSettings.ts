@@ -115,8 +115,12 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond: reply.timings?.prompt_per_second ?? null, answer: reply.text };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
-    // A load still in flight after the deadline is released when it lands.
-    if (!context) contextPromise.then(late => late.release()).catch(() => {});
+    // A load still in flight after the deadline is released when it lands. Stopped by someone who wants a
+    // model now, it is waited for: handing over the lock first would put two models in memory.
+    if (!context) {
+      const landed = contextPromise.then(late => late.release()).catch(() => {});
+      if (signal?.aborted) await withDeadline(landed, Math.max(1, deadline - Date.now())).catch(() => {});
+    }
     return failed;
   } finally {
     if (context) await context.release().catch(() => {});
@@ -147,6 +151,7 @@ async function benchmarkBackends(
   modelPath: string,
   backends: readonly MobileBackend[],
   signal?: AbortSignal,
+  onWanted?: () => void,
 ): Promise<BackendBenchResult[]> {
   await activeModelService.unloadTextModel(true);
   return modelResidencyManager.runExclusive('benchmark:backends', async () => {
@@ -160,7 +165,7 @@ async function benchmarkBackends(
       results.push(result);
     }
     return results;
-  });
+  }, onWanted);
 }
 
 export interface FastestSettingsOutcome {
@@ -311,11 +316,29 @@ async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBacke
 }
 
 /**
+ * The backends a run measures. A chip this build closed on is left out, so the run can finish; the next
+ * update tries it again. A run nobody asked for never goes back to a chip that closed the app.
+ */
+export async function backendsToMeasure(modelId: string | undefined, automatic = true): Promise<MobileBackend[]> {
+  const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(await readMobileDevice(modelId))];
+  const closed = closedAppBackendsFor(automatic);
+  return row.benchBackends.filter(id => !(id in closed));
+}
+
+function closedAppBackendsFor(automatic: boolean): Partial<Record<InferenceBackend, string>> {
+  const build = appBuildLabel();
+  return Object.fromEntries(Object.entries(useAppStore.getState().closedAppBackends).filter(([, on]) => automatic || on === build));
+}
+
+/**
  * Apply the fastest settings. When a model file is given and the device has more than one backend
  * to choose from, the backends are measured first. Writes every setting the table owns; the person
  * can change any of them afterwards, and a later run is again their own explicit choice.
+ *
+ * `automatic`: the app started this run itself (autoSpeedTest). It chooses the chip and touches nothing else,
+ * and `onWanted` is called when anything else waits for a model.
  */
-export async function applyFastestSettings(opts: { modelPath?: string; signal?: AbortSignal } = {}): Promise<FastestSettingsOutcome> {
+export async function applyFastestSettings(opts: { modelPath?: string; signal?: AbortSignal; automatic?: { onWanted: () => void } } = {}): Promise<FastestSettingsOutcome> {
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const active = downloadedModels.find(model => model.id === activeModelId);
   if (active?.engine === 'litert' && liteRtNpuSocOf(active.fileName) !== null) return applyTensorNpuFastest(active, opts.signal);
@@ -323,10 +346,8 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
   if (opts.modelPath && active && row.benchBackends.length > 1) {
-    // A chip this build closed on is left out, so the run can finish; the next update tries it again.
-    const build = appBuildLabel();
-    const closedApp = Object.fromEntries(Object.entries(useAppStore.getState().closedAppBackends).filter(([, on]) => on === build));
-    const results = await benchmarkBackends(opts.modelPath, row.benchBackends.filter(id => !(id in closedApp)), opts.signal);
+    const closedApp = closedAppBackendsFor(!!opts.automatic);
+    const results = await benchmarkBackends(opts.modelPath, await backendsToMeasure(active.id, !!opts.automatic), opts.signal, opts.automatic?.onWanted);
     if (opts.signal?.aborted) return { backend: row.defaultBackend, applied: false, placements: [] };
     benched = fastestBenchedBackend(results, row.defaultBackend);
     const { measuredChips, setSpeedBenchmark } = useAppStore.getState();
@@ -335,6 +356,12 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     const wrong = [...unanswered, ...(wrongBenchedBackends(results) as InferenceBackend[])];
     const unmeasured = (unmeasuredBenchedBackends(results) as InferenceBackend[]).filter(id => !wrong.includes(id));
     setSpeedBenchmark({ modelId: active.id, fastest: benched as InferenceBackend, wrong, unmeasured, closedApp });
+  }
+  if (opts.automatic) {
+    const backend = benched ?? row.defaultBackend;
+    useAppStore.getState().updateSettings({ inferenceBackend: backend as InferenceBackend });
+    logger.log(`[SPEED] automatic test chose ${backend}`);
+    return { backend, applied: true, placements: [] };
   }
   const plan = planMobileFastestSettings({
     device,

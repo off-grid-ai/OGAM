@@ -6,6 +6,8 @@ export interface MeasuredChips {
   wrong: InferenceBackend[];
   /** Could not be measured (would not load, stopped, or ran out of time). Can be chosen. */
   unmeasured: InferenceBackend[];
+  /** The one that finished a turn first. Missing on a model measured before 0.0.137. */
+  fastest?: InferenceBackend;
 }
 
 const NOTHING_MEASURED: MeasuredChips = { wrong: [], unmeasured: [] };

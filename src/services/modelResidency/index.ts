@@ -148,8 +148,11 @@ class ModelResidencyManager {
    * the lock; the internal `_do…` variants they call do not.
    */
   private opChain: Promise<void> = Promise.resolve();
+  /** Set while the holder of the lock gives way: called when anything else asks for it. */
+  private holderWanted: (() => void) | null = null;
 
-  async runExclusive<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  async runExclusive<T>(label: string, fn: () => Promise<T>, onWanted?: () => void): Promise<T> {
+    this.holderWanted?.();
     const prev = this.opChain;
     let release: () => void = () => {};
     this.opChain = new Promise<void>(resolve => {
@@ -157,8 +160,10 @@ class ModelResidencyManager {
     });
     await prev.catch(() => {});
     try {
+      this.holderWanted = onWanted ?? null;
       return await fn();
     } finally {
+      this.holderWanted = null;
       release();
     }
   }
