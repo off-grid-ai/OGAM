@@ -1,5 +1,6 @@
 package ai.offgridmobile.bundledmodel
 
+import android.net.ConnectivityManager
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -118,6 +119,13 @@ class BundledModelModule(reactContext: ReactApplicationContext) : ReactContextBa
         manager.removePack(name)
             .addOnSuccessListener { promise.resolve(true) }
             .addOnFailureListener { promise.resolve(false) }
+    }
+
+    /** A connection that is not counted by the byte (Wi-Fi): 1.5 GB may be fetched without asking. */
+    @ReactMethod
+    fun onFreeNetwork(promise: Promise) {
+        val connectivity = reactApplicationContext.getSystemService(ConnectivityManager::class.java)
+        promise.resolve(connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered)
     }
 
     /** Progress events start with the first JS listener and stop with the last. */
