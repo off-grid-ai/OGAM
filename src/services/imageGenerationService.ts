@@ -42,7 +42,7 @@ import { featureUsed, generationStarted, type ModelFacts } from './analytics/ana
 import { imageModelFacts, REMOTE_MODEL_FACTS } from './analytics/modelFacts';
 import { noteTurnNotGood } from '../utils/sharePrompt';
 import { loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
-import { gpuHasRoomFor } from './imageModelMemory';
+import { gpuHasRoomFor } from './mnnGpuRoom';
 
 export { isInFlight } from './imageGenerationTypes';
 export type {
