@@ -134,7 +134,8 @@ describe('a slow Off Grid AI Desktop', () => {
     await h.rtl.waitFor(() => {
       expect(h.view!.queryByTestId('generated-image')).not.toBeNull();
     }, { timeout: SLOW_MS + 10_000 });
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    // Finished, and nothing failed: the header's media icon is gone.
+    await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull());
     expect(desktop.aborted).toEqual([]);
   }, 45_000);
 });

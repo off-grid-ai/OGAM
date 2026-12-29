@@ -52,6 +52,7 @@ describe('happy — image generation shows the correct backend label (heavy entr
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android', deviceHardware: 'qcom', socModel: 'SM8635' });
     h.boundary.diffusion.module.isNpuSupported?.mockResolvedValue(true);
     await h.generateImageViaUI({ backend, hold: true });
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(says ? /GPU/ : /Starting image generation|Generating image/)).not.toBeNull(); });
     expect(h.view!.queryAllByText(/optimizing GPU/i).length > 0).toBe(says);
   });
