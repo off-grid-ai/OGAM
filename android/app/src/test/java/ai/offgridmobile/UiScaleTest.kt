@@ -24,13 +24,16 @@ import org.robolectric.shadows.ShadowDisplay
 @Config(sdk = [33], application = Application::class, qualifiers = "w360dp-h792dp-xxhdpi")
 class UiScaleTest {
   /** Reads its resources the way MainApplication does. */
-  private class ScaledContext(base: Context) : ContextWrapper(base) {
-    override fun getResources(): Resources = super.getResources().also { UiScale.applyTo(it, baseContext) }
+  private class ScaledContext(base: Context, private val defaultDpi: Int) : ContextWrapper(base) {
+    override fun getResources(): Resources = super.getResources().also { UiScale.applyTo(it, baseContext, defaultDpi) }
   }
 
-  private fun phone(fontScale: Float = 1f): Context {
-    val config = Configuration().apply { this.fontScale = fontScale }
-    return ScaledContext(RuntimeEnvironment.getApplication().createConfigurationContext(config))
+  private fun phone(fontScale: Float = 1f, densityDpi: Int = 480, defaultDpi: Int = 480): Context {
+    val config = Configuration().apply {
+      this.fontScale = fontScale
+      this.densityDpi = densityDpi
+    }
+    return ScaledContext(RuntimeEnvironment.getApplication().createConfigurationContext(config), defaultDpi)
   }
 
   @Before
@@ -53,24 +56,38 @@ class UiScaleTest {
   }
 
   @Suppress("DEPRECATION")
+  private fun textScale(phone: Context) = phone.resources.displayMetrics.scaledDensity
+
   @Test
-  fun `text is sized by the real panel, on top of the person's font size`() {
-    DisplayMetricsHolder.initDisplayMetrics(phone(fontScale = 0.9f))
-    assertEquals(3f * 0.9f * 0.8f, DisplayMetricsHolder.getScreenDisplayMetrics().scaledDensity, 0.001f)
+  fun `text is never drawn smaller than the phone asks for`() {
+    assertEquals(3f, textScale(phone()), 0.001f)
   }
 
-  @Suppress("DEPRECATION")
+  @Test
+  fun `the person's font size reaches the text`() {
+    assertEquals(3f * 1.3f, textScale(phone(fontScale = 1.3f)), 0.001f)
+    assertEquals(3f * 0.85f, textScale(phone(fontScale = 0.85f)), 0.001f)
+  }
+
+  @Test
+  fun `the person's display size reaches the text`() {
+    setPanel(480f)
+    assertEquals(4f, textScale(phone(densityDpi = 640)), 0.001f)
+    assertEquals(2.5f, textScale(phone(densityDpi = 400)), 0.001f)
+  }
+
+  @Test
+  fun `a panel finer than its density keeps its larger text, at any display size`() {
+    setPanel(528f)
+    assertEquals(3.3f, textScale(phone()), 0.001f)
+    assertEquals(4.4f, textScale(phone(densityDpi = 640)), 0.001f)
+  }
+
   @Test
   fun `reading twice does not scale text twice`() {
+    setPanel(528f)
     val phone = phone()
     phone.resources
-    assertEquals(2.4f, phone.resources.displayMetrics.scaledDensity, 0.001f)
-  }
-
-  @Suppress("DEPRECATION")
-  @Test
-  fun `a phone with an honest density keeps its text size`() {
-    setPanel(480f)
-    assertEquals(3f, phone().resources.displayMetrics.scaledDensity, 0f)
+    assertEquals(3.3f, textScale(phone), 0.001f)
   }
 }

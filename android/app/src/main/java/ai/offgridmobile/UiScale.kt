@@ -5,16 +5,17 @@ import android.content.res.Resources
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.view.Display
-import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Sizes text by the panel's real pixels per inch.
+ * Draws text at the size the phone asks for, and never smaller.
  *
- * Android only treats density as nominal. A phone set to a lower resolution, or sitting between
- * density buckets, draws text larger or smaller than its size says. We measure the panel's real
- * pixels per inch at the resolution in use and scale text by that. A phone whose density is
- * already honest is left as it is.
+ * Android's Display size and Font size are the person's own choice, so both reach the text as they
+ * are. Android only treats density as nominal, though: on a panel finer than its default density says,
+ * text comes out smaller than its size, so there it is scaled up by the difference. It is never scaled
+ * down. That made text tiny on phones whose density is above the panel's real one, and comparing with
+ * the density in use, not the default, cancelled the person's Display size.
  *
  * Density itself must stay the system's. React Native lays out and draws with the system density
  * whatever a context says, but reads the JS window size from the application context: overriding
@@ -24,26 +25,25 @@ import kotlin.math.roundToInt
 object UiScale {
   /** Applied to the application's resources, where React Native reads its text scale. Safe to repeat. */
   @Suppress("DEPRECATION")
-  fun applyTo(resources: Resources, context: Context) {
+  fun applyTo(resources: Resources, context: Context, defaultDpi: Int = DisplayMetrics.DENSITY_DEVICE_STABLE) {
     val dm = resources.displayMetrics
     val fontScale = resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
-    dm.scaledDensity = dm.density * fontScale * realToNominal(dm, context)
+    dm.scaledDensity = dm.density * fontScale * finerThanNominal(context, defaultDpi)
   }
 
-  /** The panel's real pixels per inch over the density Android reports; 1 when it cannot be read. */
-  private fun realToNominal(dm: DisplayMetrics, context: Context): Float {
+  /**
+   * How much finer the panel is than the phone's default density, both at the panel's full resolution;
+   * 1 when it is coarser or cannot be read.
+   */
+  private fun finerThanNominal(context: Context, defaultDpi: Int): Float {
     return try {
       val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
         .getDisplay(Display.DEFAULT_DISPLAY) ?: return 1f
-      val mode = display.mode
-      val physicalShort = min(mode.physicalWidth, mode.physicalHeight).toFloat()
-      // The whole display at the resolution in use: a split-screen window must not change the scale.
-      val real = DisplayMetrics()
+      val panel = DisplayMetrics()
       @Suppress("DEPRECATION")
-      display.getRealMetrics(real)
-      val shownShort = min(real.widthPixels, real.heightPixels).toFloat()
-      if (physicalShort <= 0f || shownShort <= 0f || dm.xdpi <= 0f || dm.ydpi <= 0f || dm.densityDpi <= 0) return 1f
-      ((dm.xdpi + dm.ydpi) / 2f * (shownShort / physicalShort)).roundToInt() / dm.densityDpi.toFloat()
+      display.getRealMetrics(panel)
+      if (panel.xdpi <= 0f || panel.ydpi <= 0f || defaultDpi <= 0) return 1f
+      max(1f, ((panel.xdpi + panel.ydpi) / 2f).roundToInt() / defaultDpi.toFloat())
     } catch (_: Throwable) {
       1f
     }
