@@ -144,7 +144,7 @@ it('a chip the app closed on is never tried again by itself, not even after an u
   expect(again.useAppStore.getState().closedAppBackends).toHaveProperty('opencl');
 });
 
-it('the model row says it is being tested, then which chip is fastest', async () => {
+it('the model row says it is being tested, then which chip is fastest, on a line of its own', async () => {
   const h = await phone();
   h.boundary.llama!.scriptBench({ cpu: 9, htp: 'hang', opencl: 14 });
   const React = require('react');
@@ -155,9 +155,9 @@ it('the model row says it is being tested, then which chip is fastest', async ()
     isAnyLoading: false, onSelectModel: none, onSelectRemoteModel: none, onUnloadModel: none, onAddServer: none,
   }));
   start();
-  await h.rtl.waitFor(() => expect(row.queryByText(/Finding the fastest way to run this on your phone/)).not.toBeNull(), { timeout: 8000 });
+  await h.rtl.waitFor(() => expect(row.queryByText('Finding the fastest way to run this on your phone')).not.toBeNull(), { timeout: 8000 });
   await h.rtl.waitFor(() => expect(measured(h)).toHaveLength(2), { timeout: 8000 });
   await h.rtl.act(async () => { h.boundary.llama!.releaseBench(); });
-  await h.rtl.waitFor(() => expect(row.queryByText(/Fastest: GPU/)).not.toBeNull(), { timeout: 8000 });
+  await h.rtl.waitFor(() => expect(row.queryByText('Fastest: GPU')).not.toBeNull(), { timeout: 8000 });
   expect(row.queryByText(/Finding the fastest/)).toBeNull();
 });

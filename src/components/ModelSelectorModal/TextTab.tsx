@@ -86,10 +86,10 @@ export const TextTab: React.FC<TextTabProps> = ({
   const testingId = useAutoSpeedTest(s => s.modelId);
   const measuredChips = useAppStore(s => s.measuredChips);
   /** What the phone's own speed test is doing with this model, or what it found. */
-  const speedFact = (modelId: string): string[] => {
-    if (modelId === testingId) return [msg('Finding the fastest way to run this on your phone')];
+  const speedNote = (modelId: string): string | undefined => {
+    if (modelId === testingId) return msg('Finding the fastest way to run this on your phone');
     const fastest = measuredChips[modelId]?.fastest;
-    return fastest ? [t('Fastest: {0}', deviceWord(settingDevice(fastest, false)))] : [];
+    return fastest ? t('Fastest: {0}', deviceWord(settingDevice(fastest, false))) : undefined;
   };
   const textResident = useResidentRows(true).text;
   // "Loaded" drives the Currently-Loaded + Unload section (only meaningful once a model
@@ -259,7 +259,8 @@ export const TextTab: React.FC<TextTabProps> = ({
                 capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
                 facts={[`${estimatedRamMB[model.id] != null
                   ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
-                  : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`, ...speedFact(model.id)]}
+                  : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
+                note={speedNote(model.id)}
                 isActive={row.isActive}
                 trailing={trailing}
                 disabled={row.disabled}

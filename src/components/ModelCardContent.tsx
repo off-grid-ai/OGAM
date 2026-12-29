@@ -77,6 +77,8 @@ interface DenseModelCardContentProps {
   isActive?: boolean;
   incompatibleReason?: string;
   facts?: string[];
+  /** A sentence about this model right now, on its own line so it is never cut. */
+  note?: string;
   capabilities?: ModelCardCapabilities;
   sourceBadge?: string;
   nameTestID?: string;
@@ -98,6 +100,7 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
   incompatibleReason,
   isActive: _isActive,
   facts: additionalFacts = [],
+  note,
   capabilities,
   sourceBadge,
   nameTestID,
@@ -163,6 +166,7 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
         )}
         <CapabilityBadges capabilities={capabilities} isVisionModel={isVisionModel} />
       </View>
+      {!!note && <Text style={styles.denseDescription}>{note}</Text>}
     </>
   );
 };
