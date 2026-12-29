@@ -42,6 +42,7 @@ import { featureUsed, generationStarted, type ModelFacts } from './analytics/ana
 import { imageModelFacts, REMOTE_MODEL_FACTS } from './analytics/modelFacts';
 import { noteTurnNotGood } from '../utils/sharePrompt';
 import { loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
+import { gpuHasRoomFor } from './imageModelMemory';
 
 export { isInFlight } from './imageGenerationTypes';
 export type {
@@ -94,6 +95,8 @@ class ImageGenerationService {
   private readonly listeners: Set<ImageGenerationListener> = new Set();
   /** The latest request. A deleted chat waits for its own job; only this job may publish state. */
   private job: ImageJob | null = null;
+  /** Models whose picture failed on the graphics chip since the app opened: the CPU draws them. */
+  private readonly gpuFailed = new Set<string>();
   /** Last generate request, so a failure card's Retry button can re-run it. */
   private _lastParams: GenerateImageParams | null = null;
 
@@ -357,6 +360,7 @@ class ImageGenerationService {
         : 'Starting image generation...',
     });
     const startTime = Date.now();
+    let drawn = false;
     try {
       const result = await onnxImageGeneratorService.generateImage(
         {
@@ -395,6 +399,7 @@ class ImageGenerationService {
           });
         },
       );
+      drawn = true;
       if (!this.isLive(job) || !result?.imagePath) {
         if (result?.imagePath) await this.discardStopped(result, activeImageModel.id, params.conversationId);
         return this.resetFor(job);
@@ -425,6 +430,9 @@ class ImageGenerationService {
       const errorMsg = error?.message || 'Image generation failed';
       if (errorMsg.includes('cancelled') || !this.isLive(job)) {
         this.resetFor(job);
+      } else if (opts.onGpuFailed && !drawn) {
+        logger.warn(`[ImageGenerationService] The GPU could not draw it (${errorMsg}); drawing on the CPU`);
+        return opts.onGpuFailed();
       } else {
         logger.error('[ImageGenerationService] Generation error:', error);
 
@@ -616,7 +624,12 @@ class ImageGenerationService {
     await loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     if (!this.isLive(job)) return this.resetFor(job);
 
-    return this._runGenerationAndSave(job, {
+    const asksForGpu = mnnUsesGpu(settings.imageUseOpenCL);
+    const useOpenCL = asksForGpu && (activeImageModel.backend !== 'mnn'
+      || (!this.gpuFailed.has(activeImageModel.id) && await gpuHasRoomFor(activeImageModel)));
+    if (asksForGpu && !useOpenCL) logger.log('[ImageGen] no room for the GPU, or it failed before: the CPU draws this picture');
+    if (!this.isLive(job)) return this.resetFor(job);
+    const run = {
       params,
       enhancedPrompt,
       activeImageModel,
@@ -624,7 +637,18 @@ class ImageGenerationService {
       guidanceScale,
       imageWidth,
       imageHeight,
-      useOpenCL: mnnUsesGpu(settings.imageUseOpenCL),
+    };
+    return this._runGenerationAndSave(job, {
+      ...run,
+      useOpenCL,
+      // A graphics chip that fails costs time, never the picture: a fresh engine draws it on the CPU.
+      onGpuFailed: useOpenCL && activeImageModel.backend === 'mnn' ? async () => {
+        this.gpuFailed.add(activeImageModel.id);
+        this.updateFor(job, { phase: 'loading', status: 'Preparing image generation...', progress: null, previewPath: null });
+        await activeModelService.unloadImageModel(true).catch(() => {});
+        const ready = await this._ensureImageModelLoaded(job, activeImageModelId, activeImageModel, { ...opts, desiredThreads: settings.imageThreads ?? 4 });
+        return ready ? this._runGenerationAndSave(job, { ...run, useOpenCL: false }) : null;
+      } : undefined,
     });
   }
 
