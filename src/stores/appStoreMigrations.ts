@@ -5,6 +5,9 @@
 // rather than imported, so the store owns its defaults and this module stays a pure transform of
 // whatever it is handed. It names no store type either, so nothing here imports the store back.
 
+/** The default step count up to 0.0.136, saved with everyone's settings whether they chose it or not. */
+const OLD_DEFAULT_IMAGE_STEPS = 50;
+
 /** Only the settings fields these repairs actually read. The store's own type is a superset. */
 interface PersistedSettings {
   contextLength: number;
@@ -107,6 +110,11 @@ export function migratePersistedState<TState>(
   if (measuring) {
     merged.closedAppBackends = { ...merged.closedAppBackends, [measuring.backend]: measuring.build };
     merged.measuringBackend = null;
+  }
+  // Once: a saved 50 becomes the model's own step count. A 50 picked after that stays.
+  const saved = persistedState?.settings;
+  if (saved && !saved.imageStepsMoved && saved.imageSteps === OLD_DEFAULT_IMAGE_STEPS) {
+    merged.settings.imageSteps = defaultSettings.imageSteps;
   }
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;

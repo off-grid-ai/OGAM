@@ -100,6 +100,8 @@ export type AppSettings = {
   /** Unset until the person chooses: on for a video model that needs described prompts (shared videoNeedsDescription). */
   describeVideoPrompts?: boolean;
   imageSteps: number;
+  /** Saved settings were checked for the old default of 50 steps (appStoreMigrations). */
+  imageStepsMoved: boolean;
   /** sd.cpp models keep their own steps, guidance and size, as on Off Grid Desktop (shared
    *  ImageParameterStore): one global value would give a 4-step Lightning model 50 steps. */
   imageParameterOverrides?: ImageParameterStore;
@@ -386,6 +388,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoSeed: -1,
   videoNegative: '',
   imageSteps: DEFAULT_IMAGE_STEPS,
+  imageStepsMoved: true,
   imageGuidanceScale: 7.5,
   imageThreads: 4,
   imageWidth: 512,

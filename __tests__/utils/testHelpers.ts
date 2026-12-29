@@ -62,6 +62,7 @@ export const resetStores = (): void => {
       autoDetectMethod: 'pattern',
       classifierModelId: null,
       imageSteps: 8,
+      imageStepsMoved: true,
       imageGuidanceScale: 7.5,
       imageThreads: 4,
       imageWidth: 512,

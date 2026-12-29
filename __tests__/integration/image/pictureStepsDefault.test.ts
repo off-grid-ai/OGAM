@@ -41,6 +41,15 @@ it('a new install draws with the steps the model is made for', async () => {
   expect(await stepsDrawnWith(null)).toBe(28);
 });
 
+it('an update moves the old default of 50, which nobody had to choose', async () => {
+  expect(await stepsDrawnWith({ imageSteps: 50 })).toBe(28);
+});
+
 it('an update keeps a number the person picked', async () => {
   expect(await stepsDrawnWith({ imageSteps: 35 })).toBe(35);
+});
+
+it('50 picked after the update stays, also after the app is opened again', async () => {
+  expect(await stepsDrawnWith({ imageSteps: 50 }, 50)).toBe(50);
+  expect(await stepsDrawnWith({ imageSteps: 50, imageStepsMoved: true })).toBe(50);
 });
