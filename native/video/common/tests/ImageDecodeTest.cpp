@@ -15,7 +15,14 @@ int main() {
   expect(decodePictureWhole(true, 512, 512, gibKb), false, "a phone short of RAM keeps the tiles");
   expect(decodePictureWhole(true, 512, 512, 0), false, "unreadable free RAM keeps the tiles");
   expect(decodePictureWhole(true, 768, 768, 8 * gibKb), false, "a larger picture keeps the tiles");
-  expect(decodePictureWhole(false, 512, 512, 8 * gibKb), false, "a picture on the GPU keeps the tiles");
+  expect(decodePictureWhole(false, 512, 512, 8 * gibKb), false, "a model without direct convolutions keeps the tiles");
+  struct { bool vae_conv_direct = false; } config;
+  useDirectConvolutions(config, false, true);
+  expect(config.vae_conv_direct, false, "a video model on the CPU loads as before");
+  useDirectConvolutions(config, true, false);
+  expect(config.vae_conv_direct, false, "a picture model on the GPU loads as before");
+  useDirectConvolutions(config, true, true);
+  expect(config.vae_conv_direct, true, "a picture model on the CPU loads with direct convolutions");
   if (failures) return 1;
   std::puts("ImageDecodeTest: ok");
   return 0;

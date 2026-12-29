@@ -143,6 +143,8 @@ class VideoRuntime {
   enum class ImagePlace { npu, gpu, cpu } imagePlace = ImagePlace::gpu;
   // Whether the last loadContext placed the model on the CPU (by request, by rule or as its fallback).
   bool lastLoadOnCpu = false;
+  // Whether it loaded with direct convolutions, and whether the picture model in memory did (ImageDecode.hpp).
+  bool lastLoadDirect = false, imageDirect = false;
   sample_method_t imageSampler = EULER_SAMPLE_METHOD;
   scheduler_t imageScheduler = SCHEDULER_COUNT;
   sd_ctx_t *loadContext(const VideoRequest &request, std::string &preferred, bool image = false) {
@@ -261,7 +263,7 @@ class VideoRuntime {
       }
 #ifdef __ANDROID__
       // Direct convolutions keep a picture decoded in one piece small (ImageDecode.hpp).
-      if (image && lastLoadOnCpu) config.vae_conv_direct = true;
+      useDirectConvolutions(config, image, lastLoadOnCpu);
 #endif
       sd_ctx_t *loaded = nullptr;
       // Each attempt starts with an empty error log: a failed load names what its LAST attempt hit.
@@ -283,11 +285,13 @@ class VideoRuntime {
       if (!loaded && !cancelled.load()) {
         config.backend = "cpu";
         lastLoadOnCpu = true;
+        useDirectConvolutions(config, image, lastLoadOnCpu);
         engineErrors.clear(); loaded = new_sd_ctx(&config);
       }
 #else
       engineErrors.clear(); loaded = new_sd_ctx(&config);
 #endif
+      lastLoadDirect = config.vae_conv_direct;
       return loaded;
   }
 public:
@@ -329,6 +333,7 @@ public:
     imageContext = loaded; imagePath = path;
     imageLoad = request;
     imagePlace = !preferred.empty() ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+    imageDirect = lastLoadDirect;
     imageSampler = sampler;
     imageScheduler = scheduler == SCHEDULER_COUNT ? sd_get_default_scheduler(loaded, sampler) : scheduler;
   }
@@ -404,7 +409,7 @@ public:
       params.sample_params.scheduler = imageScheduler;
       params.vae_tiling_params.enabled = true;
 #ifdef __ANDROID__
-      params.vae_tiling_params.enabled = !decodePictureWhole(imagePlace == ImagePlace::cpu, request.width, request.height, availableRamKb());
+      params.vae_tiling_params.enabled = !decodePictureWhole(imageDirect, request.width, request.height, availableRamKb());
 #endif
       bool made = generate_image(imageContext, &params, &result) && produced();
       // A graph that fails on an accelerated backend gets one more try one step down (NPU -> GPU,
@@ -421,6 +426,7 @@ public:
           imageContext = reloaded;
           imageLoad = retry;
           imagePlace = lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+          imageDirect = lastLoadDirect;
           made = generate_image(imageContext, &params, &result) && produced();
         }
       }
