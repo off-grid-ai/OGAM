@@ -314,6 +314,7 @@ actor LiteRTChat {
       "prefillTokenCount": info.lastPrefillTokenCount,
       "decodeTokenCount": info.lastDecodeTokenCount,
       "maxNumTokens": maxTokens,
+      "contextTokens": (try? conversation.getTokenCount()) ?? 0,
       "initTimeSeconds": info.initTimeInSecond,
     ].filter { ($0.value as? Double)?.isFinite ?? true }
     return (try? JSONSerialization.data(withJSONObject: facts)).map { String(decoding: $0, as: UTF8.self) } ?? ""

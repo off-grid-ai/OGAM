@@ -112,6 +112,7 @@ function buildLiteRTMeta(
       modelLoadTimeSeconds:
         stats.initTimeSeconds > 0 ? stats.initTimeSeconds : undefined,
       ...(stats.endedEarly ? { endedEarly: true } : {}),
+      ...(stats.truncated ? { truncated: true } : {}),
     };
   }
   const contentLength = svc.state.streamingContent?.length ?? 0;

@@ -34,6 +34,9 @@ const SUMMARY_SESSION_RESERVE_TOKENS = 260;
 /** The smallest context native gives a load it can afford (LiteRTModule's MIN_TOKEN_FLOOR). */
 const MIN_USABLE_CONTEXT_TOKENS = 1024;
 
+/** The engine can stop a token or two short of its limit. */
+const CONTEXT_FULL_SLACK_TOKENS = 2;
+
 /** Past any normal answer to the warm-up's "Hi" (about 10 pieces). */
 const WARMUP_MAX_PIECES = 24;
 
@@ -90,6 +93,8 @@ interface LiteRTBenchmarkStats {
   initTimeSeconds: number;
   /** The person left the app mid-reply, and iOS allows no GPU work off screen. */
   endedEarly?: boolean;
+  /** The reply stopped because the context was full, not because it was finished. */
+  truncated?: boolean;
 }
 
 interface LiteRTMemoryInfo {
@@ -525,6 +530,8 @@ class LiteRTService {
           maxNumTokens: this.configuredMaxTokens,
           initTimeSeconds: 0,
           ...(endedEarly ? { endedEarly } : {}),
+          // The engine stops without a word when its context is full; its own count says so.
+          ...(native.contextTokens >= this.configuredMaxTokens - CONTEXT_FULL_SLACK_TOKENS ? { truncated: true } : {}),
         };
 
         callbacks.onComplete(this.currentContent, this.currentReasoning, wallClockStats);

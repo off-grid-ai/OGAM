@@ -159,6 +159,14 @@ describe('speed details — LiteRT', () => {
     expect((await liteRTReply(d, ['Hello']))?.generationMeta?.endedEarly).toBeUndefined();
   });
 
+  it('marks a reply the full context cut short, and not one that ended with room left', async () => {
+    d = await liteRTOn('gpu');
+    const cut = await liteRTReply(d, ['1. Breathe for the rest of', ' the day'], { contextTokens: 4096 });
+    expect(cut?.generationMeta?.truncated).toBe(true);
+    expect((await liteRTReply(d, ['Hello'], { contextTokens: 900 }))?.generationMeta?.truncated).toBeUndefined();
+    expect((await liteRTReply(d, ['Hello']))?.generationMeta?.truncated).toBeUndefined();
+  });
+
   it('marks an NPU turn as accelerated', async () => {
     d = await liteRTOn('npu');
 
