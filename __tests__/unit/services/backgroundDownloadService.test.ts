@@ -107,6 +107,19 @@ describe('BackgroundDownloadService', () => {
   // startDownload
   // ========================================================================
   describe('startDownload', () => {
+    it('asks for notifications on the first download only, so "Don\'t allow" is not asked over again', async () => {
+      const ask = jest.fn();
+      NativeModules.DownloadManagerModule = { ...mockDownloadManagerModule, requestNotificationPermission: ask };
+      mockDownloadManagerModule.startDownload.mockResolvedValue({ downloadId: 42, fileName: 'a.gguf', modelId: 'test/model' });
+      let fresh: any;
+      jest.isolateModules(() => {
+        fresh = new (require('../../../src/services/backgroundDownloadService').backgroundDownloadService.constructor)();
+      });
+      await fresh.startDownload({ url: 'https://example.com/a.gguf', fileName: 'a.gguf', modelId: 'test/model' });
+      await fresh.startDownload({ url: 'https://example.com/b.gguf', fileName: 'b.gguf', modelId: 'test/model' });
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
     it('calls native module with correct params', async () => {
       mockDownloadManagerModule.startDownload.mockResolvedValue({
         downloadId: 42,

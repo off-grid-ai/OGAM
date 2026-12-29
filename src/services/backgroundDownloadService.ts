@@ -180,6 +180,8 @@ class BackgroundDownloadService {
     }
   }
 
+  private askedForNotifications = false;
+
   /** The raw native start + BackgroundDownloadInfo mapping — no concurrency accounting.
    *  Sidecars call this directly; the counted path wraps it in slot bookkeeping. */
   private async startNativeDownload(params: DownloadParams): Promise<BackgroundDownloadInfo> {
