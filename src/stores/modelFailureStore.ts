@@ -40,6 +40,8 @@ export interface ModelFailure {
   /** The chat it happened in: the card shows there only. None: it shows in every chat. A failed
    *  picture's card showed in the next image chat and read as if that picture failed (2026-12-20). */
   conversationId?: string | null;
+  /** When it happened (the store sets it): a question asked later did not fail with it. */
+  reportedAt?: number;
 }
 
 interface ModelFailureState {
@@ -58,7 +60,7 @@ export const useModelFailureStore = create<ModelFailureState>((set) => ({
       failures: [
         ...s.failures.filter((f) =>
           f.modelType !== failure.modelType || (f.conversationId ?? null) !== (failure.conversationId ?? null)),
-        failure,
+        { reportedAt: Date.now(), ...failure },
       ],
     })),
   dismiss: (id) => set((s) => ({ failures: s.failures.filter((f) => f.id !== id) })),

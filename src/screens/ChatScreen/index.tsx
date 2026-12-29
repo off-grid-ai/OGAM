@@ -90,8 +90,12 @@ export const ChatScreen: React.FC = () => {
   );
   // The media sheet opens from the header's icon and from the question whose picture failed.
   const [mediaOpen, setMediaOpen] = useState(false);
+  const unansweredId = unansweredQuestionId(chat.displayMessages as Message[]);
+  // Under the question it happened to: a text question asked after a failed picture is not that failure's.
+  const unansweredAt = (chat.displayMessages as Message[]).find(message => message.id === unansweredId)?.timestamp ?? 0;
   const mediaFailure = useModelFailureStore(
-    s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error' && f.conversationId === chat.activeConversationId)?.title ?? null,
+    s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error'
+      && f.conversationId === chat.activeConversationId && (f.reportedAt ?? 0) >= unansweredAt)?.title ?? null,
   );
   const [assistantSelected, setAssistantSelected] = useState(false);
   // Historical message rows are memoized. Their Retry callback must read the latest composer
@@ -318,7 +322,6 @@ export const ChatScreen: React.FC = () => {
     chat.setShowScrollToBottom(!isNearBottomRef.current);
   };
 
-  const unansweredId = unansweredQuestionId(chat.displayMessages as Message[]);
   const renderItem = ({ item, index }: { item: any; index: number }) => (
     <MessageRenderer
       item={item}
