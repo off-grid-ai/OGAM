@@ -102,16 +102,27 @@ async function settle(port: BundledModelPort, state: BundledModelState): Promise
       if (port.inApp) startWithoutPacks();
       return true;
     case 'arrived':
-      await adopt(port, state.paths);
+      try {
+        await adopt(port, state.paths);
+      } catch (err) {
+        // The pack is not whole, or did not fit: the regular download of the same model serves instead.
+        logger.error('[BundledModel] the packs could not be taken in', err);
+        await stopped(port, 0, BUNDLED_MODEL.weights.sizeBytes + BUNDLED_MODEL.mmproj.sizeBytes, 'pack_unusable');
+      }
       return true;
     case 'arriving':
       showRow(state.waitsForWifi ? 'waiting_for_network' : 'running', state.bytes, state.total);
       return false;
     case 'stopped':
-      showRow('failed', state.bytes, state.total, state.reason);
-      if (state.reason !== 'pack_canceled' && await port.onFreeNetwork().catch(() => false)) await takeOver();
+      await stopped(port, state.bytes, state.total, state.reason);
       return true;
   }
+}
+
+/** The packs will not serve: the row says so with Retry, and on Wi-Fi the regular download takes over by itself. */
+async function stopped(port: BundledModelPort, bytes: number, total: number, reason: string): Promise<void> {
+  showRow('failed', bytes, total, reason);
+  if (reason !== 'pack_canceled' && await port.onFreeNetwork().catch(() => false)) await takeOver();
 }
 
 /**
@@ -181,14 +192,28 @@ async function letGoOfPacks(port: BundledModelPort): Promise<void> {
   await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
 }
 
-async function bringInto(port: BundledModelPort, dir: string, from: string, name: string): Promise<string> {
+/** Puts one of a pack's files in the models folder, whole or not at all. */
+async function bringInto(port: BundledModelPort, dir: string, from: string, name: string, sizeBytes: number): Promise<string> {
   const to = `${dir}/${name}`;
-  // Checked before the old file goes: with nothing to put in its place, it stays.
+  // Checked before the old file goes: with nothing whole to put in its place, it stays.
   if (!(await RNFS.exists(from))) throw new Error(`The pack holds no ${name}`);
+  await assertSize(from, name, sizeBytes);
+  let ready = from;
+  if (!port.canMoveFiles) {
+    // Closing the app mid-copy leaves the .part, never half a model under the model's own name.
+    ready = `${to}.part`;
+    if (await RNFS.exists(ready)) await RNFS.unlink(ready);
+    await RNFS.copyFile(from, ready);
+    await assertSize(ready, name, sizeBytes);
+  }
   if (await RNFS.exists(to)) await RNFS.unlink(to);
-  if (port.canMoveFiles) await RNFS.moveFile(from, to);
-  else await RNFS.copyFile(from, to);
+  await RNFS.moveFile(ready, to);
   return to;
+}
+
+async function assertSize(path: string, name: string, sizeBytes: number): Promise<void> {
+  const size = Number((await RNFS.stat(path)).size);
+  if (size !== sizeBytes) throw new Error(`The pack's ${name} is not whole: ${size} of ${sizeBytes} bytes`);
 }
 
 async function adopt(port: BundledModelPort, paths: Record<string, string>): Promise<void> {
@@ -200,8 +225,8 @@ async function adopt(port: BundledModelPort, paths: Record<string, string>): Pro
   if (fetching && fetching.downloadId !== DOWNLOAD_ID && isActiveStatus(fetching.status)) return undefined;
   const dir = modelManager.getModelsDirectory();
   const { weights, mmproj, modelId } = BUNDLED_MODEL;
-  const weightsPath = await bringInto(port, dir, `${paths[weights.pack]}/${weights.name}`, weights.name);
-  const mmProjPath = await bringInto(port, dir, `${paths[mmproj.pack]}/${mmproj.name}`, LOCAL_MMPROJ);
+  const weightsPath = await bringInto(port, dir, `${paths[weights.pack]}/${weights.name}`, weights.name, weights.sizeBytes);
+  const mmProjPath = await bringInto(port, dir, `${paths[mmproj.pack]}/${mmproj.name}`, LOCAL_MMPROJ, mmproj.sizeBytes);
   const model: DownloadedModel = await buildDownloadedModel({
     modelId, file: bundledModelFile(), resolvedLocalPath: weightsPath, mmProjPath,
   });

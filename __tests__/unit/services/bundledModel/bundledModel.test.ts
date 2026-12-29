@@ -51,6 +51,7 @@ let device: ModelManagerDevice;
 let svc: typeof import('../../../../src/services/bundledModel');
 const stores = () => require('../../../../src/stores') as typeof import('../../../../src/stores');
 const downloads = () => require('../../../../src/stores/downloadStore').useDownloadStore.getState();
+const isActive = (status: string) => ['pending', 'running', 'retrying', 'waiting_for_network', 'processing'].includes(status);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 /** Play has put the packs' files on the phone. */
 const landPacks = () => {
@@ -170,6 +171,17 @@ describe('startBundledModel', () => {
     await svc.startBundledModel(play);
     expect(stores().useAppStore.getState().downloadedModels.find(m => m.id === KEY)?.fileSize).toBe(WEIGHTS);
     expect(await device.fs.exists(`${device.modelsDir}/LFM3-VL-2B-Q4_K_M.gguf`)).toBe(true);
+  });
+
+  it.each([true, false])('half a pack never becomes the model: the regular download serves (moves files: %s)', async canMoveFiles => {
+    landPacks();
+    device.fs.seedFile('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf', WEIGHTS / 2);
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), canMoveFiles, onFreeNetwork: async () => true };
+    await svc.startBundledModel(play);
+    await device.settle();
+    expect(stores().useAppStore.getState().downloadedModels).toEqual([]);
+    expect(await device.fs.exists(`${device.modelsDir}/LFM3-VL-2B-Q4_K_M.gguf`)).toBe(false);
+    expect(isActive(downloads().downloads[KEY]?.status)).toBe(true);
   });
 
   it('keeps the chat model you already chose', async () => {
