@@ -9,7 +9,7 @@
  * native picture engine).
  */
 import { installNativeBoundary, GB } from '../../harness/nativeBoundary';
-import { createONNXImageModel } from '../../utils/factories';
+import { createDownloadedModel, createONNXImageModel } from '../../utils/factories';
 
 const MB = 1024 * 1024;
 
@@ -55,6 +55,35 @@ it('the CPU draws when the graphics chip has no room', async () => {
   const t = await setup(4.4 * GB);
   expect(await t.draw()).not.toBeNull();
   expect(t.asked()).toEqual([false]);
+});
+
+/** A chat between two pictures: the chat model is loaded beside the picture model that drew the first one. */
+async function chatInBetween(boundary: Awaited<ReturnType<typeof setup>>['boundary']) {
+  boundary.fs!.seedFile('/docs/models/chat.gguf', 500 * MB);
+  const { useAppStore } = require('../../../src/stores');
+  const { activeModelService } = require('../../../src/services/activeModelService');
+  const { modelResidencyManager } = require('../../../src/services/modelResidency');
+  useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'chat', filePath: '/docs/models/chat.gguf', fileName: 'chat.gguf', fileSize: 500 * MB, engine: 'llama' })] });
+  await activeModelService.loadTextModel('chat');
+  expect(modelResidencyManager.isResident('text')).toBe(true);
+  return () => modelResidencyManager.isResident('text');
+}
+
+it('after a chat, the chat model makes way and the graphics chip draws the next picture too', async () => {
+  // The room the Nord 5 had with both in memory: enough for the CPU, not for the graphics chip.
+  const t = await setup(4.4 * GB);
+  const chatIsLoaded = await chatInBetween(t.boundary);
+  expect(await t.draw()).not.toBeNull();
+  expect(t.asked()).toEqual([true]);
+  expect(chatIsLoaded()).toBe(false);
+});
+
+it('with room for both, the chat model stays loaded', async () => {
+  const t = await setup(7 * GB);
+  const chatIsLoaded = await chatInBetween(t.boundary);
+  expect(await t.draw()).not.toBeNull();
+  expect(t.asked()).toEqual([true]);
+  expect(chatIsLoaded()).toBe(true);
 });
 
 it('a picture the graphics chip fails is drawn on the CPU, with no error, and so is the next one', async () => {
