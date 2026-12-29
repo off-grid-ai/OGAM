@@ -33,6 +33,14 @@ class EngineEvents extends OnDeviceEngineEmitter {
   getOverallDownloadProgress(): number {
     return this.overallProgress;
   }
+  // A voice that takes no memory of ours, not loaded yet.
+  readonly capabilities = { peakRamMB: 0 };
+  getPhase(): string {
+    return 'idle';
+  }
+  getRequiredAssets(): never[] {
+    return [];
+  }
 }
 
 const makeEngine = (overallProgress = 1) => new EngineEvents(overallProgress);
