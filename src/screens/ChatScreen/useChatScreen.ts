@@ -14,6 +14,7 @@ import {
   useRemoteServerStore,
 } from '../../stores';
 import { useSyncIdentityStore } from '../../stores/syncIdentityStore';
+import { useNextRender } from './useNextRender';
 import { useRemoteChatStreamPreviews } from './useRemoteChatStreamPreviews';
 import { useActiveTextModel } from '../../hooks/useActiveTextModel';
 import { useArrivingChatModel, waitingMessagesStep } from '../../services/arrivingChatModel';
@@ -107,7 +108,7 @@ export const useChatScreen = () => {
     (id: string, text: string) => Promise<void>
   >(null);
   const genDepsRef = useRef<GenerationDeps | null>(null);
-  const renderWaitersRef = useRef<Array<() => void>>([]);
+  const nextRender = useNextRender(genDepsRef);
   // Set once the chat actions exist below; a "Load Anyway" from the turn path resumes through it.
   const resumePendingRef = useRef<() => void>(() => {});
   useChatAudioLifecycle(navigation);
@@ -276,18 +277,12 @@ export const useChatScreen = () => {
       pendingMessageRef.current = { text, attachments };
     },
     arrivingTextModel,
-    nextRender: () => new Promise<GenerationDeps>(resolve => {
-      renderWaitersRef.current.push(() => resolve(genDepsRef.current as GenerationDeps));
-    }),
+    nextRender,
     updateMessageTurnKind,
     createConversation,
     pendingProjectId,
   };
   genDepsRef.current = genDeps;
-  // A load ends in a state change, so a render follows; its effects hand the new deps to whoever waits.
-  // Unmount hands them the last deps, so a waiting turn never hangs.
-  useEffect(() => { renderWaitersRef.current.splice(0).forEach(resolve => resolve()); });
-  useEffect(() => () => { renderWaitersRef.current.splice(0).forEach(resolve => resolve()); }, []);
 
   // Messages sent while the first chat model downloaded go once it is chosen. A download that is gone
   // with no model leaves them in the queue, which asks for a model; picking one sends them. After

@@ -60,6 +60,26 @@ describe('LiteRT load below a usable context', () => {
     expect(assistantLines(h)).toEqual([]);
   }, 60000);
 
+  it('Load Anyway that works sends the question that was waiting', async () => {
+    const h = await setupChatScreen({
+      navigation: 'real',
+      engine: 'litert',
+      modelFileSizeBytes: 2.41 * GB,
+      ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 1.6 * GB },
+      deferInitialLoad: true,
+    });
+    h.render();
+    const view = h.view!;
+    h.boundary.litert.scriptTurn({ content: 'Paris.' });
+    await h.tapSend('What is the capital of France?');
+    await h.rtl.waitFor(() => expect(view.queryByText('Load Anyway')).not.toBeNull(), { timeout: 20000 });
+
+    h.rtl.fireEvent.press(view.getByText('Load Anyway'));
+
+    await h.rtl.waitFor(() => expect(assistantLines(h)).toEqual([expect.stringContaining('Paris.')]), { timeout: 20000 });
+    expect(view.getAllByTestId('user-message')).toHaveLength(1);
+  }, 60000);
+
   it('answers on a small context the user chose', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', deferInitialLoad: true });
     h.setTextSettingViaUI('liteRTMaxTokens', 512);
