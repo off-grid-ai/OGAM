@@ -22,7 +22,8 @@ import { ModelsScreenViewModel } from './useModelsScreen';
 import { ImagePicksRow, imagePicks, imageFamilyName } from './ImagePicksRow';
 import { ImageFilterBar } from './ImageFilterBar';
 import { BackendFilter, ImageFilterDimension } from './types';
-import { formatBytes, getImageModelCompatibility, hfModelToDescriptor } from './utils';
+import { t } from '@offgrid/i18n';
+import { formatBytes, getImageModelCompatibility, hfModelToDescriptor, isPickableImageModel } from './utils';
 import { standardImageModelDefaults } from '@offgrid/models';
 import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
 import { imageModelFitsPhone } from '../../services/imageModelMemory';
@@ -191,8 +192,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
 
   // A pick is shown once, in the row above; the list leaves out every variant of a picked model.
   // Where sd.cpp runs only on the CPU, its models stay listed but are not picks: Local Dream is.
-  const compatible = availableHFModels.filter(model =>
-    getImageModelCompatibility(model, imageRec).isCompatible && !(model.backend === 'sd' && imageRec?.sdCppOnCpu));
+  const compatible = availableHFModels.filter(model => isPickableImageModel(model, imageRec));
   const pickedFamilies = new Set(imagePicks(compatible, ramGB, isRecommendedModel).map(({ item }) => imageFamilyName(item.displayName)));
   const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)));
 
@@ -205,7 +205,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
     emptyMessage = 'No models match your search';
   } else if (noneFit && showRecommendedOnly) {
     // Before the filter line: Android sets a backend filter by itself, so that line would always win.
-    emptyMessage = "This phone doesn't have enough memory to make pictures. Chat, documents and voice still work.";
+    emptyMessage = t("This phone usually doesn't have enough free memory to make pictures. Tap ★ to see every model.");
   } else if (hasActiveImageFilters) {
     emptyMessage = 'No models match your filters';
   } else {

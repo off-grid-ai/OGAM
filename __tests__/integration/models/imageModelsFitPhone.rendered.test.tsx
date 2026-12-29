@@ -39,7 +39,7 @@ it('a 4 GB phone is offered none of them, and the tab says why', async () => {
   const view = await openImageTab(3.8);
   const { waitFor, fireEvent } = requireRTL();
 
-  await waitFor(() => expect(view.getByText(/enough memory to make pictures/)).toBeTruthy(), { timeout: 5000 });
+  await waitFor(() => expect(view.getByText(/enough free memory to make pictures/)).toBeTruthy(), { timeout: 5000 });
   expect(view.queryByTestId('image-picks')).toBeNull();
   expect(view.queryByText(/Chillout Mix/)).toBeNull();
 
@@ -55,7 +55,7 @@ it('an 8 GB phone is still offered them', async () => {
   const { waitFor } = requireRTL();
 
   await waitFor(() => expect(view.getByTestId('image-picks')).toBeTruthy(), { timeout: 5000 });
-  expect(view.queryByText(/enough memory to make pictures/)).toBeNull();
+  expect(view.queryByText(/enough free memory to make pictures/)).toBeNull();
 });
 
 it.each([3.8, 5.6, 7.5, 11.2])('on a %s GB phone, a model counts as a fit only if the load gate admits it once memory is free', async totalGB => {

@@ -474,16 +474,16 @@ export function createAutoSetupSession(
 
     if (activeIds.size === 0) return;
 
-    const [text, image, stt, video] = plan.items;
+    const { items: [text], image, stt, video } = plan;
     const jobs = [
       {
         id: autoSetupDownloadId(text),
         run: () => downloads.start({ modelType: 'text', modelId: text.payload.modelId, file: text.payload.file }),
       },
-      {
+      ...(image ? [{
         id: autoSetupDownloadId(image),
         run: () => downloads.start({ modelType: 'image', model: image.payload }),
-      },
+      }] : []),
       {
         id: autoSetupDownloadId(stt),
         run: () => downloads.start({ modelType: 'stt', modelId: stt.payload.modelId }),
@@ -522,11 +522,11 @@ export function createAutoSetupSession(
       if (state.selectedKinds.includes('text') && app.activeModelId === null) {
         activeModelService.selectTextModel(plan.items[0].id);
       }
-      if (state.selectedKinds.includes('image') && app.activeImageModelId === null) {
-        app.setActiveImageModelId(plan.items[1].id);
+      if (state.selectedKinds.includes('image') && app.activeImageModelId === null && plan.image) {
+        app.setActiveImageModelId(plan.image.id);
       }
-      if (state.selectedKinds.includes('video') && app.activeVideoModelId === null && plan.items[3]) {
-        app.setActiveVideoModelId(plan.items[3].id);
+      if (state.selectedKinds.includes('video') && app.activeVideoModelId === null && plan.video) {
+        app.setActiveVideoModelId(plan.video.id);
       }
     }
   };

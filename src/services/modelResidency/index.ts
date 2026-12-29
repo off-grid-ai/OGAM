@@ -13,6 +13,7 @@
  */
 import { AppState, Platform } from 'react-native';
 import { hardwareService } from '../hardware';
+import { pictureFreeMemoryMB } from '../pictureFreeMemory';
 import logger from '../../utils/logger';
 import {
   planEviction,
@@ -208,10 +209,6 @@ class ModelResidencyManager {
    */
   private budgetForSpec(spec: ResidentSpec): number {
     if (this.budgetOverrideMB != null) return this.budgetOverrideMB;
-    const physicalCapMB = computeBudgetMB(
-      hardwareService.getTotalMemoryGB() * 1024,
-      { policy: this.loadPolicy },
-    );
     // Dirty-memory PRESSURE - the incoming model is dirty, OR a dirty model (CoreML/ONNX
     // image) is already resident. A dirty model's working set/compile spike can't be
     // paged out like clean mmap weights, so while one is present EVERY load (even an
@@ -223,18 +220,40 @@ class ModelResidencyManager {
     // 12GB phone is allowed through. Still non-zero - never a guaranteed jetsam.
     // Dirty loads read the fresh OS figure on both platforms: Android's physical-budget
     // credit could otherwise admit several GB of anonymous memory against 1GB free.
-    return admissionBudgetMB({
-      physicalCapMB,
-      floorMB: MIN_BUDGET_MB,
+    return this.admissionBudget({
+      totalMB: hardwareService.getTotalMemoryGB() * 1024,
       dirtyPressure: hasDirtyPressure(residents, spec),
       residentMB: residents.reduce((sum, r) => sum + r.sizeMB, 0),
-      availableMB: hardwareService.getAvailableMemoryGB() * 1024,
-      headroomMB: dirtyHeadroomMB(
-        hardwareService.getTotalMemoryGB() * 1024,
-        this.loadPolicy,
-        Platform.OS,
-      ),
+      availableMB: this.freeMemoryMB(spec),
     });
+  }
+
+  /** The free memory this load is judged on: a picture has its own reading. */
+  private freeMemoryMB(spec: Pick<ResidentSpec, 'type'>): number {
+    return spec.type === 'image' ? pictureFreeMemoryMB() : hardwareService.getAvailableMemoryGB() * 1024;
+  }
+
+  private admissionBudget(input: { totalMB: number; dirtyPressure: boolean; residentMB: number; availableMB: number }): number {
+    return admissionBudgetMB({
+      physicalCapMB: computeBudgetMB(input.totalMB, { policy: this.loadPolicy }),
+      floorMB: MIN_BUDGET_MB,
+      dirtyPressure: input.dirtyPressure,
+      residentMB: input.residentMB,
+      availableMB: input.availableMB,
+      headroomMB: dirtyHeadroomMB(input.totalMB, this.loadPolicy, Platform.OS),
+    });
+  }
+
+  /**
+   * What the load gate would give an image model (dirty memory) before anyone asks for a picture: its own
+   * rule, at the free memory a phone like this usually has, or at what it has now when that is more.
+   * `freeMB` is the free memory that budget comes from.
+   */
+  imageBudget(totalMB: number, typicalFreeMB: number): { budgetMB: number; freeMB: number } {
+    const typicalMB = this.admissionBudget({ totalMB, dirtyPressure: true, residentMB: 0, availableMB: typicalFreeMB });
+    const nowMB = this.budgetForSpec({ key: 'image', type: 'image', sizeMB: 0, dirtyMemory: true });
+    const budgetMB = Math.max(typicalMB, nowMB);
+    return { budgetMB, freeMB: budgetMB + dirtyHeadroomMB(totalMB, this.loadPolicy, Platform.OS) };
   }
 
   getResidents(): Resident[] {
@@ -418,7 +437,7 @@ class ModelResidencyManager {
     // there's one owner of the memory math - planEviction enforces it. Also log the raw
     // os_proc figures (available/total) so a refusal is explainable: is real free RAM
     // genuinely low, or is the app footprint bloated?
-    const availMB = Math.round(hardwareService.getAvailableMemoryGB() * 1024);
+    const availMB = Math.round(this.freeMemoryMB(spec));
     const totalMB = Math.round(hardwareService.getTotalMemoryGB() * 1024);
     logger.log(
       formatMakeRoomForLine({ spec, budgetMB, availMB, totalMB, residents, plan }),

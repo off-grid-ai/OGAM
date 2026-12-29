@@ -400,6 +400,12 @@ export const AutoSetupScreen: React.FC<Props> = ({
                         </View>
                       );
                     })}
+                    {!plan.image && (
+                      <View style={styles.unavailableItem} testID="auto-setup-image-row">
+                        <Text style={styles.itemKind}>IMAGE</Text>
+                        <Text style={styles.itemSize}>This phone usually doesn't have enough free memory to make pictures.</Text>
+                      </View>
+                    )}
                     {!plan.items.some(item => item.kind === 'video') && (
                       <View style={styles.unavailableItem} testID="auto-setup-video-row">
                         <Text style={styles.itemKind}>VIDEO</Text>

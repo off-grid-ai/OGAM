@@ -34,10 +34,12 @@ export interface AutoSetupPlan {
   summary: string;
   items: readonly [
     AutoSetupCandidate<{ modelId: string; file: ModelFile }>,
-    AutoSetupCandidate<ImageModelDescriptor>,
-    AutoSetupCandidate<{ modelId: string }>,
-    ...AutoSetupCandidate<ModelEntry>[],
+    ...AutoSetupCandidate<ImageModelDescriptor | { modelId: string } | ModelEntry>[],
   ];
+  /** Absent when no picture model fits this phone: the plan then sets up everything else. */
+  image?: AutoSetupCandidate<ImageModelDescriptor>;
+  stt: AutoSetupCandidate<{ modelId: string }>;
+  video?: AutoSetupCandidate<ModelEntry>;
   totalBytes: number;
   videoExclusionReason?: string;
   /** No video model runs on this phone, but videos can be made on a paired computer. */
@@ -122,14 +124,17 @@ function selectAutoSetupPlan(
         ) ?? selectedImage
       : selectedImage);
   const stt = choose(tier, catalog.stt);
-  if (!text || !image || !stt) return null;
+  if (!text || !stt) return null;
   const video = choose(tier, catalog.video ?? []);
   const embedding = choose(tier, catalog.embedding ?? []);
-  const items: AutoSetupPlan['items'] = [text, image, stt, ...(video ? [video] : [])];
+  const items: AutoSetupPlan['items'] = [text, ...(image ? [image] : []), stt, ...(video ? [video] : [])];
   return {
     tier,
     ...PLAN_COPY[tier],
     items,
+    ...(image ? { image } : {}),
+    stt,
+    ...(video ? { video } : {}),
     totalBytes: items.reduce((total, item) => total + item.sizeBytes, embedding?.sizeBytes ?? 0),
     ...(embedding ? { embedding } : {}),
     ...(video ? {} : {
