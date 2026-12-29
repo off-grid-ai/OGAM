@@ -1014,7 +1014,7 @@ describe('ModelSettingsScreen', () => {
           autoDetectMethod: undefined as any,
           classifierModelId: null,
           imageSteps: undefined as any,
-          imageStepsMoved: true,
+          imageStepsChecked: true,
           imageGuidanceScale: undefined as any,
           imageThreads: undefined as any,
           imageWidth: undefined as any,

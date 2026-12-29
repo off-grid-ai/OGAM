@@ -386,7 +386,6 @@ export const ChatScreen: React.FC = () => {
               conversationId={chat.activeConversationId}
               onStop={chat.handleStop}
               onOpenGallery={() => rootNavigation.navigate('Gallery')}
-              onOpenImageSettings={() => rootNavigation.navigate('ModelSettings', { tab: 'image' })}
             />
           }
         />

@@ -32,6 +32,8 @@ export const MAX_IMAGE_STEPS = 50;
  * minutes (Test Lab, 29 Dec 2026).
  */
 export const DEFAULT_IMAGE_STEPS = standardImageModelDefaults('').defaultSteps;
+/** The default up to 0.0.136, saved with everyone's settings whether they chose it or not. */
+export const OLD_DEFAULT_IMAGE_STEPS = 50;
 
 export function getImageGenAdvice(opts: {
   backend?: string | null;

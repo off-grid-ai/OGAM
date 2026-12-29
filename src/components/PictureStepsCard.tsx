@@ -7,17 +7,18 @@ import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
 import { useAppStore } from '../stores';
 import { hasOwnImageParameters } from '../services/imageParameterPolicy';
+import { DEFAULT_IMAGE_STEPS, OLD_DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
 
 /**
- * Said once, to someone whose saved 50 picture steps an update moved to 28 (appStoreMigrations): the first time they
- * open the media sheet on a picture after it, with the way back. A model that keeps its own steps did not change, so it waits for one that did.
+ * Recommends 28 steps, once, to someone whose saved 50 was the old default (appStoreMigrations): the first time they open
+ * the media sheet on a picture. Their 50 stays until they tap. A model that keeps its own steps would not change, so it waits for one that would.
  */
-export const PictureStepsCard: React.FC<{ onChange: () => void }> = ({ onChange }) => {
+export const PictureStepsCard: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
-  const { pictureStepsNoteDue, setPictureStepsNoteShown, downloadedImageModels, activeImageModelId } = useAppStore();
+  const { pictureStepsNoteDue, setPictureStepsNoteShown, downloadedImageModels, activeImageModelId, settings, updateSettings } = useAppStore();
   const model = downloadedImageModels.find(m => m.id === activeImageModelId);
-  const due = pictureStepsNoteDue && !!model && !hasOwnImageParameters(model);
+  const due = pictureStepsNoteDue && settings.imageSteps === OLD_DEFAULT_IMAGE_STEPS && !!model && !hasOwnImageParameters(model);
   const [showing, setShowing] = useState(false);
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export const PictureStepsCard: React.FC<{ onChange: () => void }> = ({ onChange 
       <View style={styles.row}>
         <Icon name="zap" size={14} color={colors.primary} style={styles.leadIcon} />
         <Text style={styles.text}>
-          Pictures now take 28 steps instead of 50. They come out about 40% faster and look just as good. You can change it back in picture settings.
+          We recommend 28 picture steps instead of your 50. Pictures come out about 40% faster and look just as good.
         </Text>
         <AnimatedPressable onPress={() => setShowing(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss" testID="picture-steps-note-dismiss">
           <Icon name="x" size={16} color={colors.textSecondary} />
@@ -41,13 +42,13 @@ export const PictureStepsCard: React.FC<{ onChange: () => void }> = ({ onChange 
       <AnimatedPressable
         onPress={() => {
           setShowing(false);
-          onChange();
+          updateSettings({ imageSteps: DEFAULT_IMAGE_STEPS });
         }}
         accessibilityRole="button"
         style={styles.action}
-        testID="picture-steps-note-change"
+        testID="picture-steps-note-use"
       >
-        <Text style={styles.actionText}>Change it</Text>
+        <Text style={styles.actionText}>Use 28 steps</Text>
       </AnimatedPressable>
     </View>
   );

@@ -24,12 +24,11 @@ export interface MediaJobsSheetProps {
   /** The chat's own Stop: the reply waiting for the picture ends with it. */
   onStop: () => void;
   onOpenGallery: () => void;
-  onOpenImageSettings: () => void;
 }
 
 /** Pictures and clips in progress, with everything you can do about them. A finished one lands in its chat. */
 export const MediaJobsSheet: React.FC<MediaJobsSheetProps> = ({
-  jobs, visible, onClose, conversationId, onStop, onOpenGallery, onOpenImageSettings,
+  jobs, visible, onClose, conversationId, onStop, onOpenGallery,
 }) => {
   const VideoStatus = useSlot(SLOTS.videoStatus);
   const { image, video, failures } = jobs;
@@ -69,7 +68,7 @@ export const MediaJobsSheet: React.FC<MediaJobsSheetProps> = ({
       enableDynamicSizing
     >
       <ScrollView contentContainerStyle={styles.content} testID="media-jobs-sheet">
-        {image && <PictureStepsCard onChange={() => leaveFor(onOpenImageSettings)} />}
+        {image && <PictureStepsCard />}
         {image && (
           <View style={styles.job}>
             <View style={styles.pad}>

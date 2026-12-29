@@ -101,7 +101,7 @@ export type AppSettings = {
   describeVideoPrompts?: boolean;
   imageSteps: number;
   /** Saved settings were checked for the old default of 50 steps (appStoreMigrations). */
-  imageStepsMoved: boolean;
+  imageStepsChecked: boolean;
   /** sd.cpp models keep their own steps, guidance and size, as on Off Grid Desktop (shared
    *  ImageParameterStore): one global value would give a 4-step Lightning model 50 steps. */
   imageParameterOverrides?: ImageParameterStore;
@@ -348,7 +348,7 @@ export interface AppState extends ProAccessSlice, UiSlice {
   }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
-  /** An update moved this person's saved 50 picture steps to 28, and they have not been told yet (PictureStepsCard). */
+  /** This person's saved 50 picture steps is the old default, and 28 has not been recommended yet (PictureStepsCard). */
   pictureStepsNoteDue: boolean;
   setPictureStepsNoteShown: () => void;
   /** The person opened this phone's settings from the "finish with the screen off" line, so it is not shown again. */
@@ -394,7 +394,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoSeed: -1,
   videoNegative: '',
   imageSteps: DEFAULT_IMAGE_STEPS,
-  imageStepsMoved: true,
+  imageStepsChecked: true,
   imageGuidanceScale: 7.5,
   imageThreads: 4,
   imageWidth: 512,

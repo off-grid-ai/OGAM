@@ -1,12 +1,11 @@
+import { OLD_DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
+
 // One-time migrations for the persisted app store.
 //
 // Every function here repairs state written by an OLDER build, and each is idempotent: once a value
 // no longer matches the shape it is looking for, it does nothing. `DEFAULT_SETTINGS` is passed IN
 // rather than imported, so the store owns its defaults and this module stays a pure transform of
 // whatever it is handed. It names no store type either, so nothing here imports the store back.
-
-/** The default step count up to 0.0.136, saved with everyone's settings whether they chose it or not. */
-const OLD_DEFAULT_IMAGE_STEPS = 50;
 
 /** Only the settings fields these repairs actually read. The store's own type is a superset. */
 interface PersistedSettings {
@@ -111,10 +110,9 @@ export function migratePersistedState<TState>(
     merged.closedAppBackends = { ...merged.closedAppBackends, [measuring.backend]: measuring.build };
     merged.measuringBackend = null;
   }
-  // Once: a saved 50 becomes the model's own step count. A 50 picked after that stays.
+  // Once: a saved 50 stays, and PictureStepsCard recommends the model's own step count. A 50 picked after that hears nothing.
   const saved = persistedState?.settings;
-  if (saved && !saved.imageStepsMoved && saved.imageSteps === OLD_DEFAULT_IMAGE_STEPS) {
-    merged.settings.imageSteps = defaultSettings.imageSteps;
+  if (saved && !saved.imageStepsChecked && saved.imageSteps === OLD_DEFAULT_IMAGE_STEPS) {
     merged.pictureStepsNoteDue = true;
   }
   delete merged.downloadProgress;
