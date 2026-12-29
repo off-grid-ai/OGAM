@@ -4,6 +4,8 @@ import { AGREEMENT_READS, AGREEMENT_STEPS, AGREEMENT_TEXT, AGREEMENT_TOP_WORDS, 
 export interface FixedTextScores {
   /** How likely each next word was, at each step. */
   steps: TokenScore[][];
+  /** What was read before each step, for the same reading elsewhere (chipProbe). */
+  prompts: string[];
   /** How fast the first fresh read went. */
   readTokensPerSecond: number | null;
 }
@@ -18,11 +20,14 @@ export async function readFixedText(context: LlamaContext, signal?: AbortSignal)
   const last = AGREEMENT_READS[AGREEMENT_READS.length - 1];
   if (tokens.length < last + AGREEMENT_STEPS) throw new Error(`the fixed text is only ${tokens.length} tokens in this model`);
   const steps: TokenScore[][] = [];
+  const prompts: string[] = [];
   let readTokensPerSecond: number | null = null;
   const read = async (length: number) => {
     if (signal?.aborted) throw new Error('chip check cancelled');
+    const prompt = await context.detokenize(tokens.slice(0, length));
+    prompts.push(prompt);
     const result = await context.completion({
-      prompt: await context.detokenize(tokens.slice(0, length)),
+      prompt,
       n_predict: 1,
       temperature: 0,
       ignore_eos: true,
@@ -38,5 +43,5 @@ export async function readFixedText(context: LlamaContext, signal?: AbortSignal)
   }
   // No clearing from here: each step adds one word to what the chip already holds, as a chat's next turn does.
   for (let step = 1; step <= AGREEMENT_STEPS; step += 1) await read(last + step);
-  return { steps, readTokensPerSecond };
+  return { steps, prompts, readTokensPerSecond };
 }

@@ -161,3 +161,94 @@ it('the model row says it is being tested, then which chip is fastest, on a line
   await h.rtl.waitFor(() => expect(row.queryByText('Fastest: GPU')).not.toBeNull(), { timeout: 8000 });
   expect(row.queryByText(/Finding the fastest/)).toBeNull();
 });
+
+/**
+ * The chip tries run in a process of their own (ChipProbeModule, Android). Faked there: what each chip does to that
+ * process. A right chip gives the scores the fake engine gives the CPU, a little rounded.
+ */
+type Fate = 'right' | 'wrong' | 'crashes' | 'hangs';
+const deviceOf = (options: { devices: string[] }) => (options.devices[0].startsWith('HTP') ? 'htp' : 'opencl');
+function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
+  const tried: string[] = [];
+  let letGo: (answer: string) => void = () => undefined;
+  require('react-native').NativeModules.ChipProbeModule = {
+    run: (options: { devices: string[]; prompts: string[] }) => {
+      const id = deviceOf(options);
+      tried.push(id);
+      const fate = fates[id];
+      if (fate === 'crashes') return Promise.resolve('{"crashed":true}');
+      if (fate === 'hangs') return new Promise<string>(resolve => { letGo = resolve; });
+      const steps = options.prompts.map(prompt => {
+        const word = Number(/\d+$/.exec(prompt)![0]) % 7;
+        return fate === 'wrong' ? [[99, 1]] : [[word, 0.69], [word + 10, 0.21]];
+      });
+      return Promise.resolve(JSON.stringify({ tokensPerSecond: 40, readTokensPerSecond: 400, chip: id, steps }));
+    },
+    stop: () => letGo('{"error":"stopped"}'),
+  };
+  return tried;
+}
+
+describe('chips are tried in a process of their own', () => {
+  it('a chip that crashes there leaves the app running; the next one is tried, and chat stays off the first', async () => {
+    const h = await phone();
+    h.boundary.llama!.scriptBench({ cpu: 9 });
+    const tried = processOfItsOwn({ htp: 'crashes', opencl: 'right' });
+    start();
+    await finished(h);
+    expect(tried).toEqual(['htp', 'opencl']);
+    expect(measured(h)).toEqual(['cpu']); // Neither chip ever ran inside the app.
+    expect(chip(h)).toBe('opencl');
+    const { crashedOnAccelerator } = require('../../../src/services/acceleratorCrashes');
+    const { filePath } = h.useAppStore.getState().downloadedModels[0];
+    expect(await crashedOnAccelerator('htp', filePath)).toBe(true);
+    expect(await crashedOnAccelerator('opencl', filePath)).toBe(false);
+  });
+
+  it('a chip that computes something else is refused and saved as wrong', async () => {
+    const h = await phone();
+    h.boundary.llama!.scriptBench({ cpu: 9 });
+    processOfItsOwn({ htp: 'wrong', opencl: 'crashes' });
+    start();
+    await finished(h);
+    expect(chip(h)).toBe('cpu');
+    expect(Object.values(h.useAppStore.getState().measuredChips)[0]).toEqual(expect.objectContaining({ wrong: ['htp'], unmeasured: ['opencl'], right: [] }));
+  });
+
+  it('a message ends a chip that hangs', async () => {
+    const h = await phone();
+    h.boundary.llama!.scriptBench({ cpu: 9 });
+    const tried = processOfItsOwn({ htp: 'hangs' });
+    h.render();
+    start();
+    await h.rtl.waitFor(() => expect(tried).toEqual(['htp']), { timeout: 8000 });
+    h.boundary.llama!.scriptCompletion({ text: 'Blue whales.' });
+    await h.tapSend('Name a big animal');
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/Blue whales/)).not.toBeNull(), { timeout: 8000 });
+    expect(tried).toEqual(['htp']);
+    expect(h.useAppStore.getState().measuredChips).toEqual({});
+  });
+
+  // Its driver closed the app on a Galaxy A52s and S21 FE (Test Lab, 26 Dec 2026).
+  const adreno642 = { socModel: 'SM7325', engineDevices: [{ deviceName: 'GPUOpenCL', type: 'gpu', description: 'QUALCOMM Adreno(TM), OpenCL 2.0 Adreno(TM) 642L' }, { deviceName: 'CPU', type: 'cpu' }] };
+  it.each([['crashes', 'cpu'], ['right', 'opencl']] as const)('a GPU whose driver is known to crash is tried there: it %s, chat runs on the %s', async (fate, ends) => {
+    const h = await phone(adreno642);
+    h.boundary.llama!.scriptBench({ cpu: 9 });
+    const tried = processOfItsOwn({ opencl: fate });
+    start();
+    await finished(h);
+    expect(tried).toEqual(['opencl']);
+    expect(chip(h)).toBe(ends);
+    const { hardwareService } = require('../../../src/services/hardware');
+    const offered = await hardwareService.getAccelerationCapability(h.useAppStore.getState().activeModelId);
+    expect(offered.hasGpu).toBe(ends === 'opencl');
+  });
+
+  it('without that process, a GPU whose driver is known to crash is never tried by the app itself', async () => {
+    const h = await phone(adreno642);
+    delete require('react-native').NativeModules.ChipProbeModule;
+    start();
+    await settle(h, 600);
+    expect(measured(h)).toEqual([]);
+  });
+});

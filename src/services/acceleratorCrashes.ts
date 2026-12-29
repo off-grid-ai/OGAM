@@ -24,6 +24,11 @@ export async function acceleratorLoadEnded(backend: InferenceBackend): Promise<v
   await guards[backend]?.ended();
 }
 
+/** The chip died with this model while it was tried apart from the app: the model stays off it, as if it had closed the app. */
+export async function acceleratorDied(backend: InferenceBackend, modelPath: string): Promise<void> {
+  await guards[backend]?.died(modelPath);
+}
+
 /** Give the chip another try. True when a model had crashed on it. */
 export async function forgetAcceleratorCrashes(backend: InferenceBackend): Promise<boolean> {
   return (await guards[backend]?.forget()) ?? false;

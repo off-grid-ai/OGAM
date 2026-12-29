@@ -24,9 +24,11 @@ import { appBuildLabel } from '../utils/appVersion';
 import { chipsMeasuredFor } from '../utils/measuredChips';
 import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
-import { buildModelParams } from './llmHelpers';
+import { buildModelParams, HTP_DEVICES } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
 import { readFixedText } from './chipCheck';
+import { canTryChipsApart, tryChipApart } from './chipProbe';
+import { acceleratorDied } from './acceleratorCrashes';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { llmPlacement, placeOtherModalities } from './modalityPlacement';
@@ -54,7 +56,7 @@ const BENCH_CONTEXT = 1024;
 
 /** The chips worth trying here; which of them is right for a model is found by measuring. */
 async function readMobileDevice(): Promise<MobileDevice> {
-  const [info, acceleration] = await Promise.all([hardwareService.getDeviceInfo(), hardwareService.getChipsToTry()]);
+  const [info, acceleration] = await Promise.all([hardwareService.getDeviceInfo(), hardwareService.getChipsToTry(canTryChipsApart())]);
   return {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     totalRamGb: info.totalMemory / 1024 ** 3,
@@ -80,7 +82,7 @@ function withDeadline<T>(promise: Promise<T>, ms: number, signal?: AbortSignal):
   });
 }
 
-type ChipResult = BackendBenchResult & { steps?: TokenScore[][] };
+type ChipResult = BackendBenchResult & { steps?: TokenScore[][]; prompts?: string[] };
 
 /** Load the model on one backend, measure its speed, take its scores for the fixed text, release it. No speed on any failure. */
 async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<ChipResult> {
@@ -109,8 +111,8 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
     );
     // A backend that silently fell back to the CPU did not run where we asked.
     if (backend !== 'cpu' && result.nGpuLayers <= 0) return failed;
-    const { steps, readTokensPerSecond } = await withDeadline(readFixedText(context, signal), Math.max(1, deadline - Date.now()), signal);
-    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond, steps };
+    const { steps, prompts, readTokensPerSecond } = await withDeadline(readFixedText(context, signal), Math.max(1, deadline - Date.now()), signal);
+    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond, steps, prompts };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
     // A load still in flight after the deadline is released when it lands. Stopped by someone who wants a
@@ -141,9 +143,30 @@ async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promi
   }
 }
 
+/** The same try in a process of its own, reading what the CPU read: whatever the chip's driver does, the app stays open. */
+async function benchApart(modelPath: string, backend: MobileBackend, fileType: number | null, prompts: string[], signal?: AbortSignal): Promise<ChipResult> {
+  const { baseParams } = buildModelParams(
+    modelPath,
+    { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: BENCH_CONTEXT },
+    { fileType },
+  );
+  const { n_batch, n_ubatch, n_threads, use_mmap } = baseParams as { n_batch: number; n_ubatch: number; n_threads: number; use_mmap: boolean };
+  const gpu = (await hardwareService.loadDevices(99)).devices ?? [];
+  const result = await tryChipApart({
+    modelPath, prompts, devices: backend === 'htp' ? HTP_DEVICES : gpu, contextSize: BENCH_CONTEXT,
+    batch: n_batch, microBatch: n_ubatch, threads: n_threads, useMmap: use_mmap,
+  }, CHIP_BUDGET_MS, signal);
+  if ('steps' in result) return { backend, tokensPerSecond: result.tokensPerSecond, readTokensPerSecond: result.readTokensPerSecond, steps: result.steps };
+  if ('crashed' in result) {
+    logger.warn(`[SPEED] ${backend} crashed while it was tried; the app stayed open`);
+    await acceleratorDied(backend as InferenceBackend, modelPath);
+  } else logger.warn(`[SPEED] ${backend} could not be tried: ${result.error}`);
+  return { backend, tokensPerSecond: null };
+}
+
 /** The chip's scores beside the CPU's. Without the CPU's there is nothing to compare with, so it counts as not measured. */
 function compared(result: ChipResult, cpu: ChipResult | undefined): BackendBenchResult {
-  const { steps, ...speeds } = result;
+  const { steps, prompts: _read, ...speeds } = result;
   if (result.backend === 'cpu' || speeds.tokensPerSecond === null) return speeds;
   const agreement = compareWithCpu(cpu?.steps ?? [], steps ?? []);
   return agreement ? { ...speeds, agreement } : { ...speeds, tokensPerSecond: null };
@@ -175,7 +198,11 @@ async function benchmarkBackends(
     let cpu: ChipResult | undefined;
     for (const backend of backends) {
       if (signal?.aborted) break;
-      const ran = await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
+      const apart = backend !== 'cpu' && canTryChipsApart();
+      if (apart && !cpu?.prompts) break; // Nothing to compare a chip with.
+      const ran = apart
+        ? await benchApart(modelPath, backend, fileType, cpu!.prompts!, signal)
+        : await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
       if (backend === 'cpu') cpu = ran;
       const result = compared(ran, cpu);
       logger.log(`[SPEED] ${backend}: ${measuredLine(result)}`);

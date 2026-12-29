@@ -89,8 +89,8 @@ class HardwareService {
   /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
   chipName = '';
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
-  /** Set when this GPU is known to answer some models wrongly: only a model that matched the CPU here runs on it. */
-  private gpuNeedsCheck = false;
+  /** Why this GPU cannot be trusted as it is: only a model that matched the CPU here runs on it. */
+  private gpuNeedsCheck: 'wrong_answers' | 'driver_crash' | null = null;
   private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
   private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
@@ -591,13 +591,14 @@ class HardwareService {
   /**
    * The chips worth trying for text models: those the engine can use here. Whether one computes a model as the CPU
    * does is found on the phone, by comparing them (chipCheck), not looked up. Left out are only the chips the
-   * engine has no library for, and the GPUs whose driver took the app down or was never run.
+   * engine has no library for, and the GPUs it never runs. A GPU whose driver took the app down is worth trying
+   * only `apart`, in a process of its own (chipProbe).
    */
-  async getChipsToTry(): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
+  async getChipsToTry(apart = false): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.findGpu()]);
     const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
-    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined, hasGpu: gpu.supported };
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined, hasGpu: gpu.supported && (apart || this.gpuNeedsCheck !== 'driver_crash') };
   }
 
   /** Whether this chip's NPU is known to get text wrong with this model. Released apps offered it there, so it may still be the saved choice. */
@@ -654,7 +655,7 @@ class HardwareService {
   async getGpuCapability(model?: string): Promise<{ supported: boolean; device?: string; reason?: string }> {
     const gpu = await this.findGpu();
     if (!gpu.supported || !this.gpuNeedsCheck || chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.OPENCL)) return gpu;
-    return { supported: false, reason: 'wrong_answers' };
+    return { supported: false, reason: this.gpuNeedsCheck };
   }
 
   private async findGpu(): Promise<{ supported: boolean; device?: string; reason?: string }> {
@@ -665,7 +666,7 @@ class HardwareService {
       const snapdragon = chip !== undefined || (await DeviceInfo.getHardware()).toLowerCase().includes('qcom');
       // Their GPU (Adreno 730) gives wrong answers: garbled replies on a OnePlus 10T and a Galaxy S22 Ultra
       // that the same phones' CPU got right (Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly.
-      this.gpuNeedsCheck = chip !== undefined && FLAGSHIP_8GEN1.has(chip);
+      this.gpuNeedsCheck = chip !== undefined && FLAGSHIP_8GEN1.has(chip) ? 'wrong_answers' : null;
       const { totalMemory } = await this.getDeviceInfo();
       if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedGpuCapability = { supported: false, reason: 'not_enough_memory' });
       // The engine has a GPU build only for some chips: a Snapdragon without i8mm (6 Gen 3, 778G) loads one
@@ -676,7 +677,7 @@ class HardwareService {
         /^vulkan/i.test(device.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(device.description ?? '');
       const gpu = devices.find(device => (snapdragon ? /opencl/i.test(device.deviceName) : vulkan(device)));
       if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
-        return (this.cachedGpuCapability = { supported: false, reason: 'driver_crash' });
+        this.gpuNeedsCheck = 'driver_crash';
       }
       return (this.cachedGpuCapability = gpu
         ? { supported: true, device: gpu.deviceName }

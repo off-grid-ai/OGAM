@@ -229,6 +229,8 @@
           android:exported="false"
           android:foregroundServiceType="connectedDevice" />
 
+      <!-- Tries a GPU or NPU in its own process: a driver that crashes ends that process, not the app. -->
+      <service android:name=".chipprobe.ChipProbeService" android:exported="false" android:process=":probe" />
       <service android:name=".video.VideoGenerationService" android:exported="false" android:foregroundServiceType="mediaProcessing|specialUse">
         <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started local video generation" />
       </service>

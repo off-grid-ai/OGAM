@@ -28,6 +28,8 @@ export interface LoadCrashGuard {
   started(modelPath: string): Promise<void>;
   /** Native init returned, loaded or failed: the app survived it. */
   ended(): Promise<void>;
+  /** It died where the app could see it happen (a chip tried in its own process). */
+  died(modelPath: string): Promise<void>;
   /** Try everything again. True when there was something to forget. */
   forget(): Promise<boolean>;
 }
@@ -49,6 +51,10 @@ export function loadCrashGuard(inFlightKey: string, crashedKey: string): LoadCra
     started: modelPath =>
       AsyncStorage.setItem(inFlightKey, JSON.stringify({ modelPath, launch: LAUNCH })).catch(ignore),
     ended: () => AsyncStorage.removeItem(inFlightKey).catch(ignore),
+    died: async modelPath => {
+      const known = await crashed();
+      if (!known.includes(modelPath)) await AsyncStorage.setItem(crashedKey, JSON.stringify([...known, modelPath])).catch(ignore);
+    },
     forget: async () => {
       if ((await crashed()).length === 0) return false;
       await AsyncStorage.removeItem(crashedKey).catch(ignore);
