@@ -21,6 +21,9 @@ actor LiteRTChat {
   private static let headroomMB = 768
   /// A model never loads with less context than this.
   private static let minTokens = 1024
+  /// What the engine holds beside its context. Its weights stay in mapped files, so they barely count. With the two
+  /// around it, this is liteRTIPhoneMemoryMB in src/services/activeModelService/types.ts.
+  private static let engineMB = 666
   /// An upper bound on the memory one token of context takes.
   private static let mbPerToken = 0.15
   private static let maxImageSide = 1024
@@ -48,6 +51,8 @@ actor LiteRTChat {
   private var maxTokens = 0
   /// The loaded model's saved GPU files while this load has still to vouch for them, and the screen count it began at.
   private var unproven: (cache: LiteRTCache, leaves: Int)?
+  /// Goes up with every unload, so work begun for an earlier load can tell it has been let go.
+  private var generation = 0
 
   init(emit: @escaping @Sendable (Event, String) -> Void) {
     self.emit = emit
@@ -74,12 +79,15 @@ actor LiteRTChat {
         (maxTokens, seesImages, hearsAudio) = (fits, vision, audio)
         return Loaded(backend: backend, maxTokens: fits, vision: vision, audio: audio)
       } catch {
+        if (error as? Failure)?.code == Self.unloaded.code { throw error }
         lastError = error
         emit(.debugLog, "load on \(chip.rawValue) failed: \(error.localizedDescription)")
       }
     }
     throw lastError ?? Failure(code: "LITERT_LOAD_ERROR", message: "The model did not load.")
   }
+
+  private static let unloaded = Failure(code: "LITERT_UNLOADED", message: "The model was unloaded while it was loading.")
 
   /// Starts the engine on `chip`. iOS refuses GPU work off screen, so a load the app left the screen during is done again.
   private func start(_ path: String, on chip: Backend, vision: Bool, audio: Bool, maxTokens: Int) async throws -> Engine {
@@ -89,17 +97,21 @@ actor LiteRTChat {
       visionBackend: vision ? chip : nil,
       audioBackend: audio ? .cpu() : nil,  // the audio encoder has no GPU version
       maxNumTokens: maxTokens, cacheDir: cache?.directory.path)
+    let mine = generation
     while true {
       await ScreenLeaves.shared.waitForReturn()
+      guard generation == mine else { throw Self.unloaded }
       cache?.dropUnproven()
       let leaves = ScreenLeaves.shared.count
       let next = Engine(engineConfig: config)
       do {
         try await next.initialize()
       } catch {
+        guard generation == mine else { throw Self.unloaded }
         if ScreenLeaves.shared.count != leaves { continue }
         throw error
       }
+      guard generation == mine else { throw Self.unloaded }
       guard ScreenLeaves.shared.count == leaves || chip.rawValue == "cpu" else { continue }
       unproven = cache.map { ($0, leaves) }
       return next
@@ -110,20 +122,23 @@ actor LiteRTChat {
   private func proveCache() {
     guard let (cache, leaves) = unproven else { return }
     unproven = nil
+    let mine = generation
     Task {
       await cache.settle()
-      if engine != nil, ScreenLeaves.shared.count == leaves { cache.prove() }
+      if generation == mine, ScreenLeaves.shared.count == leaves { cache.prove() }
     }
   }
 
   /// The most context, up to what was asked, that fits beside the model in the memory iOS will still give the app.
   static func contextThatFits(_ asked: Int, freeMB: Int, modelMB: Int) -> Int {
-    let spare = freeMB - modelMB - headroomMB
-    guard spare > 0 else { return min(asked, max(1, min(minTokens, Int(Double(freeMB - modelMB) / mbPerToken)))) }
+    let left = freeMB - engineMB - modelMB / 10
+    let spare = left - headroomMB
+    guard spare > 0 else { return min(asked, max(1, min(minTokens, Int(Double(left) / mbPerToken)))) }
     return min(asked, max(minTokens, Int(Double(spare) / mbPerToken)))
   }
 
   func unload() async {
+    generation += 1
     await closeConversation()
     parked?.conversation.close()
     parked = nil
@@ -222,7 +237,9 @@ actor LiteRTChat {
     let callsBefore = toolCalls.count
     while true {
       if backend != "cpu" { await screen.waitForReturn() }
+      if stopped { return emit(.complete, "") }  // stopped while it waited to ask again
       let leaves = screen.count
+      toolCalls.begin()
       if backend != "cpu" {
         screen.onLeave { [toolCalls, conversation] in
           toolCalls.cancelAll()
@@ -230,9 +247,16 @@ actor LiteRTChat {
         }
       }
       defer { screen.onLeave(nil) }
+      // Left before there was anything to end: wait for them to come back.
+      if backend != "cpu", !stopped, await screen.isAway() || screen.count != leaves {
+        conversation = try await liveConversation()
+        continue
+      }
       var thought = false
+      var ranOut = false
       do {
         for try await piece in conversation.sendMessageStream(message) {
+          if piece.finishReason == "max_tokens" { ranOut = true }
           if let words = piece.channels["thought"], !words.isEmpty {
             thought = true
             emit(.thinking, words)
@@ -260,7 +284,7 @@ actor LiteRTChat {
         return emit(.complete, #"{"endedEarly":true}"#)
       }
       // A reply cut short proves nothing: wrong files are what make one run on.
-      if !said.isEmpty { proveCache() }
+      if !said.isEmpty, !ranOut { proveCache() }
       return emit(.complete, speed(of: conversation))
     }
   }
@@ -270,6 +294,12 @@ actor LiteRTChat {
     stopped = true
     toolCalls.cancelAll()
     chat?.conversation.close()  // ends the reply even between two tool rounds, where a cancel does nothing
+  }
+
+  /// Stop, back once the reply has ended, so its last event cannot reach the message sent after it.
+  func stopAndWait() async {
+    stop()
+    _ = await reply?.result
   }
 
   private func speed(of conversation: Conversation) -> String {

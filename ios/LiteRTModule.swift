@@ -91,7 +91,7 @@ class LiteRTModule: RCTEventEmitter {
 
   @objc func stopGeneration(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     settle(resolve, reject, code: "LITERT_GEN_ERROR") {
-      await $0.stop()
+      await $0.stopAndWait()
       return nil
     }
   }

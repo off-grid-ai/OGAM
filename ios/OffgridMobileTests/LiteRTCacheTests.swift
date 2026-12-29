@@ -54,4 +54,40 @@ final class LiteRTCacheTests: XCTestCase {
 
     XCTAssertEqual(try names(), ["gemma.litertlm_1_2_mldrift_program_cache.bin", "gemma.litertlm.proven"])
   }
+
+  // MARK: - Memory
+
+  /// The app says an iPhone needs 2,048 MB and a tenth of the file at 4,096 tokens; the engine must agree.
+  func testGemmaE4BLoadsWithItsWholeContextWhereTheAppSaysItFits() {
+    XCTAssertEqual(LiteRTChat.contextThatFits(4096, freeMB: 2398, modelMB: 3490), 4096)
+    XCTAssertGreaterThanOrEqual(LiteRTChat.contextThatFits(4096, freeMB: 1900, modelMB: 3490), 1024)
+    XCTAssertLessThan(LiteRTChat.contextThatFits(4096, freeMB: 1000, modelMB: 3490), 1024)
+  }
+
+  // MARK: - Tools
+
+  func testAToolCallThatArrivesAfterStopIsNotAnnounced() async {
+    let announced = expectation(description: "announced")
+    announced.isInverted = true
+    let calls = LiteRTToolCalls { _ in announced.fulfill() }
+    calls.cancelAll()
+    let answer = await calls.run("calculator", argumentsJson: "{}")
+    XCTAssertEqual(answer, "Error: Tool call cancelled")
+    await fulfillment(of: [announced], timeout: 0.1)
+  }
+
+  func testTheNextReplyCanCallToolsAgain() async {
+    let asked = expectation(description: "asked")
+    var calls: LiteRTToolCalls!
+    calls = LiteRTToolCalls { json in
+      let call = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+      calls.answer(call?["id"] as? String ?? "", with: "4")
+      asked.fulfill()
+    }
+    calls.cancelAll()
+    calls.begin()
+    let answer = await calls.run("calculator", argumentsJson: "{}")
+    XCTAssertEqual(answer, "4")
+    await fulfillment(of: [asked], timeout: 1)
+  }
 }

@@ -78,9 +78,11 @@ final class ScreenLeaves: @unchecked Sendable {
   /// Work to end when the person leaves. iOS allows the GPU until this returns, so it must wait for that work to be over.
   func onLeave(_ end: (() -> Void)?) { lock.withLock { self.end = end } }
 
+  func isAway() async -> Bool { await MainActor.run { UIApplication.shared.applicationState == .background } }
+
   /// Returns once the app is back on screen.
   func waitForReturn() async {
-    while await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+    while await isAway() {
       try? await Task.sleep(nanoseconds: 200_000_000)
     }
   }
