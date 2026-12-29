@@ -80,6 +80,8 @@ const SNAPDRAGON_7GEN1 = 7450;
 type EngineDevice = { deviceName: string; description?: string };
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
+  /** Android's `MemAvailable`, read together with availableMemory; null on iOS. */
+  private kernelAvailableBytes: number | null = null;
   private cachedSoCInfo: SoCInfo | null = null;
   /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
   chipName = '';
@@ -157,6 +159,8 @@ class HardwareService {
     try {
       const info = await mod.getMemoryInfo();
       logger.log(`[WIRE-RAM] ${JSON.stringify({ platform: Platform.OS, info })}`); // [WIRE] raw DeviceMemoryModule shape from-device
+      const kernel = Number(info?.kernelAvailableBytes);
+      this.kernelAvailableBytes = Number.isFinite(kernel) && kernel > 0 ? kernel : null;
       const bytes = Number(info?.processAvailableBytes);
       if (!Number.isFinite(bytes) || bytes <= 0) return null;
       // iOS also reports what the whole phone can still hand out. The app's own headroom can be
@@ -165,6 +169,7 @@ class HardwareService {
       const system = Number(info?.systemAvailableBytes);
       return Number.isFinite(system) && system > 0 ? Math.min(bytes, system) : bytes;
     } catch {
+      this.kernelAvailableBytes = null;
       return null;
     }
   }
@@ -275,6 +280,14 @@ class HardwareService {
       return 2; // Safe default until cache is populated
     }
     return this.cachedDeviceInfo.availableMemory / (1024 * 1024 * 1024);
+  }
+  /**
+   * Free memory for a picture model. Android's usual figure (getAvailableMemoryGB) is up to 0.6 GB too high on
+   * a fresh start and 0.7 to 1.9 GB too low after an NPU picture (Test Lab, 29 Dec 2026), so pictures read the
+   * kernel's own. Chat, video and voice keep the usual figure until their loads are measured against this one.
+   */
+  getPictureMemoryGB(): number {
+    return this.kernelAvailableBytes === null ? this.getAvailableMemoryGB() : this.kernelAvailableBytes / (1024 * 1024 * 1024);
   }
   getModelRecommendation(): ModelRecommendation {
     const totalRamGB = this.getTotalMemoryGB();

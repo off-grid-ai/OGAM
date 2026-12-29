@@ -19,6 +19,8 @@ export interface DeviceMemory {
   totalGB: number;
   /** Real free RAM right now (os_proc_available), in GB. */
   availGB: number;
+  /** Android only: the kernel's MemAvailable, in GB, which picture loads read. Unset: not reported. */
+  kernelAvailGB?: number;
   policy?: LoadPolicy;
 }
 
@@ -34,7 +36,10 @@ export async function setDeviceMemory(d: DeviceMemory): Promise<void> {
   (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(total);
   (DeviceInfo.getUsedMemory as jest.Mock).mockResolvedValue(total - available);
   NativeModules.DeviceMemoryModule = {
-    getMemoryInfo: async () => ({ processAvailableBytes: available, systemAvailableBytes: available, footprintBytes: 0 }),
+    getMemoryInfo: async () => ({
+      processAvailableBytes: available, systemAvailableBytes: available, footprintBytes: 0,
+      ...(d.kernelAvailGB === undefined ? {} : { kernelAvailableBytes: d.kernelAvailGB * GB }),
+    }),
   };
   // The app reads the sensor the way it does on device.
   await hardwareService.refreshMemoryInfo();
