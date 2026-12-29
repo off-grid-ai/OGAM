@@ -19,14 +19,18 @@ let hf: HfModelApiServer;
 afterEach(() => hf?.restore());
 
 /** The chat with one downloaded model that llama.cpp refuses with `message`; returns the sheet it shows. */
-async function openChat(message: string, id = `${REPO}/${FILE}`) {
+async function openChat(
+  message: string,
+  { file = FILE, id = `${REPO}/${file}`, record = {} }: { file?: string; id?: string; record?: object } = {},
+) {
   d = await launchGeneration({ load: false, localModel: false, extraModels: [] });
   const { InteractionManager } = require('react-native');
   InteractionManager.runAfterInteractions = (cb: () => void) => { cb(); return { then: (r?: () => void) => r?.(), done: () => {}, cancel: () => {} }; };
-  const filePath = `${d.boundary.fs!.DocumentDirectoryPath}/models/${FILE}`;
+  const filePath = `${d.boundary.fs!.DocumentDirectoryPath}/models/${file}`;
   d.boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
   const { createDownloadedModel } = require('../../utils/factories');
-  const model = createDownloadedModel({ id, name: 'Qwen3 4B', filePath, fileName: FILE, fileSize: 500 * 1024 * 1024 });
+  const model = createDownloadedModel({ id, name: 'Qwen3 4B', filePath, fileName: file, fileSize: 500 * 1024 * 1024 });
+  Object.assign(model, record);
   d.useAppStore.getState().addDownloadedModel(model);
   d.activeModelService.selectTextModel(id);
   d.boundary.llama!.scriptInitFailure(true, message);
@@ -80,11 +84,55 @@ it('a kind of model this engine cannot run offers another model, not the same fi
 });
 
 it('a damaged file you added yourself has no repo to fetch from, so it offers another model', async () => {
-  const chat = await openChat(DAMAGED, 'local_import/mine');
+  const chat = await openChat(DAMAGED, { id: 'local_import/mine' });
   expect(chat.labels()).toEqual(['Choose another model', 'Cancel']);
 });
 
 it('an engine that would not start is not blamed on the file', async () => {
   const chat = await openChat('llama_init_from_model: failed to initialize the context: backend');
   expect(chat.labels()).not.toContain('Download again');
+});
+
+it('a split model with a part gone offers the same fresh copy', async () => {
+  const first = 'Qwen3-4B-Q4_K_M-00001-of-00002.gguf';
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: first, size: 600 * 1024 * 1024 }, { path: first.replace('00001-of', '00002-of'), size: 600 * 1024 * 1024 }] } });
+  const chat = await openChat('', { file: first });
+  expect(chat.labels()).toEqual(['Download again', 'Choose another model', 'Cancel']);
+});
+
+it('the fresh copy comes from the revision the model came from', async () => {
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
+  const chat = await openChat(DAMAGED, { record: { origin: { repoId: REPO, revision: 'abc123' } } });
+  chat.press('Download again');
+  await until(() => chat.row());
+  expect(hf.requests.some(url => url.includes('/tree/abc123'))).toBe(true);
+  expect(hf.requests.every(url => url.includes('abc123'))).toBe(true);
+});
+
+it('the projector stays and is linked to the fresh copy when the repo no longer ships one', async () => {
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
+  const { installModelManagerDevice } = require('../../harness/modelManagerDevice');
+  const phone = await installModelManagerDevice();
+  const { createDownloadedModel } = require('../../utils/factories');
+  const projector = `${phone.modelsDir}/Qwen3-4B-mmproj-F16.gguf`;
+  const model = createDownloadedModel({
+    id: `${REPO}/${FILE}`, name: 'Qwen3 4B', filePath: `${phone.modelsDir}/${FILE}`, fileName: FILE, fileSize: 500 * 1024 * 1024,
+    mmProjPath: projector, mmProjFileName: 'mmproj-F16.gguf', mmProjFileSize: 1024 * 1024,
+  });
+  phone.fs.seedFile(model.filePath, 500 * 1024 * 1024);
+  phone.fs.seedFile(projector, 1024 * 1024);
+  await phone.seedRegistry([model]);
+  const { useAppStore } = require('../../../src/stores');
+  useAppStore.getState().setDownloadedModels([model]);
+
+  const { brokenModelAlert } = require('../../../src/services/brokenModel');
+  const sheet = brokenModelAlert({ code: 'model_file_damaged' }, model, { setAlertState: () => {} });
+  sheet.buttons.find((b: any) => b.text === 'Download again').onPress();
+  await until(() => phone.nativeRows().length > 0);
+  expect(await phone.fs.exists(model.filePath)).toBe(false);
+
+  await phone.finishDownload(phone.nativeRows()[0].downloadId, 600 * 1024 * 1024);
+  const listed = () => useAppStore.getState().downloadedModels.find((m: any) => m.id === model.id);
+  await until(() => listed()?.mmProjPath === projector);
+  expect(await phone.fs.exists(projector)).toBe(true);
 });

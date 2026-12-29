@@ -3,6 +3,7 @@ import logger from '../utils/logger';
 import { useAppStore } from '../stores';
 import type { DownloadedModel } from '../types';
 import { huggingFaceService } from './huggingface';
+import { canKeepMmProjLink } from './mmproj';
 import { modelManager } from './modelManager';
 import { reasonFromLoadError } from './modelFailureReasons';
 import { startModelDownload } from './startModelDownload';
@@ -19,17 +20,30 @@ function repoOf(model: DownloadedModel): string | null {
   return /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null;
 }
 
+async function linkProjector(modelId: string, path: string): Promise<void> {
+  await modelManager.saveModelWithMmproj(modelId, path);
+  useAppStore.getState().setDownloadedModels(await modelManager.getDownloadedModels());
+}
+
 /**
  * Replaces a model's files with a fresh copy, as one download row. The old files go only once the repo
  * answers with the same file, so with no connection nothing is lost.
  */
 async function downloadModelAgain(model: DownloadedModel, repoId: string, onError: (error: Error) => void): Promise<void> {
-  const file = (await huggingFaceService.getModelFiles(repoId)).find(f => f.name.split('/').pop() === model.fileName);
+  const revision = model.engine === 'llama' ? model.origin?.revision : undefined;
+  const file = (await huggingFaceService.getModelFiles(repoId, revision)).find(f => f.name.split('/').pop() === model.fileName);
   if (!file) throw new Error('This model is no longer published. Choose another model.');
+  // The repo no longer ships the projector this model sees with: the one on the phone stays and is linked again.
+  const projector = model.engine === 'llama' ? model.mmProjPath : undefined;
+  const kept = projector && !file.mmProjFile && canKeepMmProjLink(model.fileName, projector.split('/').pop()!) ? projector : undefined;
   // The file may already be gone; the new download registers the model again either way.
-  await modelManager.deleteModel(model.id).catch(err => logger.log('[BrokenModel] nothing to delete', err));
+  await modelManager.deleteModel(model.id, { keepProjector: !!kept }).catch(err => logger.log('[BrokenModel] nothing to delete', err));
   useAppStore.getState().removeDownloadedModel(model.id);
-  await startModelDownload(repoId, file, { autoSelectIfEmpty: true, onError });
+  await startModelDownload(repoId, file, {
+    autoSelectIfEmpty: true,
+    onError,
+    ...(kept ? { onRegistered: fresh => { linkProjector(fresh.id, kept).catch(err => logger.error('[BrokenModel] projector not linked', err)); } } : {}),
+  });
 }
 
 /**

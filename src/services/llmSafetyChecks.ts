@@ -41,7 +41,7 @@ async function missingSplitPartReason(modelPath: string): Promise<string | null>
 
 export async function validateModelFile(
   modelPath: string,
-): Promise<{ valid: boolean; reason?: string }> {
+): Promise<{ valid: boolean; reason?: string; missingPart?: boolean }> {
   // An MTP head or a draft model carries only the extra layers that speed a model up. Loaded on its
   // own, the engine builds the graph with no main weights and crashes the app (null tensor in the
   // Qwen3.5 linear-attention layers), so it is refused before it reaches the engine.
@@ -71,7 +71,7 @@ export async function validateModelFile(
       return { valid: false, reason: `Model path is not a file: ${modelPath}` };
     }
     const missingPart = await missingSplitPartReason(modelPath);
-    if (missingPart) return { valid: false, reason: missingPart };
+    if (missingPart) return { valid: false, reason: missingPart, missingPart: true };
     const fileSize = facts.size;
     const fileSizeMB = (fileSize / (1024 * 1024)).toFixed(1);
     logger.log(`[LLM] Validating model: ${modelPath}`);

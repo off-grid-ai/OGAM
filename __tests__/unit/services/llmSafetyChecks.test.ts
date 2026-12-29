@@ -63,6 +63,7 @@ describe('validateModelFile', () => {
     expect(await validateModelFile('/models/M-Q8_0-00001-of-00003.gguf')).toEqual({
       valid: false,
       reason: 'This model comes in 3 parts and M-Q8_0-00002-of-00003.gguf is missing. Download it again to fetch the missing part.',
+      missingPart: true,
     });
 
     defaultNativeFileSystemBoundary.seedFile('/models/M-Q8_0-00002-of-00003.gguf', 1_000_000);
