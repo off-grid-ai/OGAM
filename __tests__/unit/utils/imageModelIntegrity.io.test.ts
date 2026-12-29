@@ -66,6 +66,11 @@ describe('resolveImageModelDir', () => {
     expect(await integrity.resolveImageModelDir('/m', 'qnn')).toBe('/m/DreamShaperV8_qnn2.28_8gen2/output_512/qnn_models_8gen2');
   });
 
+  it('looks no deeper than the engine does', async () => {
+    boundary.fs!.seedFile('/m/a/b/c/d/e/unet.bin', 1);
+    expect(await integrity.resolveImageModelDir('/m', 'qnn')).toBeNull();
+  });
+
   it('returns null when no marker is found and skips unreadable subdirs', async () => {
     boundary.fs!.seedDir('/m/locked');
     makeUnreadable('/m/locked');
