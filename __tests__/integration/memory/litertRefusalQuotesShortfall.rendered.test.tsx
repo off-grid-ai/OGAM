@@ -9,7 +9,7 @@
  * native module, the filesystem, RAM.
  */
 import { setupChatScreen, renderedThread } from '../../harness/chatHarness';
-import { GB } from '../../harness/nativeBoundary';
+import { GB, MB } from '../../harness/nativeBoundary';
 
 jest.unmock('@react-navigation/native');
 
@@ -53,5 +53,25 @@ describe('LiteRT memory refusal', () => {
     await h.tapSend('What is the capital of France?');
     await h.rtl.waitFor(() => expect(renderedThread(view).some(line => line.includes('Paris.'))).toBe(true), { timeout: 20000 });
     expect(view.queryByText('Insufficient Memory')).toBeNull();
+  }, 45000);
+
+  // OnePlus Nord 5 (SM8635, 12 GB), 30 Dec 2026: the speed test had put the other engine on the NPU, Gemma 4
+  // E4B's need rose from 5.1 to 7.5 GB, and a model that takes 4.8 GB was refused with 6.4 GB free.
+  it('is not refused because the other engine is set to the NPU', async () => {
+    const h = await setupChatScreen({
+      navigation: 'real',
+      engine: 'litert',
+      modelFileSizeBytes: 3.41 * GB,
+      ram: { platform: 'android', totalBytes: 11297 * MB, availBytes: 6591 * MB },
+      deferInitialLoad: true,
+    });
+    require('../../../src/stores').useAppStore.getState().updateSettings({ inferenceBackend: 'htp' });
+    h.render();
+
+    h.boundary.litert.scriptTurn({ content: 'Paris.' });
+    await h.tapSend('What is the capital of France?');
+
+    await h.rtl.waitFor(() => expect(renderedThread(h.view!).join(' ')).toContain('Paris.'), { timeout: 20000 });
+    expect(h.view!.queryByText('Insufficient Memory')).toBeNull();
   }, 45000);
 });

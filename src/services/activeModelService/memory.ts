@@ -16,6 +16,7 @@ import {
   MemoryCheckResult,
   MemoryCheckSeverity,
   liteRTIPhoneMemoryMB,
+  LITERT_ANDROID_OVERHEAD_MULTIPLIER,
   textOverheadMultiplier,
   IMAGE_MODEL_OVERHEAD_MULTIPLIER,
 } from './types';
@@ -49,7 +50,8 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
   if (model.engine === 'litert' && Platform.OS === 'ios') return liteRTIPhoneMemoryMB(model.fileSize);
   const settings = useAppStore.getState().settings;
   const fallback = hardwareService.estimateModelRam(
-    model, textOverheadMultiplier(settings.inferenceBackend),
+    model,
+    model.engine === 'litert' ? LITERT_ANDROID_OVERHEAD_MULTIPLIER : textOverheadMultiplier(settings.inferenceBackend),
   );
   if (model.engine !== 'llama') return Math.ceil(fallback / (1024 * 1024));
   try {

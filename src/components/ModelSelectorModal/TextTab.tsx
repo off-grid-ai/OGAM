@@ -72,6 +72,9 @@ export const TextTab: React.FC<TextTabProps> = ({
   const inferenceBackend = useAppStore(s => s.settings?.inferenceBackend);
   const ramMultiplier = textOverheadMultiplier(inferenceBackend);
   const [estimatedRamMB, setEstimatedRamMB] = useState<Record<string, number>>({});
+  const ramLabel = (model: DownloadedModel): string => estimatedRamMB[model.id] != null
+    ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
+    : hardwareService.formatModelRam(model, ramMultiplier);
   useEffect(() => {
     let current = true;
     Promise.all(downloadedModels.map(async model => [
@@ -146,7 +149,7 @@ export const TextTab: React.FC<TextTabProps> = ({
             facts={activeLocalModel
               ? [`${textResident
                   ? `${(textResident.sizeMB / 1024).toFixed(1)} GB`
-                  : hardwareService.formatModelRam(activeLocalModel, ramMultiplier)} RAM`]
+                  : ramLabel(activeLocalModel)} RAM`]
               : []}
             isActive
             trailing={<TouchableOpacity
@@ -257,9 +260,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                   modelType: predictedCapabilities.vision ? 'vision' : 'text' }}
                 downloadedModel={model}
                 capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
-                facts={[`${estimatedRamMB[model.id] != null
-                  ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
-                  : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
+                facts={[`${ramLabel(model)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
                 note={speedNote(model.id)}
                 isActive={row.isActive}
                 trailing={trailing}
