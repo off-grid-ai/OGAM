@@ -1,4 +1,4 @@
-import { isDraftModelFile, isMtpHeadFile } from '@offgrid/models';
+import { isDraftModelFile, isLoraFile, isMtpHeadFile } from '@offgrid/models';
 import RNFS from 'react-native-fs';
 import { statFile } from '../../utils/fileStat';
 import {
@@ -54,6 +54,7 @@ export async function importLocalModel(opts: ImportLocalModelOpts): Promise<Down
   if (isMtpHeadFile(fileName) || isDraftModelFile(fileName)) {
     throw new Error('This file only speeds up another model. It cannot run on its own.');
   }
+  if (isLoraFile(fileName)) throw new Error('This file is an add-on for another model. It cannot run on its own.');
 
   const resolvedSource = resolveUri(sourceUri);
   const resolvedMmProjSource = mmProjSourceUri ? resolveUri(mmProjSourceUri) : undefined;

@@ -37,6 +37,16 @@ describe('validateModelFile', () => {
     });
   });
 
+  it('refuses a LoRA adapter before the engine loads it, and not a merged model named after one', async () => {
+    defaultNativeFileSystemBoundary.seedFile('/models/Inkling-2-Mini-Uncensored-LoRA.gguf', 40_000_000);
+    expect(await validateModelFile('/models/Inkling-2-Mini-Uncensored-LoRA.gguf')).toEqual({
+      valid: false,
+      reason: 'This file is an add-on for another model. It cannot run on its own.',
+    });
+    defaultNativeFileSystemBoundary.seedFile('/models/my-model-lora.Q4_K_M.gguf', 1_000_000);
+    expect((await validateModelFile('/models/my-model-lora.Q4_K_M.gguf')).reason ?? '').not.toContain('add-on');
+  });
+
   it('refuses an importance matrix, which is calibration data and not a model', async () => {
     defaultNativeFileSystemBoundary.seedFile('/models/Spark-X2.6-4B-imatrix.gguf', 7_151_872);
 

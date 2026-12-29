@@ -1,4 +1,4 @@
-import { isDraftModelFile, isImatrixFile, isLoadableOnDevice, isMtpHeadFile, splitGgufPartNames } from '@offgrid/models';
+import { isDraftModelFile, isImatrixFile, isLoadableOnDevice, isLoraFile, isMtpHeadFile, splitGgufPartNames } from '@offgrid/models';
 import { LlamaContext } from 'llama.rn';
 import RNFS from 'react-native-fs';
 import { statFile } from '../utils/fileStat';
@@ -50,6 +50,10 @@ export async function validateModelFile(
       valid: false,
       reason: 'This file only speeds up another model. It cannot run on its own.',
     };
+  }
+  // A LoRA adapter holds only the changes to another model's weights.
+  if (isLoraFile(modelPath)) {
+    return { valid: false, reason: 'This file is an add-on for another model. It cannot run on its own.' };
   }
   // An importance matrix is the quantizer's calibration data: it has no model weights at all.
   if (isImatrixFile(modelPath)) {
