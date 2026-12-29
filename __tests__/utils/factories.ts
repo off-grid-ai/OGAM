@@ -443,6 +443,7 @@ export const createAudioAttachment = (
 // ============================================================================
 
 export interface GenerationMetaFactoryOptions {
+  engine?: GenerationMeta['engine'];
   gpu?: boolean;
   gpuBackend?: string;
   gpuLayers?: number;
@@ -470,6 +471,7 @@ export const createGenerationMeta = (
   steps: options.steps,
   guidanceScale: options.guidanceScale,
   resolution: options.resolution,
+  ...(options.engine ? { engine: options.engine } : {}),
 });
 
 // ============================================================================
@@ -535,6 +537,5 @@ export const makeImageDownloadDeps = (
   activeImageModelId: null,
   setActiveImageModelId: jest.fn(),
   setAlertState: jest.fn(),
-  triedImageGen: false,
   ...overrides,
 });

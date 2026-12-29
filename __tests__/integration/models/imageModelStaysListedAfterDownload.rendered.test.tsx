@@ -17,13 +17,37 @@ const MODEL_NAME = 'Anything V5 (GPU)';
 const ZIP_SIZE = 400 * 1024 * 1024;
 
 describe('Image tab after a download', () => {
-  it('keeps the downloaded image model listed, now marked downloaded', async () => {
+  // A phone takes seconds to move a 1 GB zip, and the staged file is gone once it is moved (Nord 5, 28 Dec 2026:
+  // "Download Failed: File not found" over a download that had worked).
+  it.each([['at once', 0], ['in a while, as a phone does', 300]])('keeps the downloaded image model listed, now in use, when its file moves %s: the first one a person downloads is theirs to draw with', async (_how, slowMs) => {
     const boundary = installNativeBoundary({
       download: true,
       fs: true,
       ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
     });
     installImageZipPackage(boundary);
+    // As DownloadManagerModule.kt and the zip module do: a second move answers the file already there, and
+    // unzip fails when its zip goes away under it.
+    const fs = boundary.fs!;
+    const move = boundary.download!.module.moveCompletedDownload;
+    const moveNow = move.getMockImplementation()!;
+    let staged = true;
+    move.mockImplementation(async (id: string, target: string) => {
+      if (!staged && !(await fs.exists(target))) throw new Error('Downloaded file not found');
+      if (staged) {
+        await new Promise(resolve => setTimeout(resolve, slowMs));
+        await moveNow(id, target);
+        staged = false;
+      }
+      return target;
+    });
+    const { unzip } = require('react-native-zip-archive') as { unzip: jest.Mock };
+    const unzipNow = unzip.getMockImplementation()!;
+    unzip.mockImplementation(async (zipPath: string, destination: string) => {
+      await new Promise(resolve => setTimeout(resolve, slowMs));
+      if (!(await fs.exists(zipPath))) throw new Error(`No such file: ${zipPath}`);
+      return unzipNow(zipPath, destination);
+    });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -47,7 +71,7 @@ describe('Image tab after a download', () => {
 
     try {
       const React = require('react');
-      const { render, fireEvent, waitFor, act } = requireRTL();
+      const { render, fireEvent, waitFor, act, within } = requireRTL();
       const AsyncStorage =
         require('@react-native-async-storage/async-storage').default ??
         require('@react-native-async-storage/async-storage');
@@ -57,11 +81,11 @@ describe('Image tab after a download', () => {
       const models = render(React.createElement(ModelsScreen));
       fireEvent.press(models.getByText('Image'));
 
-      // BEFORE: the model is listed and offers a download; it is not marked downloaded.
+      // BEFORE: the model is listed and offers a download; it is not in use.
       await waitFor(() => expect(models.getByText(MODEL_NAME)).toBeTruthy(), { timeout: 4000 });
       expect(models.queryByText(/is ready/)).toBeNull();
       expect(models.getByTestId('image-model-card-0-download')).toBeTruthy();
-      expect(models.queryByTestId('image-model-card-0-downloaded')).toBeNull();
+      expect(models.queryByText('In use')).toBeNull();
 
       fireEvent.press(models.getByTestId('image-model-card-0-download'));
 
@@ -81,12 +105,18 @@ describe('Image tab after a download', () => {
         await new Promise(resolve => setTimeout(resolve, 0));
       });
 
-      // AFTER: the same model is still on the Image tab, marked downloaded, with no download offer.
-      await waitFor(() => expect(models.getByTestId('image-model-card-0-downloaded')).toBeTruthy(), { timeout: 4000 });
+      // AFTER: the same model is still on the Image tab, in use, with no download offer.
+      await waitFor(() => expect(within(models.getByTestId('image-model-card-0')).getByText('In use')).toBeTruthy(), { timeout: 4000 });
       expect(models.getAllByText(MODEL_NAME)).toHaveLength(1);
       expect(models.getByText(/is ready/)).toBeTruthy();
       expect(models.queryByTestId('image-model-card-0-download')).toBeNull();
       expect(models.queryByText('No models available')).toBeNull();
+      expect(models.queryByText('Download Failed')).toBeNull();
+      // Unpacked once, and its files are still there after everything that was running has finished.
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 3 * slowMs + 50)); });
+      expect(models.queryByText('Download Failed')).toBeNull();
+      expect(unzip).toHaveBeenCalledTimes(1);
+      expect(await fs.exists(`${unzip.mock.calls[0][1]}/unet.mnn`)).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
     }

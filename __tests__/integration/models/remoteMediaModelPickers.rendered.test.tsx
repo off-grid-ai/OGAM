@@ -62,6 +62,24 @@ describe('remote media model pickers', () => {
     ui.unmount();
   });
 
+  it('two computers with one name also show their address; a computer with its own name shows only that', () => {
+    const add = (name: string, address: string) => useRemoteServerStore.getState().addServer({
+      name,
+      endpoint: `http://${address}:7878`, // NOSONAR - private LAN test fixture
+      providerType: 'openai-compatible',
+      modelCatalog: { voice: [{ id: 'kokoro', name: 'Kokoro' }] },
+    });
+    add('Off Grid AI Desktop', '192.168.1.50');
+    add('Off Grid AI Desktop', '192.168.1.51');
+    add('Studio Mac', '192.168.1.52');
+    const ui = render(<RemoteModelOptionsSection category="voice" />);
+
+    expect(ui.getByText('Off Grid AI Desktop (192.168.1.50)')).toBeTruthy();
+    expect(ui.getByText('Voice · Runs on Off Grid AI Desktop (192.168.1.51)')).toBeTruthy();
+    expect(ui.getByText('Voice · Runs on Studio Mac')).toBeTruthy();
+    ui.unmount();
+  });
+
   it('changes the active voice model without changing the raw server model ID', async () => {
     const serverId = addGateway();
     const textServerId = useRemoteServerStore.getState().addServer({

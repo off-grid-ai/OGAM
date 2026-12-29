@@ -8,6 +8,7 @@ import { GeneratedImage, GenerationMeta, Message } from '../types';
 import { parseModelOutput } from '../utils/messageContent';
 import { maybeScheduleSharePrompt } from '../utils/sharePrompt';
 import { reportModelFailure } from './modelFailureHandler';
+import { imageRanOn } from './ogaiEngine';
 import { checkProPromptForImage } from './proPrompt';
 import type { ImageGenerationState } from './imageGenerationTypes';
 
@@ -20,13 +21,20 @@ export function imagePhaseTransitionLog(
   return `[IMG-SM] phase ${previous} → ${state.phase}${status}${error}`;
 }
 
+/** Whether this model's first picture waits while the phone's GPU (or Core ML) compiles it. A CPU or Snapdragon NPU
+ *  model comes ready built: nothing to wait for, and no GPU to name. */
+export function compilesOnFirstRun(backend: string | undefined, useOpenCL: boolean): boolean {
+  if (backend === 'sd' || backend === 'qnn') return false;
+  return backend !== 'mnn' || useOpenCL;
+}
+
 export function generationProgressStatus(
   displayStep: number,
   totalSteps: number,
   isFirstRun: boolean,
 ): string {
   if (displayStep <= 1 && isFirstRun) {
-    return 'Optimizing GPU for your device (~120s, one-time)...';
+    return 'Optimizing GPU for your device (a few minutes, one-time)...';
   }
   const optimization = isFirstRun ? ' (optimizing GPU, one-time)' : '';
   return `Generating image (${displayStep}/${totalSteps})...${optimization}`;
@@ -191,7 +199,7 @@ export function buildImageGenMeta(
   const isGpu =
     Platform.OS === 'ios' ||
     backend === 'qnn' ||
-    (backend === 'mnn' && opts.useOpenCL);
+    (backend === 'mnn' && (opts.result.device ? opts.result.device !== 'cpu' : opts.useOpenCL));
   const gpuBackend =
     isSD
       ? 'SD runtime'
@@ -202,9 +210,11 @@ export function buildImageGenMeta(
       : isGpu
       ? 'MNN (GPU)'
       : 'MNN (CPU)';
+  const engine = imageRanOn(backend, opts.useOpenCL, opts.result);
   return {
     gpu: isSD ? undefined : isGpu,
     gpuBackend,
+    ...(engine ? { engine } : {}),
     modelName: model.name,
     steps: opts.steps,
     guidanceScale: opts.guidanceScale,

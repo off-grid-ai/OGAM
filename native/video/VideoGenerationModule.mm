@@ -263,6 +263,11 @@ RCT_REMAP_METHOD(generate, generate:(NSDictionary *)input resolver:(RCTPromiseRe
           request.audioVae = [(input[@"audioVae"] ?: @"") UTF8String];
           request.taesd = [(input[@"taesd"] ?: @"") UTF8String];
           request.flowShift = [input[@"flowShift"] floatValue];
+          request.sampler = [(input[@"sampler"] ?: @"") UTF8String];
+          // The clip's last finished step, kept so a clip stopped in the background goes on from it.
+          NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+          request.checkpointDir = [[caches stringByAppendingPathComponent:@"video-checkpoint"] UTF8String];
+          request.resume = [input[@"resume"] boolValue];
           // Fastest settings' choice: the CPU when it was placed there, Metal otherwise.
           request.cpuOnly = [input[@"backend"] isEqual:@"cpu"];
           if ([input[@"initImage"] isKindOfClass:NSString.class])
@@ -395,12 +400,13 @@ RCT_REMAP_METHOD(generateImage, generateImage:(NSDictionary *)input resolver:(RC
           failure = @(error.what()); [[NSFileManager defaultManager] removeItemAtPath:output error:nil];
         }
         failure = [self finishImageDiagnostics:failure];
+        NSString *drawnOn = @(self->_runtime.imageDevice().c_str());
         dispatch_async(dispatch_get_main_queue(), ^{
           self->_busy = NO;
           [self restoreScreenIdleTimer];
           [[NSFileManager defaultManager] removeItemAtPath:[output stringByAppendingString:@".preview.png"] error:nil];
           if (failure) reject(@"IMAGE_FAILED", failure, nil);
-          else resolve(@{@"id":input[@"id"], @"imagePath":output, @"width":input[@"width"], @"height":input[@"height"], @"seed":input[@"seed"]});
+          else resolve(@{@"id":input[@"id"], @"imagePath":output, @"width":input[@"width"], @"height":input[@"height"], @"seed":input[@"seed"], @"device":drawnOn});
         });
       }
     });

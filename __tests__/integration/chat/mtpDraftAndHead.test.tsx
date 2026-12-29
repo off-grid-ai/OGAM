@@ -138,6 +138,22 @@ describe('MTP speculative decoding', () => {
   });
 });
 
+describe('N-gram speculative decoding', () => {
+  it('works on a model with no draft layers, and asks for no draft length', async () => {
+    const h = await setup({ llamaModelInfo: { 'general.architecture': 'qwen35' } });
+    const section = openAdvanced(h);
+    h.rtl.fireEvent.press(section.getByTestId('speculative-ngram-button'));
+    await h.rtl.act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(draftShown(section)).toBeNull();
+    section.unmount();
+
+    h.render();
+    await sendAndSee(h, 'hello', 'Hi.');
+    expect(lastLoad(h).speculative).toEqual({ enabled: true, type: 'ngram-cache' });
+    expect(lastLoad(h).model_draft).toBeUndefined();
+  });
+});
+
 describe('MTP head download', () => {
   const MODEL_FILE = 'gemma-4-E4B-it-Q4_K_M.gguf';
   const HEAD_FILE = 'mtp-gemma-4-E4B-it-Q8_0.gguf';

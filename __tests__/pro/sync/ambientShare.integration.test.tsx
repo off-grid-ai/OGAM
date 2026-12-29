@@ -400,6 +400,7 @@ describe('mobile ambient sharing journey', () => {
       expect(ui!.queryByTestId('home-notifications-syncing')).toBeNull(),
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
 
     const mobile = useSyncStore.getState().thisDevice;
@@ -557,6 +558,7 @@ describe('mobile ambient sharing journey', () => {
       expect(ui!.getByTestId('sync-open-sharing')).toBeTruthy(),
     );
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('home-tab')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('home-notifications')));
     const rejectedRow = await waitFor(() =>

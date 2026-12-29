@@ -69,6 +69,7 @@ async function installPhone() {
   app = await launchLicensedApp({ mesh, secrets: new Map() });
   const { view, rtl, boundary } = app!;
   rtl.fireEvent.press(view.getByTestId('settings-tab'));
+  rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
   rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
   desktop = (await startPairedPeer({ mesh, device: DESKTOP })) as PairedPeer;
   const peer = desktop;

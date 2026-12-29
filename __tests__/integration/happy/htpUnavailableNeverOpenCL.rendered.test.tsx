@@ -34,13 +34,13 @@ function pressByWalkingUp(node: unknown): void {
   throw new Error('no onPress found walking up from the node');
 }
 
-async function npuPhone(): Promise<Harness> {
+async function npuPhone(socModel = 'SM8650'): Promise<Harness> { // 8650: Snapdragon 8 Gen 3, Hexagon NPU + Adreno GPU
   return setupChatScreen({ navigation: 'real',
     engine: 'llama',
     platform: 'android',
     deferInitialLoad: true,
     deviceHardware: 'qcom',
-    socModel: 'SM8650', // Snapdragon 8 Gen 3: Hexagon NPU + Adreno GPU
+    socModel,
     modelFileName: 'Qwen3.5-2B-Q4_K_M.gguf',
   });
 }
@@ -86,13 +86,31 @@ describe('NPU selected, Hexagon session unavailable → the reply runs on CPU, n
     await h.rtl.waitFor(() => { expect(h.view!.queryAllByText(/running on CPU/i).length).toBeGreaterThan(0); });
   }, 60000);
 
-  it('falsify: with the Hexagon session open the reply runs on HTP0 and no notice shows', async () => {
+  it('falsify: with the Hexagon session open the reply says it ran on the NPU and no notice shows', async () => {
     const h = await npuPhone();
     await chooseNpuAndReply(h);
 
     const meta = await backendShown(h);
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(HTP0\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the NPU( · |$)/);
     expect(h.rtl.within(meta).queryByText(/OpenCL/)).toBeNull();
     expect(h.view!.queryByText(/running on CPU/i)).toBeNull();
+  }, 60000);
+});
+
+// Released apps offered the NPU on these chips, where its matrix unit gets text wrong. The choice is no longer
+// offered, but a person who made it before the update still has it saved.
+describe('NPU saved by an earlier version, on a chip whose NPU answers wrong', () => {
+  it.each(['SM8550', 'SM8635', 'SM7675'])('%s: the reply runs on the CPU', async socModel => {
+    const h = await npuPhone(socModel);
+    const { useAppStore } = require('../../../src/stores/appStore');
+    useAppStore.getState().updateSettings({ inferenceBackend: 'htp' });
+    h.enableGenerationDetailsViaUI();
+    h.render();
+
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+
+    expect(await backendShown(h)).toHaveTextContent(/(^R| · r)an on the CPU( · |$)/);
   }, 60000);
 });

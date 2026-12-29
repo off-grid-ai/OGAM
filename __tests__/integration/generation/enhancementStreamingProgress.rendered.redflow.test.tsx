@@ -64,6 +64,7 @@ describe('T073 (rendered) — enhancement must stream / show live progress (DEV-
     h.boundary.llama!.scriptCompletion({ text: ENHANCED_PROMPT, pauseAfter: PARTIAL_FRAGMENT });
     await h.tapSend('draw a cat');
 
+    await h.openMediaSheet();
     // PRECONDITION (observe the transient present, so an absent assertion below can't false-green): the
     // enhancement is truly in flight — its static status card is on screen.
     await h.rtl.waitFor(

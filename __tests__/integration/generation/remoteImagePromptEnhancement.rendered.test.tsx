@@ -77,6 +77,7 @@ describe('Remote image prompt enhancement in Chat', () => {
     await h.tapSend('Draw a green Ferrari');
 
     await h.rtl.waitFor(() => expect(h.view!.getByText(/A green Ferrari$/)).toBeTruthy());
+    await h.openMediaSheet();
     expect(h.view!.getByText(/Generating Image/)).toBeTruthy();
     h.boundary.llama!.releaseStream();
 
@@ -121,6 +122,7 @@ describe('Remote image prompt enhancement in Chat', () => {
     await h.tapSend('Draw a green Ferrari');
 
     await h.rtl.waitFor(() => expect(h.view!.getAllByText(/Enhancing your prompt/).length).toBeGreaterThan(0));
+    await h.openMediaSheet();
     expect(h.view!.getByText('Generating Image')).toBeTruthy();
     remoteText.release();
 

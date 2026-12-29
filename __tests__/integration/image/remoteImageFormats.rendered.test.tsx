@@ -44,11 +44,12 @@ describe('remote image formats', () => {
     await chooseRemoteImageModel(h);
 
     // BEFORE: no failure, no image.
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
     expect(h.view!.queryByTestId('generated-image')).toBeNull();
 
     await h.tapSend('draw a lighthouse at dusk');
 
+    await h.openMediaSheet();
     const failure = await h.rtl.waitFor(() => h.view!.getByTestId('model-failure-image'));
     expect(h.rtl.within(failure).getByText(/empty image/i)).toBeTruthy();
     await h.settle(200);
@@ -72,7 +73,7 @@ describe('remote image formats', () => {
     await h.tapSend('draw a lighthouse at dusk');
 
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('generated-image')).not.toBeNull(); });
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
     const saved = h.boundary.fs!.listFiles(imagesDir());
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatch(/\.webp$/);

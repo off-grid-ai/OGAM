@@ -179,6 +179,159 @@ describe('runToolLoop — Gemma text tool calls (llama)', () => {
 });
 
 // ===========================================================================
+// How many tool calls one reply gets (Llama 3.2 1B searched for over ten minutes on a Nord 5, OGAM #522)
+// ===========================================================================
+describe('runToolLoop — tool calls allowed by model size (llama)', () => {
+  /** Six new searches, then an answer. The engine parsed each call itself, as on the phone. */
+  const sixSearches = async (modelId: string, limit?: number, engineCount?: number) => {
+    d = await launchGeneration({ extraModels: [{ id: modelId, name: modelId }] });
+    search = installWebSearchFake();
+    await d.activeModelService.loadTextModel(modelId);
+    if (engineCount) {
+      const loads = require('llama.rn').initLlama.mock.results;
+      (await loads[loads.length - 1].value).model.nParams = engineCount;
+    }
+    if (limit) d.useAppStore.getState().updateSettings({ maxToolCalls: limit });
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 6 }, (_, n) => ({
+        text: '',
+        toolCalls: [{ id: `c${n}`, function: { name: 'web_search', arguments: JSON.stringify({ query: `llama ${n}` }) } }],
+      })),
+      { text: 'A llama is a camelid.' },
+    ] as any); // llama.rn's own shape for a parsed call
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+    return search.queries.length;
+  };
+
+  it('stops a tiny model after four', async () => {
+    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0')).toBe(4);
+  });
+
+  it("knows a tiny model by the engine's count when its name has no size (iPhone, OGAM #366)", async () => {
+    expect(await sixSearches('MiniCPM-V-4_6-Q4_K_M', undefined, 752_161_600)).toBe(4);
+  });
+
+  it('lets a larger model make all six', async () => {
+    expect(await sixSearches('Llama-3.2-3B-Instruct-Q4_0')).toBe(6);
+  });
+
+  it.each([
+    ['a limit of 100 synced from another device does not raise it (Nord 5)', 100, 4],
+    ['a lower limit still applies', 2, 2],
+  ])('for a tiny model, %s', async (_what, limit, searches) => {
+    expect(await sixSearches('Llama-3.2-1B-Instruct-Q4_0', limit)).toBe(searches);
+  });
+});
+
+// ===========================================================================
+// A llama model's tool call written as bare JSON (seen on a Nord 5 with Llama 3.2 1B, OGAM #522)
+// ===========================================================================
+describe('runToolLoop — bare JSON tool calls (llama)', () => {
+  beforeEach(async () => {
+    d = await launchGeneration();
+    search = installWebSearchFake();
+  });
+
+  it.each([
+    ['nested', '{\n"type": "function",\n"function": {\n"name": "web_search",\n"parameters": {\n"query": "llama"\n}\n}\n}'],
+    ['flat', '{"name": "web_search", "parameters": {"query": "llama"}}'],
+    ['nested, one brace short (Nord 5)', '{\n"type": "function",\n"function": {\n"name": "web_search",\n"parameters": {\n"query": "llama"\n}\n}'],
+    ['flat, cut before its braces', '{"name": "web_search", "parameters": {"query": "llama"'],
+  ])('runs a %s call instead of showing it, and answers', async (_shape, text) => {
+    d.boundary.llama!.scriptCompletions([{ text }, { text: 'Final.' }]);
+
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+
+    expect(search!.queries).toEqual(['llama']);
+    expect(answer).toBe('Final.');
+    const saved = d.useChatStore.getState().getConversationMessages(d.conversationId);
+    expect(saved.some((m: Message) => m.role === 'assistant' && m.toolCalls?.[0]?.name === 'web_search')).toBe(true);
+    expect(saved.filter((m: Message) => m.role === 'assistant').map((m: Message) => m.content).join('')).not.toContain('{');
+  });
+
+  it.each([
+    ['repeats a call', '{"name": "web_search", "parameters": {"query": "llama"}}; {"name": "web_search", "parameters": {"query": "llama"}}'],
+    ['writes one call bare and again in markup, for a tool that does not exist (Nord 5)',
+      '{"name": "text_create", "parameters": {"input_text": "What is a llama?"}}\n<tool_call>{"name":"text_create","arguments":{"input_text": "What is a llama?"}}'],
+  ])('asks again without the earlier calls when the last reply only %s', async (_what, last) => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 3 }, () => ({ text: call })),
+      { text: last },
+      { text: 'A llama is a camelid.' },
+    ]);
+
+    const { answer } = await runTurn({ messages: [msg({ content: 'what is a llama' })], enabledToolIds: ['web_search'] });
+
+    expect(answer).toBe('A llama is a camelid.');
+    const sent = JSON.stringify(d.boundary.llama!.calls.completion.at(-1));
+    expect(sent).toContain('what is a llama');
+    expect(sent).toContain('Answer in plain words');
+    expect(sent).not.toContain('You already called');
+  });
+
+  it('asks for the last answer in the same prompt, so the model does not read the whole chat again', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 3 }, () => ({ text: call })),
+      { text: 'A llama is a camelid.' },
+    ]);
+
+    const { answer } = await runTurn({ messages: [msg({ content: 'what is a llama' })], enabledToolIds: ['web_search'] });
+
+    expect(answer).toBe('A llama is a camelid.');
+    const [before, last] = d.boundary.llama!.calls.completion.slice(-2).map((entry: any) => entry[0] ?? entry);
+    expect(last.tools).toEqual(before.tools);
+    expect(last.tools).not.toHaveLength(0);
+    expect(last.messages.slice(0, before.messages.length)).toEqual(before.messages);
+    expect(last.tool_choice).toBe('none');
+    expect(last.messages).toHaveLength(before.messages.length + 2);
+    expect(last.messages.at(-1).content).toContain('Do not call');
+  });
+
+  it('answers from the question and results when the last step does not fit, without searching again', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions([
+      ...Array.from({ length: 3 }, () => ({ text: call })),
+      { throwMessage: 'Context is full' },
+      { text: 'A llama is a camelid.' },
+    ]);
+
+    const { answer } = await runTurn({ messages: [msg({ content: 'what is a llama' })], enabledToolIds: ['web_search'] });
+
+    expect(answer).toBe('A llama is a camelid.');
+    expect(d.boundary.llama!.calls.completion).toHaveLength(5);
+    const last = d.boundary.llama!.calls.completion.map((entry: any) => entry[0] ?? entry).at(-1);
+    expect(last.tools ?? []).toHaveLength(0);
+    expect(JSON.stringify(last.messages)).toContain('what is a llama');
+  });
+
+  it('says there is no answer when the model still asks for a tool after its last call (Nord 5)', async () => {
+    const call = '{"name": "web_search", "parameters": {"query": "llama"}}';
+    d.boundary.llama!.scriptCompletions(Array.from({ length: 12 }, () => ({ text: call })));
+
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+
+    expect(answer).toMatch(/kept using tools and did not write an answer/);
+    expect(answer).not.toContain('{');
+  });
+
+  it.each([
+    ['a tool that was not offered', '{"name": "launch_rocket", "parameters": {}}'],
+    ['JSON the person asked for', '{"name": "Ada", "age": 36}'],
+    ['JSON with no name', '{"colour": "green"}'],
+    ['braces that are not JSON', '{ not json at all }'],
+  ])('shows %s as the answer', async (_what, text) => {
+    d.boundary.llama!.scriptCompletions([{ text }]);
+
+    const { finals } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'], onStream: undefined });
+
+    expect(search!.queries).toEqual([]);
+    expect(finals).toEqual([text]);
+  });
+});
+
+// ===========================================================================
 // buildLiteRTHistory
 // ===========================================================================
 describe('buildLiteRTHistory', () => {
@@ -253,6 +406,22 @@ describe('runToolLoop — LiteRT', () => {
     expect(liteRTToolNames(d, -2)).toEqual(['calculator']);
     expect(liteRTToolNames(d)).toEqual([]); // the retry is reset with no tools
     expect(answer).toBe('recovered answer');
+  });
+
+  it('asks again without tools when the model returns nothing, says so in the log, and lists no tools (Pixel 10)', async () => {
+    const warn = jest.spyOn(console, 'warn');
+    d.boundary.litert.scriptTurns([{ content: '' }, { content: 'Lisbon' }]);
+    const before = sends();
+
+    const { answer, routed } = await runTurn({ messages: [msg({ role: 'user', content: 'hi' })], enabledToolIds: ['calculator'] });
+
+    expect(sends()).toBe(before + 2);
+    expect(liteRTToolNames(d, -2)).toEqual(['calculator']);
+    expect(liteRTToolNames(d)).toEqual([]);
+    expect(answer).toBe('Lisbon');
+    expect(routed.at(-1)).toEqual([]);
+    expect(warn.mock.calls.flat().join(' ')).toContain('the model returned nothing (step 1, tools offered=1); asking again without tools');
+    warn.mockRestore();
   });
 
   it('raises any other native error without asking again', async () => {
@@ -331,6 +500,45 @@ describe('runToolLoop — a llama model without native tool calling', () => {
 
     const sent = (d.boundary.llama!.calls.completion[0][0] as any).messages as Array<{ role: string; content: any }>;
     expect(String(sent.find(m => m.role === 'system')!.content)).toContain('<mcp_tool_call>');
+  });
+});
+
+// ===========================================================================
+// Not now on a setup card (MiniCPM-V asked again straight after it on an iPhone, OGAM #366)
+// ===========================================================================
+describe('runToolLoop — the person taps Not now on a setup card', () => {
+  /** The model asks for each skill in turn, then answers. Every card gets Not now. Returns the cards shown. */
+  const cardsShown = async (names: string[]) => {
+    d = await launchGeneration();
+    const { registerToolExtension } = require('../../../src/services/tools/extensions');
+    const { selfSetupExtension } = require('../../../src/services/selfSetup/selfSetupExtension');
+    const { answerSetupAsk, useSetupAsks } = require('../../../src/services/selfSetup/setupAsks');
+    unregister = registerToolExtension(selfSetupExtension);
+    const shown: string[] = [];
+    const stop = useSetupAsks.subscribe((state: { asks: { id: string; title: string }[] }) => {
+      const ask = state.asks[0];
+      if (!ask) return;
+      shown.push(ask.title);
+      setTimeout(() => answerSetupAsk(ask.id, false), 0);
+    });
+    d.boundary.llama!.scriptCompletions([
+      ...names.map((name, n) => ({
+        text: '',
+        toolCalls: [{ id: `s${n}`, function: { name: 'save_skill', arguments: JSON.stringify({ name, description: `Shapes ${n}`, instructions: `Look ${n}.` }) } }],
+      })),
+      { text: 'A red circle and a blue square.' },
+    ] as any); // llama.rn's own shape for a parsed call
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+    stop();
+    return shown;
+  };
+
+  it('does not show the same card again in that reply, even when the model rewords it', async () => {
+    expect(await cardsShown(['Shapes', 'shapes'])).toHaveLength(1);
+  });
+
+  it('still shows a card about something else', async () => {
+    expect(await cardsShown(['Shapes', 'Colours'])).toHaveLength(2);
   });
 });
 

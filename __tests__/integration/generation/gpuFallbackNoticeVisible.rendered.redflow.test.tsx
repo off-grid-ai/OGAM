@@ -44,9 +44,6 @@ async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 }
 
 async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
-   
-  const DeviceInfo = require('react-native-device-info');
-  (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // Adreno → OpenCL allowed
   await selectBackendViaUI(h, 'opencl');
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
   await h.rtl.act(async () => { await pressByWalkingUp(h.view!.getByTestId('reload-model-banner')); });
@@ -55,7 +52,7 @@ async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
 
 describe('GPU fallback notice — a GPU-selected load that lands on CPU is visibly reported (device 18:57)', () => {
   it('shows a CPU-fallback notice in the conversation when the GPU init fails (details OFF)', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();
 
     // A live conversation exists (the user was chatting when they changed the backend, as on device).
@@ -73,8 +70,60 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/running on CPU/i)).not.toBeNull(); }, { timeout: 20000 });
   }, 30000);
 
+  // Test Lab, S25 Ultra: the OpenCL driver aborted the whole app while the model loaded, so no fallback ran and
+  // every later load died the same way. A death leaves the marker an earlier launch wrote before native init.
+  it('after a GPU load that closed the app, the model runs on the CPU and says why; picking the GPU again retries it', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom', deferInitialLoad: true });
+    h.render();
+    await selectBackendViaUI(h, 'opencl');
+    await h.settle(50); // picking the chip forgets earlier deaths; this one comes after it
+    const mod = require('@react-native-async-storage/async-storage');
+    const storage = mod.default ?? mod;
+    const { useAppStore } = require('../../../src/stores');
+    const modelPath = useAppStore.getState().downloadedModels[0].filePath;
+    await storage.setItem('offgrid.llm.gpuLoadInFlight', JSON.stringify({ modelPath, launch: 'the launch that died' }));
+    const chatLoads = () => h.boundary.llama!.calls.initLlama.filter((p: { embedding?: boolean }) => !p.embedding);
+
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    expect(chatLoads().map((p: { n_gpu_layers?: number }) => p.n_gpu_layers)).toEqual([0]);
+    expect(h.view!.queryByText(/The GPU crashed with this model, so it runs on the CPU/)).not.toBeNull();
+
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    await h.send('again', { text: 'Back on the chip.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Back on the chip\./)).not.toBeNull(); }, { timeout: 20000 });
+    expect(chatLoads().at(-1)!.n_gpu_layers).toBeGreaterThan(0);
+    // This load came back, so nothing is left to blame the GPU for.
+    expect(await storage.getItem('offgrid.llm.gpuLoadInFlight')).toBeNull();
+  }, 60000);
+
+  // Engine .10, Adreno 830 with a hybrid model: the load succeeds, but on the CPU, and the engine says why.
+  it('says so when the engine itself moves the model to the CPU, and keeps its reason with the reply', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.render();
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); });
+
+    const initLlama = h.boundary.llama!.module.initLlama as jest.Mock;
+    const load = initLlama.getMockImplementation()!;
+    initLlama.mockImplementation(async (params: { n_gpu_layers?: number }) => {
+      const context = await load(params);
+      if (!params.n_gpu_layers) return context;
+      return Object.assign(context, { gpu: false, devices: ['CPU'], gpuFallbackFrom: 'opencl', reasonNoGPU: 'Ran on the CPU: adreno 830 hybrid decode bug: this model answers wrongly on the GPU, so it runs on the CPU' });
+    });
+    await reloadOnOpenCL(h);
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/^This model answers wrongly on the GPU, so it runs on the CPU\.$/)).not.toBeNull(); }, { timeout: 20000 });
+
+    await h.send('again', { text: 'From the CPU.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/From the CPU\./)).not.toBeNull(); }, { timeout: 20000 });
+    const { useChatStore } = require('../../../src/stores');
+    const reply = useChatStore.getState().conversations.flatMap((c: { messages: unknown[] }) => c.messages).findLast((m: { content: string }) => m.content.includes('From the CPU.'));
+    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'adreno 830 hybrid decode bug: this model answers wrongly on the GPU, so it runs on the CPU' }] } });
+  }, 60000);
+
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.render();
 
     await h.send('hello', { text: 'Hi there.' });

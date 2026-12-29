@@ -63,7 +63,6 @@ export const imageProvider: DownloadProvider = {
       activeImageModelId: app.activeImageModelId,
       setActiveImageModelId: app.setActiveImageModelId,
       setAlertState: () => undefined,
-      triedImageGen: app.onboardingChecklist.triedImageGen,
     });
   },
 

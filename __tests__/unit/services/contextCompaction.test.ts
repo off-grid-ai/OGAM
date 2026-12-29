@@ -8,6 +8,7 @@
  */
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
 import { createMessage } from '../../utils/factories';
+import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import type { Message } from '../../../src/types';
 
 let d: GenerationDevice;
@@ -40,6 +41,11 @@ describe('isContextFullError', () => {
     'Failed: context is full, cannot continue',
     'context window exceeded',
     'context length exceeded',
+    // LiteRT-LM 0.21.0 native messages (strings in its arm64 library), the last two from the Tensor NPU
+    'INVALID_ARGUMENT: Context window out of bounds',
+    'Input is exceeding the maximum number of tokens allowed',
+    'Reached maximum number of tokens: 4096',
+    'Prefill length (128) plus current step (3990) exceeds max sequence length (4096).',
   ])('"%s" is a context-full error', msg => {
     expect(compaction.isContextFullError(new Error(msg))).toBe(true);
   });
@@ -71,6 +77,7 @@ describe('compact', () => {
     });
     expect(fromEngine.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nAsked for a Paris story',
       'A long story',
       'Now one about Lyon',
@@ -108,6 +115,7 @@ describe('compact', () => {
 
     expect(result.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nSummary of conversation',
       'latest',
     ]);
@@ -122,12 +130,37 @@ describe('compact', () => {
     expect(sent).not.toContain('latest');
   });
 
+  it('keeps the question being answered when tool results push it out (Galaxy A52s: the answer ignored the notes in it)', async () => {
+    tokenizer(700); // the question and the newest result fit, the rest do not
+    d.boundary.llama!.scriptCompletion({ text: 'Searched once' });
+    const messages = [
+      createMessage({ role: 'system', content: 'System' }),
+      createMessage({ role: 'user', content: 'old question' }),
+      createMessage({ role: 'assistant', content: 'old reply' }),
+      createMessage({ role: 'user', content: 'Using only these notes, answer' }),
+      createMessage({ role: 'assistant', content: 'call one' }),
+      createMessage({ role: 'tool', content: 'result one' }),
+      createMessage({ role: 'assistant', content: 'call two' }),
+      createMessage({ role: 'tool', content: 'result two' }),
+    ];
+
+    const result = await compactWith(messages);
+
+    expect(result.map((m: Message) => m.content)).toEqual([
+      'System',
+      EARLIER_CHAT_TURN,
+      '[Previous conversation summary]\nSearched once',
+      'Using only these notes, answer',
+      'result two',
+    ]);
+  });
+
   it('keeps an earlier summary when nothing new needs summarizing', async () => {
     tokenizer(5);
 
     const result = await compactWith([createMessage({ role: 'user', content: 'Hello' })], { previousSummary: 'Earlier talk' });
 
-    expect(result.map((m: Message) => m.content)).toEqual(['System', '[Previous conversation summary]\nEarlier talk', 'Hello']);
+    expect(result.map((m: Message) => m.content)).toEqual(['System', EARLIER_CHAT_TURN, '[Previous conversation summary]\nEarlier talk', 'Hello']);
   });
 
   it('has a loaded LiteRT model write the summary when the chat hands it the active engine, since llama.cpp is not loaded beside it', async () => {
@@ -147,6 +180,7 @@ describe('compact', () => {
 
     expect(result.map((m: Message) => m.content)).toEqual([
       'System',
+      EARLIER_CHAT_TURN,
       '[Previous conversation summary]\nThe user asked for stories about Paris and Lyon.',
       'Which city has the best food?',
     ]);

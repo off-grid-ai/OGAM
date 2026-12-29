@@ -93,13 +93,18 @@ android {
 
     externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
     sourceSets.main.assets.srcDir("../../.video-build/hexagon-assets")
+    // The one engine API and its engines (enginehost/), only when a build names their folder.
+    if (project.hasProperty("offgridEngineHost")) {
+        sourceSets.main.jniLibs.srcDir(project.property("offgridEngineHost") + "/jniLibs")
+        sourceSets.main.assets.srcDir(project.property("offgridEngineHost") + "/assets")
+    }
     defaultConfig {
         // ai.offgridmobile everywhere: Google Play (the original listing, reinstated 16 Dec 2026), the website,
         // GitHub and every other store. -PoffgridApplicationId builds another package from the same code.
         applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1798125897
+        versionCode 1798553937
         versionName "0.0.137"
         // An engine pack fits only the llama.rn Java/JS bridge this APK carries (see enginepack/).
         def llamaRn = new groovy.json.JsonSlurper().parse(file("../../node_modules/llama.rn/package.json"))
@@ -159,6 +164,12 @@ android {
             useLegacyPackaging = true
             // The OpenCL engines link a Khronos loader stub; the phone's own libOpenCL.so must load instead.
             excludes += ["**/libOpenCL.so"]
+            // Google Tensor TPU runtime (see the dependency below). Off Grid loads only models
+            // compiled ahead of time for the TPU, which need the dispatch library alone, not the
+            // runtime's on-device compiler plugin. pickFirst guards against a second copy of the
+            // dispatch library arriving with a future litertlm-android.
+            excludes.add('**/libLiteRtCompilerPlugin_google_tensor.so')
+            pickFirsts.add('**/libLiteRtDispatch_GoogleTensor.so')
         }
     }
     aaptOptions {
@@ -255,6 +266,19 @@ dependencies {
 
     // LiteRT-LM on-device LLM inference (pinned — do not use latest.release)
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // Google Tensor TPU dispatch library (libLiteRtDispatch_GoogleTensor.so). LiteRT-LM's
+    // Backend.NPU loads it from nativeLibraryDir on a Pixel; litertlm-android does not ship it
+    // (Google's Pixel 10 TPU sample bundles it the same way). Its version must match the LiteRT
+    // runtime inside litertlm-android: 0.21.0 depends on LiteRT 2.5.0 (its POM), and this 2.5.0
+    // runtime was built the same day. Bump the two together.
+    // Not transitive: only this .so, never a second LiteRT runtime beside litertlm's own.
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
+
+    // ONNX Runtime (used by OnnxModule). Its Hexagon libraries stay out: the app ships its own in assets/qnnlibs.
+    // 1.23.2 is the newest release that accepts them (QNN 2.39); 1.24 and later want 2.42.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:1.23.2") {
+        exclude group: "com.qualcomm.qti", module: "qnn-runtime"
+    }
 
     // Download layer — Room + WorkManager + OkHttp
     def room_version = "2.8.2"

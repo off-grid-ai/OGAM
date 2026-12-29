@@ -128,7 +128,7 @@ describe.each([
     card.onRetry!();
     await until(() => phone.service.getState().phase === 'succeeded', 10_000, 'the retried clip');
     expect(phone.engine.generations).toHaveLength(2);
-    expect(phone.engine.generations[1].prompt).toBe('a fox in the snow');
+    expect(phone.engine.generations[1].prompt).toMatch(/^a fox in the snow\. Realistic video footage/);
     const [clip] = phone.app().generatedVideos;
     expect(await phone.onDisk(clip.videoPath)).toBe(true);
     expect(phone.messages(chat).some(message => message.attachments?.some(item => item.id === clip.id))).toBe(true);
@@ -138,8 +138,8 @@ describe.each([
 
 it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and smaller on one that cannot', async () => {
   // SPEC (2026-11-04): Wan 2.1 at its trained 832x480 failed to allocate on a 12 GB Nord's first step;
-  // 320x192 finished. Its pack lists 16 GB for the trained size. A 16 GB+ phone renders 832x480 at
-  // 480P's shift 8; a 12 GB phone keeps 320x192 at the smaller shift that size takes (3).
+  // turning it into pictures takes about 11 GB, so it takes a 24 GB phone (28 Dec 2026). A 12 or 16 GB
+  // phone draws 480x272: 320x192 came out as bands and neon. All use the shift Wan publishes, 8.
   const sizeOn = async (totalBytes: number) => {
     const phone = await bootPhoneVideo({ ram: { platform: 'android', totalBytes, availBytes: totalBytes - 4 * GB } });
     await phone.installPack();
@@ -148,6 +148,45 @@ it('a Wan 2.1 clip renders at its trained size on a phone that can hold it, and 
     await closePhoneVideo();
     return [asked.width, asked.height, asked.flowShift];
   };
-  expect(await sizeOn(16 * GB)).toEqual([832, 480, 8]);
-  expect(await sizeOn(12 * GB)).toEqual([320, 192, 3]);
+  expect(await sizeOn(24 * GB)).toEqual([832, 480, 8]);
+  expect(await sizeOn(16 * GB)).toEqual([480, 272, 8]);
+  expect(await sizeOn(12 * GB)).toEqual([480, 272, 8]);
+});
+
+it('draws on the GPU of an Adreno phone, also after Fastest settings once saved the CPU for video', async () => {
+  const { phone, chat } = await ready();
+  const deviceInfo = require('react-native-device-info');
+  const info = deviceInfo.default ?? deviceInfo;
+  info.getHardware = deviceInfo.getHardware = jest.fn(async () => 'qcom');
+  await require('../../../../src/services/ogaiEngine').loadPhoneFacts();
+
+  // Fastest settings places video on the GPU now; an earlier version saved the CPU on every Adreno phone.
+  const placed = await require('../../../../src/services/modalityPlacement').placeOtherModalities();
+  expect(placed.find((item: { modality: string }) => item.modality === 'video')).toMatchObject({ place: 'gpu' });
+  phone.app().updateSettings({ modalityBackends: { video: 'cpu' } });
+  await phone.seam.generate({ prompt: 'a fox in snow', conversationId: chat });
+  expect(phone.engine.generations[0].backend).toBeUndefined();
+
+  // The Gateway names that route: OpenCL, which Wan takes on Adreno, not Vulkan.
+  const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'opencl' });
+});
+
+it('draws Wan on the CPU of a Mali phone and says so, and through Vulkan on an Exynos', async () => {
+  await ready();
+  const { hardwareService } = require('../../../../src/services/hardware');
+  const { placeOtherModalities } = require('../../../../src/services/modalityPlacement');
+  const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');
+  const video = async () => (await placeOtherModalities()).find((item: { modality: string }) => item.modality === 'video');
+
+  hardwareService.chipName = 'Tensor G4';
+  expect(await video()).toMatchObject({ place: 'cpu' });
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'cpu' });
+
+  hardwareService.chipName = 'SM8475';
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'opencl' });
+
+  hardwareService.chipName = 's5e8845';
+  expect(await video()).toMatchObject({ place: 'gpu' });
+  expect(gatewayVideoPlace()).toEqual({ runtime: 'sd.cpp', device: 'vulkan' });
 });

@@ -18,6 +18,8 @@ set(SD_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SD_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(SD_BUILD_SHARED_GGML_LIB OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+# The runtime's own CPU code is for every phone; the faster copy is ggml-cpu-dotprod below.
+set(GGML_CPU_ARM_ARCH "" CACHE STRING "" FORCE)
 set(SD_WEBP OFF CACHE BOOL "" FORCE)
 set(SD_WEBM OFF CACHE BOOL "" FORCE)
 set(SD_METAL OFF CACHE BOOL "" FORCE)
@@ -68,7 +70,50 @@ foreach(VIDEO_RUNTIME_TARGET stable-diffusion ggml-base ggml-cpu ggml-vulkan ggm
     target_compile_options(${VIDEO_RUNTIME_TARGET} PRIVATE $<$<CONFIG:Debug>:-O3>)
   endif()
 endforeach()
-add_library(offgrid_video SHARED video/video-jni.cpp)
-target_include_directories(offgrid_video PRIVATE "${SD_SOURCE}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/video/common")
-target_link_libraries(offgrid_video PRIVATE stable-diffusion android log)
-target_link_options(offgrid_video PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+set(OFFGRID_VIDEO_LINK_OPTIONS "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+function(offgrid_video_engine NAME)
+  add_library(${NAME} SHARED video/video-jni.cpp)
+  target_include_directories(${NAME} PRIVATE "${SD_SOURCE}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/video/common")
+  # What comes first wins over the same symbols in the runtime's own archives.
+  target_link_libraries(${NAME} PRIVATE ${ARGN} stable-diffusion android log)
+  target_link_options(${NAME} PRIVATE ${OFFGRID_VIDEO_LINK_OPTIONS})
+endfunction()
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+  # Two engines, and VideoLibrary.kt loads the one this phone's processor can run. offgrid_video computes with
+  # the dot-product and half-float instructions; a processor without them (Cortex-A53, A73) stops the app on the
+  # first one, so it gets offgrid_video_compat. The GPU shaders and the tokenizers' word lists are most of the
+  # size, so both share one copy.
+  set_target_properties(ggml-vulkan PROPERTIES CXX_VISIBILITY_PRESET default)
+  add_library(offgrid_video_data SHARED "${SD_SOURCE}/src/tokenizers/vocab/vocab.cpp")
+  set_target_properties(offgrid_video_data PROPERTIES CXX_VISIBILITY_PRESET default)
+  add_dependencies(offgrid_video_data ggml-vulkan)
+  target_link_libraries(offgrid_video_data PRIVATE "$<FILTER:$<TARGET_OBJECTS:ggml-vulkan>,INCLUDE,[.]comp[.]cpp[.]o$>")
+  target_link_options(offgrid_video_data PRIVATE "-Wl,-z,max-page-size=16384")
+
+  get_target_property(CPU_SOURCE_DIR ggml-cpu SOURCE_DIR)
+  get_target_property(CPU_SOURCES ggml-cpu SOURCES)
+  list(TRANSFORM CPU_SOURCES PREPEND "${CPU_SOURCE_DIR}/" REGEX "^[^/]")
+  add_library(ggml-cpu-dotprod STATIC ${CPU_SOURCES})
+  target_include_directories(ggml-cpu-dotprod PRIVATE $<TARGET_PROPERTY:ggml-cpu,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(ggml-cpu-dotprod PRIVATE $<TARGET_PROPERTY:ggml-cpu,COMPILE_DEFINITIONS>)
+  target_compile_features(ggml-cpu-dotprod PRIVATE c_std_11 cxx_std_17)
+  # Without OpenMP's compile flag the runtime still builds, and computes on one core.
+  find_package(OpenMP REQUIRED)
+  target_link_libraries(ggml-cpu-dotprod PRIVATE OpenMP::OpenMP_C OpenMP::OpenMP_CXX)
+  target_compile_options(ggml-cpu-dotprod PRIVATE -march=armv8.2-a+dotprod+fp16 $<$<CONFIG:Debug>:-O3>)
+  offgrid_video_engine(offgrid_video "-Wl,--whole-archive" ggml-cpu-dotprod "-Wl,--no-whole-archive" offgrid_video_data)
+  offgrid_video_engine(offgrid_video_compat offgrid_video_data)
+else()
+  offgrid_video_engine(offgrid_video)
+endif()
+# Reads the Pixel's NPU driver version (litert/TensorDriver.kt). Its own library, so a chat never loads the video engine.
+add_library(offgrid_tensor SHARED litert/tensor-driver.c)
+target_link_libraries(offgrid_tensor PRIVATE dl)
+target_link_options(offgrid_tensor PRIVATE "-Wl,-z,max-page-size=16384")
+# Tries a chip in a process of its own (chipprobe/ChipProbeService.kt). It opens the engine the app already
+# picked for this phone at run time, so it links none and needs only the headers.
+set(LLAMA_RN "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../node_modules/llama.rn")
+add_library(offgrid_chipprobe SHARED chipprobe/chip-probe.cpp)
+target_include_directories(offgrid_chipprobe PRIVATE "${LLAMA_RN}/vendor/llama.cpp/vendor" "${LLAMA_RN}/vendor/llama.cpp/include" "${LLAMA_RN}/vendor/llama.cpp/ggml/include" "${LLAMA_RN}/cpp")
+target_link_libraries(offgrid_chipprobe PRIVATE dl)
+target_link_options(offgrid_chipprobe PRIVATE "-Wl,-z,max-page-size=16384")

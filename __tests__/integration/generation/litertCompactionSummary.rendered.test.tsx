@@ -65,7 +65,9 @@ describe('LiteRT compaction from the chat', () => {
       expect.stringContaining('Lyon has the best food.'),
     ]);
     const rebuilt = historyOf(native.calls.resetConversation.at(-1)!);
-    expect(rebuilt[0].content).toContain(SUMMARY);
+    // The summary answers a user turn: Gemma 3 refuses a chat that opens with the assistant.
+    expect(rebuilt.slice(0, 2).map(t => t.role)).toEqual(['user', 'assistant']);
+    expect(rebuilt[1].content).toContain(SUMMARY);
     expect(rebuilt.some(t => t.content === parisQuestion)).toBe(false);
   }, 60000);
 });

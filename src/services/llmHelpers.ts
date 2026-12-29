@@ -1,15 +1,20 @@
 import { initLlama, LlamaContext } from 'llama.rn';
-import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileUseMmap, type MobileBackend } from '@offgrid/models';
+import { engineFallbackSentence, ENGINE_CPU_REASON_PREFIX } from './ogaiEngine';
+import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_BACKEND_ROWS, MOBILE_MTP_DRAFT_TOKENS, mobileCopiesWeights, mobileUbatch, mobileUseMmap, type MobileBackend } from '@offgrid/models';
 import RNFS from 'react-native-fs';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
 import { Message, INFERENCE_BACKENDS } from '../types';
 import { MultimodalSupport, LLMPerformanceStats } from './llmTypes';
+import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
+import { writingSpeed } from '../utils/writingSpeed';
 import { templateEmitsReasoning } from '../utils/messageContent';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from './llmNativeLog';
 
 import { HTP_ENABLED } from '../config/featureFlags';
+import { loadDevices } from './llmDeviceLimits';
+import { hardwareService } from './hardware';
 
 const RESPONSE_RESERVE = 512;
 /** Prompt compaction target. Output length is the user's model-aware maxTokens setting. */
@@ -30,6 +35,11 @@ export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
 function contextUsesHtp(context: LlamaContext): boolean {
   const devices = (context as unknown as { devices?: unknown }).devices;
   return Array.isArray(devices) && devices.some(d => typeof d === 'string' && d.startsWith('HTP'));
+}
+
+/** Whether a load that asked for the NPU, or for the GPU on Android, came back without it. */
+function chipMissing(context: LlamaContext, isHtp: boolean): boolean {
+  return isHtp ? !contextUsesHtp(context) : Platform.OS === 'android' && context.gpu === false;
 }
 
 export const CONTEXT_PROMPT_BUDGET_RATIO = 0.55;
@@ -99,13 +109,15 @@ export function effectiveCacheType(backend: string | undefined, requested: strin
 
 export function buildModelParams(
   modelPath: string,
-  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDecoding?: boolean; speculativeDraftMax?: number },
+  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDraftMax?: number },
   /** Facts read from the GGUF header and the device at load time. */
   load: {
-    fileType?: number | null; totalRamGb?: number; mtpHeadPath?: string; stateCacheBudgetMb?: number;
+    fileType?: number | null; totalRamGb?: number; speculative?: SpeculativePlan | null; stateCacheBudgetMb?: number;
     /** Low-memory mode: map the weights from the file and skip the repack, so a model that would not
      *  fit as a copy still loads (slower) and the OS pages it instead of killing the app. */
     lowMemory?: boolean;
+    /** Replaces the model's own chat format (chatTemplateOverride). */
+    chatTemplate?: string;
   } = {},
 ): ModelLoadParams {
   const nThreads = settings.nThreads || getOptimalThreadCount();
@@ -125,10 +137,11 @@ export function buildModelParams(
   // OpenCL init on affected Adreno devices can fail when cache_type_k/v are passed.
   // effectiveCacheType coerces OpenCL/HTP to f16 (single source shared with the UI).
   const cacheType = effectiveCacheType(backend, requestedCache);
-  const useMmap = load.lowMemory || mobileUseMmap(Platform.OS === 'android' ? 'android' : 'ios', load.fileType ?? null, load.totalRamGb);
+  const os = Platform.OS === 'android' ? 'android' : 'ios';
+  const useMmap = load.lowMemory || mobileUseMmap(os, load.fileType ?? null, load.totalRamGb);
   return {
     baseParams: {
-      model: modelPath, use_mlock: false, n_batch: nBatch, n_ubatch: nBatch, n_threads: nThreads,
+      model: modelPath, use_mlock: false, n_batch: nBatch, n_ubatch: mobileUbatch((backend as MobileBackend) ?? 'cpu', nBatch, ctxLen), n_threads: nThreads,
       // mmap is off on Android for a quant llama.cpp repacks for ARM (read from the GGUF header):
       // the weights are copied into the repacked layout anyway.
       // Low-memory mode maps them and skips the repack instead (no_extra_bufts below).
@@ -139,17 +152,18 @@ export function buildModelParams(
       // unified KV-cache reuse map ("kv_cache: reusing layers"). The engine's
       // per-arch default (false) handles SWA models correctly and keeps GPU/Metal.
       no_extra_bufts: !!load.lowMemory,
-      // MTP speculative decoding, enabled at CONTEXT CREATION (llama.rn's NativeContextParams) —
+      ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
+      // Speculative decoding, enabled at CONTEXT CREATION (llama.rn's NativeContextParams) —
       // it changes how the graph is built, so it cannot be toggled per completion. No draft model
       // is named on purpose: MTP models carry their own draft layers, and llama.rn falls back to
       // the target model's embedded ones when `draft` is omitted. A model without MTP weights
       // simply never drafts, so the flag is safe to leave on for models that can't use it.
       // A separately downloaded MTP head is passed as the draft model; llama.cpp's default draft
       // length is 3, and the person may change it.
-      ...(settings.speculativeDecoding ? {
-        speculative: { enabled: true, type: 'mtp' as const },
+      ...(load.speculative ? {
+        speculative: { enabled: true, type: load.speculative.type },
         spec_draft_n_max: settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS,
-        ...(load.mtpHeadPath ? { model_draft: load.mtpHeadPath } : {}),
+        ...(load.speculative.draftPath ? { model_draft: load.speculative.draftPath } : {}),
       } : {}),
       // The cross-turn KV prefix cache (recurrent/hybrid models), sized by free RAM.
       ...(load.stateCacheBudgetMb !== undefined ? { state_cache_budget_mb: load.stateCacheBudgetMb } : {}),
@@ -159,7 +173,9 @@ export function buildModelParams(
     // cacheType is already coerced to 'f16' above for OpenCL/HTP; OpenCL also omits the
     // explicit cache params and llama.cpp defaults to f16 — both are captured here.
     usesF16Cache: cacheType === 'f16',
-    copiesWeights: !useMmap,
+    // Not the same as mmap being off: a phone under 6 GB maps the file and still repacks a copy of it. A Galaxy
+    // A52s was killed that way on a 1.8 GB model its check had counted as mapped (Test Lab, 26 Dec 2026).
+    copiesWeights: !load.lowMemory && mobileCopiesWeights(os, load.fileType ?? null),
     lowMemory: !!load.lowMemory,
   };
 }
@@ -172,9 +188,12 @@ export interface ContextInitResult {
 /** Timeout for Adreno GPU context init on Android. 8s proved too tight on-device: Adreno 735
  *  first-load OpenCL kernel compilation exceeded it (2026-07-13 20:11 log: "timed out after
  *  8000ms" on a load that succeeded with 24 offloaded layers in an earlier session), silently
- *  downgrading every reload to CPU. The init runs on a native thread (no ANR exposure); 25s
- *  bounds a genuinely hung driver while letting a slow first compile finish. */
-const GPU_INIT_TIMEOUT_MS = 25000;
+ *  downgrading every reload to CPU. 25s was still too tight on an Adreno 750 (S24 Ultra, Test Lab
+ *  2026-12-25). The first GPU load after an install compiles the kernels once: 49s on an Adreno 735
+ *  (Nord 5) and 27 to 36s on an Adreno 730, then 3 to 7s (2026-12-27), so 60s left a slower phone no
+ *  room. The init runs on a native thread (no ANR exposure). It must stay well under the 120s a whole
+ *  model load gets (activeModelService.loadTextModel), so a hung driver still leaves time for the CPU. */
+const GPU_INIT_TIMEOUT_MS = 90000;
 /** Timeout for HTP/NPU context init -- DSP firmware load takes longer than Adreno. */
 const HTP_INIT_TIMEOUT_MS = 30000;
 /** iOS Metal init timeout. Larger than Android's because a legit large-model
@@ -220,6 +239,16 @@ async function tryGpuInit(promise: Promise<LlamaContext>, nGpuLayers: number, is
 }
 
 /** Try the selected accelerator, a supported GPU fallback, then CPU. */
+const isOnHtp = (params: object): boolean =>
+  HTP_ENABLED && !!(params as { devices?: string[] }).devices?.some(device => device.startsWith('HTP'));
+
+/** The settings the engine loads a model with. A chat, the speed test and its separate process (chipProbe) all load
+ *  with these, so what was measured is what a chat gets. */
+export async function engineLoadParams(params: object, contextLength: number, nGpuLayers: number): Promise<Record<string, unknown>> {
+  const devices = isOnHtp(params) && nGpuLayers > 0 ? {} : await hardwareService.loadDevices(nGpuLayers);
+  return { ...params, ...devices, n_ctx: contextLength, n_gpu_layers: nGpuLayers };
+}
+
 export async function initContextWithFallback(
   params: object,
   contextLength: number,
@@ -227,7 +256,7 @@ export async function initContextWithFallback(
   fallbackGpuLayers: number = 0,
 ): Promise<ContextInitResult> {
   const modelPath = (params as any).model || 'unknown';
-  const isHtp = HTP_ENABLED && Array.isArray((params as any).devices) && (params as any).devices.some((d: string) => d.startsWith('HTP'));
+  const isHtp = isOnHtp(params);
   // Capture llama.cpp's own log so a load failure surfaces its REAL reason
   // (missing tensor / unknown architecture / wrong size) instead of rnllama's
   // opaque "Failed to load model". Reset the buffer for this attempt.
@@ -238,16 +267,15 @@ export async function initContextWithFallback(
   let gpuAttemptFailed = false;
   try {
     logger.log(`[LLM] Attempt 1/2: ${isHtp ? 'HTP' : 'GPU'} init (ctx=${contextLength}, gpu_layers=${nGpuLayers})`);
-    const gpuInitPromise = initLlama({ ...params, n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
+    const gpuInitPromise = initLlama(await engineLoadParams(params, contextLength, nGpuLayers) as any);
     const context = await tryGpuInit(gpuInitPromise, nGpuLayers, isHtp);
-    if (isHtp && nGpuLayers > 0 && !contextUsesHtp(context)) {
-      // The NPU was asked for but no HTP device was registered, so llama.rn resolved the list to
-      // its CPU entry. The context works, on the CPU: report it as the failed accelerator attempt
-      // it is, so the chat says so instead of claiming NPU layers.
-      logger.warn(`[LLM] HTP requested but no HTP device was available (context devices: ${JSON.stringify((context as unknown as { devices?: unknown }).devices ?? [])}) — running on CPU`);
+    if (nGpuLayers > 0 && chipMissing(context, isHtp)) {
+      // The chip asked for was not there, so llama.rn resolved the list to its CPU entry. The context
+      // works, on the CPU: report it as the failed accelerator attempt it is, so the chat says so.
+      logger.warn(`[LLM] ${isHtp ? 'HTP' : 'GPU'} requested but no such device was available (context devices: ${JSON.stringify((context as unknown as { devices?: unknown }).devices ?? [])}) — running on CPU`);
       return { context, gpuAttemptFailed: true, actualLength: contextLength, attemptedGpuLayers: 0 };
     }
-    logger.log('[LLM] GPU init succeeded');
+    logger.log(`[LLM] ${nGpuLayers > 0 ? (isHtp ? 'HTP' : 'GPU') : 'CPU'} init succeeded`);
     return { context, gpuAttemptFailed, actualLength: contextLength, attemptedGpuLayers: nGpuLayers };
   } catch (gpuError: any) {
     const gpuMsg = gpuError?.message || String(gpuError);
@@ -264,7 +292,7 @@ export async function initContextWithFallback(
       delete gpuParams.cache_type_v;
       try {
         logger.warn('[LLM] NPU initialization failed; trying the supported GPU backend');
-        const context = await tryGpuInit(initLlama({ ...gpuParams, n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
+        const context = await tryGpuInit(initLlama(await engineLoadParams(gpuParams, contextLength, fallbackGpuLayers) as any), fallbackGpuLayers);
         return { context, gpuAttemptFailed: false, actualLength: contextLength, attemptedGpuLayers: fallbackGpuLayers };
       } catch (fallbackError) {
         logger.warn('[LLM] GPU fallback failed:', fallbackError);
@@ -275,7 +303,7 @@ export async function initContextWithFallback(
       // Strip devices — HTP requires n_gpu_layers > 0; CPU fallback must not request it
       const cpuParams = { ...(params as Record<string, unknown>) };
       delete cpuParams.devices;
-      const context = await initLlama({ ...cpuParams, n_ctx: contextLength, n_gpu_layers: 0 } as any);
+      const context = await initLlama({ ...cpuParams, ...loadDevices(0), n_ctx: contextLength, n_gpu_layers: 0 } as any);
       logger.log('[LLM] CPU init succeeded');
       return { context, gpuAttemptFailed, actualLength: contextLength, attemptedGpuLayers: 0 };
     } catch (cpuError: any) {
@@ -292,6 +320,8 @@ export async function initContextWithFallback(
 export interface GpuInfo {
   gpuEnabled: boolean;
   gpuReason: string;
+  /** The engine was asked for the GPU, would not run this model there, and loaded it on the CPU. */
+  engineMovedToCpu: boolean;
   gpuDevices: string[];
   activeGpuLayers: number;
   gpuAttemptFailed: boolean;
@@ -303,11 +333,16 @@ export function captureGpuInfo(
   nGpuLayers: number,
 ): GpuInfo {
   const nativeGpuAvailable = context.gpu ?? false;
-  const gpuReason = (context as any).reasonNoGPU ?? '';
+  const rawReason = String((context as any).reasonNoGPU ?? '');
+  const gpuReason = rawReason.replace(ENGINE_CPU_REASON_PREFIX, '');
+  // The engine moved the model to the CPU itself when it says so: gpuFallbackFrom, or its "Ran on the CPU: " reason
+  // (an engine whose JS layer predates gpuFallbackFrom still sends the reason).
+  const engineMovedToCpu = !!(context as any).gpuFallbackFrom || ENGINE_CPU_REASON_PREFIX.test(rawReason);
   const gpuDevices = (context as any).devices ?? [];
-  const activeGpuLayers = gpuAttemptFailed ? 0 : nGpuLayers;
-  const gpuEnabled = nativeGpuAvailable && activeGpuLayers > 0;
-  return { gpuEnabled, gpuReason, gpuDevices, activeGpuLayers, gpuAttemptFailed };
+  // The layers asked for are not on the GPU when the engine says it is not using one.
+  const activeGpuLayers = gpuAttemptFailed || !nativeGpuAvailable ? 0 : nGpuLayers;
+  const gpuEnabled = activeGpuLayers > 0;
+  return { gpuEnabled, gpuReason, engineMovedToCpu, gpuDevices, activeGpuLayers, gpuAttemptFailed };
 }
 
 /**
@@ -315,8 +350,15 @@ export function captureGpuInfo(
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; engineReason?: string; crashedChip?: string | null; wrongChip?: string | null }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
+  const chipName = (id: string) => (id === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU');
+  if (info.wrongChip) return `The ${chipName(info.wrongChip)} answers wrongly with this model, so it runs on the CPU. To try again, measure in Model settings.`;
+  if (info.crashedChip) {
+    const chip = chipName(info.crashedChip);
+    return `The ${chip} crashed with this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
+  }
+  if (info.engineMovedToCpu) return engineFallbackSentence(info.engineReason) || "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed
     ? 'GPU unavailable - its initialization failed or timed out. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';
@@ -338,7 +380,7 @@ export function supportsNativeThinking(context: LlamaContext | null): boolean {
     return false;
   }
 }
-export function buildThinkingCompletionParams(enableThinking: boolean, isGemma4: boolean = false, reasoningBudget?: number): { enable_thinking: boolean; reasoning_format: 'none' | 'auto' | 'deepseek'; thinking_budget_tokens?: number } {
+export function buildThinkingCompletionParams(enableThinking: boolean, isGemma4: boolean = false, reasoningBudget?: number, maxTokens?: number): { enable_thinking: boolean; reasoning_format: 'none' | 'auto' | 'deepseek'; thinking_budget_tokens?: number } {
   if (!enableThinking) return { enable_thinking: false, reasoning_format: 'none' };
   // Native-first (parse-once at the runtime boundary): Gemma 4 uses its own
   // <|channel>thought\n...<channel|> format, not DeepSeek's <think> tags. reasoning_format:'auto'
@@ -350,8 +392,10 @@ export function buildThinkingCompletionParams(enableThinking: boolean, isGemma4:
   // keep the known-good 'deepseek' path.)
   // The thinking-budget rule (and the llama.rn wire fragment) is the shared @offgrid/models
   // contract - desktop applies the same rule as reasoning_budget_tokens on llama-server. At the
-  // budget the engine closes the thinking block and the answer still streams.
-  return { enable_thinking: true, reasoning_format: isGemma4 ? 'auto' : 'deepseek', ...thinkingBudgetPayload(true, reasoningBudget ?? REASONING_BUDGET_AUTO) };
+  // budget the engine closes the thinking block and the answer still streams, so the budget always ends
+  // before the reply does (OGAM #253: 1,024 tokens of thinking and no answer).
+  const budget = thinkingBudgetLeavingAnswerRoom(reasoningBudget ?? REASONING_BUDGET_AUTO, Math.floor(maxTokens || RESPONSE_RESERVE));
+  return { enable_thinking: true, reasoning_format: isGemma4 ? 'auto' : 'deepseek', ...thinkingBudgetPayload(true, budget) };
 }
 export function getStreamingDelta(nextValue: string | undefined, previousValue: string): string | undefined {
   if (!nextValue) return undefined;
@@ -533,7 +577,7 @@ export function recordGenerationStats(
   const tokensPerSec = elapsed > 0 ? tokenCount / elapsed : 0;
   const ttft = firstTokenMs / 1000;
   const decodeTime = elapsed - ttft;
-  const decodeTokensPerSec = decodeTime > 0 && tokenCount > 1 ? (tokenCount - 1) / decodeTime : 0;
+  const decodeTokensPerSec = writingSpeed(tokenCount, decodeTime);
   logger.log(`[LLM] Generated ${tokenCount} tokens in ${elapsed.toFixed(1)}s (${tokensPerSec.toFixed(1)} tok/s, TTFT ${ttft.toFixed(2)}s)`);
   return {
     lastTokensPerSecond: tokensPerSec,

@@ -66,7 +66,7 @@ async function liteRTReply(dev: GenerationDevice, tokens: string[], complete: Re
   await until(() => nativeSends(dev) === before + 1, 'the native send');
   for (const t of tokens) {
     dev.boundary.litertEvents.emit('litert_token', t);
-    await tick(15);
+    await tick(60);
   }
   dev.boundary.litertEvents.emit('litert_complete', JSON.stringify(complete));
   await reply;
@@ -116,6 +116,21 @@ describe('speed details — llama', () => {
     }));
     expect(answer.generationMeta.tokenCount).toBeGreaterThan(0);
   });
+
+  it('does not say the GPU failed when it was only picked after the model loaded on the CPU', async () => {
+    d = await launchGeneration();
+    d.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' });
+    await d.activeModelService.unloadTextModel(true);
+    await d.activeModelService.loadTextModel('m');
+    const { loadPhoneFacts } = require('../../../src/services/ogaiEngine');
+    await loadPhoneFacts();
+    d.useAppStore.getState().updateSettings({ inferenceBackend: 'opencl' });
+    d.boundary.llama!.scriptCompletion({ text: 'Hi there.' });
+
+    await d.generationService.generateResponse(d.conversationId, d.ask('hi'));
+
+    expect(d.answers()[0].generationMeta.engine).toMatchObject({ device: 'cpu', planned: { device: 'cpu' }, fallback_from: [] });
+  });
 });
 
 describe('speed details — LiteRT', () => {
@@ -142,6 +157,23 @@ describe('speed details — LiteRT', () => {
     const answer = await liteRTReply(d, ['ok'], { ttft: 0.2, decodeTokensPerSecond: 30, prefillTokenCount: 64 });
 
     expect(answer.generationMeta).toEqual(expect.objectContaining({ gpu: true, gpuBackend: 'NPU' }));
+  });
+
+  // Test Lab, Pixel 11: the first reply after launch said "GPU (NPU)", and only the second said NPU.
+  it('says which chip the first reply after launch ran on: the NPU of a Tensor phone', async () => {
+    d = await launchGeneration({ engine: 'litert', load: false });
+    require('react-native-device-info').getModel.mockReturnValue('Pixel 10');
+    d.boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
+    const model = d.useAppStore.getState().downloadedModels[0];
+    const filePath = model.filePath.replace(/[^/]+$/, 'gemma-4-E2B-it_Google_Tensor_G5.litertlm');
+    d.boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
+    d.useAppStore.getState().setDownloadedModels([{ ...model, filePath, fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm' }]);
+    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'npu', maxNumTokens: 4096 });
+    await d.activeModelService.loadTextModel('m');
+
+    const answer = await liteRTReply(d, ['Paris.'], { prefillTokenCount: 64 });
+
+    expect(answer.generationMeta.engine).toMatchObject({ device: 'tensor-tpu', planned: { device: 'tensor-tpu' }, fallback_from: [] });
   });
 
   it('estimates the tokens and speed of a reply stopped before native reported anything, on the CPU', async () => {
@@ -211,12 +243,16 @@ describe('getting ready for a reply', () => {
 
   it('clears the reply state when the native conversation reset fails', async () => {
     d = await launchGeneration();
+    // Returning to a chat with a saved state wipes the memory before putting that state back.
+    await d.generationService.generateResponse(d.conversationId, d.ask('first'));
+    await d.llmService.prepareConversationBoundary('another chat');
+    const answered = d.boundary.llama!.calls.completion.length;
     d.nativeContext()!.clearCache.mockRejectedValueOnce(new Error('Conversation preparation failed'));
 
     await expect(d.generationService.generateResponse(d.conversationId, d.ask('hi')))
       .rejects.toThrow('Conversation preparation failed');
 
-    expect(d.boundary.llama!.calls.completion).toHaveLength(0);
+    expect(d.boundary.llama!.calls.completion).toHaveLength(answered);
     expect(d.generationService.getState().isGenerating).toBe(false);
     expect(d.useChatStore.getState().streamingForConversationId).toBeNull();
     expect(d.useChatStore.getState().streamingMessage).toBe('');

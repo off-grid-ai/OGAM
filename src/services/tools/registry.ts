@@ -136,6 +136,25 @@ export function offeredTools(): ToolDefinition[] {
   return AVAILABLE_TOOLS.filter(tool => !VIDEO_TOOLS.has(tool.id) || video);
 }
 
+/**
+ * The turn's line on pictures and clips, from what this phone has now. The chat model never makes a
+ * picture; it makes a clip only through generate_video or make_film, when Pro video is there, Video
+ * is on in Features and the person turned a clip tool on. Everything else it says it cannot do, and
+ * it names only the controls this phone shows (Image, Video). Every turn pays for it, so it stays short.
+ * Without this line Gemma 4 E2B, asked
+ * for a clip with Video off, answered "Here is an image… (Image generation in progress…)" and
+ * nothing was made (iPhone 17 Pro Max, 27 Dec 2026).
+ */
+export function mediaPromptLine(enabledToolIds: readonly string[]): string {
+  const video = videoSeam.available() && isFeatureOn('video');
+  const makesClips = video && enabledToolIds.some(id => VIDEO_TOOLS.has(id));
+  const controls = [isFeatureOn('images') && 'Image', video && !makesClips && 'Video'].filter(Boolean);
+  const cannot = `You can't make pictures${makesClips ? '' : ' or video clips'}.`;
+  return controls.length
+    ? `${cannot} If asked for one, say so and tell the user to turn on ${controls.join(' or ')} in chat settings.`
+    : `${cannot} If asked for one, say so.`;
+}
+
 export function getToolsAsOpenAISchema(enabledToolIds: readonly string[]) {
   return offeredTools().filter(tool => enabledToolIds.includes(tool.id)).map(
     tool => ({

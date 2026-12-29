@@ -23,6 +23,8 @@ import {
 } from '../../hooks/useTextGenerationAdvanced';
 import { hardwareService } from '../../services/hardware';
 import { batchForBackend } from '../../services/llmHelpers';
+import { chooseTextHardware } from '../../services/textHardware';
+import { chipsMeasuredFor } from '../../utils/measuredChips';
 import {
   REASONING_BUDGET_AUTO,
   REASONING_BUDGET_OPTIONS,
@@ -57,16 +59,19 @@ const HTP_BACKEND: BackendOption = {
 
 export const BackendSelector: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
-  const { settings, updateSettings } = useAppStore();
+  const { settings, updateSettings, measuredChips, activeModelId, closedAppBackends } = useAppStore();
+  const measured = chipsMeasuredFor(measuredChips, activeModelId);
   const { gpuLayersEffective } = useTextGenerationAdvanced();
-  const [can, setCan] = useState({ hasNpu: false, hasGpu: false });
+  const [can, setCan] = useState<{ hasNpu: boolean; hasGpu: boolean; npuReason?: string }>({ hasNpu: false, hasGpu: false });
 
   useEffect(() => {
-    hardwareService.getAccelerationCapability().then(setCan, () => undefined);
-  }, []);
+    hardwareService.getAccelerationCapability(activeModelId ?? undefined).then(setCan, () => undefined);
+  }, [activeModelId]);
 
   const defaultBackend = Platform.OS === 'ios' ? INFERENCE_BACKENDS.METAL : INFERENCE_BACKENDS.CPU;
-  const current = settings.inferenceBackend ?? defaultBackend;
+  const chosen = settings.inferenceBackend ?? defaultBackend;
+  // A model loads on the CPU when the chosen chip got it wrong (llm.ts), so that is what shows for it.
+  const current = measured.wrong.includes(chosen) ? INFERENCE_BACKENDS.CPU : chosen;
   // Only what this phone can run, and whatever is chosen now, so it can always be changed back.
   const offered: Partial<Record<InferenceBackend, boolean>> = {
     [INFERENCE_BACKENDS.CPU]: true,
@@ -75,7 +80,10 @@ export const BackendSelector: React.FC = () => {
   };
   const backends = Platform.OS === 'ios'
     ? IOS_BACKENDS
-    : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === current);
+    : [...ANDROID_BASE_BACKENDS, HTP_BACKEND].filter(b => offered[b.id] || b.id === chosen);
+  const wrong = backends.filter(b => measured.wrong.includes(b.id));
+  const unmeasured = backends.filter(b => measured.unmeasured.includes(b.id));
+  const closedApp = backends.filter(b => b.id in closedAppBackends);
   const showLayers = current !== INFERENCE_BACKENDS.CPU;
   const layersLabel = current === INFERENCE_BACKENDS.HTP
     ? 'NPU layers'
@@ -87,9 +95,28 @@ export const BackendSelector: React.FC = () => {
       description={backends.find(b => b.id === current)?.desc ?? 'Where text models run.'}
       options={backends}
       current={current}
-      onSelect={(id) => updateSettings({ inferenceBackend: id })}
+      onSelect={chooseTextHardware}
       testIdFor={(id) => `backend-${id}-button`}
+      isDisabled={(id) => measured.wrong.includes(id)}
     >
+      {wrong.length > 0 && (
+        <Text style={styles.warning} testID="backend-wrong-answers">
+          {`The ${wrong.map(b => b.label).join(' and ')} answered wrongly when this model was measured. Measure again to give it another try.`}
+        </Text>
+      )}
+      {unmeasured.length > 0 && (
+        <Text style={styles.warning} testID="backend-unmeasured">
+          {`The ${unmeasured.map(b => b.label).join(' and ')} stopped while being measured, so it was left out. Measure again to give it another try.`}
+        </Text>
+      )}
+      {can.npuReason && Platform.OS === 'android' && (
+        <Text style={styles.warning} testID="backend-npu-not-offered">{can.npuReason}</Text>
+      )}
+      {closedApp.length > 0 && (
+        <Text style={styles.warning} testID="backend-closed-app">
+          {`The app closed while the ${closedApp.map(b => b.label).join(' and ')} was being measured. Measuring leaves it out until the next app update.`}
+        </Text>
+      )}
       {showLayers && (
         <View style={styles.layersInline}>
           <SliderSetting

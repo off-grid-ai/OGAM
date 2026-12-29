@@ -9,12 +9,13 @@
  */
 import { GUIDE_KB_VECTOR_MODEL } from '@offgrid/models';
 import { embeddingService } from './rag/embedding';
+import { isNpuSearchModel } from './onnxSearch';
 import logger from '../utils/logger';
 
-/** The built-in model, by the ids the search settings know it by. */
+/** The built-in model or its NPU copy, by the ids the search settings know it by. */
 function usesBuiltInModel(): boolean {
   const id = embeddingService.getModelId();
-  return id.includes(GUIDE_KB_VECTOR_MODEL) && !id.includes('/');
+  return id.includes(GUIDE_KB_VECTOR_MODEL) && (!id.includes('/') || isNpuSearchModel(id));
 }
 
 /** The question's vector from the built-in search model, or undefined to match by words. */

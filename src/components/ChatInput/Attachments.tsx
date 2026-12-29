@@ -2,7 +2,7 @@ import { permissionReadiness, type Readiness } from '@offgrid/features';
 import { askPermission, readPermission } from '../../services/osPermissions';
 import React, { useState, useRef } from 'react';
 
-import { View, Text, Image, Platform, ActionSheetIOS } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import { ScrollView } from '../ScrollView';
 import { TouchableOpacity } from '../Touchable';
 import {
@@ -23,7 +23,7 @@ import { MediaAttachment } from '../../types';
 import { documentService } from '../../services/documentService';
 import { useDocumentProgressStore } from '../../services/documents/progressStore';
 import { audioSessionManager } from '../../services/audioSessionManager';
-import { AlertState, showAlert, hideAlert } from '../CustomAlert';
+import { AlertState, showAlert } from '../CustomAlert';
 import { createStyles } from './styles';
 import { isPickerStuck } from '../../utils/pickerErrorUtils';
 import { generateId } from '../../utils/generateId';
@@ -101,40 +101,6 @@ export function useAttachments(setAlertState: (state: AlertState) => void, onBlo
     } finally {
       // Re-assert the playback session on cancel/return so voice mode isn't left muted (Gitar).
       audioSessionManager.ensurePlayback().catch(() => {});
-    }
-  };
-
-  const handlePickImage = () => {
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: ['Camera', 'Photo Library', 'Cancel'],
-          cancelButtonIndex: 2,
-        },
-        index => {
-          if (index === 0) pickFromCamera();
-          else if (index === 1) pickFromLibrary();
-        },
-      );
-    } else {
-      setAlertState(
-        showAlert('Add Image', 'Choose image source', [
-          {
-            text: 'Camera',
-            onPress: () => {
-              setAlertState(hideAlert());
-              setTimeout(pickFromCamera, 300);
-            },
-          },
-          {
-            text: 'Photo Library',
-            onPress: () => {
-              setAlertState(hideAlert());
-              setTimeout(pickFromLibrary, 300);
-            },
-          },
-        ]),
-      );
     }
   };
 
@@ -224,7 +190,6 @@ export function useAttachments(setAlertState: (state: AlertState) => void, onBlo
     attachments,
     removeAttachment,
     clearAttachments,
-    handlePickImage,
     pickFromCamera,
     pickFromLibrary,
     handlePickDocument,

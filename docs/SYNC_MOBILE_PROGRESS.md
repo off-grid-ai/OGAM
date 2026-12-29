@@ -286,6 +286,13 @@ Proximity is a transport milestone, not the end of Sync. Mobile and Desktop agre
 - Hosts: retain pairing secrets in safeStorage/Keychain and own the pairing/unpair UI.
 - Do not independently change the shared boundary; agree the exact cross-host slice first.
 
+- Sync publishes only settings the person set (found 27 Dec 2026, open). `backfillExisting` and
+  `backfillCategory('settings')` in `pro/sync/stateSyncService.ts` call `modelSettingMutations({}, settings)`, so
+  every untouched default goes out as if chosen, and a default changed in a later release never reaches a synced
+  device. "Rewrite video prompts" was cured by a new name (`describeVideoPrompts`); the rest are still exposed.
+  Desktop's `ModelSettingsSync.seed` needs the same look. Done when: an untouched setting is never published, a
+  later default change reaches a paired device, and both have a test.
+
 ### P2 — Complete the live replicated corpus
 
 - The release corpus is conversations/chats, messages, projects, model settings, model transfer,

@@ -1,10 +1,11 @@
 import { useAppStore, useRemoteServerStore } from '../stores';
 import { configuredContextTokens } from './contextWindow';
 import { llmService } from './llm';
-import { liteRTService } from './litert';
+import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
+import { parseParamCount } from '@offgrid/models';
 import logger from '../utils/logger';
 import { parseModelOutput } from '../utils/messageContent';
 
@@ -141,6 +142,17 @@ export function invalidateActiveConversation(): void {
   (engine as { invalidateConversation?: () => void } | null)?.invalidateConversation?.();
 }
 
+const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
+
+/** The loaded local model has about 1.5B parameters or fewer. False when its size is not known. */
+export function isTinyLocalModelLoaded(): boolean {
+  const path = liteRTService.isModelLoaded() ? liteRTService.getLoadedModelPath() : llmService.getLoadedModelPath();
+  // The engine's own count first: a file name need not carry one (MiniCPM-V-4_6-Q4_K_M, OGAM #366).
+  const counted = liteRTService.isModelLoaded() ? null : llmService.getLoadedParamsBillions();
+  const params = counted ?? parseParamCount(path?.split('/').pop() ?? '');
+  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS;
+}
+
 /**
  * Is this LOCAL text model actually resident on its engine? The per-engine readiness predicate
  * in ONE place: the SELECTED model's file must be the one loaded on its engine (a different model
@@ -162,10 +174,16 @@ export function isModelReady(model: { engine?: string; filePath?: string } | nul
  * loads (used to gate image sends). llama needs a present projector (mmProjPath); LiteRT carries vision in
  * the bundle (the liteRTVision flag). A missing/absent projector means the native completion would throw
  * "Multimodal support not enabled" — so the send must be blocked here, not sent and crashed (device 2026-07-14).
+ * A LiteRT model whose engine came up text-only (a TPU load that dropped its vision executor) would have
+ * native discard the image silently, so it is refused here too — once, for every generation path.
  */
 export function localModelAcceptsImages(model: DownloadedModel | null | undefined): boolean {
   if (!model) return false;
-  return isLiteRTModel(model) ? !!model.liteRTVision : !!model.mmProjPath;
+  return isLiteRTModel(model) ? liteRTAcceptsImages(model) : !!model.mmProjPath;
+}
+
+function liteRTAcceptsImages(model: { liteRTVision?: boolean; filePath: string }): boolean {
+  return !!model.liteRTVision && !liteRTService.loadedTextOnly(model.filePath);
 }
 
 /**
@@ -210,7 +228,7 @@ export function activeTextCapabilities(i: {
     isRemote: i.isRemote,
     remoteCaps: i.remoteCaps,
     engine: i.model?.engine,
-    liteRTVision: litert ? litert.liteRTVision : undefined,
+    liteRTVision: litert ? liteRTAcceptsImages(litert) : undefined,
     liteRTAudio: litert ? litert.liteRTAudio : undefined,
     liteRTLoaded: !!litert && isThisModelLoaded,
     llama: {
@@ -443,18 +461,17 @@ async function standaloneRaw(
     const systemPrompt = typeof system?.content === 'string' ? system.content : '';
     const userText = typeof lastUser?.content === 'string' ? lastUser.content : '';
     const { settings } = useAppStore.getState();
-    await liteRTService.prepareConversation('__standalone__', systemPrompt, {
-      samplerConfig: { temperature: settings.liteRTTemperature, topP: settings.liteRTTopP },
-      history: [],
-    });
-    try {
-      return await trackStandalone(
+    // Its own conversation: the chat's stays prefilled for its next turn.
+    return liteRTService.runSide(async () => {
+      await liteRTService.prepareConversation(SIDE_CONVERSATION_ID, systemPrompt, {
+        samplerConfig: { temperature: settings.liteRTTemperature, topP: settings.liteRTTopP },
+        history: [],
+      });
+      return trackStandalone(
         () => liteRTService.stopGeneration(),
         () => liteRTService.generateRaw(userText, undefined, { onToken: (t: string) => onToken?.(t) }),
       );
-    } finally {
-      liteRTService.invalidateConversation();
-    }
+    });
   }
   // llama (default engine). Stream tokens for live progress; force thinking OFF so the
   // enhanced prompt is a clean rewrite, never a leaked reasoning chain (B30/B30b).
@@ -462,5 +479,6 @@ async function standaloneRaw(
     onStream: onToken ? (data) => { if (typeof (data as { content?: string })?.content === 'string') onToken((data as { content: string }).content); } : () => {},
     disableThinking: true,
     maxTokens: options.maxTokens,
+    sideJob: true,
   }));
 }

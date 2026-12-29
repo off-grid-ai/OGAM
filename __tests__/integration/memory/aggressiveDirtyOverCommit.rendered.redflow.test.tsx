@@ -82,7 +82,7 @@ describe('T103 / M6 (rendered) — aggressive policy over-commits a 9GB dirty im
 
     // PRECONDITION via the SAME real In Memory UI: no image model resident yet (so a later "present" is a
     // real transition, not a pre-existing artifact). The text model is resident from setup.
-    const openSelector = () => h.rtl.render(React.createElement(ModelsManagerSheet, {
+    const openSelector = () => h.renderAside(React.createElement(ModelsManagerSheet, {
       visible: true, onClose: () => {}, labels: { text: '—', image: '—', voice: '—', speech: '—' },
       loadingState: { isLoading: false }, isEjecting: false, hasActiveModel: false,
       onOpenRow: () => {}, onEject: () => {},
@@ -108,8 +108,9 @@ describe('T103 / M6 (rendered) — aggressive policy over-commits a 9GB dirty im
     const after = openSelector();
     await h.settle(400); // let the section's poll pick up residency
     expect(after.queryByTestId('models-row-image-ram')).toBeNull();       // admitted on HEAD → RED here
-    expect(h.view!.queryByTestId('model-failure-load-anyway-image')).not.toBeNull();      // no card on HEAD → RED here too
     after.unmount();
+    await h.openMediaSheet();
+    expect(h.view!.queryByTestId('model-failure-load-anyway-image')).not.toBeNull();      // no card on HEAD → RED here too
 
     // NO DEAD-END: a refusal must ALWAYS offer "Load Anyway" (we don't recommend it, but the user can
     // force it — evict everything and load). The card is not a terminal "not enough memory, stop".

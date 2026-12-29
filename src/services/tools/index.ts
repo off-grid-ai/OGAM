@@ -1,3 +1,3 @@
 ;
-export { offeredTools, getToolsAsOpenAISchema, buildToolSystemPromptHint } from './registry';
+export { offeredTools, getToolsAsOpenAISchema, buildToolSystemPromptHint, mediaPromptLine } from './registry';
 export { executeToolCall } from './handlers';

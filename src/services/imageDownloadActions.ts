@@ -47,6 +47,13 @@ type MultifileRuntime = {
 const activeMultifileDownloads = new Map<string, MultifileRuntime>();
 const USER_CANCELLED_ERROR = 'user_cancelled';
 
+/** Zips this run of the app is moving and unpacking now. The Models tab finishes downloads a restart left behind;
+ *  one still in this set is not left behind, and finishing it twice said "Download Failed: File not found". */
+const finishingZips = new Set<string>();
+export function isZipImageDownloadFinishing(modelId: string): boolean {
+  return finishingZips.has(modelId);
+}
+
 export function isMultifileImageDownloadActive(modelId: string): boolean {
   return activeMultifileDownloads.has(modelId);
 }
@@ -234,7 +241,7 @@ function buildImageModel(modelInfo: ImageModelDescriptor, modelPath: string): ON
   };
 }
 
-/** Register a downloaded image model, activate if first, then cleanup + alert. */
+/** Register a downloaded image model, make it the active one, then cleanup + alert. */
 export async function registerAndNotify(
   deps: ImageDownloadDeps,
   opts: { imageModel: ONNXImageModel; modelName: string },
@@ -242,9 +249,9 @@ export async function registerAndNotify(
   const { imageModel, modelName } = opts;
   await modelManager.addDownloadedImageModel(imageModel);
   deps.addDownloadedImageModel(imageModel);
-  // A finished download is the image model you use next, unless onboarding is still active
-  // (Step 13 needs activeImageModelId null).
-  if (deps.triedImageGen) deps.setActiveImageModelId(imageModel.id);
+  // A finished download is the image model you use next, the first one included: a person who had never made a
+  // picture downloaded a model, asked for one, and was told "I can't draw" (28 Dec 2026).
+  deps.setActiveImageModelId(imageModel.id);
   removeStoreEntry(imageModel.id);
   deps.setAlertState(showAlert(`${modelName} is ready`));
 }
@@ -573,13 +580,18 @@ export async function proceedWithDownload(
     // complete / error events (routed via downloadIdIndex) reach this entry.
     useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId);
     wireZipListeners({ downloadId: downloadInfo.downloadId, modelId: modelInfo.id, deps }, async () => {
-      useDownloadStore.getState().setProcessing(downloadInfo.downloadId);
-      if (!(await RNFS.exists(imageModelsDir))) await RNFS.mkdir(imageModelsDir);
-      const t0 = Date.now();
-      await backgroundDownloadService.moveCompletedDownload(downloadInfo.downloadId, zipPath);
-      logger.log(`[ImageDownload] moveCompletedDownload took ${Date.now() - t0}ms modelId=${modelInfo.id}`);
-      // The zip stays if unzipping fails (a full disk, the app closed mid-way), so a retry reuses it.
-      await processDownloadedZip({ zipPath, modelDir, modelInfo, deps, keepZipOnFailure: true });
+      finishingZips.add(modelInfo.id);
+      try {
+        useDownloadStore.getState().setProcessing(downloadInfo.downloadId);
+        if (!(await RNFS.exists(imageModelsDir))) await RNFS.mkdir(imageModelsDir);
+        const t0 = Date.now();
+        await backgroundDownloadService.moveCompletedDownload(downloadInfo.downloadId, zipPath);
+        logger.log(`[ImageDownload] moveCompletedDownload took ${Date.now() - t0}ms modelId=${modelInfo.id}`);
+        // The zip stays if unzipping fails (a full disk, the app closed mid-way), so a retry reuses it.
+        await processDownloadedZip({ zipPath, modelDir, modelInfo, deps, keepZipOnFailure: true });
+      } finally {
+        finishingZips.delete(modelInfo.id);
+      }
     });
     backgroundDownloadService.startProgressPolling();
   } catch (error: any) {

@@ -130,6 +130,7 @@ async function installPhone() {
   };
 
   rtl.fireEvent.press(view.getByTestId('settings-tab'));
+  rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
   rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
   await peer.pairWithPhone(view);
 

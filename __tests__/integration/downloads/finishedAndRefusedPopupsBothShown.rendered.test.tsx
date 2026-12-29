@@ -92,7 +92,7 @@ describe('a finished download and a refused queued download', () => {
     // After: one of the two pop-ups is on screen; closing it brings the other one.
     const ready = 'granite-4.0-micro-GGUF is ready';
     const failed = 'Download Failed';
-    const refusal = `Not enough space. This needs ${formatFileSize(fileBytes + 500 * MB)} and your phone has ${formatFileSize(freeNow)} free. Free up space in Settings → Storage, then try again.`;
+    const refusal = `Not enough space. This needs ${formatFileSize(fileBytes + 500 * MB)} and your phone has ${formatFileSize(freeNow)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`;
     await rtl.waitFor(() => expect(screen.queryByText(ready) ?? screen.queryByText(failed)).toBeTruthy());
     const readyFirst = screen.queryByText(ready) !== null;
     expect(screen.queryByText(readyFirst ? failed : ready)).toBeNull();

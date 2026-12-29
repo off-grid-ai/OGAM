@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { RemoteModelServerGroup } from './RemoteModelServerGroup';
-import { TYPOGRAPHY } from '../../constants';
+import { SPACING, TYPOGRAPHY } from '../../constants';
 import { ModelSwitchStopped, remoteServerManager } from '../../services/remoteServerManager';
 import { remoteServerModelOptions } from '../../services/remoteModelSelection';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
@@ -79,7 +79,7 @@ export const RemoteModelOptionsSection: React.FC<Props> = ({
   };
 
   return (
-    <View testID={`remote-${category}-models`}>
+    <View style={styles.section} testID={`remote-${category}-models`}>
       {[...groups].map(([serverId, group]) => (
         <RemoteModelServerGroup
           key={serverId}
@@ -110,5 +110,6 @@ export const RemoteModelOptionsSection: React.FC<Props> = ({
 };
 
 const createStyles = (colors: ThemeColors) => ({
+  section: { marginBottom: SPACING.md },
   error: { ...TYPOGRAPHY.bodySmall, color: colors.error },
 });

@@ -491,6 +491,12 @@ describe('HuggingFaceService', () => {
       expect(files[1].downloadUrl).toMatch(/\/Q8_0\/model-Q8_0\.gguf$/);
     });
 
+    it('offers nothing from a BitNet repo whose only file is for another engine (OGAM #153)', async () => {
+      fakeHuggingFace([{ path: 'ggml-model-i2_s.gguf', size: 1187801280 }, { path: 'README.md', size: 1000 }]);
+
+      expect(await huggingFaceService.getModelFiles('microsoft/bitnet-b1.58-2B-4T-gguf')).toEqual([]);
+    });
+
     it('separates mmproj files from model files', async () => {
       fakeHuggingFace([
         { path: 'model-Q4_K_M.gguf', size: 4000000000 },

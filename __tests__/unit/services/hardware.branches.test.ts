@@ -3,7 +3,7 @@
  *
  * Targets: getAvailableMemoryGB background fetch .then (cache populated),
  * estimateImageModelRam (2.5x), getCpuCoreCount (parse + non-android + catch),
- * getRecommendedThreadCount, and getOpenCLCapability (cache, non-android,
+ * getRecommendedThreadCount, and getGpuCapability (cache, non-android,
  * compatible/incompatible GPU, detection failure).
  */
 
@@ -11,6 +11,7 @@ import { Platform, NativeModules } from 'react-native';
 import { hardwareService } from '../../../src/services/hardware';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
+import { getBackendDevicesInfo } from 'llama.rn';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
 const mockedRNFS = RNFS as jest.Mocked<typeof RNFS>;
@@ -19,7 +20,7 @@ const resetCaches = () => {
   (hardwareService as any).cachedDeviceInfo = null;
   (hardwareService as any).cachedSoCInfo = null;
   (hardwareService as any).cachedImageRecommendation = null;
-  (hardwareService as any).cachedOpenCLCapability = null;
+  (hardwareService as any).cachedGpuCapability = null;
 };
 
 describe('HardwareService — branch coverage', () => {
@@ -200,11 +201,11 @@ describe('HardwareService — branch coverage', () => {
     });
   });
 
-  // ── getOpenCLCapability (lines 369-380) ───────────────────────────────────
-  describe('getOpenCLCapability', () => {
+  // ── getGpuCapability (lines 369-380) ───────────────────────────────────
+  describe('getGpuCapability', () => {
     it('returns not_android on non-android', async () => {
       Platform.OS = 'ios';
-      expect(await hardwareService.getOpenCLCapability()).toEqual({
+      expect(await hardwareService.getGpuCapability()).toEqual({
         supported: false,
         reason: 'not_android',
       });
@@ -213,38 +214,54 @@ describe('HardwareService — branch coverage', () => {
     it('returns supported for qcom hardware and caches it', async () => {
       Platform.OS = 'android';
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom-adreno');
-      const first = await hardwareService.getOpenCLCapability();
-      expect(first).toEqual({ supported: true });
+      const first = await hardwareService.getGpuCapability();
+      expect(first).toEqual({ supported: true, device: 'GPUOpenCL' });
 
       // Second call returns the cached object without re-reading hardware
       mockedDeviceInfo.getHardware.mockClear();
-      const second = await hardwareService.getOpenCLCapability();
+      const second = await hardwareService.getGpuCapability();
       expect(second).toBe(first);
       expect(mockedDeviceInfo.getHardware).not.toHaveBeenCalled();
     });
 
-    it('returns no_compatible_gpu for mali hardware (llama.rn OpenCL runs on Adreno only)', async () => {
+    it('has no GPU on a Mali phone whose engine lists only OpenCL (it runs on Adreno only)', async () => {
       Platform.OS = 'android';
       mockedDeviceInfo.getHardware.mockResolvedValue('arm-mali-g78');
-      expect(await hardwareService.getOpenCLCapability()).toEqual({
+      expect(await hardwareService.getGpuCapability()).toEqual({
         supported: false,
-        reason: 'no_compatible_gpu',
+        reason: 'engine_has_no_gpu',
       });
     });
 
-    it('returns no_compatible_gpu for unsupported hardware', async () => {
+    it('has no GPU on an Exynos phone whose engine lists only OpenCL', async () => {
       Platform.OS = 'android';
       mockedDeviceInfo.getHardware.mockResolvedValue('exynos-generic');
-      expect(await hardwareService.getOpenCLCapability()).toEqual({
+      expect(await hardwareService.getGpuCapability()).toEqual({
         supported: false,
-        reason: 'no_compatible_gpu',
+        reason: 'engine_has_no_gpu',
       });
+    });
+
+    it('has no GPU to offer where memory allows it no layers (a 6 GB phone)', async () => {
+      Platform.OS = 'android';
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getTotalMemory.mockResolvedValue(5.2 * 1024 * 1024 * 1024);
+      expect(await hardwareService.getGpuCapability()).toEqual({ supported: false, reason: 'not_enough_memory' });
+    });
+
+    it('asks the engine again when it could not say which chips it has', async () => {
+      Platform.OS = 'android';
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
+      (getBackendDevicesInfo as jest.Mock).mockResolvedValueOnce([]);
+      expect(await hardwareService.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
+      expect(await hardwareService.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
     });
 
     it('returns detection_failed when getHardware throws', async () => {
       Platform.OS = 'android';
       mockedDeviceInfo.getHardware.mockRejectedValue(new Error('hw error'));
-      expect(await hardwareService.getOpenCLCapability()).toEqual({
+      expect(await hardwareService.getGpuCapability()).toEqual({
         supported: false,
         reason: 'detection_failed',
       });

@@ -39,9 +39,6 @@ async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 }
 
 async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
-   
-  const DeviceInfo = require('react-native-device-info');
-  (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // Adreno → OpenCL supported
   await selectBackendViaUI(h, 'opencl');
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
   await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('reload-model-banner')); });
@@ -50,7 +47,7 @@ async function reloadOnOpenCL(h: Awaited<ReturnType<typeof setupChatScreen>>) {
 
 describe('T016 (rendered) — GPU init timeout falls back to CPU gracefully (DEV-B24)', () => {
   it('still renders a reply on CPU when the GPU/OpenCL init times out', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
     h.render();
 
@@ -71,7 +68,7 @@ describe('T016 (rendered) — GPU init timeout falls back to CPU gracefully (DEV
   }, 60000); // reload now includes the device-critical memory-reclaim wait — allow for it under load
 
   it('falsify: without the GPU init failure, OpenCL keeps the GPU offload', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
     h.render();
 
@@ -83,6 +80,6 @@ describe('T016 (rendered) — GPU init timeout falls back to CPU gracefully (DEV
 
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/); // GPU offload kept
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(GPUOpenCL\)( · |$)/); // GPU offload kept
   }, 60000); // reload now includes the device-critical memory-reclaim wait — allow for it under load
 });

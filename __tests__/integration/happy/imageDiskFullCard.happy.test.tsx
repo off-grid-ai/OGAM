@@ -15,7 +15,7 @@ jest.unmock('@react-navigation/native');
 // The message CoreMLDiffusionModule.storageShortfallMessage builds (sizes from ByteCountFormatter).
 const STORAGE_MESSAGE =
   'Not enough storage to prepare this image model. It needs 2.1 GB free and your phone has 412 MB. ' +
-  'Free up space in Settings → Storage, then try again.';
+  'Free up space in Settings → Privacy & storage → Storage, then try again.';
 
 /** A native promise rejection as React Native hands it to JS: an Error with the native code + message. */
 function nativeReject(code: string, message: string): Error {
@@ -38,8 +38,9 @@ describe('happy — a full disk surfaces a storage message on the image failure 
 
     await h.tapSend('a fox in the snow');
 
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Not enough storage to prepare this image model/)).not.toBeNull(); });
-    expect(h.view!.queryByText(/Free up space in Settings → Storage/)).not.toBeNull();
+    expect(h.view!.queryByText(/Free up space in Settings → Privacy & storage → Storage/)).not.toBeNull();
     // A storage refusal is not a memory problem: the card must not tell the user to close apps for RAM.
     expect(h.view!.queryByText(/Not enough memory/)).toBeNull();
     expect(h.view!.queryByTestId('model-failure-retry-image')).not.toBeNull();
@@ -52,6 +53,7 @@ describe('happy — a full disk surfaces a storage message on the image failure 
 
     await h.tapSend('a fox in the snow');
 
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Not enough storage to prepare this image model/)).not.toBeNull(); });
     expect(h.view!.queryByText(/Not enough memory/)).toBeNull();
     // The refusal is not shown as a pipeline crash that "unloaded" the model.

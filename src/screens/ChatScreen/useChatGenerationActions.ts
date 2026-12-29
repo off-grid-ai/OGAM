@@ -4,7 +4,7 @@ import { connectorOfferFor, offerConnectorFromMessage } from '../../services/sel
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
-import { mediaStyle } from '@offgrid/models';
+import { mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
   MediaStyleIds,
@@ -14,7 +14,6 @@ import type {
 import { Dispatch, SetStateAction } from 'react';
 import { AlertState, showAlert, hideAlert } from '../../components';
 import { generationSession } from '../../services/generationSession';
-import { APP_CONFIG } from '../../constants';
 import {
   llmService,
   intentClassifier,
@@ -23,8 +22,10 @@ import {
   imageGenerationService,
   ImageGenerationState,
   buildToolSystemPromptHint,
+  mediaPromptLine,
   contextCompactionService,
 } from '../../services';
+import { compactionSummaryTurns } from '../../services/contextCompaction';
 import { getToolExtensions } from '../../services/tools/extensions';
 import {
   invalidateActiveConversation,
@@ -33,6 +34,7 @@ import {
   localModelAcceptsImages,
   stopAllTextEngines,
   activeContextTokens,
+  isTinyLocalModelLoaded,
   summarizeWithActiveEngine,
 } from '../../services/engines';
 import { needsVisionRepair } from '../../utils/visionRepair';
@@ -83,7 +85,7 @@ import {
   type TurnDocuments,
 } from '../../services/documents/chatTurn';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
-import { shownMessages } from '../../utils/chatThread';
+import { modelHistory, shownMessages } from '../../utils/chatThread';
 import {
   hasSearchableKnowledge,
   toolsForTurn,
@@ -185,12 +187,7 @@ function applyCompactionPrefix(
     conversation?.compactionSummary &&
     conversation?.compactionCutoffMessageId
   ) {
-    prefix.push({
-      id: 'compaction-summary',
-      role: 'assistant',
-      content: `[Previous conversation summary]\n${conversation.compactionSummary}`,
-      timestamp: 0,
-    });
+    prefix.push(...compactionSummaryTurns(conversation.compactionSummary));
     const cutoffIdx = messages.findIndex(
       m => m.id === conversation.compactionCutoffMessageId,
     );
@@ -280,14 +277,13 @@ function buildMessagesForContext(
     .getState()
     .conversations.find(c => c.id === conversationId);
   // The shown thread: each turn's chosen version, never the versions beside it.
-  const allMessages = shownMessages(conversation?.messages || []).filter(
-    m => !m.isSystemInfo,
-  );
-  const { prefix, filtered } = applyCompactionPrefix(
+  const { prefix, filtered: shown } = applyCompactionPrefix(
     conversation,
     systemPrompt,
-    allMessages,
+    shownMessages(conversation?.messages || []),
   );
+  // After the cut-off: it may name a made clip's own reply, which the model's history leaves out.
+  const filtered = modelHistory(shown);
   const lastMsg = filtered.at(-1);
   const userMessageForContext = (
     lastMsg?.role === 'user' ? { ...lastMsg, content: messageText } : lastMsg
@@ -569,62 +565,28 @@ export type StartGenerationCall = {
   messageText: string;
   assistantEnabled?: boolean;
 };
-async function prepareContext(
-  setDebugInfo: SetState<any>,
-  systemPrompt: string,
+/**
+ * The context use a reply starts with. An estimate from the text alone: this runs between the send tap
+ * and the model, so it never calls the engine (counting the whole prompt here cost most of a second on a
+ * phone, before the engine counted it again). The engine's exact count replaces it when the reply ends.
+ * A prompt too long for the window is the engine's to report (compaction and the retry below), and it
+ * drops stale cache itself, so nothing is cleared here: a clear made every send re-read the whole chat.
+ */
+function startingContextUsage(
   messages: Message[],
-): Promise<
-  | Pick<
-      GenerationMeta,
-      'contextPromptTokens' | 'contextWindowTokens' | 'contextEstimate'
-    >
-  | undefined
+): Pick<
+  GenerationMeta,
+  'contextPromptTokens' | 'contextWindowTokens' | 'contextEstimate'
 > {
-  const estimatedPromptTokens = Math.ceil(
-    JSON.stringify(messages.map(m => ({ role: m.role, content: m.content })))
-      .length / 4,
-  );
-  const remoteStore = useRemoteServerStore.getState();
-  if (remoteStore.activeServerId) {
-    const contextWindowTokens = activeContextTokens();
-    setDebugInfo(null);
-    return {
-      contextPromptTokens: estimatedPromptTokens,
-      ...(contextWindowTokens && contextWindowTokens > 0
-        ? { contextWindowTokens }
-        : {}),
-      contextEstimate: true,
-    };
-  }
-  try {
-    const contextDebug = await llmService.getContextDebugInfo(messages);
-    setDebugInfo({ systemPrompt, ...contextDebug });
-    if (
-      contextDebug.truncatedCount > 0 ||
-      contextDebug.contextUsagePercent > 70
-    ) {
-      await llmService.clearKVCache(false).catch(() => {});
-    }
-    const contextWindowTokens =
-      contextDebug.maxContextLength ||
-      useAppStore.getState().settings.contextLength ||
-      APP_CONFIG.maxContextLength;
-    return {
-      contextPromptTokens:
-        contextDebug.estimatedTokens || estimatedPromptTokens,
-      contextWindowTokens,
-      contextEstimate: true,
-    };
-  } catch {
-    const contextWindowTokens =
-      useAppStore.getState().settings.contextLength ||
-      APP_CONFIG.maxContextLength;
-    return {
-      contextPromptTokens: estimatedPromptTokens,
-      contextWindowTokens,
-      contextEstimate: true,
-    };
-  }
+  const contextWindowTokens = activeContextTokens();
+  return {
+    contextPromptTokens: Math.ceil(
+      JSON.stringify(messages.map(m => ({ role: m.role, content: m.content })))
+        .length / 4,
+    ),
+    ...(contextWindowTokens > 0 ? { contextWindowTokens } : {}),
+    contextEstimate: true,
+  };
 }
 /** Compact before the prompt budget is full; keep the context-full retry as a fallback. */
 async function generateWithCompactionRetry(
@@ -655,9 +617,13 @@ async function generateWithCompactionRetry(
   );
   if (capabilityIssue) throw new Error(capabilityIssue);
   const gen = async (msgs: Message[]) => {
-    const contextUsage = setDebugInfo
-      ? await prepareContext(setDebugInfo, opts.prompt, msgs)
-      : undefined;
+    // Kept for the debug sheet, which has the engine count it only when the sheet is opened.
+    setDebugInfo?.(
+      useRemoteServerStore.getState().activeServerId
+        ? null
+        : { systemPrompt: opts.prompt, messages: msgs },
+    );
+    const contextUsage = setDebugInfo ? startingContextUsage(msgs) : undefined;
     return enabledTools.length > 0 || extCount > 0
       ? generationService.generateWithTools(opts.id, msgs, {
           enabledToolIds: enabledTools,
@@ -859,10 +825,11 @@ function resolveToolsAndPrompt(
   // Native tool-calling of the ACTIVE LOCAL engine (llama Jinja support / LiteRT loaded), resolved
   // by the engine registry — no engine === 'litert' branch here (OCP: add a backend in engines.ts).
   const localToolSupport = activeLocalTextCapabilities(deps.activeModel).tools;
-  // Honour the UI gate: "N/A" (supportsToolCalling === false) means the picker is unreachable, so don't inject tools the user can't disable.
-  const canUseTools =
-    deps.supportsToolCalling !== false &&
-    (localToolSupport || !!(activeServerId && activeRemoteTextModelId));
+  // A local model answers for itself, now that it is loaded. deps.supportsToolCalling was read when Send
+  // was tapped: for the message that loads the model it is only a guess from the model's name.
+  const canUseTools = activeServerId && activeRemoteTextModelId
+    ? deps.supportsToolCalling !== false
+    : localToolSupport;
 
   // SINGLE source of truth for the turn's tools: ONLY what the user toggled (settings.enabledTools).
   // No auto-injection — a project no longer silently adds search_knowledge_base. This keeps the tools
@@ -871,13 +838,29 @@ function resolveToolsAndPrompt(
   // The user enables KB search explicitly when they want it.
   const enabledTools = canUseTools ? deps.settings.enabledTools || [] : [];
 
+  // What the model can make this turn (pictures, clips) follows the prompt, so it never claims media
+  // it cannot make nor names a control this phone lacks.
   // The reply-language line goes on when the person turned "Reply in my language" on.
-  const rawPrompt = withReplyLanguage(
+  const rawPrompt = `${withReplyLanguage(
     resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt),
     activeLocale().code,
     useLocaleStore.getState().replyInLanguage,
-  );
+  )}\n\n${mediaPromptLine(enabledTools)}`;
   return { enabledTools, rawPrompt, localToolSupport };
+}
+const WEB_TOOLS = ['web_search', 'read_url'];
+/**
+ * A tiny local model searches for everything it is asked, even the capital of France, so it gets the web
+ * tools only once the chat has asked something that needs them. From then on they stay: a follow-up ("and
+ * tomorrow?") needs them too, and a tool list that comes and goes makes the model read the chat again.
+ */
+function webToolsWhenNeeded(tools: string[], messages: readonly Pick<Message, 'role' | 'content'>[], isRemote: boolean): string[] {
+  if (isRemote || !isTinyLocalModelLoaded()) return tools;
+  const asked = messages.filter(message => message.role === 'user');
+  const needed = asked.some(message => needsTheWeb(message.content) || !!skillForMessage(message.content));
+  if (needed) return tools;
+  logger.log('[ChatGen] tiny model and nothing here needs the web: web tools left out');
+  return tools.filter(tool => !WEB_TOOLS.includes(tool));
 }
 /** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
 function withSkill(prompt: string, messageText: string): string {
@@ -940,9 +923,10 @@ export async function startGenerationFn(
 
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = toolsForTurn(
-    enabledTools,
-    await hasSearchableKnowledge(targetConversationId),
+  const activeTools = webToolsWhenNeeded(
+    toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId)),
+    [...shownMessages(conversation?.messages ?? []), { role: 'user', content: messageText }],
+    isRemote,
   );
   // Text hint only when the LOCAL engine lacks native tool-calling (llama without Jinja); LiteRT
   // and remote pass tools natively, so injecting a hint would double-inject. localToolSupport is
@@ -1684,9 +1668,7 @@ export async function regenerateResponseFn(
   const conversation = useChatStore
     .getState()
     .conversations.find(c => c.id === targetConversationId);
-  const messages = shownMessages(conversation?.messages || []).filter(
-    (m: Message) => !m.isSystemInfo,
-  );
+  const messages = modelHistory(shownMessages(conversation?.messages || []));
   const messagesUpToUser = messages
     .slice(0, messages.findIndex((m: Message) => m.id === userMessage.id) + 1)
     .map(m => (m.id === userMessage.id ? { ...m, content: messageText } : m));
@@ -1697,9 +1679,10 @@ export async function regenerateResponseFn(
   );
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = toolsForTurn(
-    enabledTools,
-    await hasSearchableKnowledge(targetConversationId),
+  const activeTools = webToolsWhenNeeded(
+    toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId)),
+    messagesUpToUser,
+    isRemote,
   );
   const useTextHint = !isRemote && !localToolSupport && activeTools.length > 0;
   // MCP/extension hints come solely from augmentSystemPromptForTools in the tool loop

@@ -84,6 +84,8 @@ interface ModelCardProps {
   };
   /** Facts the owning surface knows (RAM, remote capabilities, model style). */
   facts?: string[];
+  /** A sentence about this model right now, on its own line (compact rows). */
+  note?: string;
   capabilities?: ModelCardCapabilities;
   sourceBadge?: string;
   trailing?: React.ReactNode;
@@ -129,6 +131,7 @@ interface ModelCardHeadingProps {
   isActive?: boolean;
   incompatibleReason?: string;
   facts?: string[];
+  note?: string;
   capabilities?: ModelCardCapabilities;
   sourceBadge?: string;
   nameTestID?: string;
@@ -138,7 +141,7 @@ interface ModelCardHeadingProps {
 const ModelCardHeading: React.FC<ModelCardHeadingProps> = ({
   dense, model, fileSize, quantization, isVisionModel, supportsAcceleration,
   recommended, isTrending, credibility, credibilityInfo, isActive, incompatibleReason,
-  facts, capabilities, sourceBadge, nameTestID, factsTestID,
+  facts, note, capabilities, sourceBadge, nameTestID, factsTestID,
 }) => dense ? (
   <DenseModelCardContent
     isActive={isActive}
@@ -153,6 +156,7 @@ const ModelCardHeading: React.FC<ModelCardHeadingProps> = ({
     credibilityLabel={credibilityInfo?.label}
     incompatibleReason={incompatibleReason}
     facts={facts}
+    note={note}
     capabilities={capabilities}
     sourceBadge={sourceBadge}
     nameTestID={nameTestID}
@@ -323,6 +327,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
   supportsAcceleration,
   failedState,
   facts,
+  note,
   capabilities,
   sourceBadge,
   trailing,
@@ -428,6 +433,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
             isActive={isActive}
             incompatibleReason={!isCompatible ? (incompatibleReason ?? 'Too large') : undefined}
             facts={headingFacts.length ? headingFacts : undefined}
+            note={note}
             capabilities={capabilities}
             sourceBadge={sourceBadge}
             nameTestID={nameTestID}

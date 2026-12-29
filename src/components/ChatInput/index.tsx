@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useFeatureOn } from '../../hooks/useFeatureSwitch';
 import { useStopTapGuard } from './useStopTapGuard';
-import { View, Text, TextInput, Animated, Platform, ActionSheetIOS } from 'react-native';
+import { View, Text, TextInput, Platform } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { GodIcon } from '../GodIcon';
@@ -9,17 +9,18 @@ import { useTheme, useThemedStyles } from '../../theme';
 import { ImageModeState, MediaAttachment } from '../../types';
 import { VoiceRecordButton, type VoiceRecordInteractionMode } from '../VoiceRecordButton';
 import { RecordingHint } from './RecordingHint';
+import { LiveWords } from './LiveWords';
 import { ComposerIconsRow } from './ComposerIconsRow';
 import { triggerHaptic } from '../../utils/haptics';
 import logger from '../../utils/logger';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../CustomAlert';
-import { createStyles, PILL_ICON_SIZE, ANIM_DURATION_IN, ANIM_DURATION_OUT } from './styles';
+import { createStyles } from './styles';
+import { SPACING } from '../../constants';
 import { QueueRow, type QueueActions, type QueueView } from './Toolbar';
 import { AttachmentPreview, useAttachments } from './Attachments';
 import { useVoiceInput } from './Voice';
 import { buildVoiceNoteHandlers } from './voiceNoteSend';
-import { QuickSettingsPopover, AttachPickerPopover, type AttachChoice } from './Popovers';
-import { useKeyboardAwarePopover } from './useKeyboardAwarePopover';
+import { QuickSettingsSheet, AttachSheet, useSheetOpen, type AttachChoice } from './ComposerSheets';
 import { hardwareEnterSends, hardwareKeyboardConnected, insertedLineBreak, lastEnter } from '../../utils/hardwareEnter';
 import { useAppStore } from '../../stores';
 import { modelReadiness, permissionReadiness, type Readiness } from '@offgrid/features';
@@ -177,6 +178,9 @@ const buildNoVisionAlert = (opts: {
 
 // ─── Main Component ─────────────────────────────────────────────────────────
 
+/** How long the helmet shows its busy state after a switch. */
+const ASSISTANT_SETTLE_MS = 180;
+
 export const ChatInput: React.FC<ChatInputProps> = ({
   onSend,
   onStop,
@@ -292,31 +296,20 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     blocked ??
     // A refused microphone is a choice the person made: the crossed-out mic says why, and how to undo it.
     (micDenied ? permissionReadiness('microphone', 'blocked') : null);
-  const quickSettings = useKeyboardAwarePopover();
-  const attachPicker = useKeyboardAwarePopover();
+  const quickSettings = useSheetOpen();
+  const attachPicker = useSheetOpen();
   const [foldersOpen, setFoldersOpen] = useState(false);
-  const voicePicker = useKeyboardAwarePopover();
+  const voicePicker = useSheetOpen();
   const inputRef = useRef<TextInput>(null);
   const assistantTransitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachmentsRef = useRef<MediaAttachment[]>([]);
-  const hasText = message.length > 0;
-  const iconsAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(iconsAnim, {
-      toValue: hasText ? 1 : 0,
-      duration: hasText ? ANIM_DURATION_IN : ANIM_DURATION_OUT,
-      useNativeDriver: false,
-    }).start();
-  }, [hasText, iconsAnim]);
-
   useEffect(() => () => {
     if (assistantTransitionTimer.current) {
       clearTimeout(assistantTransitionTimer.current);
     }
   }, []);
 
-  const { attachments, removeAttachment, clearAttachments, handlePickImage, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
+  const { attachments, removeAttachment, clearAttachments, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
   attachmentsRef.current = attachments;
   const interfaceMode = useUiModeStore((s) => s.interfaceMode);
   const isAudioMode = interfaceMode === 'audio';
@@ -380,6 +373,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     voiceInteractionMode !== 'idle' ||
     isStartingRecording ||
     isTranscribing;
+  // In an empty box the live words take the text's place. The field stays mounted behind them, so an
+  // open keyboard stays open and the mic stays under the finger holding it.
+  const liveWordsOnly = isRecording && message.length === 0;
 
   const thinkingEnabled = useAppStore(state => state.settings.thinkingEnabled);
   const updateAppSettings = useAppStore(state => state.updateSettings);
@@ -551,19 +547,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }, [startMode, imagesOn, videoOn]);
 
   const handleVisionPress = () => {
-    if (!supportsVision) {
-      // A vision model missing its file is repaired in Downloads; any other model is swapped for one that sees.
-      if (visionNeedsRepair && !isRemote)
-        setAlertState(buildNoVisionAlert({ isRemote, needsRepair: true, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
-      else
-        setBlocked(modelReadiness({
-          need: 'vision',
-          ready: false,
-          canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
-        }));
-      return;
-    }
-    handlePickImage();
+    // A vision model missing its file is repaired in Downloads; any other model is swapped for one that sees.
+    if (visionNeedsRepair && !isRemote)
+      setAlertState(buildNoVisionAlert({ isRemote, needsRepair: true, onRepairVision, dismiss: () => setAlertState(hideAlert()) }));
+    else
+      setBlocked(modelReadiness({
+        need: 'vision',
+        ready: false,
+        canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
+      }));
   };
 
   const handleStop = () => {
@@ -593,7 +585,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     assistantTransitionTimer.current = setTimeout(() => {
       setAssistantTransitioning(false);
       assistantTransitionTimer.current = null;
-    }, ANIM_DURATION_IN);
+    }, ASSISTANT_SETTLE_MS);
   };
 
   const assistantGate =
@@ -645,14 +637,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const handleAttachPress = () => {
     logger.log(`[COMPOSER-SM] attach pressed platform=${Platform.OS} supportsVision=${supportsVision}`);
-    if (Platform.OS === 'ios') {
-      const options = [...attachChoices.map(choice => choice.label), 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, index =>
-        attachChoices[index]?.onPress(),
-      );
-    } else {
-      attachPicker.show();
-    }
+    attachPicker.show();
   };
 
   // ─── Audio mode: pro renders the mic-only layout via a slot ─────────────────
@@ -666,7 +651,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     return (
       <>
       {/* The composer owns the footer inset; this branch returns before it, so it clears the home indicator here. */}
-      <View style={{ paddingBottom: bottomInset }}>
+      <View style={{ paddingBottom: SPACING.sm + bottomInset }}>
       <AudioInput
         styles={styles}
         disabled={disabled}
@@ -687,7 +672,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         voiceAvailable={voiceAvailable}
         isModelLoading={isModelLoading}
         isTranscribing={isTranscribing}
-        partialResult={partialResult}
         error={error}
         onStartRecording={startRecordingAfterStop}
         onStopRecording={stopRecording}
@@ -731,7 +715,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }
 
   // Pro-only inline Chat↔Audio toggle (empty slot in free builds → null).
-  const actionButton = canSend ? (
+  // While recording the mic stays, whatever is typed: it is the only way to stop.
+  const actionButton = canSend && !isRecording ? (
     <TouchableOpacity
       testID="send-button"
       accessibilityRole="button"
@@ -760,7 +745,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       isModelLoading={isModelLoading}
       isTranscribing={isTranscribing}
       asSendButton
-      partialResult={partialResult}
       error={error}
       disabled={disabled || micResting}
       onStartRecording={startRecordingAfterStop}
@@ -790,10 +774,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           </Text>
         ) : null}
       </View>
-      {/* One box across the full width, down to the screen's bottom edge; in image or video mode the styles
-          are its top, the input and send below. */}
-      {/* Full width down to the screen's bottom edge: the home-indicator inset is padding inside it. */}
-      <View style={[styles.composer, isFocused && styles.composerFocused, { paddingBottom: 8 + bottomInset }]}>
+      {/* One rounded box in line with the messages: what you attach, the text, then the controls. */}
+      <View style={[styles.composer, { marginBottom: SPACING.sm + bottomInset }]}>
       {/* What you attach sits inside the box it goes with, on the same surface (brand Mobile profile;
           Mac, 2026-11-06: a photo above the composer read as a separate white tile). */}
       <AttachmentPreview attachments={attachments} onRemove={removeAttachment} onImagePress={onImagePress} />
@@ -829,17 +811,53 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           onDismiss={() => useNextMessageStore.getState().clear(conversationId)}
         />
       ) : null}
-      <View style={styles.mainRow}>
-        <View style={[styles.pill, styles.pillInComposer]} testID="composer-pill" accessibilityState={{ selected: isFocused }}>
-          {showVoiceStatus ? (
-            <RecordingHint
-              awaitingSpeech={isAwaitingSpeech}
-              interactionMode={voiceInteractionMode}
-              processing={voiceProcessingState}
-            />
-          ) : (
-            <>
-              {assistantOn ? <Button
+      <View
+        style={[styles.textRow, liveWordsOnly && styles.textRowBehind]}
+        pointerEvents={liveWordsOnly ? 'none' : 'auto'}
+        testID="composer-pill"
+        accessibilityState={{ selected: isFocused }}
+      >
+        <TextInput
+          ref={inputRef}
+          testID="chat-input"
+          style={styles.pillInput}
+          value={ScribeText ? undefined : message}
+          onChangeText={handleChangeText}
+          onSelectionChange={e => setSelection(e.nativeEvent.selection)}
+          placeholder={
+            imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
+          }
+          placeholderTextColor={colors.textMuted}
+          multiline
+          scrollEnabled
+          editable={!disabled}
+          blurOnSubmit={false}
+          returnKeyType="default"
+          onFocus={handleFocus}
+          onBlur={() => setIsFocused(false)}
+        >
+          {ScribeText ? <ScribeText text={message} /> : null}
+        </TextInput>
+      </View>
+      {isRecording ? (
+        <LiveWords fallbackText={partialResult} placeholder={liveWordsOnly ? placeholder : undefined} />
+      ) : null}
+      <View style={styles.controlsRow}>
+        {showVoiceStatus ? (
+          <RecordingHint
+            awaitingSpeech={isAwaitingSpeech}
+            interactionMode={voiceInteractionMode}
+            processing={voiceProcessingState}
+          />
+        ) : (
+          <ComposerIconsRow
+            onAttachPress={handleAttachPress}
+            onQuickSettingsPress={handleQuickSettingsPress}
+            showSettingsDot={showSettingsDot}
+            disabled={disabled}
+          >
+            {assistantOn ? (
+              <Button
                 title=""
                 variant="ghost"
                 size="small"
@@ -860,62 +878,19 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   strokeWidth={1.5}
                   color={assistantEnabled ? colors.primary : colors.textSecondary}
                 />}
-              /> : null}
-              <TextInput
-                ref={inputRef}
-                testID="chat-input"
-                style={styles.pillInput}
-                value={ScribeText ? undefined : message}
-                onChangeText={handleChangeText}
-                onSelectionChange={e => setSelection(e.nativeEvent.selection)}
-                placeholder={
-                  imageMode === 'video' ? 'Describe a video' : imageMode === 'force' ? 'Describe a picture' : placeholder
-                }
-                placeholderTextColor={colors.textMuted}
-                multiline
-                scrollEnabled
-                editable={!disabled}
-                blurOnSubmit={false}
-                returnKeyType="default"
-                onFocus={handleFocus}
-                onBlur={() => setIsFocused(false)}
-              >
-                {ScribeText ? <ScribeText text={message} /> : null}
-              </TextInput>
-              <ComposerIconsRow
-                hasText={hasText}
-                iconsAnim={iconsAnim}
-                optionsIconWidth={PILL_ICON_SIZE}
-                attachTriggerRef={attachPicker.triggerRef}
-                onAttachPress={handleAttachPress}
-                quickSettingsTriggerRef={quickSettings.triggerRef}
-                onQuickSettingsPress={handleQuickSettingsPress}
-                showSettingsDot={showSettingsDot}
-                disabled={disabled}
               />
-            </>
-          )}
-        </View>
-
-        <View style={styles.actionSlot}>{actionButton}</View>
+            ) : null}
+          </ComposerIconsRow>
+        )}
+        {actionButton}
       </View>
       </View>
 
-      {Platform.OS !== 'ios' && (
-        <AttachPickerPopover
-          visible={attachPicker.visible}
-          onClose={attachPicker.hide}
-          anchorY={attachPicker.anchor.y}
-          anchorX={attachPicker.anchor.x}
-          choices={attachChoices}
-        />
-      )}
+      <AttachSheet visible={attachPicker.visible} onClose={attachPicker.hide} choices={attachChoices} />
 
-      <QuickSettingsPopover
+      <QuickSettingsSheet
         visible={quickSettings.visible}
         onClose={quickSettings.hide}
-        anchorY={quickSettings.anchor.y}
-        anchorX={quickSettings.anchor.x}
         imageMode={imageMode}
         onImageModeToggle={handleImageModeToggle}
         onVideoModeToggle={handleVideoModeToggle}

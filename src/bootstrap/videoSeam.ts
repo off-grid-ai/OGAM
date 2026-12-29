@@ -1,5 +1,14 @@
 import { callHook, hasHook, HOOKS } from './hookRegistry';
 
+/** What core shows of a clip being made. Pro's status draws the rest. */
+export interface VideoJob {
+  phase: string;
+  conversationId?: string | null;
+  progress?: { step: number; total: number } | null;
+}
+
+const nothingToHear = () => undefined;
+
 /**
  * Core's only way to reach video. Video is Pro: Pro registers the hooks, and free builds (or Pro
  * that ended) get the quiet defaults here - nothing is busy, nothing is pending, nothing to stop.
@@ -7,6 +16,9 @@ import { callHook, hasHook, HOOKS } from './hookRegistry';
 export const videoSeam = {
   available: (): boolean => hasHook(HOOKS.videoGenerate),
   isBusy: (): boolean => callHook<boolean>(HOOKS.videoIsBusy) === true,
+  job: (): VideoJob | null => callHook<VideoJob>(HOOKS.videoJob) ?? null,
+  subscribe: (listener: () => void): (() => void) =>
+    callHook<() => void>(HOOKS.videoJobSubscribe, listener) ?? nothingToHear,
   hasPending: (): boolean => callHook<boolean>(HOOKS.videoHasPending) === true,
   cancel: (): Promise<void> =>
     callHook<Promise<void>>(HOOKS.videoCancel) ?? Promise.resolve(),

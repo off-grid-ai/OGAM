@@ -1,4 +1,5 @@
 import { effectiveCacheType } from '../../services/llmHelpers';
+import { useAppStore } from '../../stores';
 
 /**
  * Whether live settings differ from what the loaded model was loaded with.
@@ -42,8 +43,19 @@ export function computePendingSettings(
     changed(settings.gpuLayers, loadedSettings.gpuLayers) ||
     changed(settings.flashAttn, loadedSettings.flashAttn) ||
     changed(settings.speculativeDecoding, loadedSettings.speculativeDecoding) ||
+    (!!settings.speculativeDecoding && changed(settings.speculativeMode, loadedSettings.speculativeMode)) ||
     changed(settings.speculativeDraftMax, loadedSettings.speculativeDraftMax) ||
     (loadedSettings.cacheType !== undefined &&
       effectiveLiveCache !== effectiveLoadedCache)
   );
+}
+
+/**
+ * Whether the loaded model still runs on settings from before a change, read live. The next turn
+ * reloads it first: each of these settings says "Reloads the model", and a reply on the old chip
+ * looked like the new one had refused it.
+ */
+export function loadedWithOldSettings(model: { engine?: string }): boolean {
+  const { settings, loadedSettings } = useAppStore.getState();
+  return computePendingSettings(model.engine, settings, loadedSettings);
 }

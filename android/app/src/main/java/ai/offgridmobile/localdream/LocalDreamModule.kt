@@ -3,6 +3,7 @@ package ai.offgridmobile.localdream
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Base64
+import android.content.Context
 import android.util.Log
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
@@ -85,6 +86,32 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
             return searchDir(dir, 0)
         }
+
+        internal fun buildGenerationBody(params: ReadableMap, backend: String?): JSONObject = JSONObject().apply {
+            put("prompt", params.getString("prompt") ?: "")
+            put("negative_prompt", params.getString("negativePrompt") ?: "")
+            put("steps", if (params.hasKey("steps")) params.getInt("steps") else 20)
+            put("cfg", if (params.hasKey("guidanceScale")) params.getDouble("guidanceScale") else 7.5)
+            put("seed", if (params.hasKey("seed")) params.getInt("seed") else (Math.random() * 2147483647).toInt())
+            put("width", if (params.hasKey("width")) params.getInt("width") else 512)
+            put("height", if (params.hasKey("height")) params.getInt("height") else 512)
+            put("scheduler", "dpm")
+            put("show_diffusion_process", true)
+            put("show_diffusion_stride", if (params.hasKey("previewInterval")) params.getInt("previewInterval") else 2)
+            // Without this the engine draws on the CPU. It was lost once in a cleanup (March to December 2026).
+            if (backend == "mnn" && params.hasKey("useOpenCL") && params.getBoolean("useOpenCL")) put("use_opencl", true)
+        }
+
+        private val DRAWN_ON = Regex("""^\[UNET].*Actual backend: (\d+)""")
+
+        /** The chip the engine says drew the picture, from its own output ("[UNET] Requested: … | Actual backend: 3"). */
+        internal fun reportedDevice(line: String): String? =
+            when (DRAWN_ON.find(line)?.groupValues?.get(1)) {
+                "0" -> "cpu"
+                "3" -> "opencl"
+                "5" -> "vulkan"
+                else -> null
+            }
 
         internal fun detectTextEmbeddingSize(modelDir: File, isCpu: Boolean): String {
             // SD1.5 models always use 768
@@ -213,11 +240,54 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
             return env
         }
+
+        /** The Hexagon libraries the app ships, unpacked where a process can load them. ONNX Runtime uses them too. */
+        @Synchronized
+        fun prepareQnnLibraries(context: Context): File {
+            val runtimeDir = File(context.filesDir, RUNTIME_DIR).apply {
+                if (!exists()) mkdirs()
+            }
+
+            try {
+                val qnnLibs = context.assets.list("qnnlibs")
+                qnnLibs?.forEach { fileName ->
+                    val targetLib = File(runtimeDir, fileName)
+
+                    val needsCopy = !targetLib.exists() || run {
+                        val assetInputStream = context.assets.open("qnnlibs/$fileName")
+                        val assetSize = assetInputStream.use { it.available().toLong() }
+                        targetLib.length() != assetSize
+                    }
+
+                    if (needsCopy) {
+                        context.assets.open("qnnlibs/$fileName").use { input ->
+                            targetLib.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        Log.d(TAG, "Copied $fileName to runtime directory")
+                    }
+
+                    targetLib.setReadable(true, true)
+                    targetLib.setExecutable(true, true)
+                }
+                Log.i(TAG, "QNN libraries prepared in: ${runtimeDir.absolutePath}")
+            } catch (e: IOException) {
+                Log.w(TAG, "No QNN libraries found in assets (CPU-only mode): ${e.message}")
+            }
+
+            runtimeDir.setReadable(true, true)
+            runtimeDir.setExecutable(true, true)
+            return runtimeDir
+        }
     }
 
     private var serverProcess: Process? = null
     private var currentModelPath: String? = null
     private var currentBackend: String? = null
+
+    /** The chip drawing the current picture, once the engine has named it. */
+    @Volatile private var drawnOn: String? = null
     private var isServerReady = false
     private val coroutineScope = CoroutineScope(Dispatchers.Default + Job())
     private var monitorJob: Job? = null
@@ -248,43 +318,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
     // QNN Library Extraction
     // =====================================================================
 
-    private fun prepareRuntimeDir(): File {
-        val runtimeDir = File(reactApplicationContext.filesDir, RUNTIME_DIR).apply {
-            if (!exists()) mkdirs()
-        }
-
-        try {
-            val qnnLibs = reactApplicationContext.assets.list("qnnlibs")
-            qnnLibs?.forEach { fileName ->
-                val targetLib = File(runtimeDir, fileName)
-
-                val needsCopy = !targetLib.exists() || run {
-                    val assetInputStream = reactApplicationContext.assets.open("qnnlibs/$fileName")
-                    val assetSize = assetInputStream.use { it.available().toLong() }
-                    targetLib.length() != assetSize
-                }
-
-                if (needsCopy) {
-                    reactApplicationContext.assets.open("qnnlibs/$fileName").use { input ->
-                        targetLib.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    Log.d(TAG, "Copied $fileName to runtime directory")
-                }
-
-                targetLib.setReadable(true, true)
-                targetLib.setExecutable(true, true)
-            }
-            Log.i(TAG, "QNN libraries prepared in: ${runtimeDir.absolutePath}")
-        } catch (e: IOException) {
-            Log.w(TAG, "No QNN libraries found in assets (CPU-only mode): ${e.message}")
-        }
-
-        runtimeDir.setReadable(true, true)
-        runtimeDir.setExecutable(true, true)
-        return runtimeDir
-    }
+    private fun prepareRuntimeDir(): File = prepareQnnLibraries(reactApplicationContext)
 
     // =====================================================================
     // Model Directory Resolution
@@ -547,6 +581,7 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
                         Log.i(TAG, "[server] $line")
+                        reportedDevice(line!!)?.let { drawnOn = it }
                     }
                 }
 
@@ -690,19 +725,6 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    private fun buildGenerationBody(params: ReadableMap): JSONObject = JSONObject().apply {
-        put("prompt", params.getString("prompt") ?: "")
-        put("negative_prompt", params.getString("negativePrompt") ?: "")
-        put("steps", if (params.hasKey("steps")) params.getInt("steps") else 20)
-        put("cfg", if (params.hasKey("guidanceScale")) params.getDouble("guidanceScale") else 7.5)
-        put("seed", if (params.hasKey("seed")) params.getInt("seed") else (Math.random() * 2147483647).toInt())
-        put("width", if (params.hasKey("width")) params.getInt("width") else 512)
-        put("height", if (params.hasKey("height")) params.getInt("height") else 512)
-        put("scheduler", "dpm")
-        put("show_diffusion_process", true)
-        put("show_diffusion_stride", if (params.hasKey("previewInterval")) params.getInt("previewInterval") else 2)
-    }
-
     private fun openGenerationConnection(): HttpURLConnection {
         val url = URL("http://127.0.0.1:$SERVER_PORT/generate")
         return (url.openConnection() as HttpURLConnection).apply {
@@ -812,6 +834,8 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             putInt("height", height)
             putInt("seed", seed)
             putDouble("generationTimeMs", generationTimeMs.toDouble())
+            // What really drew it: the engine can move to the CPU on its own.
+            (if (currentBackend == "qnn") "hexagon" else drawnOn)?.let { putString("device", it) }
         }
     }
 
@@ -867,7 +891,8 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
                     safeReject(promise, "CANCELLED", "Generation cancelled")
                     return@launch
                 }
-                val body = buildGenerationBody(params)
+                val body = buildGenerationBody(params, currentBackend)
+                drawnOn = null
                 Log.d(TAG, "Starting generation: ${body.toString().take(200)}...")
 
                 connection = openGenerationConnection()

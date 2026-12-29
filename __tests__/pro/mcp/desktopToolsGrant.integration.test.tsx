@@ -142,7 +142,8 @@ describe('Desktop tools in Pro tools', () => {
     );
     // Settings › Sync, and the desktop pairs with the code on screen.
     fireEvent.press(ui.getByTestId('settings-tab'));
-    await waitFor(() => expect(ui!.getByText('Model settings')).toBeTruthy());
+    await waitFor(() => expect(ui!.getByTestId('settings-open-connections')).toBeTruthy());
+    fireEvent.press(ui.getByTestId('settings-open-connections'));
     fireEvent.press(ui.getByTestId('open-sync-settings'));
     await waitFor(() => expect(ui!.getByTestId('sync-pairing-code-value')).toBeTruthy());
     const phone = useSyncStore.getState().thisDevice;
@@ -151,6 +152,8 @@ describe('Desktop tools in Pro tools', () => {
     await desktop.engine.pair({ ...phone, host: '127.0.0.1', port: discovery.publishedPort }, await pairingCodeOnScreen(ui));
 
     // Back to Settings › Off Grid AI Pro › Connectors.
+    fireEvent.press(ui.getAllByLabelText('Back').pop()!);
+    await waitFor(() => expect(ui!.getByTestId('open-sync-settings')).toBeTruthy());
     fireEvent.press(ui.getAllByLabelText('Back').pop()!);
     fireEvent.press(await waitFor(() => ui!.getByText('Off Grid AI Pro')));
     fireEvent.press(await waitFor(() => ui!.getByText('Connectors')));

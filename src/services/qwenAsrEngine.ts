@@ -7,6 +7,7 @@
  */
 import { Platform } from 'react-native';
 import { initLlama, type LlamaContext } from 'llama.rn';
+import { besideReplies } from './replySteps';
 import logger from '../utils/logger';
 import { transcriptionLanguages } from '@offgrid/speech';
 import { QWEN_ASR_MODEL_ID, type QwenAsrFiles } from './qwenAsrModel';
@@ -81,13 +82,13 @@ export class QwenAsrEngine {
     let result;
     if (languageName) {
       const chat = await context.getFormattedChat(messages, null, { add_generation_prompt: true });
-      result = await context.completion({
+      result = await besideReplies(() => context.completion({
         ...sampling,
         prompt: `${chat.prompt}language ${languageName}${ASR_TEXT}`,
         media_paths: chat.media_paths,
-      });
+      }));
     } else {
-      result = await context.completion({ ...sampling, messages });
+      result = await besideReplies(() => context.completion({ ...sampling, messages }));
     }
     const text = parseQwenAsrText(result.text ?? '');
     // Shape only: the transcript is what the person said and never goes in the log.

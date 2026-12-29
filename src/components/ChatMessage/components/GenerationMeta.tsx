@@ -7,6 +7,7 @@ import { Message } from '../../../types';
 import { useAccordionExpanded } from '../../../stores';
 import { useTheme } from '../../../theme';
 import { toolDisplayName } from '../../../services/tools/toolDisplayName';
+import { deviceWord, engineFallbackSentence } from '../../../services/ogaiEngine';
 
 interface GenerationMetaProps {
   messageId: string;
@@ -48,17 +49,49 @@ const parenthesised = (text: string) => ` (${text})`;
 /** The line reads as a sentence: it starts with a capital (hand test 71). */
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const RUNTIME_NAMES: Record<string, string> = { mnn: 'MNN', coreml: 'Core ML', qnn: 'QNN' };
+
+/**
+ * Where it ran, in words: "ran on the GPU (Metal)", not "Metal (99L)" (hand test 69). The OGAI-E record wins when
+ * the reply has one: it never claims a chip the engine did not report (MNN on OpenCL can drop to the CPU silently).
+ */
+function whereItRan(meta: NonNullable<Message['generationMeta']>): string | undefined {
+  const ran = meta.engine;
+  if (ran?.device === 'unknown') {
+    const engine = RUNTIME_NAMES[ran.runtime] ?? ran.runtime;
+    // Core ML never says which chip it used, only which it was asked for (when that load did not move).
+    return ran.runtime === 'coreml' && !ran.fallback_from.length
+      ? `ran with ${engine}, asked for the ${deviceWord(ran.planned.device)}`
+      : `ran with ${engine}, chip not reported`;
+  }
+  const onGpu = ran ? deviceWord(ran.device) === 'GPU' : meta.gpu ?? Boolean(meta.gpuBackend);
+  const detail = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
+  if (ran) {
+    // A GPU or NPU hands the processor each step its driver can't build; under half a percent is not worth a word.
+    const processor = deviceWord(ran.device) === 'CPU' ? 0 : Math.round((ran.processor_share ?? 0) * 100);
+    const shared = processor > 0 ? `, with ${processor}% of the work on the CPU` : '';
+    return `ran on the ${deviceWord(ran.device)}${detail}${shared}`;
+  }
+  if (meta.gpu === undefined && !meta.gpuBackend) return undefined;
+  // A LiteRT reply saved before its chip was recorded: `gpu` only means "not the CPU".
+  if (meta.gpuBackend === 'NPU') return 'ran on the NPU';
+  return `ran on the ${onGpu ? 'GPU' : 'CPU'}${detail}`;
+}
+
 function buildMetaItems(
   meta: NonNullable<Message['generationMeta']>,
   tps: number | null | undefined,
 ): MetaItem[] {
-  // Where it ran, in words: "ran on the GPU (Metal)", not "Metal (99L)" (hand test 69).
-  const onGpu = meta.gpu ?? Boolean(meta.gpuBackend);
-  const engine = meta.gpuBackend && onGpu ? parenthesised(meta.gpuBackend) : '';
-  const where = meta.gpu === undefined && !meta.gpuBackend ? undefined
-    : `ran on the ${onGpu ? 'GPU' : 'CPU'}${engine}`;
+  const where = whereItRan(meta);
+  // A reply that ran somewhere other than planned says so (OGAI-E: no silent fallback).
+  const moved = meta.engine?.fallback_from[0];
+  // The engine's own reason when it gave one; the generic "did not take the work" adds nothing to "did not take it".
+  const why = moved?.reason && !moved.reason.includes('did not take the work') ? engineFallbackSentence(moved.reason) : '';
+  const whySuffix = why ? `: ${why}` : '';
+  const fallback = moved ? `planned for the ${deviceWord(moved.device)}, which did not take it${whySuffix}` : undefined;
   return [
     ...(where ? [{ key: 'backend', label: where }] : []),
+    ...(fallback ? [{ key: 'fallback', label: fallback }] : []),
     ...formatOptionalMeta(meta, tps),
   ];
 }

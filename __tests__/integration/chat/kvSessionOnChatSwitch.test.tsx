@@ -65,6 +65,23 @@ describe('chat switch keeps each chat warm', () => {
     expect(await h.boundary.fs!.exists(savedA)).toBe(true);
   });
 
+  it('CPU: a new chat keeps the shared start loaded; returning to a saved chat starts from its own', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
+    h.render();
+    await sendAndSee(h, 'first chat question', 'Answer one.');
+    const chatA = h.conversationId!;
+    const { memory } = h.boundary.llama!.calls;
+    const beforeNewChat = memory.length;
+    await h.newChatViaHome();
+    await sendAndSee(h, 'second chat question', 'Answer two.');
+    expect(memory.slice(beforeNewChat)).not.toContain('clear');
+
+    const beforeReturn = memory.length;
+    await h.openConversation(chatA);
+    await sendAndSee(h, 'back in the first chat', 'Answer three.');
+    expect(memory.slice(beforeReturn)).toContain('clear');
+  });
+
   it('keeps at most three saved chats on the device', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
     h.render();
@@ -80,6 +97,22 @@ describe('chat switch keeps each chat warm', () => {
     const cacheDir = saved[0].slice(0, saved[0].lastIndexOf('/'));
     const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).filter(e => e.name.startsWith('kv-'));
     expect(onDisk).toHaveLength(3);
+  });
+
+  it('keeps three whole chats when each one has more files beside its state, and leaves none behind', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', modelFileSizeBytes: 500 * MB });
+    h.boundary.llama!.sessionSidecars.push('meta', 'ckpt');
+    h.render();
+    await sendAndSee(h, 'chat 1', 'Reply 1.');
+    for (let chat = 2; chat <= 5; chat++) {
+      await h.newChatViaHome();
+      await sendAndSee(h, `chat ${chat}`, `Reply ${chat}.`);
+    }
+    const saved = h.boundary.llama!.calls.saveSession;
+    const cacheDir = saved[0].slice(0, saved[0].lastIndexOf('/'));
+    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).map(e => e.name).filter(name => name.startsWith('kv-'));
+    const newest = saved.slice(-3).map(path => path.slice(cacheDir.length + 1));
+    expect(onDisk.sort()).toEqual(newest.flatMap(name => [name, `${name}.ckpt`, `${name}.meta`]).sort());
   });
 
   it('MTP on: no session is saved or restored', async () => {

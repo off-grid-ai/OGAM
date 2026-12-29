@@ -32,6 +32,10 @@ function makeEngine() {
     on: (evt: string, cb: Cb) => { (listeners[evt] ||= []).push(cb); return () => {}; },
     emit: (evt: string, ...args: any[]) => (listeners[evt] || []).forEach((cb) => cb(...args)),
     getOverallDownloadProgress: () => 1,
+    // A voice that takes no memory of ours, not loaded yet.
+    getPhase: () => 'idle',
+    getRequiredAssets: () => [],
+    capabilities: { peakRamMB: 0 },
   };
 }
 

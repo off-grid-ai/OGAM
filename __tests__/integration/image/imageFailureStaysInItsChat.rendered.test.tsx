@@ -24,20 +24,24 @@ it('shows the failure in its own chat only', async () => {
   );
 
   await h.tapSend('a fox in the snow');
+  await h.openMediaSheet();
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
 
   const { useChatStore } = require('../../../src/stores/chatStore');
   const first = useChatStore.getState().activeConversationId;
   expect(first).toBeTruthy();
 
-  // Another chat: the card is not there.
+  // Another chat: no icon in the header, and the failure is nowhere.
   await h.rtl.act(async () => {
     const other = useChatStore.getState().createConversation('model', 'Another chat');
     useChatStore.getState().setActiveConversation(other);
   });
-  await h.rtl.waitFor(() => expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull());
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull());
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-sheet')).toBeNull(), { timeout: 5000 });
+  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
 
   // Back in the chat it failed in: it is still there.
   await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(first); });
+  await h.openMediaSheet();
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
 });

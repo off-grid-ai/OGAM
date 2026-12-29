@@ -4,6 +4,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { TouchableOpacity } from '../Touchable';
 import { useTheme } from '../../theme';
 import { FONTS, SPACING, TYPOGRAPHY } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 
 type Props = {
   title: string;
@@ -16,6 +17,7 @@ type Props = {
 
 /** One row per settings section: the name, its current values in Mono, a hairline under it. */
 export const SettingsSectionHeader: React.FC<Props> = ({ title, summary, open, onToggle, testID }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
   return (
     <TouchableOpacity
@@ -39,7 +41,7 @@ export const SettingsSectionHeader: React.FC<Props> = ({ title, summary, open, o
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

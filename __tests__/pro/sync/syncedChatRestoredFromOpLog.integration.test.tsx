@@ -233,6 +233,7 @@ describe('synced chat restored from the sync history on relaunch', () => {
 
     ui = renderApp();
     fireEvent.press(ui.getByTestId('settings-tab'));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
     const mobile = useSyncStore.getState().thisDevice;
     const discovery = getDiscoveryBoundaries().at(-1);
@@ -249,6 +250,7 @@ describe('synced chat restored from the sync history on relaunch', () => {
 
     // The synced chat reaches the phone and reads in full.
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('chats-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText(CHAT_TITLE)));
     await waitFor(() => expect(ui!.getByText(MESSAGE_TEXT)).toBeTruthy());
@@ -327,9 +329,11 @@ describe('synced chat restored from the sync history on relaunch', () => {
     await syncService.start();
     ui = renderApp();
     fireEvent.press(ui.getByTestId('settings-tab'));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
     const phoneId = await desktop.pairWithPhone(ui);
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('chats-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText(TITLE)));
     await waitFor(() => expect(order(ui!)).toEqual([FIRST, THIRD]), { timeout: 5000 });
@@ -361,7 +365,7 @@ describe('synced chat restored from the sync history on relaunch', () => {
       await useChatStore.persist.rehydrate();
     });
     ui = renderApp();
-    fireEvent.press(await waitFor(() => ui!.getByTestId('auto-setup-skip')));
+    // Setup was skipped before the restart, so the app opens on Home.
     fireEvent.press(await waitFor(() => ui!.getByTestId('chats-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText(TITLE)));
     await waitFor(() => expect(order(ui!)).toEqual([FIRST, THIRD]), { timeout: 5000 });

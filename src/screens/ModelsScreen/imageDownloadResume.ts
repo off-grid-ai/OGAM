@@ -6,7 +6,7 @@ import { modelManager, backgroundDownloadService } from '../../services';
 import { resolveCoreMLModelDir } from '../../utils/coreMLModelUtils';
 import { ONNXImageModel } from '../../types';
 import { useDownloadStore, DownloadEntry } from '../../stores/downloadStore';
-import { ImageDownloadDeps, registerAndNotify, proceedWithDownload, validateMultifileComplete, isMultifileImageDownloadActive } from '../../services/imageDownloadActions';
+import { ImageDownloadDeps, registerAndNotify, proceedWithDownload, validateMultifileComplete, isZipImageDownloadFinishing, isMultifileImageDownloadActive } from '../../services/imageDownloadActions';
 import type { ImageModelDescriptor } from '../../services/imageModelDownloadTypes';
 import { imageDescriptorFromMetadata } from './imageDescriptor';
 import { validateImageModelDir, ensureImageExtractionComplete } from '../../services/imageModelIntegrity';
@@ -92,12 +92,19 @@ async function reDownloadFromMetadata(ctx: ResumeCtx): Promise<void> {
     });
     return;
   }
+  if (ctx.entry.status === 'processing') {
+    // Nobody pressed Retry: the app found this row after a relaunch. It counts as running, so a new start was
+    // refused and it said "processing" for good. Offer Retry; gigabytes are not fetched again unasked.
+    useDownloadStore.getState().setStatus(ctx.entry.downloadId, 'failed', { message: 'Download files missing. Please retry.', code: 'files_missing' });
+    return;
+  }
   logger.log(`[ImageDownload] resumeImageDownload zip - staged bytes gone, re-downloading ${modelId}`);
   await proceedWithDownload(imageDescriptorFromMetadata(modelId, metadata), deps);
 }
 
 async function resumeZipDownload(ctx: ResumeCtx): Promise<void> {
   const { entry, modelId, metadata, deps } = ctx;
+  if (isZipImageDownloadFinishing(modelId)) return;
   const imageModelsDir = modelManager.getImageModelsDirectory();
   const modelDir = `${imageModelsDir}/${modelId}`;
   const zipPath = `${imageModelsDir}/${entry.fileName}`;

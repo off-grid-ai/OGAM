@@ -20,7 +20,7 @@ import { createModelFile, createModelInfo } from '../../../utils/factories';
 jest.unmock('@react-navigation/native');
 
 type ModelsScreen = ReturnType<typeof import('../../../../src/screens/ModelsScreen/useModelsScreen').useModelsScreen>;
-type Picked = { uri: string; name: string; size?: number };
+type Picked = { uri: string; name: string | null; size?: number };
 
 const GB = 1024 * 1024 * 1024;
 
@@ -165,6 +165,36 @@ describe('importing from Files', () => {
     expect(current().importProgress).toBeNull();
     expect(await device.fs.exists(`${device.modelsDir}/test.gguf`)).toBe(true);
     expect(current().downloadedModels.map(m => m.fileName)).toEqual(['test.gguf']);
+  });
+
+  // Seen on a motorola edge 40 neo: a real .gguf, picked through the system picker's search, was refused.
+  it.each([
+    ['imports', 'a model', 'GGUF and the rest of it', 'Success', ['msf-1000042.gguf']],
+    ['refuses', 'a PDF', '%PDF-1.7', 'Invalid File', []],
+  ])('%s %s Android gave no file name for', async (_does, _what, contents, title, inLibrary) => {
+    await mount('android');
+    const uri = 'content://com.android.providers.media.documents/document/msf%3A1000042';
+    device.fs.seedTextFile(uri, contents, 4000);
+
+    await importPicked([{ uri, name: null, size: 4000 }]);
+
+    expect(current().alertState.title).toBe(title);
+    expect(current().downloadedModels.map(m => m.fileName)).toEqual(inLibrary);
+  });
+
+  // A Pixel 10's "Recent files" listed this model beside a .gguf, and picking there ended in "Invalid File".
+  it('imports a LiteRT model Android gave no file name for', async () => {
+    await mount('android');
+    const uri = 'content://com.android.providers.media.documents/document/document%3A1000043';
+    device.fs.seedTextFile(uri, 'LITERTLM and the rest of it', 4000);
+    // The system dialog asking whether the model sees pictures: "Text Only".
+    jest.spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation((...args: any[]) => args[2][0].onPress());
+
+    await importPicked([{ uri, name: null, size: 4000 }]);
+
+    expect(current().alertState.title).toBe('Success');
+    expect(current().downloadedModels.map(m => [m.fileName, m.engine])).toEqual([['document-1000043.litertlm', 'litert']]);
   });
 
   it('opens the picker once while an import is still copying', async () => {

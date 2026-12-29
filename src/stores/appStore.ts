@@ -6,6 +6,7 @@ import type {
   VideoGenerationRequestContract,
 } from '@offgrid/models';
 import type { VideoModel } from '../services/videoModelFiles';
+import type { SpeculativeMode } from '../types/speculative';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Platform } from 'react-native';
@@ -28,6 +29,7 @@ import {
 import { APP_CONFIG } from '../constants';
 import type { ChatGroupBy, ChatSortBy } from '../utils/chatGrouping';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
+import type { MeasuredChips } from '../utils/measuredChips';
 import {
   VoiceTurnMode,
   DeviceInfo,
@@ -48,6 +50,7 @@ import {
   mobileModelSettingPatch,
 } from '../services/sync/mutation';
 import { createProAccessSlice, type ProAccessSlice } from './proAccessSlice';
+import { createUiSlice, type UiSlice } from './uiSlice';
 import {
   isExcludedTextModel,
   isSuspiciousRecoveredImageModel,
@@ -65,7 +68,7 @@ import {
   type SwitchableFeature,
 } from '@offgrid/features';
 import { repairedTextSelection } from '../services/activeModelService/selectedTextModel';
-import { defaultImageSteps } from '../utils/imageGenAdvice';
+import { DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
 
 type OnboardingChecklist = {
   downloadedModel: boolean;
@@ -94,8 +97,11 @@ export type AppSettings = {
   videoParams: Record<string, Partial<VideoGenerationRequestContract>>;
   videoSeed: number;
   videoNegative: string;
-  enhanceVideoPrompts: boolean;
+  /** Unset until the person chooses: on for a video model that needs described prompts (shared videoNeedsDescription). */
+  describeVideoPrompts?: boolean;
   imageSteps: number;
+  /** Saved settings were checked for the old default of 50 steps (appStoreMigrations). */
+  imageStepsChecked: boolean;
   /** sd.cpp models keep their own steps, guidance and size, as on Off Grid Desktop (shared
    *  ImageParameterStore): one global value would give a 4-step Lightning model 50 steps. */
   imageParameterOverrides?: ImageParameterStore;
@@ -110,9 +116,11 @@ export type AppSettings = {
   enableGpu: boolean;
   gpuLayers: number;
   flashAttn: boolean;
-  /** MTP speculative decoding: the model drafts several tokens per step and verifies them in one
-   *  pass. Only models carrying MTP draft layers benefit; the engine ignores it on the rest. */
+  /** Speculative decoding: several tokens are drafted per step and verified in one pass. */
   speculativeDecoding: boolean;
+  /** What drafts them: the model's own MTP layers or head, repeated text (n-gram, any model), or a
+   *  draft head file made for the model (DFlash, EAGLE-3). */
+  speculativeMode: SpeculativeMode;
   /** MTP draft tokens per step: the shared, cited default (llama.cpp's own 3). */
   speculativeDraftMax: number;
   /** Aggressive model loading: commit more RAM + a smaller reserve so large models
@@ -131,6 +139,10 @@ export type AppSettings = {
   chatsSortBy?: ChatSortBy;
   cacheType: CacheType;
   showGenerationDetails: boolean;
+  /** Voice-mode bubbles show their words under the player. One choice for every bubble, kept across
+   *  launches: most transcripts are a few lines, so they start shown. Optional so installs persisted
+   *  before it read as shown. */
+  showVoiceTranscripts?: boolean;
   /**
    * How a voice turn begins and ends.
    *
@@ -196,13 +208,16 @@ export type AppSettings = {
 
 type ThemeMode = 'system' | 'light' | 'dark';
 
-export interface AppState extends ProAccessSlice {
+export interface AppState extends ProAccessSlice, UiSlice {
   showSyncStatusBar: boolean;
   setShowSyncStatusBar: (visible: boolean) => void;
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
   hasCompletedOnboarding: boolean;
   setOnboardingComplete: (complete: boolean) => void;
+  /** The person left model setup (skipped it, or chose there): the app no longer opens on it. */
+  modelSetupLeft: boolean;
+  leaveModelSetup: () => void;
   /** What onboarding asked: the groups and features picked. Null when nothing was picked (skipped,
    *  or set up before onboarding asked): the app then looks as it always did. */
   onboardingPicks: Picks | null;
@@ -318,9 +333,27 @@ export interface AppState extends ProAccessSlice {
   hasEngagedSharePrompt: boolean;
   /** The backend the "Use fastest settings" benchmark measured fastest on this device. */
   speedBenchmarkBackend: InferenceBackend | null;
-  setSpeedBenchmarkBackend: (backend: InferenceBackend | null) => void;
+  /** What measuring found for each model, by model id: a chip can be right with one model and wrong with another. */
+  measuredChips: Record<string, MeasuredChips>;
+  /** The chip being measured right now. Still saved at launch: the app closed on it (see migratePersistedState). */
+  measuringBackend: { backend: InferenceBackend; build: string } | null;
+  /** The chips the app closed on while measuring, with the app build it happened in. That build does not measure them again. */
+  closedAppBackends: Partial<Record<InferenceBackend, string>>;
+  /** The person tapped a choice under Text model hardware: the app never changes it by itself. */
+  textHardwarePicked: boolean;
+  setTextHardwarePicked: () => void;
+  setMeasuringBackend: (measuring: { backend: InferenceBackend; build: string } | null) => void;
+  setSpeedBenchmark: (result: MeasuredChips & {
+    modelId: string; fastest: InferenceBackend; closedApp: Partial<Record<InferenceBackend, string>>;
+  }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
+  /** This person's saved 50 picture steps is the old default, and 28 has not been recommended yet (PictureStepsCard). */
+  pictureStepsNoteDue: boolean;
+  setPictureStepsNoteShown: () => void;
+  /** The person opened this phone's settings from the "finish with the screen off" line, so it is not shown again. */
+  screenOffHintDone: boolean;
+  setScreenOffHintDone: () => void;
   /** The Boost promo version the person closed; a newer version shows the promo once more. */
   boostPromoClosedVersion: string | null;
   closeBoostPromo: (version: string) => void;
@@ -352,6 +385,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nThreads: 0,
   nBatch: 0,
   speculativeDecoding: false,
+  speculativeMode: 'mtp' as SpeculativeMode,
   speculativeDraftMax: MOBILE_MTP_DRAFT_TOKENS,
   imageGenerationMode: 'auto' as ImageGenerationMode,
   autoDetectMethod: 'pattern' as AutoDetectMethod,
@@ -359,8 +393,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoParams: {},
   videoSeed: -1,
   videoNegative: '',
-  enhanceVideoPrompts: false,
-  imageSteps: defaultImageSteps(Platform.OS),
+  imageSteps: DEFAULT_IMAGE_STEPS,
+  imageStepsChecked: true,
   imageGuidanceScale: 7.5,
   imageThreads: 4,
   imageWidth: 512,
@@ -416,9 +450,12 @@ export const useAppStore = create<AppState>()(
       setShowSyncStatusBar: visible => set({ showSyncStatusBar: visible }),
       themeMode: 'system' as ThemeMode,
       setThemeMode: mode => set({ themeMode: mode }),
+      ...createUiSlice(set),
       hasCompletedOnboarding: false,
       setOnboardingComplete: complete =>
         set({ hasCompletedOnboarding: complete }),
+      modelSetupLeft: false,
+      leaveModelSetup: () => set({ modelSetupLeft: true }),
       onboardingPicks: null,
       setOnboardingPicks: picks => set({ onboardingPicks: picks }),
       featureSwitches: DEFAULT_FEATURE_SWITCHES,
@@ -483,6 +520,7 @@ export const useAppStore = create<AppState>()(
           ),
           activeModelId:
             state.activeModelId === modelId ? null : state.activeModelId,
+          measuredChips: Object.fromEntries(Object.entries(state.measuredChips).filter(([id]) => id !== modelId)),
         })),
       activeModelId: null,
       setActiveModelId: modelId => set({ activeModelId: modelId }),
@@ -706,10 +744,25 @@ export const useAppStore = create<AppState>()(
       },
       hasEngagedSharePrompt: false,
       speedBenchmarkBackend: null,
-      setSpeedBenchmarkBackend: backend => set({ speedBenchmarkBackend: backend }),
+      measuredChips: {},
+      measuringBackend: null,
+      closedAppBackends: {},
+      textHardwarePicked: false,
+      setTextHardwarePicked: () => set({ textHardwarePicked: true }),
+      setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
+      setSpeedBenchmark: ({ modelId, fastest, right, wrong, unmeasured, closedApp }) =>
+        set(state => ({
+          speedBenchmarkBackend: fastest,
+          measuredChips: { ...state.measuredChips, [modelId]: { right, wrong, unmeasured, fastest } },
+          closedAppBackends: closedApp,
+        })),
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
+      pictureStepsNoteDue: false,
+      setPictureStepsNoteShown: () => set({ pictureStepsNoteDue: false }),
+      screenOffHintDone: false,
+      setScreenOffHintDone: () => set({ screenOffHintDone: true }),
       setToolCountHintDismissed: () => set({ toolCountHintDismissed: true }),
       boostPromoClosedVersion: null,
       closeBoostPromo: version => set({ boostPromoClosedVersion: version }),
@@ -732,12 +785,20 @@ export const useAppStore = create<AppState>()(
 );
 appStorage.attach(useAppStore);
 
+/** Settles once every change made so far is on disk: for a note that has to outlive the app being killed. */
+export const waitForAppStateSaved = (): Promise<void> => appStorage.waitForWrites();
+
 function persistedAppState(state: AppState) {
   return {
     showSyncStatusBar: state.showSyncStatusBar,
     themeMode: state.themeMode,
+    textSize: state.textSize,
+    backgroundDots: state.backgroundDots,
+    animations: state.animations,
+    touchAnimations: state.touchAnimations,
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
+    modelSetupLeft: state.modelSetupLeft,
     onboardingPicks: state.onboardingPicks,
     featureSwitches: state.featureSwitches,
     featureSwitchStamps: state.featureSwitchStamps,
@@ -757,7 +818,13 @@ function persistedAppState(state: AppState) {
     textGenerationCount: state.textGenerationCount,
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
+    pictureStepsNoteDue: state.pictureStepsNoteDue,
+    screenOffHintDone: state.screenOffHintDone,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
+    measuredChips: state.measuredChips,
+    measuringBackend: state.measuringBackend,
+    closedAppBackends: state.closedAppBackends,
+    textHardwarePicked: state.textHardwarePicked,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.
     proDeviceAdmission: state.proDeviceAdmission,

@@ -19,11 +19,13 @@ import {
   Keyboard,
 } from 'react-native';
 import { TouchableOpacity } from './Touchable';
+import { LiftedAboveKeyboard } from './ScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import { createStyles } from './AppSheet.styles';
 import { sheetHidden, sheetShown } from '../services/analytics/interactions';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 // Read at use, never once at load: iPad Split View, Stage Manager and DeX windows resize while the app runs.
 const windowHeight = (): number => Dimensions.get('window').height;
@@ -70,18 +72,31 @@ function createSheetPanResponder({
   backdropOpacity,
   setModalVisible,
   onCloseRef,
+  onClosedRef,
   dismissibleRef,
 }: {
   translateY: Animated.Value;
   backdropOpacity: Animated.Value;
   setModalVisible: (v: boolean) => void;
   onCloseRef: React.MutableRefObject<() => void>;
+  onClosedRef: React.MutableRefObject<(() => void) | undefined>;
   dismissibleRef: React.MutableRefObject<boolean>;
 }) {
+  const snapBack = () => {
+    Animated.spring(translateY, {
+      toValue: 0,
+      damping: 28,
+      stiffness: 300,
+      useNativeDriver: true,
+    }).start();
+  };
   return PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
+    // Taken at the first touch: Android never offers the drag to a view that let the touch start go by,
+    // so a swipe did nothing there (Nord 5, 28 Dec 2026). A button in the title row still gets its own tap.
+    onStartShouldSetPanResponder: () => dismissibleRef.current,
     onMoveShouldSetPanResponder: (_, { dy }) =>
       dismissibleRef.current && Math.abs(dy) > 8,
+    onPanResponderTerminate: snapBack,
     onPanResponderMove: (_, { dy }) => {
       if (dismissibleRef.current && dy > 0) {
         translateY.setValue(dy);
@@ -89,12 +104,7 @@ function createSheetPanResponder({
     },
     onPanResponderRelease: (_, { dy, vy }) => {
       if (!dismissibleRef.current) {
-        Animated.spring(translateY, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 300,
-          useNativeDriver: true,
-        }).start();
+        snapBack();
         return;
       }
       if (dy > 80 || vy > 0.5) {
@@ -112,14 +122,10 @@ function createSheetPanResponder({
         ]).start(() => {
           setModalVisible(false);
           onCloseRef.current();
+          onClosedRef.current?.();
         });
       } else {
-        Animated.spring(translateY, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 300,
-          useNativeDriver: true,
-        }).start();
+        snapBack();
       }
     },
   });
@@ -234,6 +240,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
 
   const levelTokens = elevationTokens[elevation];
 
+  const still = useReducedMotion();
   // Animate in — use timing (not spring) so the .start() callback fires at a
   // guaranteed time. A spring only calls its callback when displacement <
   // restDisplacementThreshold (0.001px); from windowHeight() that can take
@@ -246,20 +253,20 @@ export const AppSheet: React.FC<AppSheetProps> = ({
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 320,
+        duration: still ? 0 : 320,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(backdropOpacity, {
         toValue: Platform.OS === 'ios' ? 0.6 : 0.7,
-        duration: 250,
+        duration: still ? 0 : 250,
         useNativeDriver: true,
       }),
     ]).start(() => {
       backdropEnabled.current = true;
       if (mounted.current) slideLanded();
     });
-  }, [translateY, backdropOpacity, slideStarted, slideLanded]);
+  }, [translateY, backdropOpacity, slideStarted, slideLanded, still]);
 
   // Animate out then callback
   const animateOut = useCallback(
@@ -272,17 +279,17 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       Animated.parallel([
         Animated.timing(translateY, {
           toValue: windowHeight(),
-          duration: 200,
+          duration: still ? 0 : 200,
           useNativeDriver: true,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 0,
-          duration: 200,
+          duration: still ? 0 : 200,
           useNativeDriver: true,
         }),
       ]).start(() => cb?.());
     },
-    [translateY, backdropOpacity],
+    [translateY, backdropOpacity, still],
   );
 
   // Track whether we should animate on next onShow
@@ -390,6 +397,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       backdropOpacity,
       setModalVisible,
       onCloseRef,
+      onClosedRef,
       dismissibleRef,
     }),
   ).current;
@@ -449,9 +457,10 @@ export const AppSheet: React.FC<AppSheetProps> = ({
             },
           ]}
         >
-          {/* Handle — swipe target */}
+          {/* The handle and the title row: drag either down to close */}
+          <View {...panResponder.panHandlers}>
           {showHandle && (
-            <View {...panResponder.panHandlers} style={styles.handleContainer}>
+            <View style={styles.handleContainer}>
               <View
                 style={[
                   styles.handle,
@@ -501,9 +510,10 @@ export const AppSheet: React.FC<AppSheetProps> = ({
               ) : null}
             </View>
           ) : null}
+          </View>
 
           {/* Content */}
-          {children}
+          <LiftedAboveKeyboard.Provider value={true}>{children}</LiftedAboveKeyboard.Provider>
 
           {/* Bottom safe area spacer — hidden when keyboard is up (keyboard height includes it) */}
           {bottomInset > 0 && keyboardHeight === 0 && (

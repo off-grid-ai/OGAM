@@ -16,6 +16,10 @@
  *    a reload. Before the fix, Model A was released first, then the check refused B: nothing was loaded.
  * 2. Model B (2.5 GB) needs more than the free 3.5 GB, but fits once Model A's 2 GB comes back → it loads
  *    and answers, with no alert.
+ * 3. The same when the phone's free pages decide: iPhone 17 Pro Max, 2026-12-25, MiniCPM-V loaded with 3.0 GB of free
+ *    pages, and Gemma 4 E2B was refused as needing 4.4 GB, though releasing MiniCPM gave 2 GB back.
+ * 4. Model A's vision projector comes back with it (MiniCPM-V 4.6: 0.5 GB of weights, a 1.1 GB projector).
+ * 5. A model that Model A's memory does not make room for is still refused on free pages.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 import { GB } from '../../harness/nativeBoundary';
@@ -25,18 +29,22 @@ jest.unmock('@react-navigation/native');
 
 type Node = { props: Record<string, unknown>; parent: Node | null };
 
-async function chatOnModelA(modelBBytes: number) {
+type Phone = { systemAvailBytes?: number; modelABytes?: number; modelAProjectorBytes?: number };
+
+async function chatOnModelA(modelBBytes: number, { systemAvailBytes, modelABytes = 2 * GB, modelAProjectorBytes }: Phone = {}) {
   const h = await setupChatScreen({ navigation: 'real',
     engine: 'llama',
     platform: 'ios',
-    ram: { platform: 'ios', totalBytes: 16 * GB, availBytes: 3.5 * GB },
+    ram: { platform: 'ios', totalBytes: 16 * GB, availBytes: 3.5 * GB, systemAvailBytes },
     deferInitialLoad: true,
     modelName: 'Model A',
+    vision: modelAProjectorBytes !== undefined,
     extraModels: [{ id: 'b', name: 'Model B', fileName: 'model-b.gguf', fileSizeBytes: modelBBytes, engine: 'llama' }],
   });
   const { rtl } = h;
   // BOUNDARY: each model file on disk is its real size (the harness places small placeholders).
-  h.boundary.fs!.seedFile('/docs/models/ggml-small.gguf', 2 * GB);
+  h.boundary.fs!.seedFile('/docs/models/ggml-small.gguf', modelABytes);
+  if (modelAProjectorBytes) h.boundary.fs!.seedFile('/docs/models/mmproj-ggml-small.gguf', modelAProjectorBytes);
   h.boundary.fs!.seedFile('/docs/models/model-b.gguf', modelBBytes);
   h.render();
   const view = () => h.view!;
@@ -117,5 +125,36 @@ describe('llama → llama switch: the fit is checked before Model A is released'
     await rtl.waitFor(() =>
       expect(String(view().getByTestId('currently-loaded-model-name').props.children)).toContain('Model B'),
     );
+  }, 45000);
+
+  it('3 GB of free pages: Model B fits once A gives its pages back, so it loads and answers', async () => {
+    const { h, rtl, view, initsFor } = await chatOnModelA(3.5 * GB, { systemAvailBytes: 3 * GB });
+    expect(initsFor('model-b.gguf')).toBe(0);
+
+    await h.send('Use B', { text: 'Hello from B.' });
+    await rtl.waitFor(() => expect(view().queryByText('Hello from B.')).not.toBeNull(), { timeout: 10000 });
+    expect(view().queryByText('Insufficient Memory')).toBeNull();
+    expect(initsFor('model-b.gguf')).toBe(1);
+  }, 45000);
+
+  it("Model B fits only once A's vision projector is given back too: it loads and answers", async () => {
+    const { h, rtl, view, initsFor } = await chatOnModelA(Math.round(3.4 * GB), {
+      systemAvailBytes: 3 * GB, modelABytes: 0.5 * GB, modelAProjectorBytes: Math.round(1.1 * GB),
+    });
+    expect(initsFor('model-b.gguf')).toBe(0);
+
+    await h.send('Use B', { text: 'Hello from B.' });
+    await rtl.waitFor(() => expect(view().queryByText('Hello from B.')).not.toBeNull(), { timeout: 10000 });
+    expect(view().queryByText('Insufficient Memory')).toBeNull();
+    expect(initsFor('model-b.gguf')).toBe(1);
+  }, 45000);
+
+  it("3 GB of free pages: a Model B too big even with A's pages is refused, and A stays loaded", async () => {
+    const { h, rtl, view, initsFor, contextA } = await chatOnModelA(5 * GB, { systemAvailBytes: 3 * GB });
+
+    await h.tapSend('Use B');
+    await rtl.waitFor(() => expect(view().queryByText('Insufficient Memory')).not.toBeNull(), { timeout: 10000 });
+    expect(contextA.release).not.toHaveBeenCalled();
+    expect(initsFor('model-b.gguf')).toBe(0);
   }, 45000);
 });

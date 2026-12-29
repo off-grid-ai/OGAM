@@ -16,7 +16,6 @@ import {
   useRoute,
   type RouteProp,
 } from '@react-navigation/native';
-import { useReducedMotion } from 'react-native-reanimated';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from 'react-native-vector-icons/Feather';
 // The same keyboard view as Chat: edge-to-edge-aware on Android, real keyboard frame on iPhone.
@@ -62,6 +61,7 @@ import {
   type MobileGuideTopic,
 } from './guideTopics';
 import { GuidePicture } from './GuidePicture';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 /** The flows this phone has: an iPhone is not offered Android's steps. */
 const PLATFORM = Platform.OS === 'android' ? 'android' : 'ios';

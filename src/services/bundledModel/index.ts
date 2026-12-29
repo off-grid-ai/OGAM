@@ -7,18 +7,18 @@
  * (arrivingChatModel), onboarding sees a chat model coming, and the regular downloader's duplicate guard
  * starts no second copy. When the packs arrive, their files come into the models folder (a rename on
  * Android; a copy out of the system's storage on iOS) and the model registers and is chosen exactly as a finished download is
- * (startModelDownload). If the packs stop, Retry runs the regular download: that path stays the fallback
- * everywhere. With no packs at all, a fresh install runs that regular download of the same model at once.
+ * (startModelDownload). A pack that fails is asked for once more; if it fails again, the regular download
+ * takes over by itself on Wi-Fi, and by Retry on mobile data (1.5 GB may cost the person money). With no packs at all, a fresh install runs that regular download of the same model at once.
  */
 import RNFS from 'react-native-fs';
 import { useAppStore } from '../../stores';
-import { useDownloadStore } from '../../stores/downloadStore';
+import { isActiveStatus, useDownloadStore } from '../../stores/downloadStore';
 import { makeModelKey } from '../../utils/modelKey';
 import logger from '../../utils/logger';
 import { modelManager } from '../modelManager';
 import { mmProjLocalName } from '../modelManager/download';
 import { buildDownloadedModel, persistDownloadedModel } from '../modelManager/storage';
-import { rememberStart } from '../queuedStarts';
+import { rememberStart, restartNeverStarted } from '../queuedStarts';
 import { selectArrivedChatModel, startModelDownload } from '../startModelDownload';
 import type { DownloadedModel } from '../../types';
 import { BUNDLED_MODEL, BUNDLED_PACKS, bundledModelFile } from './model';
@@ -67,11 +67,23 @@ async function follow(port: BundledModelPort): Promise<void> {
       }));
     }
     for (const state of early.splice(0)) packs[state.name] = state;
-    if (await settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES))) return;
+    let askedAgain = false;
+    const next = async (): Promise<boolean> => {
+      const state = bundledModelState(packs, BUNDLED_PACKS, SIZES);
+      if (state.kind !== 'stopped' || state.reason === 'pack_canceled' || askedAgain) return settle(port, state);
+      askedAgain = true;
+      logger.log(`[BundledModel] ${state.reason}; asking for the packs again`);
+      Object.assign(packs, await port.fetch(BUNDLED_PACKS).catch(() => ({})));
+      return settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES));
+    };
+    if (await next()) return;
     await new Promise<void>(resolve => {
+      // One update at a time: two packs landing together must not both take the files in.
+      let turn: Promise<boolean> = Promise.resolve(false);
       onState = state => {
         packs[state.name] = state;
-        settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES)).then(done => {
+        turn = turn.then(done => done || next());
+        turn.then(done => {
           if (done) resolve();
         }, err => { logger.error('[BundledModel] pack update failed', err); resolve(); });
       };
@@ -96,7 +108,8 @@ async function settle(port: BundledModelPort, state: BundledModelState): Promise
       showRow(state.waitsForWifi ? 'waiting_for_network' : 'running', state.bytes, state.total);
       return false;
     case 'stopped':
-      showRow('failed', state.bytes, state.total);
+      showRow('failed', state.bytes, state.total, state.reason);
+      if (state.reason !== 'pack_canceled' && await port.onFreeNetwork().catch(() => false)) await takeOver();
       return true;
   }
 }
@@ -115,7 +128,13 @@ function startWithoutPacks(): void {
   });
 }
 
-function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: number, total: number): void {
+/** The regular download of the same model, as a tap on the stopped row's Retry would start it. */
+async function takeOver(): Promise<void> {
+  const row = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (row?.downloadId === DOWNLOAD_ID) await restartNeverStarted(row);
+}
+
+function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: number, total: number, reason?: string): void {
   const downloads = useDownloadStore.getState();
   const existing = downloads.downloads[MODEL_KEY];
   // The regular downloader already fetches this model: that row is the one to follow.
@@ -142,14 +161,30 @@ function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: nu
   }
   useDownloadStore.getState().updateProgress(DOWNLOAD_ID, bytes, total);
   if (status === 'failed') {
-    useDownloadStore.getState().setStatus(DOWNLOAD_ID, 'failed', { message: 'The download stopped. Retry downloads it again.', code: 'pack_stopped' });
+    useDownloadStore.getState().setStatus(DOWNLOAD_ID, 'failed', { message: 'The download stopped. Retry downloads it again.', code: reason });
   } else {
     useDownloadStore.getState().setStatus(DOWNLOAD_ID, status);
   }
 }
 
+/** The library already has this model and its files are whole: a late pack has nothing to add. */
+async function alreadyWhole(): Promise<boolean> {
+  const model = useAppStore.getState().downloadedModels.find(m => m.id === REGISTERED_ID);
+  if (!model || !(await RNFS.exists(model.filePath))) return false;
+  return Number((await RNFS.stat(model.filePath)).size) === BUNDLED_MODEL.weights.sizeBytes;
+}
+
+/** The packs' row goes and Play takes its copies back. */
+async function letGoOfPacks(port: BundledModelPort): Promise<void> {
+  const row = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (row?.downloadId === DOWNLOAD_ID) useDownloadStore.getState().remove(MODEL_KEY);
+  await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
+}
+
 async function bringInto(port: BundledModelPort, dir: string, from: string, name: string): Promise<string> {
   const to = `${dir}/${name}`;
+  // Checked before the old file goes: with nothing to put in its place, it stays.
+  if (!(await RNFS.exists(from))) throw new Error(`The pack holds no ${name}`);
   if (await RNFS.exists(to)) await RNFS.unlink(to);
   if (port.canMoveFiles) await RNFS.moveFile(from, to);
   else await RNFS.copyFile(from, to);
@@ -158,6 +193,11 @@ async function bringInto(port: BundledModelPort, dir: string, from: string, name
 
 async function adopt(port: BundledModelPort, paths: Record<string, string>): Promise<void> {
   await modelManager.initialize();
+  // A chat may be reading the file, so a model that is here is never replaced.
+  if (await alreadyWhole()) return letGoOfPacks(port);
+  // The regular downloader is fetching it: that download finishes, and the next launch gives the packs back.
+  const fetching = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (fetching && fetching.downloadId !== DOWNLOAD_ID && isActiveStatus(fetching.status)) return undefined;
   const dir = modelManager.getModelsDirectory();
   const { weights, mmproj, modelId } = BUNDLED_MODEL;
   const weightsPath = await bringInto(port, dir, `${paths[weights.pack]}/${weights.name}`, weights.name);
@@ -168,8 +208,6 @@ async function adopt(port: BundledModelPort, paths: Record<string, string>): Pro
   await persistDownloadedModel(model, dir);
   useAppStore.getState().addDownloadedModel(model);
   selectArrivedChatModel(model);
-  const row = useDownloadStore.getState().downloads[MODEL_KEY];
-  if (row?.downloadId === DOWNLOAD_ID) useDownloadStore.getState().remove(MODEL_KEY);
-  await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
+  await letGoOfPacks(port);
   logger.log(`[BundledModel] ${modelId} arrived with the app`);
 }

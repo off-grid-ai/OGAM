@@ -48,7 +48,6 @@ function deps(): ImageDownloadDeps {
     activeImageModelId: app.activeImageModelId,
     setActiveImageModelId: app.setActiveImageModelId,
     setAlertState: state => { alerts.push(state as any); },
-    triedImageGen: true,
   };
 }
 

@@ -1,12 +1,10 @@
-import { Platform, PermissionsAndroid, Share } from 'react-native';
-import RNFS from 'react-native-fs';
+import { Platform } from 'react-native';
 import { showAlert, hideAlert, type AlertState } from '../../components/CustomAlert';
 import { useAppStore } from '../../stores';
 import { onnxImageGeneratorService } from '../../services';
-import { exportGeneratedMedia } from '../../services/exportGeneratedMedia';
+import { exportGeneratedMedia, saveImageToPhotos } from '../../services/exportGeneratedMedia';
 import { deleteGeneratedVideo } from '../../services/generatedVideoFiles';
 import type { GeneratedImage, GeneratedVideo } from '../../types';
-import { resolveDocumentPath } from '../../utils/resolveDocumentPath';
 
 /**
  * Saving and deleting Gallery media: the one owner the grid, the image screen and the video screen use.
@@ -39,29 +37,8 @@ export function askDeleteImage(image: GeneratedImage, setAlertState: SetAlert, o
 /** iOS hands the image to the share sheet; Android copies it to Pictures/OffgridMobile and says where. */
 export async function saveImage(image: GeneratedImage, setAlertState: SetAlert): Promise<void> {
   try {
-    const imagePath = resolveDocumentPath(image.imagePath);
-    if (Platform.OS === 'ios') {
-      await Share.share({ url: `file://${imagePath}` });
-      return;
-    }
-    await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-      {
-        title: 'Storage Permission',
-        message: 'App needs access to save images',
-        buttonNeutral: 'Ask Later',
-        buttonNegative: 'Cancel',
-        buttonPositive: 'OK',
-      }
-    );
-    const picturesDir = `${RNFS.ExternalStorageDirectoryPath}/Pictures/OffgridMobile`;
-    if (!(await RNFS.exists(picturesDir))) {
-      await RNFS.mkdir(picturesDir);
-    }
-    const timestamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
-    const fileName = `generated_${timestamp}.png`;
-    await RNFS.copyFile(imagePath, `${picturesDir}/${fileName}`);
-    setAlertState(showAlert('Image Saved', `Saved to Pictures/OffgridMobile/${fileName}`));
+    const savedTo = await saveImageToPhotos(image.imagePath);
+    if (savedTo) setAlertState(showAlert('Image Saved', `Saved to ${savedTo}`));
   } catch (error: any) {
     setAlertState(showAlert('Error', `Failed to save image: ${error?.message || 'Unknown error'}`));
   }

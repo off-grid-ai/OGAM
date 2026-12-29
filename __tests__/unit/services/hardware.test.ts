@@ -6,7 +6,7 @@
  */
 
 import { Platform, NativeModules } from 'react-native';
-import { hardwareService } from '../../../src/services/hardware';
+import { hardwareService, textNpuPassed } from '../../../src/services/hardware';
 import DeviceInfo from 'react-native-device-info';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
@@ -819,13 +819,10 @@ describe('HardwareService', () => {
         ['SM8635-AB', 'min', 'Snapdragon 8s Gen 3'],
         ['SM8535-AB', 'min', 'Snapdragon 8s Gen 2'],
         ['SM8350-AC', 'min', 'Snapdragon 888'],
-        ['SM8250-AB', 'min', 'Snapdragon 870'],
         ['SM7450-AB', 'min', 'Snapdragon 7 Gen 1'],
         ['SM7475-AB', 'min', 'Snapdragon 7+ Gen 2'],
         ['SM7550-AB', 'min', 'Snapdragon 7 Gen 3'],
         ['SM7675-AB', 'min', 'Snapdragon 7+ Gen 3'],
-        ['SM7225-AB', 'min', 'Snapdragon 750G'],
-        ['SM6375-AB', 'min', 'Snapdragon 695'],
       ] as const)(
         'returns %s variant for %s (%s)',
         async (socModel, expected, _desc) => {
@@ -929,7 +926,7 @@ describe('HardwareService', () => {
         expect(rec.recommendedModels).toEqual(['v1-5-palettized', '2-1-base-palettized']);
       });
 
-      it('recommends Low RAM models for <4GB devices', async () => {
+      it('recommends the normal palettized models for <4GB devices, not the larger and slower Low RAM ones', async () => {
         await setupDevice({
           totalGB: 3.7,
           platform: 'ios',
@@ -937,8 +934,8 @@ describe('HardwareService', () => {
         });
         const rec = await hardwareService.getImageModelRecommendation();
         expect(rec.recommendedBackend).toBe('coreml');
-        expect(rec.recommendedModels).toEqual(['low ram']);
-        expect(rec.bannerText).toContain('Low RAM');
+        expect(rec.recommendedModels).toEqual(['v1-5-palettized', '2-1-base-palettized']);
+        expect(rec.bannerText).not.toContain('Low RAM');
       });
 
       it('always includes coreml in compatible backends on iOS', async () => {
@@ -1178,16 +1175,43 @@ describe('HardwareService', () => {
 
     it('reports NPU + GPU on a Snapdragon with a Hexagon NPU and an Adreno GPU', async () => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-      (hardwareService as any).cachedOpenCLCapability = null;
+      (hardwareService as any).cachedGpuCapability = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
-      mockedDeviceInfo.getModel.mockReturnValue('Galaxy S23');
-      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue('SM8550') };
+      mockedDeviceInfo.getModel.mockReturnValue('Galaxy S24');
+      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue('SM8650') };
       expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: true, hasGpu: true });
+    });
+
+    const onV73 = (soc: string) => {
+      Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+      (hardwareService as any).cachedGpuCapability = null;
+      (hardwareService as any).cachedSoCInfo = null;
+      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
+      mockedDeviceInfo.getModel.mockReturnValue('Snapdragon phone');
+      NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue(soc) };
+    };
+
+    it.each(['SM8550', 'SM8635'])('offers the NPU on %s (Hexagon v73) for LFM3 Q4_K_M, which passed the .11 W8A8 gate', async (soc) => {
+      onV73(soc);
+      expect(await hardwareService.getAccelerationCapability('LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toEqual({ hasNpu: true, hasGpu: true });
+      expect(await hardwareService.textNpuAnswersWrong('LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toBe(false);
+    });
+
+    it.each(['SM8550', 'SM8635'])('offers no NPU on %s (Hexagon v73) for a model not checked there, and says why', async (soc) => {
+      onV73(soc);
+      const can = await hardwareService.getAccelerationCapability('Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf');
+      expect(can).toEqual({ hasNpu: false, hasGpu: true, npuReason: expect.stringMatching(/has not been checked yet, so it runs on the GPU or CPU/) });
+      expect(await hardwareService.textNpuAnswersWrong('Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf')).toBe(true);
+    });
+
+    it('offers no NPU on v73 when no model is chosen', async () => {
+      onV73('SM8635');
+      expect((await hardwareService.getAccelerationCapability()).hasNpu).toBe(false);
     });
 
     it('has no acceleration on a Mali phone with no NPU', async () => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-      (hardwareService as any).cachedOpenCLCapability = null;
+      (hardwareService as any).cachedGpuCapability = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('mt6989');
       mockedDeviceInfo.getModel.mockReturnValue('Redmi Note');
       expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: false, hasGpu: false });
@@ -1196,6 +1220,22 @@ describe('HardwareService', () => {
     it('reports nothing on iOS (llama.rn HTP/OpenCL are Android-only)', async () => {
       Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
       expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: false, hasGpu: false });
+    });
+  });
+
+  describe('textNpuPassed — which text models the NPU runs, by Hexagon version', () => {
+    it('runs every model from v75', () => {
+      expect(textNpuPassed(75, 'any/model-Q8_0.gguf')).toEqual({ ok: true });
+      expect(textNpuPassed(81, undefined)).toEqual({ ok: true });
+    });
+    it('runs only models that passed the W8A8 gate on v73', () => {
+      expect(textNpuPassed(73, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toEqual({ ok: true });
+      expect(textNpuPassed(73, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q8_0.gguf').ok).toBe(false);
+      expect(textNpuPassed(73, 'Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_0.gguf').reason).toMatch(/has not been checked yet/);
+    });
+    it('runs nothing below v73, and says nothing for a chip with no Hexagon NPU', () => {
+      expect(textNpuPassed(69, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf').reason).toMatch(/gives wrong answers/);
+      expect(textNpuPassed(undefined, 'x')).toEqual({ ok: false });
     });
   });
 });

@@ -82,8 +82,12 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     ) : (
       node
     );
-  const animateEntry =
+  // A row fades in once. The list is one row longer while a finished reply is being saved, so the reply
+  // stops being the newest row and then is again: wrapping it anew blanked it and faded it back in.
+  const isNewest =
     animateLastN > 0 && index >= displayMessagesLength - animateLastN;
+  const [animateEntry, setAnimateEntry] = React.useState(isNewest);
+  if (isNewest && !animateEntry) setAnimateEntry(true);
   const isStreamingThis =
     item.id === 'streaming' ||
     item.isStreaming === true ||
@@ -218,10 +222,15 @@ const StableMessageRenderer = React.memo(
   messageRendererPropsEqual,
 );
 
-const LiveStreamMessageRenderer: React.FC<MessageRendererProps> = props => {
-  const content = useChatStore(state => state.streamingMessage);
-  const reasoningContent = useChatStore(state => state.streamingReasoningContent);
+// One component for a live and a saved reply: two would mount the row again as the reply ends.
+const MessageRendererDispatch: React.FC<MessageRendererProps> = props => {
+  const live = props.item.id === 'streaming';
+  const content = useChatStore(state => (live ? state.streamingMessage : ''));
+  const reasoningContent = useChatStore(state =>
+    live ? state.streamingReasoningContent : '',
+  );
   const item = React.useMemo(() => {
+    if (!live) return props.item;
     if (props.item.timeline?.length) {
       const current = parseModelOutput(content, reasoningContent);
       return {
@@ -237,16 +246,9 @@ const LiveStreamMessageRenderer: React.FC<MessageRendererProps> = props => {
       content,
       reasoningContent: reasoningContent || undefined,
     };
-  }, [props.item, content, reasoningContent]);
+  }, [live, props.item, content, reasoningContent]);
   return <StableMessageRenderer {...props} item={item} />;
 };
-
-const MessageRendererDispatch: React.FC<MessageRendererProps> = props =>
-  props.item.id === 'streaming' ? (
-    <LiveStreamMessageRenderer {...props} />
-  ) : (
-    <StableMessageRenderer {...props} />
-  );
 
 export const MessageRenderer = React.memo(
   MessageRendererDispatch,

@@ -12,7 +12,12 @@ import { SPACING, TYPOGRAPHY } from '../constants';
  * how to fix it in your own words (Mac, 2026-11-18). Outside a navigator (the crash screen) there
  * is nowhere to go, so it shows nothing.
  */
-export const GuideHint: React.FC<{ onOpen?: () => void; testID?: string }> = ({ onOpen, testID = 'guide-hint' }) => {
+export const GuideHint: React.FC<{
+  onOpen?: () => void;
+  /** Closes the sheet this sits in, then goes. */
+  leave?: (go: () => void) => void;
+  testID?: string;
+}> = ({ onOpen, leave, testID = 'guide-hint' }) => {
   const navigation = useContext(NavigationContext);
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -21,7 +26,9 @@ export const GuideHint: React.FC<{ onOpen?: () => void; testID?: string }> = ({ 
     <AnimatedPressable
       onPress={() => {
         onOpen?.();
-        navigation.navigate('Guide' as never);
+        const go = () => navigation.navigate('Guide' as never);
+        if (leave) leave(go);
+        else go();
       }}
       accessibilityRole="button"
       accessibilityLabel="Ask how to fix this"

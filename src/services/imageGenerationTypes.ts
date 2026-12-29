@@ -56,6 +56,8 @@ export interface GenerateImageParams {
   steps?: number;
   guidanceScale?: number;
   seed?: number;
+  /** Pixels on each side. Absent: the size the person chose. */
+  size?: number;
   previewInterval?: number;
 }
 
@@ -75,4 +77,8 @@ export interface RunGenerationOptions {
   imageWidth: number;
   imageHeight: number;
   useOpenCL: boolean;
+  /** The graphics chip failed before there was a picture: draw it another way. Absent when there is none. */
+  onGpuFailed?: () => Promise<GeneratedImage | null>;
+  /** This is that second drawing: the picture says it was planned for the GPU and moved to the CPU. */
+  movedFromGpu?: boolean;
 }

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- cohesive native-bridge service; splitting it would scatter tightly-coupled session state. */
 /**
  * LiteRTService — JS bridge to the native LiteRTModule (Android).
  *
@@ -12,7 +11,11 @@
 
 import { NativeModules, NativeEventEmitter, EmitterSubscription } from 'react-native';
 import logger from '../utils/logger';
+import { writingSpeed } from '../utils/writingSpeed';
+import { alternatingTurns, liteRtBackendFor, liteRtNpuDriverSentence, liteRtNpuSocOf, squashSoc } from '@offgrid/models';
 import { summarizeSession, runCompaction } from './liteRTCompaction';
+import { hardwareService } from './hardware';
+import { loadPhoneFacts } from './ogaiEngine';
 
 const TAG = '[LiteRTService]';
 
@@ -32,6 +35,41 @@ const SUMMARY_SESSION_RESERVE_TOKENS = 260;
 const MIN_USABLE_CONTEXT_TOKENS = 1024;
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
+
+/**
+ * The backend a load asks native for. A file compiled for this phone's NPU (…_Google_Tensor_G5.litertlm
+ * on a Pixel 10) runs there: that build exists only for that chip. The same file on any other phone,
+ * or on a phone whose NPU failed its checks, is refused before native: no CPU or GPU can run it.
+ * Any other NPU request loads on the GPU instead (@offgrid/models liteRtBackendFor).
+ */
+async function resolveLiteRTBackend(modelPath: string, requested: LiteRTBackend): Promise<LiteRTBackend> {
+  const fileName = modelPath.split('/').pop() ?? modelPath;
+  const phone = await hardwareService.getLiteRtPhone();
+  const backend = liteRtBackendFor(fileName, phone, requested);
+  if (backend === null) {
+    logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, refused: liteRtNpuSocOf(fileName), phone: phone.soc, npuUsable: phone.npuUsable, path: modelPath })}`);
+    // An old driver is named only for a file made for this phone's own chip: an update would not help another chip's file.
+    const driver = phone.soc !== null && liteRtNpuSocOf(fileName) === squashSoc(phone.soc) ? liteRtNpuDriverSentence(phone) : null;
+    throw new Error(driver ? `This model runs only on the NPU. ${driver}` : "This model runs only on an NPU this phone can't use. Pick another model.");
+  }
+  return backend;
+}
+
+interface ReplySpeeds { ttft?: number; decodeTokensPerSecond?: number; prefillTokensPerSecond?: number }
+
+/**
+ * The speeds a LiteRT reply shows: the engine's own (getBenchmarkInfo) where it measured one, else the
+ * app's wall clock. A missing or zero engine figure (a tool-call turn, an engine that did not measure)
+ * never shows as 0 while the clock has a number; 0 means neither measured it, and the chat hides it.
+ */
+export function liteRtReplySpeeds(engine: ReplySpeeds, clock: ReplySpeeds): Required<ReplySpeeds> {
+  const measured = (value: number | undefined): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);
+  return {
+    ttft: measured(engine.ttft) ?? measured(clock.ttft) ?? 0,
+    decodeTokensPerSecond: measured(engine.decodeTokensPerSecond) ?? measured(clock.decodeTokensPerSecond) ?? 0,
+    prefillTokensPerSecond: measured(engine.prefillTokensPerSecond) ?? measured(clock.prefillTokensPerSecond) ?? 0,
+  };
+}
 
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
@@ -64,6 +102,21 @@ interface LiteRTGenerationCallbacks {
   onError: (error: Error) => void;
 }
 
+type HistoryTurn = { role: 'user' | 'assistant'; content: string };
+
+/**
+ * Earlier turns as LiteRT replays them ahead of the next question: alternating from the user and ending
+ * with the assistant, or Gemma 3's template refuses the question. A question that never got an answer
+ * (Stop before the first word) says so.
+ */
+function replayableHistory(history: readonly HistoryTurn[] | undefined): HistoryTurn[] {
+  const turns = alternatingTurns(history ?? []);
+  return turns.at(-1)?.role === 'user' ? [...turns, { role: 'assistant', content: '(No answer.)' }] : turns;
+}
+
+/** The conversation a side call prepares; every other one waits until the side call is over. */
+export const SIDE_CONVERSATION_ID = '__standalone__';
+
 class LiteRTService {
   /** Ends the turn in flight when the person stops it: a Stop clears the native event listeners, so
    *  neither litert_complete nor litert_error reaches that turn's callbacks any more. Every sendMessage
@@ -74,6 +127,13 @@ class LiteRTService {
   /** The file the engine holds, so "is this model ready" means this model, not any LiteRT model. */
   private loadedModelPath: string | null = null;
   private modelSupportsAudio = false;
+  /** What the engine came up with: a TPU load can drop vision and run text-only. */
+  private modelSupportsVision = false;
+  /** The load asked for vision or audio and the engine came up without it (an NPU load that dropped it). */
+  private visionDropped = false;
+  private audioDropped = false;
+  /** The backend this load asked native for, after the Tensor routing: what ran_on is checked against. */
+  private requestedBackend: LiteRTBackend | null = null;
   private activeBackend: LiteRTBackend | null = null;
   private readonly emitter: NativeEventEmitter | null = null;
   private subscriptions: EmitterSubscription[] = [];
@@ -97,6 +157,11 @@ class LiteRTService {
   // Context usage tracking — cumulative tokens across turns, reset on conversation reset
   private cumulativeTokens = 0;
   private configuredMaxTokens = 4096;
+  /** Settles when a side call has handed the chat's conversation back; a turn waits on it. */
+  private sideDone: Promise<void> = Promise.resolve();
+  private inSide = false;
+  /** Moves when the engine is loaded or unloaded: what a side call parked before that is gone. */
+  private engineEpoch = 0;
 
   constructor() {
     if (LiteRTModule) {
@@ -113,15 +178,14 @@ class LiteRTService {
 
   async loadModel(modelPath: string, preferredBackend: LiteRTBackend, opts: { supportsVision?: boolean; supportsAudio?: boolean; maxNumTokens?: number } = {}): Promise<void> {
     if (!this.isAvailable()) throw new Error('LiteRT is not available on this platform');
+    // OGAI-E: read the chip once, so the first reply can already say where it ran (llm.ts does the same).
+    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     const requestedBackend = preferredBackend;
-    // NPU was exposed in a test build, but is not part of this release.
-    // Keep saved selections usable without attempting an unsupported native load.
-    if (preferredBackend === 'npu') {
-      logger.warn(TAG, 'LiteRT NPU is disabled in this release; trying GPU, then CPU.');
-      preferredBackend = 'gpu';
-    }
+    preferredBackend = await resolveLiteRTBackend(modelPath, preferredBackend);
+    this.requestedBackend = preferredBackend;
     const { supportsVision = false, supportsAudio = false, maxNumTokens = 4096 } = opts;
     this.configuredMaxTokens = maxNumTokens;
+    this.engineEpoch++;
     logger.log(TAG, `loadModel — path=${modelPath} backend=${preferredBackend} supportsVision=${supportsVision} supportsAudio=${supportsAudio} maxNumTokens=${maxNumTokens}`);
 
     try {
@@ -129,7 +193,7 @@ class LiteRTService {
       // budget after the native RAM clamp (may be < requested). Adopt it so compaction
       // thresholds + the context-usage bar aren't stale. Tolerate a bare string from an
       // older native build (backward-compatible).
-      const res: string | { backend: string; maxNumTokens?: number } =
+      const res: string | { backend: string; maxNumTokens?: number; vision?: boolean; audio?: boolean } =
         await LiteRTModule.loadModel(modelPath, preferredBackend, supportsVision, supportsAudio, maxNumTokens);
       logger.log(`[WIRE-LITERT-LOAD] ${JSON.stringify({ requested: requestedBackend, attempted: preferredBackend, supportsVision, supportsAudio, maxNumTokens, res })}`); // [WIRE]
       const actualBackend = typeof res === 'string' ? res : res.backend;
@@ -150,15 +214,28 @@ class LiteRTService {
       }
       this.activeBackend = actualBackend as LiteRTBackend;
       this.loaded = true;
+      // Native reports what the engine came up with: a TPU load can drop to text-only.
+      this.modelSupportsVision = typeof res === 'object' && typeof res.vision === 'boolean' ? res.vision : supportsVision;
+      this.visionDropped = supportsVision && !this.modelSupportsVision;
+      this.modelSupportsAudio = typeof res === 'object' && typeof res.audio === 'boolean' ? res.audio : supportsAudio;
+      this.audioDropped = supportsAudio && !this.modelSupportsAudio;
       this.loadedModelPath = modelPath;
-      this.modelSupportsAudio = supportsAudio;
       logger.log(TAG, `loadModel — loaded on ${this.activeBackend}`);
     } catch (e) {
       this.loaded = false;
       this.loadedModelPath = null;
       this.activeBackend = null;
       this.modelSupportsAudio = false;
+      this.modelSupportsVision = false;
+      this.visionDropped = false;
+      this.audioDropped = false;
       logger.log(TAG, `loadModel — failed: ${String(e)}`);
+      // A Tensor build runs on the NPU or nowhere: no CPU or GPU tier can run its TPU bytecode, so
+      // say where it failed instead of a bare "All backends failed".
+      if (preferredBackend === 'npu') {
+        logger.warn(`[TPU] ${JSON.stringify({ ran_on: null, failed_on: 'npu', path: modelPath, error: String(e) })}`);
+        throw new Error('The NPU did not start, and this model runs only there. Pick another model.');
+      }
       throw e;
     }
   }
@@ -166,6 +243,12 @@ class LiteRTService {
   /** Whether the currently loaded model accepts audio input directly. */
   supportsAudio(): boolean {
     return this.loaded && this.modelSupportsAudio;
+  }
+
+  /** True when `modelPath` is the loaded model and its engine came up without vision: a TPU load
+   *  whose vision executor could not start dropped to text-only, so native would discard images. */
+  loadedTextOnly(modelPath: string): boolean {
+    return this.loaded && this.loadedModelPath === modelPath && !this.modelSupportsVision;
   }
 
   // ---------------------------------------------------------------------------
@@ -181,7 +264,8 @@ class LiteRTService {
     },
   ): Promise<void> {
     if (!this.isAvailable() || !this.loaded) throw new Error('No LiteRT model loaded');
-    const { samplerConfig, tools, history } = opts ?? {};
+    const { samplerConfig, tools } = opts ?? {};
+    const history = replayableHistory(opts?.history);
     const temperature = samplerConfig?.temperature ?? 0.8;
     const topK = samplerConfig?.topK ?? 40;
     const topP = samplerConfig?.topP ?? 0.95;
@@ -221,6 +305,7 @@ class LiteRTService {
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     },
   ): Promise<void> {
+    if (conversationId !== SIDE_CONVERSATION_ID) await this.sideDone;
     const toolsJson = opts?.tools && opts.tools.length > 0 ? JSON.stringify(opts.tools) : '';
 
     const maxTokens = this.configuredMaxTokens;
@@ -298,6 +383,12 @@ class LiteRTService {
 
   async warmup(): Promise<void> {
     if (!this.isAvailable() || !this.loaded) return;
+    // The NPU runs graphs compiled ahead of time: there is no shader cache to prime, and the
+    // throwaway turn only delays the first real reply.
+    if (this.onProvenNpu()) {
+      logger.log(TAG, 'warmup — skipped on npu');
+      return;
+    }
     logger.log(TAG, 'warmup — starting');
     try {
       await this.resetConversation('');
@@ -328,6 +419,23 @@ class LiteRTService {
     media?: { imageUris?: string[]; audioUris?: string[] },
   ): Promise<void> {
     if (!this.isAvailable() || !this.loaded) { callbacks.onError(new Error('No LiteRT model loaded')); return; }
+    // An engine without vision or audio (a TPU load that dropped to text-only) would have native
+    // discard the media without a word — an audio-only turn would even reach the model as empty
+    // text. Every generation path sends through here, after any lazy load, so refuse it once, here.
+    if (media?.imageUris?.some(Boolean) && !this.modelSupportsVision) {
+      logger.log(TAG, 'sendMessage — refused images: the loaded engine has no vision');
+      callbacks.onError(new Error(this.visionDropped
+        ? "This model can't read pictures on this phone's chip. Remove the picture to send."
+        : "This model can't read pictures. Remove the picture to send."));
+      return;
+    }
+    if (media?.audioUris?.some(Boolean) && !this.modelSupportsAudio) {
+      logger.log(TAG, 'sendMessage — refused audio: the loaded engine has no audio input');
+      callbacks.onError(new Error(this.audioDropped
+        ? "This model can't hear audio on this phone's chip. Remove the recording to send."
+        : "This model can't hear audio. Remove the recording to send."));
+      return;
+    }
 
     // Reset accumulators
     this.currentContent = '';
@@ -369,9 +477,11 @@ class LiteRTService {
         // Parse native benchmark stats for accurate token counts
         let nativePrefillCount = 0;
         let nativeDecodeCount = jsDecodeTokenCount;
+        // The engine's own speeds (LiteRT-LM getBenchmarkInfo), when it measured them.
+        let native: Record<string, number> = {};
         if (benchmarkJson) {
           try {
-            const native = JSON.parse(benchmarkJson) as Record<string, number>;
+            native = JSON.parse(benchmarkJson) as Record<string, number>;
             nativePrefillCount = native.prefillTokenCount ?? 0;
             nativeDecodeCount = native.decodeTokenCount ?? jsDecodeTokenCount;
           } catch { /* use JS fallback counts */ }
@@ -391,14 +501,15 @@ class LiteRTService {
           ttft = (firstTokenTime - sendStart) / 1000;
           decodeElapsed = (completeTime - firstTokenTime) / 1000;
         }
-        const decodeTokensPerSecond = decodeElapsed && decodeElapsed > 0 && jsDecodeTokenCount > 1
-          ? jsDecodeTokenCount / decodeElapsed
-          : undefined;
+        const decodeTokensPerSecond = writingSpeed(jsDecodeTokenCount, decodeElapsed ?? 0);
 
+        const clock = { ttft, decodeTokensPerSecond, prefillTokensPerSecond: undefined };
+        const speeds = liteRtReplySpeeds(native, clock);
+        logger.log(`[LITERT-SPEED] ${JSON.stringify({ engine: { ttft: native.ttft, decode: native.decodeTokensPerSecond, prefill: native.prefillTokensPerSecond }, clock: { ttft, decode: decodeTokensPerSecond }, shown: speeds })}`);
         const wallClockStats: LiteRTBenchmarkStats = {
-          ttft: ttft ?? 0,
-          decodeTokensPerSecond: decodeTokensPerSecond ?? 0,
-          prefillTokensPerSecond: 0,
+          ttft: speeds.ttft,
+          decodeTokensPerSecond: speeds.decodeTokensPerSecond,
+          prefillTokensPerSecond: speeds.prefillTokensPerSecond,
           prefillTokenCount: nativePrefillCount || jsDecodeTokenCount,
           decodeTokenCount: nativeDecodeCount,
           maxNumTokens: this.configuredMaxTokens,
@@ -410,6 +521,10 @@ class LiteRTService {
       this.emitter!.addListener(EVENT_ERROR, (message: string) => {
         logger.log(TAG, `sendMessage — error: ${message}`);
         this.clearSubscriptions();
+        // The native conversation keeps the failed turn (and, on the TPU, the prefill that ran
+        // before the limit), so the next prepareConversation must rebuild it — e.g. the
+        // compaction retry after a full context.
+        this.invalidateConversation();
 
         this.currentToolCallHandler = null;
         callbacks.onError(new Error(message));
@@ -449,6 +564,7 @@ class LiteRTService {
       }
     } catch (e) {
       this.clearSubscriptions();
+      this.invalidateConversation();
       const err = e instanceof Error ? e : new Error(String(e));
       logger.log(TAG, `sendMessage — native error: ${err.message}`);
       callbacks.onError(err);
@@ -535,7 +651,11 @@ class LiteRTService {
   async unloadModel(): Promise<void> {
     if (!this.isAvailable()) return;
     logger.log(TAG, 'unloadModel');
+    this.engineEpoch++;
+    // A side call cut off here ends with what it has: the next turn waits for it to be over.
+    const endSide = this.inSide ? this.endStoppedTurn : null;
     this.clearSubscriptions();
+    endSide?.();
     this.currentToolCallHandler = null;
     this.activeConversationId = null;
     this.activeSystemPrompt = null;
@@ -551,6 +671,7 @@ class LiteRTService {
       this.loaded = false;
       this.loadedModelPath = null;
       this.modelSupportsAudio = false;
+      this.modelSupportsVision = false;
       this.activeBackend = null;
     }
   }
@@ -575,6 +696,11 @@ class LiteRTService {
     return this.activeBackend;
   }
 
+  /** The backend the current load asked for (the NPU for a Tensor build), or null with nothing loaded. */
+  getRequestedBackend(): LiteRTBackend | null {
+    return this.loaded ? this.requestedBackend : null;
+  }
+
   getLastBenchmarkStats(): LiteRTBenchmarkStats | undefined {
     return this._lastBenchmarkStats;
   }
@@ -594,6 +720,68 @@ class LiteRTService {
    */
   invalidateConversation(): void {
     this.activeConversationId = null;
+  }
+
+  /**
+   * The Pixel 11's NPU (Tensor G6), where two open conversations ran 15 turns with no loss or crash. The
+   * Pixel 10's, and LiteRT's GPU and CPU, have not run that yet, and a crash in a driver closes the app.
+   */
+  private onProvenNpu(): boolean {
+    return this.activeBackend === 'npu' && liteRtNpuSocOf(this.loadedModelPath ?? '') === 'tensorg6';
+  }
+
+  /**
+   * Run a side call (the next-message suggestion) in a conversation of its own. Native parks the
+   * chat's prefilled conversation and hands it back after, so the chat's next turn does not
+   * prefill its system prompt, tools and history again. Elsewhere than on a proven NPU, and without
+   * native support, the chat's conversation is rebuilt on its next turn, as before.
+   */
+  async runSide<T>(run: () => Promise<T>): Promise<T> {
+    const sideConversation = LiteRTModule?.useSideConversation as ((on: boolean) => Promise<boolean>) | undefined;
+    if (!sideConversation || !this.onProvenNpu()) {
+      try { return await run(); } finally { this.invalidateConversation(); }
+    }
+    const kept = {
+      id: this.activeConversationId,
+      system: this.activeSystemPrompt,
+      tools: this.activeToolsJson,
+      sampler: this.activeSamplerJson,
+      tokens: this.cumulativeTokens,
+    };
+    let release: () => void = () => {};
+    const previous = this.sideDone;
+    this.sideDone = new Promise<void>(resolve => { release = resolve; });
+    await previous;
+    const epoch = this.engineEpoch;
+    let parked = false;
+    try {
+      parked = await sideConversation(true);
+      this.activeConversationId = null;
+      this.inSide = true;
+      return await run();
+    } finally {
+      this.inSide = false;
+      try {
+        // Unloading closed the parked conversation too, and the one in use now is another model's.
+        const sameEngine = epoch === this.engineEpoch;
+        const back = sameEngine && (await sideConversation(false));
+        if (!sameEngine) {
+          logger.log(TAG, 'runSide — the engine changed meanwhile, nothing to hand back');
+        } else if (parked && back) {
+          this.activeConversationId = kept.id;
+          this.activeSystemPrompt = kept.system;
+          this.activeToolsJson = kept.tools;
+          this.activeSamplerJson = kept.sampler;
+          this.cumulativeTokens = kept.tokens;
+        } else {
+          this.invalidateConversation();
+        }
+      } catch (e) {
+        logger.log(TAG, `runSide — hand back failed, the next turn rebuilds: ${String(e)}`);
+        this.invalidateConversation();
+      }
+      release();
+    }
   }
 
   async getMemoryInfo(): Promise<LiteRTMemoryInfo | null> {

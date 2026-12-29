@@ -8,13 +8,14 @@ import { useAppStore } from '../../stores';
 import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS } from '../../types';
 import { llmService } from '../llm';
 import { liteRTService } from '../litert';
+import { getCuratedLiteRTContextLimit } from '../curatedLiteRTRegistry';
 import { unloadAllTextEngines, unloadOtherTextEngines } from '../engines';
 import { localDreamGeneratorService as onnxImageGeneratorService } from '../localDreamGenerator';
 import { modelManager } from '../modelManager';
 import { recordModelCardReasoning } from '../modelCardReasoning';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
-import { imageModelExceedsPhone, imageModelNeedLabel, imageModelNeedMB } from '../imageModelMemory';
+import { imageModelExceedsPhone, imageModelNeedLabel, imageModelNeedMB, imageModelReserveMB } from '../imageModelMemory';
 import logger from '../../utils/logger';
 import RNFS from 'react-native-fs';
 import {
@@ -116,7 +117,9 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
 
     const preferredBackend = ctx.store.settings.liteRTBackend;
 
-    const maxTokens = ctx.store.settings.liteRTMaxTokens ?? 4096;
+    // A curated build's own limit wins over a larger setting: native would clamp silently (the
+    // Tensor TPU build's KV cache is fixed at 4096) while JS kept the larger budget for compaction.
+    const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? Infinity);
     const contextScalar = Math.max(1, maxTokens / 4096);
     const baseTimeoutMs = 90_000;
     const timeoutMs = Math.min(Math.ceil(baseTimeoutMs * contextScalar), 180_000);
@@ -149,7 +152,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
       }
     }
 
-    // Warmup on GPU/NPU only — primes shader/kernel caches so first real prompt runs at full speed
+    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the Pixel 11's NPU.
     if (actualBackend === 'gpu' || actualBackend === 'npu') {
       await liteRTService.warmup();
     }
@@ -172,6 +175,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
       nBatch: ctx.store.settings.nBatch,
       flashAttn: ctx.store.settings.flashAttn,
       speculativeDecoding: ctx.store.settings.speculativeDecoding,
+      speculativeMode: ctx.store.settings.speculativeMode,
       speculativeDraftMax: ctx.store.settings.speculativeDraftMax,
       cacheType: ctx.store.settings.cacheType,
     });
@@ -251,6 +255,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
       contextLength: settings.contextLength,
       flashAttn: settings.flashAttn,
       speculativeDecoding: settings.speculativeDecoding,
+      speculativeMode: settings.speculativeMode,
       speculativeDraftMax: settings.speculativeDraftMax,
       // Store the effective cache type (f16 may be forced for OpenCL) so the
       // banner doesn't show a false mismatch when the user setting differs.
@@ -383,8 +388,9 @@ export async function checkImageModelCanLoad(
       return {
         canLoad: false,
         // A missing NPU is a hardware capability gap, not a memory budget — not overridable.
-        error:
-          'NPU models require a Qualcomm Snapdragon processor. Your device does not have a compatible NPU. Please use a GPU model instead.',
+        error: socInfo.vendor === 'qualcomm'
+          ? 'Requires newer Snapdragon'
+          : 'NPU models require a Qualcomm Snapdragon processor. Your device does not have a compatible NPU. Please use a GPU model instead.',
       };
     }
   }
@@ -406,6 +412,7 @@ export async function checkImageModelCanLoad(
       type: 'image',
       modelId: model.id,
       sizeMB: imageModelNeedMB(model),
+      reserveMB: imageModelReserveMB(model),
       // CoreML/ONNX image weights are dirty (jetsam-counted) memory → gate on real free RAM.
       dirtyMemory: true,
     },

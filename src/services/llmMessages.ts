@@ -1,4 +1,5 @@
 import { RNLlamaOAICompatibleMessage, RNLlamaMessagePart } from 'llama.rn';
+import { alternatingTurns } from '@offgrid/models';
 import { Message, MediaAttachment } from '../types';
 import { modelImageAttachments } from './llmImageInput';
 
@@ -80,8 +81,9 @@ function buildMediaParts(message: Message, supportsAudio: boolean): RNLlamaMessa
   return parts;
 }
 
+/** The chat as llama.cpp takes it. Turns alternate from the user: Gemma 3's template refuses anything else. */
 export function buildOAIMessages(messages: Message[], supportsAudio = false): RNLlamaOAICompatibleMessage[] {
-  return messages.filter(m => !m.isSystemInfo).map((message) => {
+  const turns = messages.filter(m => !m.isSystemInfo).map((message): RNLlamaOAICompatibleMessage => {
     if (message.role === 'tool') {
       const label = message.toolName || 'tool';
       return { role: 'user' as const, content: `[Tool Result: ${label}]\n${message.content}\n[End Tool Result]` };
@@ -96,4 +98,5 @@ export function buildOAIMessages(messages: Message[], supportsAudio = false): RN
     if (!hasImage && !hasAudio) return { role: message.role, content: message.content };
     return { role: message.role, content: buildMediaParts(message, supportsAudio) };
   });
+  return alternatingTurns(turns);
 }

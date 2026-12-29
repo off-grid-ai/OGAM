@@ -15,6 +15,7 @@ import {
 } from './contentSafety';
 import { resolveMobileImageParameters } from './imageParameterPolicy';
 import {
+  compilesOnFirstRun,
   generationProgressStatus,
   imagePhaseTransitionLog,
 } from './imageGenerationHelpers';
@@ -40,6 +41,8 @@ import {
 import { featureUsed, generationStarted, type ModelFacts } from './analytics/analytics';
 import { imageModelFacts, REMOTE_MODEL_FACTS } from './analytics/modelFacts';
 import { noteTurnNotGood } from '../utils/sharePrompt';
+import { loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
+import { gpuHasRoomFor } from './mnnGpuRoom';
 
 export { isInFlight } from './imageGenerationTypes';
 export type {
@@ -92,6 +95,8 @@ class ImageGenerationService {
   private readonly listeners: Set<ImageGenerationListener> = new Set();
   /** The latest request. A deleted chat waits for its own job; only this job may publish state. */
   private job: ImageJob | null = null;
+  /** Models whose picture failed on the graphics chip since the app opened: the CPU draws them. */
+  private readonly gpuFailed = new Set<string>();
   /** Last generate request, so a failure card's Retry button can re-run it. */
   private _lastParams: GenerateImageParams | null = null;
 
@@ -326,16 +331,17 @@ class ImageGenerationService {
       useOpenCL,
     } = opts;
 
-    // The first generation for a model compiles/warms the backend and takes ~120s.
+    // The first generation for a model compiles/warms the backend and takes minutes (4 on an Adreno 735).
     // This is platform-agnostic: on iOS the CoreML model compiles on first use, on
     // Android the OpenCL kernels compile. The persisted `warmedImageModels` flag is
     // the single cross-platform signal (so the notice shows once on every device);
     // the OpenCL kernel-cache check is an extra Android signal in case the cache was
     // cleared after the flag was set.
-    let isFirstRun = activeImageModel.backend !== 'sd' && !useAppStore
+    const compiles = compilesOnFirstRun(activeImageModel.backend, useOpenCL);
+    let isFirstRun = compiles && !useAppStore
       .getState()
       .warmedImageModels.includes(activeImageModel.id);
-    if (useOpenCL && activeImageModel.backend !== 'sd') {
+    if (useOpenCL && compiles) {
       try {
         const hasCache = await onnxImageGeneratorService.hasKernelCache(
           activeImageModel.modelPath,
@@ -350,10 +356,11 @@ class ImageGenerationService {
     this.updateFor(job, {
       phase: 'generating',
       status: activeImageModel.backend === 'sd' ? 'Processing image prompt...' : isFirstRun
-        ? 'Optimizing GPU for your device (~120s, one-time)...'
+        ? 'Optimizing GPU for your device (a few minutes, one-time)...'
         : 'Starting image generation...',
     });
     const startTime = Date.now();
+    let drawn = false;
     try {
       const result = await onnxImageGeneratorService.generateImage(
         {
@@ -392,6 +399,7 @@ class ImageGenerationService {
           });
         },
       );
+      drawn = true;
       if (!this.isLive(job) || !result?.imagePath) {
         if (result?.imagePath) await this.discardStopped(result, activeImageModel.id, params.conversationId);
         return this.resetFor(job);
@@ -407,13 +415,14 @@ class ImageGenerationService {
       }
       // Publish the result message BEFORE announcing 'done': whoever reacts to 'done' (voice mode
       // speaks the finished turn) reads the chat, and the reply must already be in it.
+      if (opts.movedFromGpu) result.device ??= 'cpu';
       const saved = saveImageGenerationResult(result, {
         params,
         activeImageModel,
         messageId: this.state.messageId,
         steps,
         guidanceScale,
-        useOpenCL,
+        useOpenCL: useOpenCL || opts.movedFromGpu === true,
         startTime,
       });
       this.updateState(completedImageGenerationState(result));
@@ -422,6 +431,9 @@ class ImageGenerationService {
       const errorMsg = error?.message || 'Image generation failed';
       if (errorMsg.includes('cancelled') || !this.isLive(job)) {
         this.resetFor(job);
+      } else if (opts.onGpuFailed && !drawn) {
+        logger.warn(`[ImageGenerationService] The GPU could not draw it (${errorMsg}); drawing on the CPU`);
+        return opts.onGpuFailed();
       } else {
         logger.error('[ImageGenerationService] Generation error:', error);
 
@@ -609,9 +621,16 @@ class ImageGenerationService {
       { ...opts, desiredThreads: settings.imageThreads ?? 4 },
     );
     if (!loaded) return null;
+    // Which chip may draw it, and what the picture's record says about where it ran.
+    await loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     if (!this.isLive(job)) return this.resetFor(job);
 
-    return this._runGenerationAndSave(job, {
+    const asksForGpu = mnnUsesGpu(settings.imageUseOpenCL);
+    const useOpenCL = asksForGpu && (activeImageModel.backend !== 'mnn'
+      || (!this.gpuFailed.has(activeImageModel.id) && await gpuHasRoomFor(activeImageModel)));
+    if (asksForGpu && !useOpenCL) logger.log('[ImageGen] no room for the GPU, or it failed before: the CPU draws this picture');
+    if (!this.isLive(job)) return this.resetFor(job);
+    const run = {
       params,
       enhancedPrompt,
       activeImageModel,
@@ -619,7 +638,18 @@ class ImageGenerationService {
       guidanceScale,
       imageWidth,
       imageHeight,
-      useOpenCL: settings.imageUseOpenCL ?? true,
+    };
+    return this._runGenerationAndSave(job, {
+      ...run,
+      useOpenCL,
+      // A graphics chip that fails costs time, never the picture: a fresh engine draws it on the CPU.
+      onGpuFailed: useOpenCL && activeImageModel.backend === 'mnn' ? async () => {
+        this.gpuFailed.add(activeImageModel.id);
+        this.updateFor(job, { phase: 'loading', status: 'Preparing image generation...', progress: null, previewPath: null });
+        await activeModelService.unloadImageModel(true).catch(() => {});
+        const ready = await this._ensureImageModelLoaded(job, activeImageModelId, activeImageModel, { ...opts, desiredThreads: settings.imageThreads ?? 4 });
+        return ready ? this._runGenerationAndSave(job, { ...run, useOpenCL: false, movedFromGpu: true }) : null;
+      } : undefined,
     });
   }
 

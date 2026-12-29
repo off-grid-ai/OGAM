@@ -82,6 +82,17 @@ final class DownloadManagerModuleTests: XCTestCase {
     waitForExpectations(timeout: 2)
   }
 
+  // MARK: takeDownloadId
+
+  /// Finished downloads are forgotten, so after a relaunch the numbers began at 1 again and a new
+  /// download took an old one's (iPhone, 2026-12-25).
+  func testANumberIsNotUsedAgainAfterARelaunch() {
+    let before = Int64(module.takeDownloadId())!
+    module = DownloadManagerModule()
+    waitForRestore(module)
+    XCTAssertGreaterThan(Int64(module.takeDownloadId())!, before)
+  }
+
   // MARK: getDownloadProgress — unknown id
 
   func testGetDownloadProgressRejectsUnknownId() {
@@ -288,6 +299,39 @@ final class DownloadManagerModuleTests: XCTestCase {
     waitForExpectations(timeout: 2)
   }
 
+  /// An update moves the app's container. The finished file moves with it, the saved full path does not.
+  func testAFinishedDownloadIsFoundAfterAnUpdateMovesTheApp() throws {
+    let name = "download_300_\(UUID().uuidString).zip"
+    let staged = DownloadManagerModule.completedStagingDirectory() + "/" + name
+    let target = NSTemporaryDirectory() + "moved_\(name)"
+    XCTAssertTrue(FileManager.default.createFile(atPath: staged, contents: Data(repeating: 0xAB, count: 256)))
+    defer { [staged, target].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+    let oldPath = "/var/mobile/Containers/Data/Application/\(UUID().uuidString)/Documents/.download-staging/\(name)"
+    let saved: [String: Any] = [
+      "downloadId": "300", "fileName": "picture.zip", "modelId": "image:picture", "totalBytes": 256,
+      "bytesDownloaded": 256, "status": "completed", "startedAt": 1, "modelType": "image",
+      "localUri": oldPath, "isMultiFile": false, "fileTasks": [Any](),
+    ]
+    UserDefaults.standard.set(
+      try JSONSerialization.data(withJSONObject: [saved]), forKey: "ai.offgridmobile.downloadmanager.state.v1")
+    module = DownloadManagerModule()
+    waitForRestore(module)
+
+    let moved = expectation(description: "the file is found where the app is now")
+    module.moveCompletedDownload("300", targetPath: target, resolver: { _ in
+      XCTAssertTrue(FileManager.default.fileExists(atPath: target))
+      moved.fulfill()
+    }, rejecter: { code, message, _ in
+      XCTFail("\(code ?? ""): \(message ?? "")")
+      moved.fulfill()
+    })
+    waitForExpectations(timeout: 5)
+  }
+
+  func testAPathOutsideDocumentsIsLeftAlone() {
+    XCTAssertEqual(DownloadManagerModule.currentPath("/private/tmp/model.gguf"), "/private/tmp/model.gguf")
+  }
+
   /// Verifies that moveCompletedDownload actually moves a file from source to target.
   func testMoveCompletedDownloadMovesFileToTargetPath() {
     let fileManager = FileManager.default
@@ -403,6 +447,33 @@ final class DownloadManagerModuleTests: XCTestCase {
     let other = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
     XCTAssertEqual(DownloadManagerModule.saveFailureCode(for: full), "disk_full")
     XCTAssertEqual(DownloadManagerModule.saveFailureCode(for: other), "save_failed")
+  }
+
+  // MARK: - A refused or empty answer is not a file
+
+  func testARefusedOrEmptyAnswerIsNotAFile() {
+    // iPhone 17 Pro Max, 28 Dec 2026: four files of a video pack "completed" at 0 bytes.
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 200, received: 0, expected: 816_061_024), "empty_response")
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 403, received: 243, expected: 816_061_024), "http_403")
+    XCTAssertEqual(DownloadManagerModule.badResponseCode(status: 503, received: 0, expected: 816_061_024), "server_unavailable")
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 200, received: 816_061_024, expected: 816_061_024))
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 206, received: 10, expected: 816_061_024))
+    // A file that is meant to be empty, or whose size is not known, is kept.
+    XCTAssertNil(DownloadManagerModule.badResponseCode(status: 200, received: 0, expected: 0))
+  }
+
+  func testAnEmptyAnswerRetriesByItselfAndARefusalDoesNot() {
+    let empty = DownloadManagerModule.reasonCode(for: DownloadManagerModule.badResponse("empty_response", status: 200))
+    XCTAssertEqual(empty, "empty_response")
+    XCTAssertTrue(DownloadManagerModule.isTransient(empty))
+    XCTAssertFalse(DownloadManagerModule.isTransient(DownloadManagerModule.reasonCode(for: DownloadManagerModule.badResponse("http_404", status: 404))))
+  }
+
+  // The session waits for a connection without an error, so the row stayed at 0% and said "Downloading".
+  func testADownloadHeldBackByTheNetworkSaysItIsWaiting() {
+    XCTAssertEqual(DownloadManagerModule.shownStatus("running", waiting: true), "waiting_for_network")
+    XCTAssertEqual(DownloadManagerModule.shownStatus("running", waiting: false), "running")
+    XCTAssertEqual(DownloadManagerModule.shownStatus("paused", waiting: true), "paused")
   }
 
   // A hand-off retires the old task; the download must stop pointing at it, or a progress poll reads

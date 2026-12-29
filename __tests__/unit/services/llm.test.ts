@@ -101,6 +101,20 @@ describe('LLMService', () => {
       expect(llmService.getLoadedModelPath()).toBe('/models/test.gguf');
     });
 
+    it.each([
+      ["TranslateGemma, whose own format takes no chat, loads with Gemma's (OGAM #189)", 'translategemma', "{{ '<start_of_turn>' + content['source_lang_code'] }}", expect.stringContaining('<start_of_turn>')],
+      ['any other model keeps its own format', 'gemma-3', "{{ '<start_of_turn>' }}", undefined],
+    ])('%s', async (_what, name, own, loadedWith) => {
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext() as any);
+      // The file's header, as the native reader gives it.
+      jest.requireMock('llama.rn').loadLlamaModelInfo = jest.fn(async () => ({ 'tokenizer.chat_template': own }));
+
+      await llmService.loadModel(`/models/${name}.gguf`);
+
+      expect((initLlama as jest.Mock).mock.calls[0][0].chat_template).toEqual(loadedWith);
+    });
+
     it('throws when model file not found', async () => {
       mockedRNFS.exists.mockResolvedValue(false);
 
@@ -1203,12 +1217,27 @@ describe('LLMService', () => {
     const { hardwareService: hw } = require('../../../src/services/hardware');
 
     beforeEach(() => {
-      (hw as any).cachedOpenCLCapability = null;
+      (hw as any).cachedGpuCapability = null;
       (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom'); // a Snapdragon with an Adreno GPU
     });
 
     afterEach(() => {
-      (hw as any).cachedOpenCLCapability = null;
+      (hw as any).cachedGpuCapability = null;
+    });
+
+    it('a GPU choice saved earlier loads on the CPU where the engine has no GPU', async () => {
+      const originalOS = Platform.OS;
+      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext({ gpu: false, devices: [] }) as any);
+      require('llama.rn').getBackendDevicesInfo.mockResolvedValueOnce([{ deviceName: 'CPU', type: 'cpu' }]);
+      useAppStore.getState().updateSettings({ inferenceBackend: 'opencl' as const, gpuLayers: 99 });
+
+      await llmService.loadModel('/models/test.gguf');
+
+      expect(mockedInitLlama.mock.calls.at(-1)![0]).toMatchObject({ n_gpu_layers: 0 });
+      expect(llmService.getGpuInfo().gpu).toBe(false);
+      Object.defineProperty(Platform, 'OS', { get: () => originalOS });
     });
 
     it('returns OpenCL when OpenCL backend selected on Android with no devices', async () => {
@@ -2045,6 +2074,30 @@ describe('LLMService', () => {
       expect(result).toBe('Hello world');
     });
 
+    // Gemma 4 E2B on an iPhone, 2026-12-25: with thinking left to the template it wrote only this.
+    const GEMMA_THOUGHT = '<|channel>thought\nThinking Process:\n\n1.  **Analyze the Request:** The user wants `search_memory`';
+    async function sideJobOn(reply: (thinks: boolean) => string) {
+      mockedRNFS.exists.mockResolvedValue(true);
+      mockedInitLlama.mockResolvedValue(createMockLlamaContext({
+        completion: jest.fn().mockImplementation((params, cb) => {
+          cb({ token: reply(params.enable_thinking !== false) });
+          return Promise.resolve({ timings: {} });
+        }),
+      }) as any);
+      await llmService.loadModel('/models/test.gguf');
+      return llmService.generateWithMaxTokens([{ id: '1', role: 'user', content: 'Summarise', timestamp: 0 }], 64);
+    }
+
+    it('asks for no thinking, so the cap goes to the answer', async () => {
+      expect(await sideJobOn(thinks => (thinks ? GEMMA_THOUGHT : 'The secret word is PELICAN.'))).toBe('The secret word is PELICAN.');
+    });
+
+    it('returns only the answer of a model that thinks anyway, and nothing when it never answered', async () => {
+      expect(await sideJobOn(() => `${GEMMA_THOUGHT}<channel|>none`)).toBe('none');
+      await llmService.unloadModel();
+      expect(await sideJobOn(() => GEMMA_THOUGHT)).toBe('');
+    });
+
     it('never releases the context under a completion that was still being set up', async () => {
       mockedRNFS.exists.mockResolvedValue(true);
       const events: string[] = [];
@@ -2334,9 +2387,7 @@ describe('LLMService', () => {
       // inferenceBackend defaults to 'cpu' from testHelpers resetStores
       await llmService.loadModel('/models/test.gguf');
 
-      expect(mockedInitLlama).not.toHaveBeenCalledWith(
-        expect.objectContaining({ devices: expect.anything() }),
-      );
+      expect(mockedInitLlama.mock.calls.at(-1)![0]).toMatchObject({ devices: ['CPU'], n_gpu_layers: 0 });
     });
 
     it('does not use HTP on iOS', async () => {

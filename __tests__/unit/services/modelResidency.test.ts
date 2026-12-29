@@ -1198,3 +1198,152 @@ describe('ModelResidencyManager', () => {
     });
   });
 });
+
+describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () => {
+  // Measured there (Wan 2.2 Turbo, estimate 4963 MB): three clips rose 4843, 4650 and 4559 MB above the
+  // app's footprint at their start, and the process limit is 6144 MB. The clip is admitted on the
+  // headroom read once the chat model is unloaded, never on the chat model's registered 4317 MB.
+  const clip = { key: 'video', type: 'video' as const, sizeMB: 4963, dirtyMemory: true, runsAlone: true, canEvict: () => false };
+  let boundary: NativeBoundary;
+  let manager: Manager;
+  let hardware: Hardware;
+
+  async function headroomMB(availMB: number) {
+    boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: availMB * 1048576 });
+    await hardware.refreshMemoryInfo();
+  }
+
+  beforeEach(async () => {
+    boundary = installNativeBoundary({ ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
+    ({ modelResidencyManager: manager } = require('../../../src/services/modelResidency'));
+    ({ hardwareService: hardware } = require('../../../src/services/hardware'));
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+  });
+
+  it('unloads the chat model, then fits on the headroom that frees (2946 MB, then 5046 MB)', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => headroomMB(5046), 1);
+
+    const { fits, evicted } = await manager.makeRoomFor(clip);
+
+    expect(evicted).toEqual(['text']);
+    expect(fits).toBe(true);
+  });
+
+  it('waits for the unloaded memory to come back before it decides (4918 MB, then 5252 MB)', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => {
+      await headroomMB(4918);
+      setTimeout(() => boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 5252 * 1048576 }), 600);
+    }, 1);
+
+    expect((await manager.makeRoomFor(clip)).fits).toBe(true);
+  });
+
+  it('is refused when the unload frees less than the chat model was counted as', async () => {
+    await headroomMB(2946);
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317 }, async () => headroomMB(4700), 1);
+
+    const { fits, evicted, budgetMB } = await manager.makeRoomFor(clip);
+
+    expect(evicted).toEqual(['text']);
+    expect(fits).toBe(false);
+    expect(budgetMB).toBeLessThan(clip.sizeMB);
+  });
+
+  it('is admitted with nothing else loaded at 5234 MB, where it ran with about 390 MB to spare', async () => {
+    await headroomMB(5234);
+    expect((await manager.makeRoomFor(clip)).fits).toBe(true);
+  });
+
+  it('is refused, and nothing is unloaded, while a big model in use stays loaded', async () => {
+    await headroomMB(3000);
+    let unloaded = false;
+    manager.register({ key: 'text', type: 'text', sizeMB: 4317, canEvict: () => false }, async () => {
+      unloaded = true;
+    }, 1);
+
+    const { fits, evicted } = await manager.makeRoomFor(clip);
+
+    expect(fits).toBe(false);
+    expect(evicted).toEqual([]);
+    expect(unloaded).toBe(false);
+  });
+
+  it('is refused with nothing else loaded below its peak and margin (5000 MB)', async () => {
+    await headroomMB(5000);
+    expect((await manager.makeRoomFor(clip)).fits).toBe(false);
+  });
+});
+
+describe('an Android video clip unloads the other models (OnePlus Nord 5, 28 Dec 2026)', () => {
+  // The Nord 5 was on "Aggressive": 3819 MB free, a 2837 MB picture model and a 1584 MB chat model loaded.
+  // Unloading the picture model alone met the budget, so the chat model stayed and the phone swapped.
+  const clip = { key: 'video', type: 'video' as const, sizeMB: 5748, dirtyMemory: true, canEvict: () => false };
+
+  async function nord5() {
+    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: 3819 * 1048576 } });
+    const { modelResidencyManager: manager } = require('../../../src/services/modelResidency');
+    const { hardwareService: hardware } = require('../../../src/services/hardware');
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+    manager.setLoadPolicy('aggressive');
+    const unloaded: string[] = [];
+    manager.register({ key: 'image', type: 'image', sizeMB: 2837, dirtyMemory: true }, async () => { unloaded.push('image'); }, 1);
+    manager.register({ key: 'text', type: 'text', sizeMB: 1584 }, async () => { unloaded.push('text'); }, 2);
+    return { boundary, manager, unloaded };
+  }
+
+  it('unloads the chat model too, though the budget would keep it', async () => {
+    const { manager, unloaded } = await nord5();
+    expect((await manager.makeRoomFor({ ...clip, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded.sort()).toEqual(['image', 'text']);
+  });
+
+  // 17 frames of Wan 2.2 Turbo need 5126 MB. With the chat model loaded the phone counted 5094 and refused;
+  // with it gone the phone had 5674 MB free. A tap on "Free memory & retry" then worked.
+  async function nord5NearMiss(freeAfterUnloadMB: number, freeMB = 3894) {
+    const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 11297 * 1048576, availBytes: freeMB * 1048576 } });
+    const { modelResidencyManager: manager } = require('../../../src/services/modelResidency');
+    const { hardwareService: hardware } = require('../../../src/services/hardware');
+    await hardware.getDeviceInfo();
+    manager._reset();
+    manager.setBudgetOverrideMB(null);
+    manager.setLoadPolicy('aggressive');
+    const unloaded: string[] = [];
+    manager.register({ key: 'text', type: 'text', sizeMB: 1584 }, async () => {
+      unloaded.push('text');
+      boundary.setRam({ platform: 'android', totalBytes: 11297 * 1048576, availBytes: freeAfterUnloadMB * 1048576 });
+    }, 1);
+    return { manager, unloaded };
+  }
+
+  it('starts a clip that is a few MB short once the chat model is really gone', async () => {
+    const { manager, unloaded } = await nord5NearMiss(5674);
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded).toEqual(['text']);
+  });
+
+  // "Try again" 15 seconds after Stop: the stopped clip had not given all its memory back (28 Dec 2026).
+  it('starts a clip again right after a stopped one, 525 MB short at first', async () => {
+    const { manager, unloaded } = await nord5NearMiss(5518, 3401);
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true })).fits).toBe(true);
+    expect(unloaded).toEqual(['text']);
+  });
+
+  it('still refuses when the unload did not free enough, with the number it measured', async () => {
+    const { manager } = await nord5NearMiss(5200);
+    const result = await manager.makeRoomFor({ ...clip, sizeMB: 5126, unloadsOthers: true });
+    expect(result.fits).toBe(false);
+    expect(result.budgetMB).toBeLessThan(5126);
+  }, 15000);
+
+  it('unloads nothing for a clip that cannot fit anyway', async () => {
+    const { manager, unloaded } = await nord5();
+    expect((await manager.makeRoomFor({ ...clip, sizeMB: 11000, unloadsOthers: true })).fits).toBe(false);
+    expect(unloaded).toEqual([]);
+  });
+});

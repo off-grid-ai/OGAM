@@ -1,3 +1,5 @@
+import { OLD_DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
+
 // One-time migrations for the persisted app store.
 //
 // Every function here repairs state written by an OLDER build, and each is idempotent: once a value
@@ -66,6 +68,13 @@ function migrateBoostedContext(
 function migrateAutoBatch(merged: any): void {
   if (merged.settings?.nBatch === 512) merged.settings = { ...merged.settings, nBatch: 0 };
 }
+/** "Rewrite video prompts" was saved as enhanceVideoPrompts, off by default, so an off there was nobody's choice.
+ *  An on was: it carries over. The new name also keeps out an old off that Sync still holds. */
+function migrateVideoPromptChoice(merged: any): void {
+  if (merged.settings?.enhanceVideoPrompts === undefined) return;
+  const { enhanceVideoPrompts: chosen, ...settings } = merged.settings;
+  merged.settings = chosen === true ? { describeVideoPrompts: true, ...settings } : settings;
+}
 export function migratePersistedState<TState>(
   persistedState: any,
   currentState: TState,
@@ -94,6 +103,17 @@ export function migratePersistedState<TState>(
     if (!on && !merged.featureSwitchStamps[id]) {
       merged.featureSwitchStamps = { ...merged.featureSwitchStamps, [id]: { on: false, at: 0 } };
     }
+  }
+  // A chip still marked as being measured when the app starts is one the app closed on.
+  const measuring = persistedState?.measuringBackend;
+  if (measuring) {
+    merged.closedAppBackends = { ...merged.closedAppBackends, [measuring.backend]: measuring.build };
+    merged.measuringBackend = null;
+  }
+  // Once: a saved 50 stays, and PictureStepsCard recommends the model's own step count. A 50 picked after that hears nothing.
+  const saved = persistedState?.settings;
+  if (saved && !saved.imageStepsChecked && saved.imageSteps === OLD_DEFAULT_IMAGE_STEPS) {
+    merged.pictureStepsNoteDue = true;
   }
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;
@@ -130,6 +150,7 @@ export function migratePersistedState<TState>(
   migrateEnabledTools(merged);
   migrateBoostedContext(merged, defaultSettings);
   migrateAutoBatch(merged);
+  migrateVideoPromptChoice(merged);
   migrateGeneratedImageTimestamps(merged);
   migrateGeneratedImagePaths(merged, documentsPath);
   migrateGeneratedVideoPrompts(merged);

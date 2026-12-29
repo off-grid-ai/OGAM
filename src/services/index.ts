@@ -14,11 +14,11 @@ export { generationService } from './generationService';
 export type { QueuedMessage } from './generationService';
 export { imageGenerationService } from './imageGenerationService';
 export type { ImageGenerationState } from './imageGenerationService';
-export { buildToolSystemPromptHint } from './tools';
+export { buildToolSystemPromptHint, mediaPromptLine } from './tools';
 export { contextCompactionService } from './contextCompaction';
 export { knowledgeBase } from './rag';
 // Providers
 // HTTP Client
 // Remote Server Manager
 export { remoteServerManager } from './remoteServerManager';
-export { remoteServerModelOptions } from './remoteModelSelection';
+export { remoteServerModelOptions, serverLabel } from './remoteModelSelection';

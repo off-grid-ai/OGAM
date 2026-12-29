@@ -4,6 +4,29 @@ import React
 
 private let proximityServiceType = "offgrid-sync"
 private let proximityConnectTimeout: TimeInterval = 12
+private let closedSessionLifetime: TimeInterval = 60
+
+/// Keeps a closed MCSession alive while MultipeerConnectivity finishes with it. The framework queues events
+/// for a session on its own queue without retaining it. Freed as soon as it closed, the next event reached a
+/// dead object and ended the app (iPhone 17 Pro Max, 28 Dec 2026: objc_msgSend from
+/// __AGPEventListenerForMCSession on com.apple.MCSession.syncQueue). The queued block holds the session
+/// itself, so it lives on even when the module is torn down first. No callback says the framework is done: its
+/// delegate is already nil, and clearing that first did not prevent the crash. If the app was suspended through
+/// the wait, the framework had no time to finish either, so the wait starts over.
+enum ClosedSessionKeeper {
+  static func keep(
+    _ session: AnyObject, on queue: DispatchQueue, for lifetime: TimeInterval, lateBy slack: TimeInterval = 2
+  ) {
+    let due = DispatchTime.now() + lifetime
+    queue.asyncAfter(deadline: due) {
+      if DispatchTime.now() > due + slack {
+        keep(session, on: queue, for: lifetime, lateBy: slack)
+      } else {
+        withExtendedLifetime(session) {}
+      }
+    }
+  }
+}
 
 /// Owns the advertiser's active state independently from browsing and sessions.
 /// The closures keep MultipeerConnectivity at the native boundary while making
@@ -35,6 +58,46 @@ final class ProximityAdvertisingController {
     guard isAdvertising else { return }
     stopPeer?()
     isAdvertising = false
+  }
+
+  func clear() {
+    stop()
+    startPeer = nil
+    stopPeer = nil
+  }
+}
+
+/// Keeps one nearby browser running. Stopping one while iOS is still cancelling its watch on a device ends the
+/// app in _netServiceMonitorCallBack, whether or not the browser is kept alive (iPhone 17 Pro Max and a Mac
+/// doing nothing but restarts, the same stack, 28 Dec 2026). A running browser reports devices as they come and
+/// go by itself, so looking again starts it only if it is not running.
+final class ProximityBrowsingController {
+  private var startPeer: (() -> Void)?
+  private var stopPeer: (() -> Void)?
+  private(set) var isBrowsing = false
+
+  func install(start: @escaping () -> Void, stop: @escaping () -> Void) {
+    self.stop()
+    startPeer = start
+    stopPeer = stop
+  }
+
+  /// Returns whether it had to start: false means the devices already known still stand.
+  @discardableResult
+  func ensureStarted() -> Bool {
+    guard !isBrowsing, let startPeer else { return false }
+    startPeer()
+    isBrowsing = true
+    return true
+  }
+
+  /// iOS refused to browse: the next look starts it again.
+  func failed() { isBrowsing = false }
+
+  func stop() {
+    guard isBrowsing else { return }
+    stopPeer?()
+    isBrowsing = false
   }
 
   func clear() {
@@ -142,6 +205,9 @@ final class SyncProximityModule: RCTEventEmitter {
   private var advertiser: MCNearbyServiceAdvertiser?
   private let advertising = ProximityAdvertisingController()
   private var browser: MCNearbyServiceBrowser?
+  private let browsing = ProximityBrowsingController()
+  /// The peers the browser sees now. An invitation can name a peer it does not.
+  private var visiblePeerNames: Set<String> = []
   private var peersByDeviceId: [String: MCPeerID] = [:]
   private var devicesByPeerName: [String: ProximityDevice] = [:]
   private var sessionsById: [String: ProximitySession] = [:]
@@ -150,6 +216,12 @@ final class SyncProximityModule: RCTEventEmitter {
   @objc
   override static func requiresMainQueueSetup() -> Bool {
     false
+  }
+
+  /// A reload drops this module: close its connections first, so no open session is freed with it.
+  override func invalidate() {
+    stateQueue.async { self.stopInternal(notifyConnections: false) }
+    super.invalidate()
   }
 
   override func supportedEvents() -> [String] {
@@ -197,7 +269,11 @@ final class SyncProximityModule: RCTEventEmitter {
         start: { advertiser.startAdvertisingPeer() },
         stop: { advertiser.stopAdvertisingPeer() }
       )
-      browser.startBrowsingForPeers()
+      browsing.install(
+        start: { browser.startBrowsingForPeers() },
+        stop: { browser.stopBrowsingForPeers() }
+      )
+      browsing.ensureStarted()
       resolve(nil)
     }
   }
@@ -219,7 +295,7 @@ final class SyncProximityModule: RCTEventEmitter {
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
     stateQueue.async { [weak self] in
-      guard let self, let peer = localPeer else {
+      guard let self, browser != nil else {
         reject(
           "proximity_not_started",
           "Sync proximity is not running.",
@@ -227,15 +303,12 @@ final class SyncProximityModule: RCTEventEmitter {
         )
         return
       }
-      browser?.stopBrowsingForPeers()
-      browser?.delegate = nil
-      let replacement = MCNearbyServiceBrowser(
-        peer: peer,
-        serviceType: proximityServiceType
-      )
-      browser = replacement
-      replacement.delegate = self
-      replacement.startBrowsingForPeers()
+      if !browsing.ensureStarted() {
+        for name in visiblePeerNames {
+          guard let device = devicesByPeerName[name] else { continue }
+          emit("SyncProximityPeerFound", ["device": device.dictionary])
+        }
+      }
       resolve(nil)
     }
   }
@@ -246,7 +319,8 @@ final class SyncProximityModule: RCTEventEmitter {
     rejecter _: @escaping RCTPromiseRejectBlock
   ) {
     stateQueue.async { [weak self] in
-      self?.browser?.stopBrowsingForPeers()
+      self?.browsing.stop()
+      self?.visiblePeerNames.removeAll()
       resolve(nil)
     }
   }
@@ -436,6 +510,7 @@ final class SyncProximityModule: RCTEventEmitter {
     sessionsById.removeValue(forKey: record.id)
     sessionsByObject.removeValue(forKey: ObjectIdentifier(record.session))
     record.session.disconnect()
+    ClosedSessionKeeper.keep(record.session, on: stateQueue, for: closedSessionLifetime)
     if notify {
       emit(
         "SyncProximityConnectionClosed",
@@ -446,9 +521,10 @@ final class SyncProximityModule: RCTEventEmitter {
 
   private func stopInternal(notifyConnections: Bool) {
     advertising.clear()
-    browser?.stopBrowsingForPeers()
-    advertiser?.delegate = nil
     browser?.delegate = nil
+    browsing.clear()
+    visiblePeerNames.removeAll()
+    advertiser?.delegate = nil
     advertiser = nil
     browser = nil
     for record in Array(sessionsById.values) {
@@ -504,6 +580,7 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
       }
       peersByDeviceId[device.id] = peerID
       devicesByPeerName[peerID.displayName] = device
+      visiblePeerNames.insert(peerID.displayName)
       emit("SyncProximityPeerFound", ["device": device.dictionary])
     }
   }
@@ -515,13 +592,12 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
     stateQueue.async { [weak self] in
       guard
         let self,
-        source === browser,
-        let device = devicesByPeerName.removeValue(
-          forKey: peerID.displayName
-        )
+        source === browser
       else {
         return
       }
+      visiblePeerNames.remove(peerID.displayName)
+      guard let device = devicesByPeerName.removeValue(forKey: peerID.displayName) else { return }
       if peersByDeviceId[device.id] == peerID {
         peersByDeviceId.removeValue(forKey: device.id)
       }
@@ -535,6 +611,7 @@ extension SyncProximityModule: MCNearbyServiceBrowserDelegate {
   ) {
     stateQueue.async { [weak self] in
       guard let self, source === browser else { return }
+      browsing.failed()
       NSLog(
         "[SYNC] proximity browsing failed: %@",
         error.localizedDescription

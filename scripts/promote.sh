@@ -106,6 +106,16 @@ if ! git merge-base --is-ancestor "$BETA_SHA" origin/main; then
 fi
 info "Verified ${BETA_TAG} (${BETA_SHA:0:8}) is on origin/main."
 
+# ── the published Android engine updates must fit the engine inside this build ──
+# Checked here and not on every push: a branch with a newer engine cannot pass until its packs are published.
+if [ "$DO_ANDROID" = 1 ] || [ "$DO_GITHUB" = 1 ]; then
+  if git cat-file -e "${BETA_SHA}:scripts/check-engine-packs.mjs" 2>/dev/null; then
+    node scripts/check-engine-packs.mjs "$BETA_SHA" || error "The published engine packs do not fit ${BETA_TAG} (see above). Nothing was released."
+  else
+    warn "${BETA_TAG} was cut before scripts/check-engine-packs.mjs existed: its engine packs were checked by the tests on its push."
+  fi
+fi
+
 # ── recover the tested store build id from the beta tag (single source of truth) ──
 # uat.sh annotated the beta tag with "Build: <n>". We read it back here so the store promotes
 # are PINNED to the exact tested versionCode / TestFlight build, not "latest processed". If it

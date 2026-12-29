@@ -9,14 +9,16 @@
  */
 
 import React from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { SUPPORT_EMAIL } from '../../../src/utils/support';
 // Import the SAME shared URL constants the screen uses, so the tap assertions ride on the
 // single source of truth (test-side DRY) rather than re-hardcoding the URL strings.
 import { FOLLOW_X_URL, SLACK_INVITE_URL } from '../../../src/utils/sharePrompt';
-import { SUPPORT_EMAIL } from '../../../src/utils/supportEmail';
 
+import { ChoiceSheetHost } from '../../../src/components/ChoiceSheet';
 import { SettingsScreen } from '../../../src/screens/SettingsScreen';
+import { SettingsGroupScreen } from '../../../src/screens/SettingsGroupScreen';
 import { useAppStore } from '../../../src/stores/appStore';
 import { withNavigatorRoutes } from '../../harness/realNavigation';
 import { setCatalog } from '@offgrid/i18n';
@@ -35,14 +37,22 @@ jest.mock('react-native-fs', () => {
   return { __esModule: true, default: boundary.module, ...boundary.module };
 });
 
-const SETTINGS_ROUTES = ['ModelSettings', 'RemoteServers', 'FeaturesSettings', 'SecuritySettings', 'DeviceInfo', 'StorageSettings'];
+// 'Main' is the tabs: Document search opens the Models tab's Documents.
+const SETTINGS_ROUTES = [
+  'Language', 'FeaturesSettings', 'ModelSettings', 'Main', 'EngineUpdates', 'RemoteServers', 'Gateway', 'SecuritySettings', 'StorageSettings', 'DeviceInfo',
+];
 
 const renderSettings = () =>
   render(
-    withNavigatorRoutes(<SettingsScreen />, {
-      destinations: SETTINGS_ROUTES,
-      parentDestinations: ['Onboarding'],
-    }),
+    // The choice sheet sits above every screen, as in App.tsx.
+    <>
+      {withNavigatorRoutes(<SettingsScreen />, {
+        destinations: SETTINGS_ROUTES,
+        screens: { SettingsGroup: SettingsGroupScreen },
+        parentDestinations: ['Onboarding'],
+      })}
+      <ChoiceSheetHost />
+    </>,
   );
 
 describe('SettingsScreen', () => {
@@ -57,9 +67,9 @@ describe('SettingsScreen', () => {
     // Hand test 2026-11-19: in Spanish the row titles changed and their descriptions stayed English.
     applyAppLanguage('es');
     try {
-      const { getByText, queryByText } = renderSettings();
+      const { getByText, getByTestId, queryByText } = renderSettings();
+      fireEvent.press(getByTestId('settings-open-models'));
       expect(getByText('Instrucciones, respuestas y velocidad')).toBeTruthy();
-      expect(getByText('Frase de contraseña y bloqueo de la app')).toBeTruthy();
       expect(queryByText('Instructions, replies, and speed')).toBeNull();
     } finally {
       setCatalog('en', null);
@@ -89,15 +99,6 @@ describe('SettingsScreen', () => {
     expect(getByText(/Version 0\.0\.103/)).toBeTruthy();
   });
 
-  it('renders navigation items', () => {
-    const { getByText } = renderSettings();
-    expect(getByText('Model settings')).toBeTruthy();
-    expect(getByText('Remote servers')).toBeTruthy();
-    expect(getByText('Security')).toBeTruthy();
-    expect(getByText('Device information')).toBeTruthy();
-    expect(getByText('Storage')).toBeTruthy();
-  });
-
   it('does not render the removed Voice Transcription / Text to Speech rows', () => {
     const { queryByText } = renderSettings();
     expect(queryByText('Voice Transcription')).toBeNull();
@@ -105,43 +106,48 @@ describe('SettingsScreen', () => {
     expect(queryByText('On-device speech to text')).toBeNull();
   });
 
-  it('renders navigation item descriptions', () => {
-    const { getByText } = renderSettings();
-    expect(getByText('Instructions, replies, and speed')).toBeTruthy();
-    expect(getByText('How chats find the right part of a file')).toBeTruthy();
-    expect(getByText('Your computer, Ollama or LM Studio')).toBeTruthy();
-    expect(getByText('Passphrase and app lock')).toBeTruthy();
-    expect(getByText('Hardware and compatibility')).toBeTruthy();
-    expect(getByText('Models and data usage')).toBeTruthy();
-    expect(getByText('What runs your models')).toBeTruthy();
-  });
-
-  it('navigates to correct screen when nav item is pressed', async () => {
-    const { getByText, findByTestId } = renderSettings();
-    fireEvent.press(getByText('Model settings'));
-    expect(await findByTestId('route-ModelSettings')).toBeTruthy();
-  });
-
+  // Mac, 28 Dec 2026: "there is literally too much here. we need to group". Every row keeps its place one tap in.
   it.each([
-    ['Remote servers', 'RemoteServers'],
-    ['Features', 'FeaturesSettings'],
-    ['Security', 'SecuritySettings'],
-    ['Device information', 'DeviceInfo'],
-    ['Storage', 'StorageSettings'],
-  ])('navigates to its settings screen when %s is pressed', async (label, route) => {
-    const { getByText, findByTestId } = renderSettings();
-    fireEvent.press(getByText(label));
+    ['General', 'Language', 'Language'],
+    ['General', 'Features', 'FeaturesSettings'],
+    ['Models', 'Model settings', 'ModelSettings'],
+    ['Models', 'Document search', 'Main'],
+    ['Models', 'Engine updates', 'EngineUpdates'],
+    ['Connections', 'Remote servers', 'RemoteServers'],
+    ['Connections', 'Gateway', 'Gateway'],
+    ['Privacy & storage', 'Security', 'SecuritySettings'],
+    ['Privacy & storage', 'Storage', 'StorageSettings'],
+    ['Privacy & storage', 'Device information', 'DeviceInfo'],
+  ])('%s holds %s, which opens its own screen', async (group, row, route) => {
+    const { getByText, queryByText, findByText, findByTestId } = renderSettings();
+    expect(queryByText(row)).toBeNull();
+    fireEvent.press(getByText(group));
+    fireEvent.press(await findByText(row));
     expect(await findByTestId(`route-${route}`)).toBeTruthy();
   });
 
-  it('renders theme selector with system/light/dark options', () => {
-    const { getByText } = renderSettings();
-    expect(getByText('Appearance')).toBeTruthy();
+  it('Back from a group returns to Settings', async () => {
+    const { getByText, getByLabelText, findByTestId, queryByTestId } = renderSettings();
+    fireEvent.press(getByText('Privacy & storage'));
+    expect(await findByTestId('settings-group-privacy')).toBeTruthy();
+    fireEvent.press(getByLabelText('Back'));
+    await waitFor(() => expect(queryByTestId('settings-group-privacy')).toBeNull());
+    expect(getByText('Privacy & storage')).toBeTruthy();
   });
 
-  it('renders the Analytics section with both consent toggles off by default', () => {
-    const { getByText, getByLabelText } = renderSettings();
-    expect(getByText('Analytics')).toBeTruthy();
+  it('UI picks the appearance in place', async () => {
+    const { getByText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('UI'));
+    fireEvent.press(await findByTestId('theme-option-dark'));
+    expect(await findByTestId('theme-option-dark')).toBeSelected();
+    expect(useAppStore.getState().themeMode).toBe('dark');
+    fireEvent.press(await findByTestId('theme-option-system'));
+  });
+
+  it('Analytics opens with both consent toggles off by default', async () => {
+    const { getByText, getByLabelText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Analytics'));
+    await findByTestId('settings-analytics');
     expect(Boolean(getByLabelText('Anonymous stats').props.on ?? getByLabelText('Anonymous stats').props.value)).toBe(false);
     expect(Boolean(getByLabelText('Crash reports').props.on ?? getByLabelText('Crash reports').props.value)).toBe(false);
     expect(getByText('What we share')).toBeTruthy();
@@ -154,37 +160,60 @@ describe('SettingsScreen', () => {
     expect(getByText(/Version/)).toBeTruthy();
   });
 
-  it('renders the Community group with the Follow-on-X and Join-Slack items', () => {
-    const { getByText, getByTestId, getByRole } = renderSettings();
-    expect(getByRole('header', { name: 'Community' })).toBeTruthy();
-    expect(getByText('Follow @alichherawalla on X')).toBeTruthy();
+  it('Community opens with the Follow-on-X and Join-Slack items', async () => {
+    const { getByText, getByTestId, findByText } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    expect(await findByText('Follow @alichherawalla on X')).toBeTruthy();
     // The two affordances are present and tappable.
     expect(getByTestId('follow-on-x')).toBeTruthy();
     expect(getByTestId('join-slack')).toBeTruthy();
   });
 
-  it('opens the X profile URL when Follow-on-X is tapped', () => {
+  it('opens the X profile URL when Follow-on-X is tapped', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    const { getByTestId } = renderSettings();
-    fireEvent.press(getByTestId('follow-on-x'));
+    const { getByText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByTestId('follow-on-x'));
     // Terminal artifact of a link tap: the OS is handed the exact X profile URL (the shared constant).
     expect(openURL).toHaveBeenCalledWith(FOLLOW_X_URL);
     openURL.mockRestore();
   });
 
-  it('opens the Slack invite URL when Join-Slack is tapped', () => {
+  it('opens the Slack invite URL when Join-Slack is tapped', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    const { getByTestId } = renderSettings();
-    fireEvent.press(getByTestId('join-slack'));
+    const { getByText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByTestId('join-slack'));
     expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
     openURL.mockRestore();
   });
 
-  it('sends feedback to the shared support address', async () => {
+  it('sends feedback to Slack with the device details copied', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    const { getByText } = renderSettings();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      buttons?.find(b => b.text === 'Open Slack')?.onPress?.();
+    });
+    const { getByText, findByText } = renderSettings();
 
-    fireEvent.press(getByText('Send feedback'));
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByText('Send feedback'));
+    fireEvent.press(await findByText('Join our Slack'));
+
+    await waitFor(() => {
+      expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
+    });
+    expect(alert).toHaveBeenCalledWith('Your details are copied', expect.any(String), expect.any(Array), expect.any(Object));
+    openURL.mockRestore();
+    alert.mockRestore();
+  });
+
+  it('sends feedback by email to the support address when the person picks email', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+    const { getByText, findByText } = renderSettings();
+
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByText('Send feedback'));
+    fireEvent.press(await findByText('Email us'));
 
     await waitFor(() => {
       expect(openURL.mock.calls[0]?.[0]).toContain(`mailto:${SUPPORT_EMAIL}?`);

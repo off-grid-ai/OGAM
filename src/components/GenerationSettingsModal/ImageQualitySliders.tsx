@@ -1,12 +1,12 @@
 import React from 'react';
 import { AppSwitch } from '../../components/AppSwitch';
-import { View, Text, Platform } from 'react-native';
+import { View, Text } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import { Button } from '../Button';
 import { SliderSetting } from '../SliderSetting';
 import { useTheme, useThemedStyles } from '../../theme';
 import { useAppStore } from '../../stores';
-import { useClearGpuCache, useImageParameterSettings } from '../../hooks/useImageGenerationSettings';
+import { useClearGpuCache, useImageGpu, useImageParameterSettings } from '../../hooks/useImageGenerationSettings';
 import {
   MAX_IMAGE_STEPS,
   SWEET_SPOT_SIZE,
@@ -67,6 +67,7 @@ export const ImageQualityAdvancedSliders: React.FC = () => {
   const { parameters, setParameter } = useImageParameterSettings();
   const styles = useThemedStyles(createStyles);
   const { settings, updateSettings } = useAppStore();
+  const gpu = useImageGpu();
 
   return (
     <>
@@ -90,23 +91,23 @@ export const ImageQualityAdvancedSliders: React.FC = () => {
         onChange={(value) => updateSettings({ imageThreads: value })}
       />
 
-      {Platform.OS === 'android' && (
+      {gpu.offered && (
         <View style={styles.settingGroup}>
           <View style={styles.settingHeader}>
             <Text style={styles.settingLabel}>GPU Acceleration</Text>
             <AppSwitch
               testID="image-gpu-acceleration"
               accessibilityLabel={`GPU Acceleration, ${
-                (settings.imageUseOpenCL ?? true) ? 'ON' : 'OFF'
+                gpu.on ? 'ON' : 'OFF'
               }`}
-              value={settings.imageUseOpenCL ?? true}
-              onValueChange={(value) => updateSettings({ imageUseOpenCL: value })}
+              value={gpu.on}
+              onValueChange={gpu.setOn}
             />
           </View>
           <Text style={styles.settingDescription}>
             Use GPU for faster image generation. First run may be slower while optimizing for your device.
           </Text>
-          {(settings.imageUseOpenCL ?? true) && <ClearGPUCacheButton />}
+          {gpu.on && <ClearGPUCacheButton />}
         </View>
       )}
     </>

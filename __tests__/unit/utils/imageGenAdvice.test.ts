@@ -5,17 +5,19 @@
  *  - <256 is GARBAGE (SD1.5 below training res), not just smaller.
  */
 import {
-  defaultImageSteps,
+  DEFAULT_IMAGE_STEPS,
   getImageGenAdvice,
   MAX_IMAGE_STEPS,
   QUALITY_STEP_FLOOR,
   SWEET_SPOT_SIZE,
 } from '../../../src/utils/imageGenAdvice';
 
-describe('defaultImageSteps', () => {
-  it('uses the slider maximum on Android and iOS', () => {
-    expect(defaultImageSteps('android')).toBe(MAX_IMAGE_STEPS);
-    expect(defaultImageSteps('ios')).toBe(MAX_IMAGE_STEPS);
+describe('DEFAULT_IMAGE_STEPS', () => {
+  it('is what the model authors ask for, not the most the slider offers', () => {
+    // Absolute Reality: "between 25 and 30 Steps" (civitai.com/models/81458).
+    expect(DEFAULT_IMAGE_STEPS).toBeGreaterThanOrEqual(25);
+    expect(DEFAULT_IMAGE_STEPS).toBeLessThanOrEqual(30);
+    expect(DEFAULT_IMAGE_STEPS).toBeLessThan(MAX_IMAGE_STEPS);
   });
 });
 

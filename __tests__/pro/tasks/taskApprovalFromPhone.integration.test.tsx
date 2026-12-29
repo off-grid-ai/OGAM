@@ -158,7 +158,8 @@ describe('Approving a computer task from the phone', () => {
       </NavigationContainer>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
-    await waitFor(() => expect(ui!.getByText('Model settings')).toBeTruthy());
+    await waitFor(() => expect(ui!.getByTestId('settings-open-connections')).toBeTruthy());
+    fireEvent.press(ui.getByTestId('settings-open-connections'));
     fireEvent.press(ui.getByTestId('open-sync-settings'));
     await waitFor(() => expect(ui!.getByTestId('sync-pairing-code-value')).toBeTruthy());
     const phone = useSyncStore.getState().thisDevice;

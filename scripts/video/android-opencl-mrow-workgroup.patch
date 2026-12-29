@@ -1,0 +1,24 @@
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index 7fa1a8e3..e968abd2 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -3566,6 +3566,19 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+         CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_mrow_r4 = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_mrow, "kernel_mul_mat_f16_f32_mrow_r4", &err), err));
+         CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_mrow_h8 = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_mrow, "kernel_mul_mat_f16_f32_mrow_h8", &err), err));
+         CL_CHECK((backend_ctx->kernel_mul_mat_f16_f32_mrow_h8r2 = clCreateKernel(backend_ctx->program_mul_mv_f16_f32_mrow, "kernel_mul_mat_f16_f32_mrow_h8r2", &err), err));
++
++        // These launch a fixed 64 x 16 workgroup, but a driver may allow a kernel fewer work-items
++        // (Adreno 830: 640 for the base kernel; Adreno 642L: 640-896), and the launch then fails with
++        // CL_INVALID_WORK_GROUP_SIZE. Drop any that cannot take it: without the base kernel the
++        // dispatch uses the 1row kernel, and without a variant it uses the base kernel.
++        for (cl_kernel * k : { &backend_ctx->kernel_mul_mat_f16_f32_mrow,    &backend_ctx->kernel_mul_mat_f16_f32_mrow_r2,
++                               &backend_ctx->kernel_mul_mat_f16_f32_mrow_r4, &backend_ctx->kernel_mul_mat_f16_f32_mrow_h8,
++                               &backend_ctx->kernel_mul_mat_f16_f32_mrow_h8r2 }) {
++            if (backend_ctx->get_kernel_workgroup_size(*k) < 64 * 16) {
++                CL_CHECK(clReleaseKernel(*k));
++                *k = nullptr;
++            }
++        }
+         GGML_LOG_CONT(".");
+     }
+ 

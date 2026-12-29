@@ -7,7 +7,8 @@ import logger from '../../utils/logger';
 import { useAppStore } from '../../stores/appStore';
 import { isLiteRTModel } from '../../types';
 import { modelResidencyManager } from '../modelResidency';
-import { choosePack, packId, verifyManifest, type EnginePack } from './manifest';
+import { loadDevices } from '../llmDeviceLimits';
+import { choosePack, ENGINE_PACK_SOURCE, packId, verifyManifest, type EnginePack } from './manifest';
 import { runningLlamaBuild, setLoadedPackBuild } from './running';
 
 /**
@@ -23,11 +24,6 @@ import { runningLlamaBuild, setLoadedPackBuild } from './running';
  *     its test is dropped by the native store after two launches.
  */
 
-/** Where the signed manifest lives, and the ed25519 key the fork signs it with (raw 32 bytes, base64). */
-export const ENGINE_PACK_SOURCE = {
-  manifestUrl: 'https://mobile-runtime.getoffgridai.co/android/manifest.json',
-  publicKey: 'c4nGAstb9RSHmeFnP8n+4kEoR85a2V01N34jQKzl/iQ=',
-};
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 const LAST_CHECK_KEY = '@enginePacks/lastCheck';
 const TEST_PROMPT = 'The capital of France is';
@@ -82,7 +78,7 @@ async function testPrompt(): Promise<TestOutcome> {
     if (!room.fits) return { untested: true };
     let context: LlamaContext | null = null;
     try {
-      context = await initLlama({ model: model.filePath, n_ctx: TEST_CONTEXT, n_gpu_layers: 0, use_mlock: false });
+      context = await initLlama({ model: model.filePath, n_ctx: TEST_CONTEXT, n_gpu_layers: 0, ...loadDevices(0), use_mlock: false });
       const result = await context.completion({ prompt: TEST_PROMPT, n_predict: TEST_TOKENS, temperature: 0 });
       if (!result.text.trim()) return { passed: false, reason: `the test prompt on ${model.id} returned nothing` };
       return { passed: true };

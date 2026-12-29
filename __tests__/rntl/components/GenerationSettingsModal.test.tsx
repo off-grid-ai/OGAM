@@ -181,8 +181,8 @@ describe('GenerationSettingsModal', () => {
 });
 
 describe('GenerationSettingsModal performance stats', () => {
-  it('shows the last generation stats after the model answers', async () => {
-    // A phone with a loaded model answers once; the real llmService records the run's stats.
+  it('shows the numbers saved with the last reply', async () => {
+    // A phone with a loaded model answers once; the real services save the run's numbers with the reply.
     const device = await launchGeneration();
     device.boundary.llama!.scriptCompletion({ text: 'One two three four five.' });
     // The clock moves on while the answer streams, as it does on a phone.
@@ -190,9 +190,11 @@ describe('GenerationSettingsModal performance stats', () => {
     const clock = jest.spyOn(Date, 'now').mockImplementation(() => (now += 40));
     await device.generationService.generateResponse(device.conversationId, device.ask('Count to five'));
     clock.mockRestore();
-    const stats = device.llmService.getPerformanceStats();
-    expect(stats.lastTokensPerSecond).toBeGreaterThan(0);
-    expect(stats.lastTokenCount).toBeGreaterThan(0);
+    const reply = device.thread().at(-1)!;
+    const meta = reply.generationMeta!;
+    const speed = (meta.decodeTokensPerSecond || meta.tokensPerSecond)!;
+    expect(speed).toBeGreaterThan(0);
+    expect(meta.tokenCount).toBeGreaterThan(0);
 
     // The module graph was reset: render with the fresh React, sheet and navigation.
     const FreshReact = require('react');
@@ -202,7 +204,7 @@ describe('GenerationSettingsModal performance stats', () => {
     const { getByText } = rtl.render(freshNavigator(FreshReact.createElement(Modal, defaultProps)));
 
     expect(getByText('Last reply')).toBeTruthy();
-    expect(getByText(`${stats.lastTokenCount} tokens`)).toBeTruthy();
-    expect(getByText(`${stats.lastTokensPerSecond.toFixed(1)} tokens a second`)).toBeTruthy();
+    expect(getByText(`${meta.tokenCount} tokens`)).toBeTruthy();
+    expect(getByText(`${speed.toFixed(1)} tokens a second`)).toBeTruthy();
   });
 });

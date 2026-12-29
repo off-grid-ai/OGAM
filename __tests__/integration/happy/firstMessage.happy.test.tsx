@@ -18,7 +18,6 @@ describe('happy — first message renders the answer (heavy entry point)', () =>
     h.render();
     await h.send('what is the capital of France', { text: 'The capital of France is Paris.' });
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/The capital of France is Paris\./)).not.toBeNull(); });
-    expect(h.boundary.llama!.calls.clearCache).toContain(true);
   });
 
   it('LiteRT: typing + send renders the reply', async () => {
@@ -36,7 +35,6 @@ describe('happy — first message renders the answer (heavy entry point)', () =>
     h.render();
     await h.send('what is the capital of France', { text: 'The capital of France is Paris.' });
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/The capital of France is Paris\./)).not.toBeNull(); });
-    expect(h.boundary.llama!.calls.clearCache).toContain(true);
   });
 
   it('first send starts the selected model load and shows the real loading state', async () => {

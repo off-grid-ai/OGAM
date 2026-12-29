@@ -18,6 +18,7 @@ import {
   showAlert,
   ModelSelectorModal,
 } from '../../components';
+import { ButtonRow } from '../../components/ButtonRow';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { ScreenField } from '../../components/LivingField';
@@ -55,7 +56,7 @@ import { SLOTS, useSlot } from '../../bootstrap/slotRegistry';
 import { useHasRegisteredScreen } from '../../navigation/screenRegistry';
 import { useOpenSync } from '../../hooks/useOpenSync';
 import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabels';
-import { openSupportEmail } from '../../utils/supportEmail';
+import { contactSupport } from '../../utils/support';
 import { SCROLL_DEPTH_PROPS } from '../../constants/scrollDepth';
 import { useGetPro } from '../../hooks/useGetPro';
 import { boostPromoVisible } from '@offgrid/models';
@@ -105,11 +106,16 @@ function homeModelLabels(input: {
   };
 }
 
+/** Below this window width Home's two columns are equal; from here the side column takes two fifths. */
+const EVEN_COLUMNS_BELOW = 1000;
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const focusTrigger = useFocusTrigger();
   const scrollRef = useAliveScrollRef();
   const { colors, isDark } = useTheme();
-  const { wide, portrait } = useWideLayout();
+  const { wide, portrait, width } = useWideLayout();
+  // An open foldable: two fifths of it is too narrow to read, so the columns are equal.
+  const evenColumns = width < EVEN_COLUMNS_BELOW;
   // An upright iPad's columns are tall and narrow: your picks move beside what you can do, so the two
   // columns end near the same line instead of one running on past a blank half.
   const picksBeside = wide && portrait;
@@ -166,6 +172,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     continueChat,
     handleDeleteConversation,
   } = useHomeScreen(navigation);
+  const galleryCounts = [
+    `${generatedImages.length} ${generatedImages.length === 1 ? 'image' : 'images'}`,
+    `${generatedVideos.length} ${generatedVideos.length === 1 ? 'video' : 'videos'}`,
+  ];
 
   // ── Collapsed Models control ──────────────────────────────────────────────
   const [modelsManagerOpen, setModelsManagerOpen] = React.useState(false);
@@ -335,14 +345,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   ? 'Select a text, image, or video model to start'
                   : 'Choose a model here or on your network.'}
               </Text>
-              <View style={styles.setupActions}>
-                <Button
-                  title="Add Remote Server"
-                  variant="outline"
-                  size="small"
-                  onPress={() => navigation.navigate('RemoteServers')}
-                  testID="add-server-button"
-                />
+              <ButtonRow>
                 <Button
                   title={
                     downloadedModels.length > 0 || remoteTextModels.length > 0
@@ -350,6 +353,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                       : 'Browse Models'
                   }
                   variant="outline"
+                  textStyle={styles.setupMain}
                   size="small"
                   onPress={() =>
                     downloadedModels.length > 0 || remoteTextModels.length > 0
@@ -358,7 +362,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   }
                   testID="browse-models-button"
                 />
-              </View>
+                <Button
+                  title="Add Remote Server"
+                  variant="outline"
+                  size="small"
+                  onPress={() => navigation.navigate('RemoteServers')}
+                  testID="add-server-button"
+                />
+              </ButtonRow>
             </Card>
           )}
     </>
@@ -387,7 +398,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   accessible={false}
                   testID="home-app-logo"
                 />
-                <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>Off Grid AI</Text>
+                <Text style={styles.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>Off Grid AI</Text>
               </View>
               <View style={styles.headerActions}>
                 {/* What it does for you: every feature, and an Ask box (Mac, 2026-11-17).
@@ -439,8 +450,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {/* Wide (iPad, DeX): two columns that fill the window, what you do on the left and your places on
               the right, never a phone column with blank bands beside it. A phone keeps the one stack. */}
-          <View style={wide ? styles.wideColumns : styles.stack}>
-          <View style={wide ? styles.wideMain : styles.stack}>
+          {/* The key lays the columns out afresh when the window crosses the breakpoint (an open Fold turned
+              sideways, an iPad rotated): reshaped in place, the left column kept the stacked layout's
+              measurements and its grid was crushed to a sliver beside a full-width side column. */}
+          <View key={wide ? 'wide' : 'stack'} style={wide ? styles.wideColumns : styles.stack}>
+          <View style={wide ? [styles.wideMain, evenColumns && styles.wideEven] : styles.stack}>
           {/* What you picked in onboarding comes next, one tap from each. */}
           {picksBeside ? null : <HomePicks />}
 
@@ -462,7 +476,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
           {wide ? showcaseGrid : null}
           </View>
-          <View style={wide ? styles.wideSide : styles.stack}>
+          <View style={wide ? [styles.wideSide, evenColumns && styles.wideEven] : styles.stack}>
           {wide ? modelsAndSetup : null}
           {/* After your recent work: Clipboard, Sync, Gallery, Notes and feedback in one surface with hairlines
               (desktop's one surface), not a stack of boxes. Pro's Sync slot renders bare rows. */}
@@ -500,7 +514,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   <Icon name={row.icon} size={18} color={colors.textSecondary} />
                   <View style={styles.galleryCardInfo}>
                     <Text style={styles.galleryCardTitle}>{row.title}</Text>
-                    <Text style={styles.galleryCardMeta} numberOfLines={1}>{row.about}</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={2}>{row.about}</Text>
                   </View>
                   {memoryUnlocked ? null : (
                     <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -516,14 +530,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 hapticType="selection"
                 testID="home-gallery-card"
                 accessibilityRole="button"
-                accessibilityLabel={`Gallery, ${generatedImages.length} images, ${generatedVideos.length} videos`}
+                accessibilityLabel={`Gallery, ${galleryCounts.join(', ')}`}
               >
                 <Icon name="grid" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>Gallery</Text>
                   <Text style={styles.galleryCardMeta}>
-                    {generatedImages.length} images · {generatedVideos.length}{' '}
-                    videos
+                    {galleryCounts.join(' · ')}
                   </Text>
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
@@ -547,7 +560,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 <Icon name="file-text" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>Notes</Text>
-                  <Text style={styles.galleryCardMeta} numberOfLines={1}>Write privately, with your model's help.</Text>
+                  <Text style={styles.galleryCardMeta} numberOfLines={2}>Write privately, with your model's help.</Text>
                 </View>
                 {notesUnlocked ? null : (
                   <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -572,7 +585,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   <Icon name="lock" size={18} color={colors.textSecondary} />
                   <View style={styles.galleryCardInfo}>
                     <Text style={styles.galleryCardTitle}>Vault</Text>
-                    <Text style={styles.galleryCardMeta} numberOfLines={1}>Your passwords, sealed on this phone.</Text>
+                    <Text style={styles.galleryCardMeta} numberOfLines={2}>Your passwords, sealed on this phone.</Text>
                   </View>
                   {vaultUnlocked ? null : (
                     <IconMC name="crown" size={14} color={colors.textMuted} />
@@ -583,23 +596,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               {/* A row like its neighbours, not a row with a button in it (design philosophy: rhythm). */}
               <AnimatedPressable
                 style={styles.galleryCard}
-                onPress={() =>
-                  openSupportEmail({
+                onPress={() => {
+                  contactSupport({
                     subject: '[Idea] Off Grid AI Mobile',
-                    body: 'Hi,\n\nI would like to see this in Off Grid AI Mobile:\n\n',
-                  })
-                }
+                    intro: 'Hi,\n\nI would like to see this in Off Grid AI Mobile:\n\n',
+                  }).catch(() => undefined);
+                }}
                 hapticType="selection"
-                testID="home-support-email"
+                testID="home-support-slack"
                 accessibilityRole="button"
-                accessibilityLabel="What should we build next? Write to us."
+                accessibilityLabel="What should we build next? Tell us in Slack or by email."
               >
                 <Icon name="message-square" size={18} color={colors.textSecondary} />
                 <View style={styles.galleryCardInfo}>
                   <Text style={styles.galleryCardTitle}>What should we build next?</Text>
-                  <Text style={styles.galleryCardMeta} numberOfLines={1}>Tell us, and it may be in the next update.</Text>
+                  <Text style={styles.galleryCardMeta} numberOfLines={2}>Tell us, and it may be in the next update.</Text>
                 </View>
-                <Icon name="mail" size={16} color={colors.textMuted} />
+                <IconMC name="slack" size={16} color={colors.textMuted} />
               </AnimatedPressable>
             </ListGroup>
           </AnimatedEntry>

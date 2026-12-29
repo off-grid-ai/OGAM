@@ -45,6 +45,7 @@ describe('remote image memory refusal in Chat', () => {
     await h.cycleImageMode();
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
     await h.tapSend('a fox in snow');
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Server needs more image memory/)).not.toBeNull(); });
     expect(h.view!.queryByText('Run anyway')).not.toBeNull();
     expect(requests).toHaveLength(1);
@@ -75,6 +76,7 @@ describe('remote image memory refusal in Chat', () => {
     h.render();
     await h.cycleImageMode();
     await h.tapSend('a fox in snow');
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Provider quota exhausted/)).not.toBeNull(); });
     expect(h.view!.queryByText('Run anyway')).toBeNull();
   });
@@ -117,6 +119,7 @@ describe.each([
     await h.tapSend('a lighthouse at dusk');
 
     // The job ran on Desktop, then failed: the reason shows in plain words, with no raw code anywhere.
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(view.queryByText(REASON)).not.toBeNull(); }, { timeout: 8000 });
     expect(view.queryAllByText(/OFFGRID_IMAGE_MEMORY_LIMIT/)).toHaveLength(0);
     expect(view.queryByText('Run anyway')).not.toBeNull();

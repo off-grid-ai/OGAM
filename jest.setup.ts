@@ -169,7 +169,7 @@ jest.mock('llama.rn', () => ({
     gpu: false,
     reasonNoGPU: 'Test environment',
     model: {
-      nParams: 1000000,
+      nParams: 4_000_000_000,
     },
     release: jest.fn(() => Promise.resolve()),
     completion: jest.fn(() => Promise.resolve({
@@ -190,6 +190,7 @@ jest.mock('llama.rn', () => ({
   // GGUF header read (no model load). Per-test control: the MTP probe reads what a model declares
   // about itself, so a test serves real metadata rather than a hand-authored guess.
   loadLlamaModelInfo: jest.fn(() => Promise.resolve({})),
+  getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
   releaseContext: jest.fn(() => Promise.resolve()),
   completion: jest.fn(() => Promise.resolve({
     text: 'Test completion response',
@@ -426,7 +427,8 @@ jest.mock('react-native-executorch/legacy', () => ({
   KOKORO_POLISH_MALE_MATEUSZ: mockKokoroConfig('pm_mateusz', 'pl'),
   KOKORO_GERMAN_FEMALE_ANNA: mockKokoroConfig('df_anna', 'de'),
   // The image safety classifier (contentSafety/imageSafety.ts) at the executorch native boundary.
-  // Default: every image scores safe. A test sets globalThis.__nsfwClassifier to change the score,
+  // Default: every image scores safe. A test sets globalThis.__nsfwClassifier to change the score
+  // (nsfw for every image, or scores for one per image in order),
   // make loading fail, or read which images were classified.
   ClassificationModule: {
     fromCustomModel: jest.fn(async (modelSource: string) => {
@@ -437,7 +439,9 @@ jest.mock('react-native-executorch/legacy', () => ({
         forward: jest.fn(async (uri: string) => {
           fake.classified?.push?.(uri);
           if (fake.forwardError) throw fake.forwardError;
-          const nsfw = typeof fake.nsfw === 'number' ? fake.nsfw : 0.01;
+          // fake.scores: one score per call, in order (a clip's frames); otherwise fake.nsfw for every call.
+          const next = Array.isArray(fake.scores) && fake.scores.length ? fake.scores.shift() : undefined;
+          const nsfw = typeof next === 'number' ? next : typeof fake.nsfw === 'number' ? fake.nsfw : 0.01;
           return { NSFW: nsfw, SFW: 1 - nsfw };
         }),
         delete: jest.fn(() => { fake.deleted = (fake.deleted ?? 0) + 1; }),
@@ -714,6 +718,8 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedReaction: jest.fn(),
     useAnimatedProps: jest.fn((fn: any) => fn()),
     useReducedMotion: jest.fn(() => false),
+    ReducedMotionConfig: () => null,
+    ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
     css: {
       keyframes: (frames: unknown) => frames,
       create: (styles: unknown) => styles,

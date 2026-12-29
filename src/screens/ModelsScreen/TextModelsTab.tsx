@@ -24,6 +24,7 @@ import { ModelInfo, ModelFile } from '../../types';
 import { createStyles } from './styles';
 import { useWideLayout } from '../../hooks/useWideLayout';
 import { ModelsScreenViewModel } from './useModelsScreen';
+import { searchNames } from './useTextModels';
 import { useDownloadStore, isActiveStatus, isQueuedStatus } from '../../stores/downloadStore';
 import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
@@ -38,6 +39,8 @@ import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRT
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { liteRTFileMeta, liteRTRecommendedModel, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
 import { modelManager } from '../../services';
+import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
+import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { fetchModelFiles, preferredDownloadQuants } from '../../services/modelCatalogFiles';
@@ -124,6 +127,10 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const [showAllFiles, setShowAllFiles] = useState(false);
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
+  const liteRtPhone = useLiteRtPhone();
+  // A build for THIS phone's NPU is listed.
+  const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
+  const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
 
   // Pre-set the next pending (Download Manager icon) so it fires regardless of
   // how the user dismisses step 9 (button or backdrop tap).
@@ -175,7 +182,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Every file this phone can run, best first for this phone (the recommended quant leads). A vision
   // file's projector downloads and loads with it, so the fit counts both, as the picks and load check do.
   const runnableFiles = modelFiles
-    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
+    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && liteRtFileRunsHere(f.name, liteRtPhone) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
     .sort((a, b) => {
       if (selectedModel.id === LITERT_PARENT_ID) return a.size - b.size; // curated: small-first
       // Tier: the preferred download quant (Q4_0 on Android CPU/NPU, else Q4_K_M) → GPU/NPU
@@ -261,13 +268,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
       />;
   };
 
-  return (
-    <View testID="model-detail-screen" style={styles.flex1}>
-      <ScreenHeader
-        title={selectedModel.name}
-        onBack={onBack}
-        testID="model-detail-header"
-      />
+  // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
+  const intro = (
+    <View style={styles.detailIntro}>
       <Card style={styles.modelInfoCard}>
         <View style={styles.authorRow}>
           {selectedModel.author !== 'Unknown' && <Text style={styles.modelAuthor}>{selectedModel.author}</Text>}
@@ -300,35 +303,52 @@ const ModelDetailView: React.FC<DetailProps> = ({
           </View>
         )}
       </Card>
-      {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && DeviceInfo.getModel().toLowerCase().includes('pixel 10') && (
+      {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
-          <Text style={styles.deviceBannerText}>{'GPU acceleration is not yet supported on Pixel 10. Models will run on CPU. Support coming soon.'}</Text>
+          <Text style={styles.deviceBannerText}>{npuDriverIssue
+            ? `${npuDriverIssue} Until then, models run on the CPU.`
+            : !tpuBuildListed
+            ? 'GPU acceleration is not yet supported on Pixel 10. Models will run on CPU. Support coming soon.'
+            : "Pixel 10 can't run LiteRT models on its GPU. Tensor NPU builds run on the NPU; the other files run on the CPU."}</Text>
         </Card>
       )}
       <Text style={styles.sectionTitle}>Sizes</Text>
-      {isLoadingFiles ? (
-        <View style={styles.loadingContainer}><LoadingDots color={colors.primary} size={8} /></View>
-      ) : (
-        <FlatList
-          {...LIST_CLIPPING_PROPS}
-          data={showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file)}
-          renderItem={renderFileItem}
-          keyExtractor={item => item.name}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={filesUnreachable ? (
-            <Card style={styles.emptyCard}>
-              <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
-              <Button title="Try again" variant="secondary" onPress={() => handleSelectModel(selectedModel)} testID="model-files-retry" />
-            </Card>
-          ) : <Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>}
-          ListFooterComponent={selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
-            <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
-              <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
-            </TouchableOpacity>
-          ) : null}
-        />
-      )}
+    </View>
+  );
+
+  const shownFiles = showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file);
+  const noFiles = filesUnreachable ? (
+    <Card style={styles.emptyCard}>
+      <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
+      <Button title="Try again" variant="secondary" onPress={() => handleSelectModel(selectedModel)} testID="model-files-retry" />
+    </Card>
+  ) : <Card style={styles.emptyCard}><Text style={styles.emptyText}>No compatible files found for this model.</Text></Card>;
+  const emptyList = isLoadingFiles
+    ? <View style={styles.loadingContainer}><LoadingDots color={colors.primary} size={8} /></View>
+    : noFiles;
+
+  return (
+    <View testID="model-detail-screen" style={styles.flex1}>
+      <ScreenHeader
+        title={selectedModel.name}
+        onBack={onBack}
+        testID="model-detail-header"
+      />
+      <FlatList
+        {...LIST_CLIPPING_PROPS}
+        ListHeaderComponent={intro}
+        data={isLoadingFiles ? [] : shownFiles}
+        renderItem={renderFileItem}
+        keyExtractor={item => item.name}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={emptyList}
+        ListFooterComponent={!isLoadingFiles && selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
+          <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
+            <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
+          </TouchableOpacity>
+        ) : null}
+      />
       {/* The Models screen shows this view's alerts; a second CustomAlert here opened every alert twice. */}
     </View>
   );
@@ -432,6 +452,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const { wide, width } = useWideLayout();
   // A tile is at least ~380pt wide, so a DeX window or an iPad in landscape gets three or more.
   const modelColumns = Math.max(2, Math.floor(width / MODEL_TILE_MIN));
+  const liteRtPhone = useLiteRtPhone();
 
   const downloadRecommendedFile = async (item: ModelInfo) => {
     const files = await fetchModelFiles([item]);
@@ -445,8 +466,11 @@ export const TextModelsTab: React.FC<Props> = (props) => {
 
   // The LiteRT card shows only when one of its files fits this phone: on a 4 GB phone both are too big,
   // and the card opened onto "No compatible files found" with nothing to do there.
-  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
-  const listData = hasSearched ? filteredResults : [...(!onboarding && Platform.OS === 'android' && liteRTFits ? [liteRTModel] : []), ...moreModels];
+  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
+  // A search lists our card first when it names the card or a build in it, as it does every other curated model.
+  const liteRTNamed = !hasSearched || (!hasActiveFilters && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
+  const liteRTRow = !onboarding && Platform.OS === 'android' && liteRTFits && liteRTNamed ? [liteRTModel] : [];
+  const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
       ? () => { downloadRecommendedFile(item).catch(() => undefined); }
@@ -467,7 +491,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   };
 
   const onboardingLiteRTCards = onboarding && Platform.OS === 'android'
-    ? buildCuratedLiteRTFiles(liteRTEntries).map((file, index) => {
+    ? buildCuratedLiteRTFiles(liteRTEntries).filter(file => liteRtFileRunsHere(file.name, liteRtPhone)).map((file, index) => {
         const entry = getCuratedLiteRTEntry(file.name);
         const model = { ...liteRTModel, name: entry?.displayName ?? file.name };
         const proceedDownload = () => { handleDownload(model, file); };

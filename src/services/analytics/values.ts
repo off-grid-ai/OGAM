@@ -3,6 +3,8 @@
  * No I/O here, so every rule is checked by plain unit tests.
  */
 
+import { LOAD_CAUSES } from '../../utils/modelLoadCause';
+
 const GB = 1024 * 1024 * 1024;
 
 /** Analytics never breaks the app: a failed boundary read or send is dropped. */
@@ -83,7 +85,14 @@ const MESSAGE_CODES: ReadonlyArray<readonly [RegExp, string]> = [
   [/out of memory|bad_alloc|not enough (free )?memory|insufficient memory/i, 'out_of_memory'],
   [/timed? ?out/i, 'timeout'],
   [/could not be unloaded|still in use/i, 'unload_stuck'],
-  [/cannot load model|unsupported|unknown (model )?arch|invalid (model|gguf|file)|bad magic/i, 'invalid_model'],
+  ...LOAD_CAUSES,
+  [/cannot load model|invalid (model|gguf|file)/i, 'invalid_model'],
+  // Why a reply stopped (Dec 2026: 84 people had a failed reply that said only `error`).
+  [/context is full|context limit|context (window|size) exceeded|exceeds? (the )?(available )?context/i, 'context_full'],
+  [/failed to (evaluate|decode|process)|error state|failed to get logits/i, 'engine_run_failed'],
+  [/context is busy|already in progress|still finishing/i, 'engine_busy'],
+  [/no (\S+ )?model (is )?(loaded|selected)|context not found|not initiali[sz]ed/i, 'no_model_loaded'],
+  [/unsupported/i, 'unsupported'],
   [/failed to (load|init|initiali[sz]e|create)|context (init|creation)|llama_init|load_model/i, 'native_load_failed'],
   [/network|fetch failed|connection|unreachable|ECONN|ETIMEDOUT|offline/i, 'network'],
   [/cancel|abort/i, 'cancelled'],

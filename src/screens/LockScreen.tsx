@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { t } from '@offgrid/i18n';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LivingField } from '../components/LivingField';
 import Icon from 'react-native-vector-icons/Feather';
@@ -91,7 +92,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         } else {
           const remaining = 5 - (failedAttempts + 1);
           const alertMessage = remaining > 0
-            ? `${remaining} attempt${remaining === 1 ? '' : 's'} remaining before lockout.`
+            ? remaining === 1
+              ? t('{0} attempt remaining before lockout.', 1)
+              : t('{0} attempts remaining before lockout.', remaining)
             : 'Incorrect passphrase.';
           setAlertState(showAlert('Incorrect Passphrase', alertMessage));
         }
@@ -169,7 +172,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
             {failedAttempts > 0 && (
               <Text style={styles.attemptsText}>
-                {5 - failedAttempts} attempt{5 - failedAttempts === 1 ? '' : 's'} remaining
+                {5 - failedAttempts === 1 ? t('{0} attempt remaining', 1) : t('{0} attempts remaining', 5 - failedAttempts)}
               </Text>
             )}
           </View>

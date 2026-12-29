@@ -249,6 +249,30 @@ describe('ensureModelLoadedFn', () => {
   });
 });
 
+describe('ensureModelLoadedFn after a setting that reloads the model changed', () => {
+  it('reloads the loaded model with the new setting, once', async () => {
+    await phone();
+    d.useAppStore.getState().updateSettings({ contextLength: 8192 });
+    const { deps } = screen();
+
+    expect(await actions.ensureModelLoadedFn(deps)).toEqual({ ok: true });
+    expect(opened()).toHaveLength(2);
+    expect(opened()[1]).toEqual(expect.objectContaining({ n_ctx: 8192 }));
+
+    expect(await actions.ensureModelLoadedFn(deps)).toEqual({ ok: true });
+    expect(opened()).toHaveLength(2); // the next turn finds it current
+  });
+
+  it('keeps the loaded model when a setting that needs no reload changed', async () => {
+    await phone();
+    d.useAppStore.getState().updateSettings({ temperature: 0.1 });
+    const { deps } = screen();
+
+    expect(await actions.ensureModelLoadedFn(deps)).toEqual({ ok: true });
+    expect(opened()).toHaveLength(1);
+  });
+});
+
 describe('handleModelSelectFn', () => {
   it('chooses the model and closes the picker without loading it', async () => {
     await phone({ load: false, extraModels: [{ id: 'sel-1', name: 'Other' }] });

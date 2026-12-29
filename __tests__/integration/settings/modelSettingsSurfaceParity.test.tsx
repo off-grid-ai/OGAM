@@ -207,7 +207,7 @@ describe('model settings surface parity', () => {
     chatSettings.unmount();
 
     const modelSettings = renderModelSettings('voice');
-    expect(within(modelSettings.getByTestId('stt-open-picker')).getByText('Base')).toBeTruthy();
+    expect(within(modelSettings.getByTestId('stt-open-picker')).getByText('Base · On this phone')).toBeTruthy();
   });
 
   it('sets the STT language on the Voice tab', () => {

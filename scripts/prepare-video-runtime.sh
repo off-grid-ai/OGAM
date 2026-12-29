@@ -31,14 +31,6 @@ if [ "${1:-}" = "--patches-only" ]; then
 fi
 # Use the initialized Vulkan dispatcher for Vulkan 1.1 features (android-vulkan-dispatch.patch).
 # Direct symbols are absent from Android API 24's loader even when the device supports them.
-#
-# android-attention-query-routing.patch extends the scheduler inserted by
-# android-hardware-fallback.patch. Remove it before checking the base patch; the list applies it
-# again after it. Do not reset the source tree: other platform patches must remain intact.
-ROUTING_PATCH="$ROOT/scripts/video/android-attention-query-routing.patch"
-if git -C "$SOURCE" apply --reverse --check "$ROUTING_PATCH" 2>/dev/null; then
-  git -C "$SOURCE" apply --reverse "$ROUTING_PATCH"
-fi
 bash "$ROOT/scripts/video/apply-patches.sh" android "$SOURCE"
 # Match the header versions used by the runtime's Vulkan build. These are build
 # inputs only; the device still supplies its Vulkan driver.

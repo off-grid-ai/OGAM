@@ -866,6 +866,108 @@ describe('ChatMessage', () => {
       expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the CPU'));
     });
 
+    it('never claims the GPU when the engine did not report the chip (MNN with OpenCL)', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'MNN (GPU)',
+        engine: { runtime: 'mnn', device: 'unknown', planned: { runtime: 'mnn', device: 'opencl' }, fallback_from: [] },
+      });
+      const message = createAssistantMessage('image', { generationMeta: meta });
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran with MNN, chip not reported'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU/);
+    });
+
+    it('names the NPU of a reply saved without an engine record, not "GPU (NPU)"', () => {
+      const meta = createGenerationMeta({ gpu: true, gpuBackend: 'NPU' });
+      const message = createAssistantMessage('NPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the NPU'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU/);
+    });
+
+    it('names the NPU from the engine record when the reply ran on Hexagon', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'QNN (NPU)',
+        engine: { runtime: 'qnn', device: 'hexagon', planned: { runtime: 'qnn', device: 'hexagon' }, fallback_from: [] },
+      });
+      const message = createAssistantMessage('image', { generationMeta: meta });
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the NPU'));
+    });
+
+    it('names a fallback when the reply ran somewhere other than planned', () => {
+      const meta = createGenerationMeta({
+        gpu: false,
+        gpuBackend: 'CPU',
+        engine: {
+          runtime: 'llama.cpp',
+          device: 'cpu',
+          backend_reported: 'CPU',
+          planned: { runtime: 'llama.cpp', device: 'hexagon' },
+          fallback_from: [{ runtime: 'llama.cpp', device: 'hexagon', reason: 'llama.cpp on hexagon did not take the work; the next step ran it' }],
+        },
+      });
+      const message = createAssistantMessage('CPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(
+        <ChatMessage message={message} showGenerationDetails={true} />,
+      );
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the CPU'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('planned for the NPU, which did not take it'));
+    });
+
+    it("gives the engine's own reason when it moved the reply to the CPU", () => {
+      const meta = createGenerationMeta({
+        gpu: false,
+        gpuBackend: 'CPU',
+        engine: {
+          runtime: 'llama.cpp',
+          device: 'cpu',
+          backend_reported: 'CPU',
+          planned: { runtime: 'llama.cpp', device: 'opencl' },
+          fallback_from: [{ runtime: 'llama.cpp', device: 'opencl', reason: 'LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU' }],
+        },
+      });
+      const message = createAssistantMessage('CPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(
+        <ChatMessage message={message} showGenerationDetails={true} />,
+      );
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('planned for the GPU, which did not take it: LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU.'));
+    });
+
+    it('says nothing extra when the reply ran where it was planned', () => {
+      const meta = createGenerationMeta({
+        gpu: true,
+        gpuBackend: 'OpenCL',
+        engine: {
+          runtime: 'llama.cpp',
+          device: 'opencl',
+          planned: { runtime: 'llama.cpp', device: 'opencl' },
+          fallback_from: [],
+        },
+      });
+      const message = createAssistantMessage('GPU response', { generationMeta: meta });
+
+      const { getByTestId } = render(
+        <ChatMessage message={message} showGenerationDetails={true} />,
+      );
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/planned for/);
+    });
+
     it('displays tokens per second', () => {
       const meta = createGenerationMeta({
         tokensPerSecond: 18.7,

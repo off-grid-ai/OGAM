@@ -1,0 +1,595 @@
+[
+ {
+  "id": "home",
+  "name": "Home",
+  "group": "Home",
+  "what": "What a new person sees first. (Android shot.)",
+  "file": "screens/home-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:59:00Z",
+    "file": "screens/home-android.jpg",
+    "android": "screens/home-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "home-support",
+  "name": "Home: tell us what to build",
+  "group": "Home",
+  "what": "\"What should we build next?\" opens a choice: join our Slack, or email us.",
+  "file": "screens/home-support.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:58:00Z",
+    "file": "screens/home-support.jpg",
+    "android": "screens/home-support-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "feedback-choice",
+  "name": "Slack or email",
+  "group": "Home",
+  "what": "The choice that opens from \"What should we build next?\" and from Send feedback. (Android shot.)",
+  "file": "screens/feedback-choice-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:57:00Z",
+    "file": "screens/feedback-choice-android.jpg",
+    "android": "screens/feedback-choice-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "reply-arriving",
+  "name": "A reply arriving",
+  "group": "Chat",
+  "what": "The reply streams in under the question.",
+  "file": "screens/reply-arriving.jpg",
+  "clip": "screens/reply-arriving.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:56:00Z",
+    "file": "screens/reply-arriving.jpg",
+    "clip": "screens/reply-arriving.mp4",
+    "android": "screens/reply-arriving-android.jpg",
+    "androidClip": "screens/reply-arriving-android.mp4"
+   }
+  ]
+ },
+ {
+  "id": "reply-details",
+  "name": "Where a reply ran",
+  "group": "Chat",
+  "what": "Tap the i under a reply: which chip it ran on, memory, speed, and time to the first word.",
+  "file": "screens/reply-details.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:55:00Z",
+    "file": "screens/reply-details.jpg",
+    "android": "screens/reply-details-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chat-settings",
+  "name": "Chat settings",
+  "group": "Chat",
+  "what": "The last reply's real speed, thinking effort, and the suggested next message. (Android shot.)",
+  "file": "screens/chat-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:54:00Z",
+    "file": "screens/chat-settings-android.jpg",
+    "android": "screens/chat-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "picture-reply",
+  "name": "A picture drawn on the AI chip",
+  "group": "Chat",
+  "what": "Drawn on a OnePlus Nord 5 in 57 seconds; the details say it ran on the NPU. Shot with a test copy that uses the released AI-chip library: the new library fails here until engine version .14. (Android shot.)",
+  "file": "screens/picture-reply-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:53:00Z",
+    "file": "screens/picture-reply-android.jpg",
+    "android": "screens/picture-reply-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice-reply",
+  "name": "A spoken reply and its words",
+  "group": "Voice",
+  "what": "Show transcript stays open once you open it.",
+  "file": "screens/voice-reply.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:52:00Z",
+    "file": "screens/voice-reply.jpg",
+    "android": "screens/voice-reply-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings",
+  "name": "Settings",
+  "group": "Settings",
+  "what": "The top of Settings.",
+  "file": "screens/settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:51:00Z",
+    "file": "screens/settings.jpg",
+    "android": "screens/settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings-feedback",
+  "name": "Settings: community and feedback",
+  "group": "Settings",
+  "what": "Send feedback offers Slack or email.",
+  "file": "screens/settings-feedback.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:50:00Z",
+    "file": "screens/settings-feedback.jpg",
+    "android": "screens/settings-feedback-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings-report",
+  "name": "Settings: report a problem",
+  "group": "Settings",
+  "what": "Report a problem shows the debug log before you send it.",
+  "file": "screens/settings-report.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:49:00Z",
+    "file": "screens/settings-report.jpg"
+   }
+  ]
+ },
+ {
+  "id": "features",
+  "name": "Features",
+  "group": "Settings",
+  "what": "Star what you use, switch off what you don't.",
+  "file": "screens/features.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:48:00Z",
+    "file": "screens/features.jpg"
+   }
+  ]
+ },
+ {
+  "id": "gateway",
+  "name": "Gateway",
+  "group": "Settings",
+  "what": "Share this phone's model with your computer. (Android shot.)",
+  "file": "screens/gateway-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:47:00Z",
+    "file": "screens/gateway-android.jpg",
+    "android": "screens/gateway-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fastest-settings",
+  "name": "Fastest settings and hardware",
+  "group": "Model settings",
+  "what": "Measure and apply tests this phone with your model. The hardware line says why the NPU is not offered.",
+  "file": "screens/fastest-settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:46:00Z",
+    "file": "screens/fastest-settings.jpg",
+    "android": "screens/fastest-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fastest-measured",
+  "name": "Fastest settings, measured",
+  "group": "Model settings",
+  "what": "After Measure and apply on a OnePlus Nord 5: what was picked for each job, and a line that says why the GPU was left out. (Android shot.)",
+  "file": "screens/fastest-measured-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:45:00Z",
+    "file": "screens/fastest-measured-android.jpg",
+    "android": "screens/fastest-measured-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "text-settings",
+  "name": "Text settings",
+  "group": "Model settings",
+  "what": "How replies sound and how long they run. (Android shot.)",
+  "file": "screens/text-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:44:00Z",
+    "file": "screens/text-settings-android.jpg",
+    "android": "screens/text-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "speculative",
+  "name": "Speculative decoding",
+  "group": "Model settings",
+  "what": "Same replies, sooner. Off by default.",
+  "file": "screens/speculative.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:43:00Z",
+    "file": "screens/speculative.jpg",
+    "android": "screens/speculative-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "image-settings",
+  "name": "Image settings",
+  "group": "Model settings",
+  "what": "Style, steps and size. (Android shot.)",
+  "file": "screens/image-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:42:00Z",
+    "file": "screens/image-settings-android.jpg",
+    "android": "screens/image-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "video-settings",
+  "name": "Video settings",
+  "group": "Model settings",
+  "what": "Style, frames and steps. (Android shot.)",
+  "file": "screens/video-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:41:00Z",
+    "file": "screens/video-settings-android.jpg",
+    "android": "screens/video-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice-settings",
+  "name": "Voice settings: listening",
+  "group": "Model settings",
+  "what": "Transcription model, language, and when your turn ends.",
+  "file": "screens/voice-settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:40:00Z",
+    "file": "screens/voice-settings.jpg",
+    "android": "screens/voice-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice-settings-replies",
+  "name": "Voice settings: replies",
+  "group": "Model settings",
+  "what": "How replies arrive, the voice, and its speed.",
+  "file": "screens/voice-settings-replies.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:39:00Z",
+    "file": "screens/voice-settings-replies.jpg",
+    "android": "screens/voice-settings-replies-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice-picker",
+  "name": "Voice model picker",
+  "group": "Model settings",
+  "what": "Voices on this phone and on your computers.",
+  "file": "screens/voice-picker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:38:00Z",
+    "file": "screens/voice-picker.jpg",
+    "android": "screens/voice-picker-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-text",
+  "name": "Models: text",
+  "group": "Models",
+  "what": "Three picks for this phone, then the rest. (Android shot.)",
+  "file": "screens/models-text-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:37:00Z",
+    "file": "screens/models-text-android.jpg",
+    "android": "screens/models-text-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-gemma",
+  "name": "Search for Gemma 4",
+  "group": "Models",
+  "what": "On Android our Gemma 4 LiteRT card comes first. iPhone does not run LiteRT, so it starts with Gemma 4 E2B.",
+  "file": "screens/models-gemma.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:36:00Z",
+    "file": "screens/models-gemma.jpg",
+    "android": "screens/models-gemma-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "model-page",
+  "name": "A model's page",
+  "group": "Models",
+  "what": "Sizes, with the recommended one marked.",
+  "file": "screens/model-page.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:35:00Z",
+    "file": "screens/model-page.jpg",
+    "android": "screens/model-page-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-documents",
+  "name": "Models: documents",
+  "group": "Models",
+  "what": "The models that search your files, with one for the AI chip. (Android shot.)",
+  "file": "screens/models-documents-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:34:00Z",
+    "file": "screens/models-documents-android.jpg",
+    "android": "screens/models-documents-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-image",
+  "name": "Models: image",
+  "group": "Models",
+  "what": "The picks for this phone's chip first, then how long each takes here.",
+  "file": "screens/models-image.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:33:00Z",
+    "file": "screens/models-image.jpg",
+    "android": "screens/models-image-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-voice",
+  "name": "Models: voice",
+  "group": "Models",
+  "what": "A link at the top goes to the voice settings.",
+  "file": "screens/models-voice.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:32:00Z",
+    "file": "screens/models-voice.jpg",
+    "android": "screens/models-voice-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-transcription",
+  "name": "Models: transcription",
+  "group": "Models",
+  "what": "The same link, beside the speech-to-text models.",
+  "file": "screens/models-transcription.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:31:00Z",
+    "file": "screens/models-transcription.jpg",
+    "android": "screens/models-transcription-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "tablet-home",
+  "name": "Tablet: Home",
+  "group": "Big screens",
+  "what": "Galaxy Tab, sideways: what you can do on the left, your places on the right. (Android shot.)",
+  "file": "screens/tablet-home-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:30:00Z",
+    "file": "screens/tablet-home-android.jpg",
+    "android": "screens/tablet-home-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "tablet-settings",
+  "name": "Tablet: Settings",
+  "group": "Big screens",
+  "what": "Two columns fill the window. (Android shot.)",
+  "file": "screens/tablet-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:29:00Z",
+    "file": "screens/tablet-settings-android.jpg",
+    "android": "screens/tablet-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "tablet-models",
+  "name": "Tablet: Models",
+  "group": "Big screens",
+  "what": "Three cards a row. (Android shot.)",
+  "file": "screens/tablet-models-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:28:00Z",
+    "file": "screens/tablet-models-android.jpg",
+    "android": "screens/tablet-models-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fold-home-tall",
+  "name": "Open fold, upright: Home",
+  "group": "Big screens",
+  "what": "Pixel Fold held upright. (Android shot.)",
+  "file": "screens/fold-home-tall-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:27:00Z",
+    "file": "screens/fold-home-tall-android.jpg",
+    "android": "screens/fold-home-tall-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fold-models",
+  "name": "Open fold, sideways: Models",
+  "group": "Big screens",
+  "what": "Pixel Fold turned sideways. (Android shot.)",
+  "file": "screens/fold-models-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:26:00Z",
+    "file": "screens/fold-models-android.jpg",
+    "android": "screens/fold-models-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fold9-home",
+  "name": "Pixel 9 Pro Fold: Home",
+  "group": "Big screens",
+  "what": "The nearly square inner screen. (Android shot.)",
+  "file": "screens/fold9-home-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:25:00Z",
+    "file": "screens/fold9-home-android.jpg",
+    "android": "screens/fold9-home-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "fold9-settings",
+  "name": "Pixel 9 Pro Fold: Settings",
+  "group": "Big screens",
+  "what": "Two columns on the inner screen. (Android shot.)",
+  "file": "screens/fold9-settings-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:24:00Z",
+    "file": "screens/fold9-settings-android.jpg",
+    "android": "screens/fold9-settings-android.jpg"
+   }
+  ]
+ },
+ {
+  "id": "model-page-sideways",
+  "name": "A model's page, phone sideways",
+  "group": "Big screens",
+  "what": "Pixel 9 turned sideways: the first size and its download button are in view. (Android shot.)",
+  "file": "screens/model-page-sideways-android.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Now",
+    "at": "2026-12-28T15:23:00Z",
+    "file": "screens/model-page-sideways-android.jpg",
+    "android": "screens/model-page-sideways-android.jpg"
+   }
+  ]
+ }
+]

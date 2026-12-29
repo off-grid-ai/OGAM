@@ -30,16 +30,22 @@ export function isIPv6(ip: string): boolean {
 }
 
 /**
- * Returns true if the device appears to be on a local WiFi network.
- * Returns false if on mobile data, no network, or an unexpected address.
+ * Returns true if the phone is on Wi-Fi. getIpAddress reads only the Wi-Fi interface, on both platforms, so any
+ * address given by a network counts: some Wi-Fi hands out 100.64/10, public or IPv6-only addresses. A
+ * self-assigned one (169.254, fe80) does not: the interface has it without joining a network.
  */
 export async function isOnLocalNetwork(): Promise<boolean> {
   try {
     const ip = await getIpAddress();
     if (!ip || ip === '0.0.0.0' || ip === '127.0.0.1') return false;
-    if (isIPv6(ip)) return false;
-    return isPrivateIPv4(ip);
+    if (isIPv6(ip)) return ip !== '::1' && ip !== '::' && !/^fe[89ab]/i.test(ip);
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && !ip.startsWith('169.254.');
   } catch {
     return false;
   }
+}
+
+/** Whether a server address is this phone itself (the engine this app runs), so nothing leaves the device. */
+export function isThisPhone(endpoint: string | undefined): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(endpoint ?? '');
 }

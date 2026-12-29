@@ -20,6 +20,7 @@
  *   await h.send('what is the capital of France', { text: 'Paris.' });  // types, presses send, awaits reply
  *   expect(h.view.queryByText(/Paris\./)).not.toBeNull();
  */
+import { openMediaSheet } from './mediaSheet';
 import {
   installNativeBoundary,
   requireRTL,
@@ -97,6 +98,8 @@ export interface ChatHarnessOptions {
   /** Device identity leaves (see InstallOpts): getHardware() and the SoC model. */
   deviceHardware?: string;
   socModel?: string;
+  /** (llama) The devices the engine lists on this phone; an Adreno GPU and the CPU when left out. */
+  engineDevices?: { deviceName: string; type: string; description?: string }[];
 }
 
 /**
@@ -223,6 +226,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     whisper: opts.whisper,
     download: opts.download,
   });
+  if (opts.engineDevices) boundary.llama!.module.getBackendDevicesInfo.mockResolvedValue(opts.engineDevices);
   // The storage read must fail before any store is required: a store reads its saved state as it is created.
   if (opts.failFirstReadOf) failFirstStorageRead(opts.failFirstReadOf);
 
@@ -482,12 +486,10 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
 
       const tools = renderAside(React.createElement(ToolsScreen, {}));
       const row = tools.getByTestId(`tool-picker-row-${toolId}`);
-      // The RN Switch toggles via onValueChange (not press) — locate it in the row and flip it.
-      rtl.fireEvent(
-        rtl.within(row).UNSAFE_getByType(Switch),
-        'valueChange',
-        value,
-      );
+      // The RN Switch toggles via onValueChange (not press) — locate it in the row and flip it, unless it
+      // already shows what the test wants: web search starts on, and one more flip turns it off.
+      const toolSwitch = rtl.within(row).UNSAFE_getByType(Switch);
+      if (toolSwitch.props.value !== value) rtl.fireEvent(toolSwitch, 'valueChange', value);
       tools.unmount();
     },
 
@@ -634,40 +636,16 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       });
     },
 
-    /**
-     * Press the stop control on the image progress card.
-     *
-     * That control has NO testID (ChatScreenComponents: a bare TouchableOpacity around an "x" icon), so it is
-     * reached structurally - the pressable ancestor of the card's "x". The count is asserted first, so if a
-     * second "x" control ever shares the screen this fails loudly instead of quietly pressing the wrong thing.
-     * A testID on that control would delete this helper.
-     */
+    /** Tap the header's media icon: what is being made, and what failed, is in the sheet it opens. */
+    async openMediaSheet() {
+      await openMediaSheet(this.view!, rtl);
+    },
+
+    /** Cancel the picture being made, from the media sheet. */
     async pressImageCardStop() {
-      type PressNode = {
-        type?: unknown;
-        props?: Record<string, unknown>;
-        parent?: PressNode | null;
-      };
+      await this.openMediaSheet();
       await rtl.act(async () => {
-        // Inside the chat screen only: the whole app (real navigation) has other "x" icons.
-        const chat = this.view!.queryAllByTestId('chat-screen')[0] ?? this.view!.root;
-        const xIcons = chat.findAll(
-          (n: PressNode) =>
-            n.type === 'Icon' && (n.props as { name?: string })?.name === 'x',
-        );
-        expect(xIcons).toHaveLength(1);
-        let node: PressNode | null = xIcons[0] as unknown as PressNode;
-        for (let depth = 0; node && depth < 12; depth++) {
-          const onPress = node.props?.onPress;
-          if (typeof onPress === 'function') {
-            (onPress as () => void)();
-            return;
-          }
-          node = node.parent ?? null;
-        }
-        throw new Error(
-          'the image progress card\'s "x" has no pressable ancestor - the stop control is dead',
-        );
+        rtl.fireEvent.press(this.view!.getByTestId('image-job-cancel'));
       });
     },
 

@@ -42,6 +42,8 @@ export interface ResidentSpec {
    *    so it never loads into swap.
    */
   dirtyMemory?: boolean;
+  /** Free memory to leave on top of `sizeMB`, for a model measured to need less than the usual headroom. */
+  reserveMB?: number;
   /**
    * The model runs fastest copied into dirty memory but loads mapped when a copy will not fit (an
    * Android chat model, whose weights llama.cpp repacks). Eviction makes room for the copy in real
@@ -49,6 +51,18 @@ export interface ResidentSpec {
    * other model is unloaded and it loads mapped. Only the shared fit rule's "Too big" refuses it.
    */
   prefersCopy?: boolean;
+  /**
+   * The model needs the app to itself: every other model it may unload is unloaded first, then it is
+   * admitted on the process's headroom read after that (runsAloneFits). A phone video clip is one: its
+   * peak is about 5 GB of the iPhone's 6 GB limit, so it never fits beside a chat model.
+   */
+  runsAlone?: boolean;
+  /**
+   * Unload every other model we may, even when the budget would hold them too. An Android video clip is one:
+   * it runs for 6 to 35 minutes, and a chat model kept beside it on a 12 GB OnePlus Nord 5 left 0.8 GB free
+   * and 5.8 GB in swap. The chat model loads again in seconds.
+   */
+  unloadsOthers?: boolean;
   /** A prefersCopy model that loads mapped from the start (it died loading as a copy before): it is
    *  still never refused on the budget, but no room is made for a copy. */
   startsMapped?: boolean;

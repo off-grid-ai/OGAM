@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class VideoGenerationModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context), LifecycleEventListener {
     companion object {
-        init { System.loadLibrary("offgrid_video") }
+        init { VideoLibrary.load() }
         // JNI owns one process-wide runtime, even when React recreates its bridge.
         private val busy = AtomicBoolean(false)
         @Volatile private var activeVideo: VideoGenerationModule? = null
@@ -56,7 +56,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
     override fun getName() = "VideoGenerationModule"
     // Start images run in sd.cpp; the in-process ESRGAN upscaler sharpens film shots.
     override fun getConstants(): Map<String, Any> = mapOf("supportsInitImage" to true, "supportsUpscale" to true)
-    private external fun nativeGenerate(weight: String, vae: String, encoder: String, prompt: String, negative: String, width: Int, height: Int, frames: Int, fps: Int, steps: Int, guidance: Double, seed: Double, llm: String, embeddings: String, audioVae: String, taesd: String, flowShift: Double, diagnosticBackend: String, initImage: ByteArray?)
+    private external fun nativeGenerate(weight: String, vae: String, encoder: String, prompt: String, negative: String, width: Int, height: Int, frames: Int, fps: Int, steps: Int, guidance: Double, seed: Double, llm: String, embeddings: String, audioVae: String, taesd: String, flowShift: Double, sampler: String, diagnosticBackend: String, initImage: ByteArray?, checkpointDir: String, resume: Boolean)
     private external fun nativeUpscalerOpen(modelPath: String, threads: Int): Long
     private external fun nativeUpscalerClose(handle: Long)
     private external fun nativeUpscale(handle: Long, rgb: ByteArray, width: Int, height: Int, factor: Int): ByteArray?
@@ -161,6 +161,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
         // Loading and VAE counters share this callback; preserve the sampling snapshot.
         if (total != videoSteps || step !in 0..videoSteps) return
         emit("generating", step, total)
+        VideoGenerationService.showStep(step, total)
     }
     fun decoding(completed: Int, total: Int) { emit("decoding", completed, total) }
     fun preview(rgb: ByteArray, width: Int, height: Int) {
@@ -228,13 +229,16 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
                         if (input.hasKey("embeddings")) input.getString("embeddings") ?: "" else "",
                         if (input.hasKey("audioVae")) input.getString("audioVae") ?: "" else "",
                         if (input.hasKey("taesd")) input.getString("taesd") ?: "" else "",
-                        input.getDouble("flowShift"), when {
+                        input.getDouble("flowShift"), if (input.hasKey("sampler")) input.getString("sampler") ?: "" else "", when {
                             BuildConfig.DEBUG && input.hasKey("diagnosticBackend") -> input.getString("diagnosticBackend") ?: "auto"
                             // Fastest settings' choice: "cpu" runs on the CPU, "gpu" skips the NPU.
                             input.hasKey("backend") -> input.getString("backend") ?: "auto"
                             else -> "auto"
                         },
-                        initImageRgb(if (input.hasKey("initImage")) input.getString("initImage") else null, input.getInt("width"), input.getInt("height")))
+                        initImageRgb(if (input.hasKey("initImage")) input.getString("initImage") else null, input.getInt("width"), input.getInt("height")),
+                        // The clip's last finished step, so a clip stopped part way goes on from it on Retry.
+                        File(context.cacheDir, "video-checkpoint").path,
+                        input.hasKey("resume") && input.getBoolean("resume"))
                     writer.finish { cancelled.get() }
                 }
                 check(destination.length() > 0) { "Video encoder produced no file." }
@@ -259,6 +263,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
     private external fun nativeLoadImage(path: String, weight: String, vae: String, llm: String, threads: Int, cpuOnly: Boolean, family: String, sampler: String, scheduler: String)
     private external fun nativeUnloadImage()
     private external fun nativeImagePath(): String
+    private external fun nativeImageDevice(): String
     private external fun nativeGenerateImage(prompt: String, negative: String, width: Int, height: Int, steps: Int, guidance: Double, seed: Double, previewInterval: Int): ByteArray
     private var imagePreviewFile: File? = null
     private var imageSteps = 0
@@ -329,6 +334,7 @@ class VideoGenerationModule(private val context: ReactApplicationContext) : Reac
                 check(!cancelled.get()) { "Image generation stopped." }
                 promise.resolve(Arguments.createMap().apply {
                     putString("imagePath", output.path); putInt("width", width); putInt("height", height); putDouble("seed", input.getDouble("seed")); putString("id", input.getString("id"))
+                    nativeImageDevice().ifEmpty { null }?.let { putString("device", it) }
                 })
             } catch (error: Throwable) { discard(output); promise.reject("IMAGE_FAILED", error.message, error) }
             finally { discard(imagePreviewFile); imagePreviewFile = null; VideoGenerationService.cancel = null; context.stopService(Intent(context, VideoGenerationService::class.java)); busy.set(false) }

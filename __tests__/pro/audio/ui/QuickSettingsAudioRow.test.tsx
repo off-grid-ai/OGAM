@@ -26,7 +26,7 @@ import { QuickSettingsAudioRow } from '@offgrid/pro/audio/ui/QuickSettingsAudioR
 import { useTTSStore } from '@offgrid/pro/audio/ttsStore';
 import { withNavigator } from '../../../harness/realNavigation';
 
-// popoverStyles shape core passes in (plain style objects; only presence matters).
+// sheetRowStyles shape core passes in (plain style objects; only presence matters).
 const styles = {
   row: { flexDirection: 'row' as const },
   rowLabel: { fontSize: 14 },

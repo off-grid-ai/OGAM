@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Platform, type AccessibilityActionEvent } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Slider from '@react-native-community/slider';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../theme';
 import { TYPOGRAPHY, SPACING, FONTS, RADIUS } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 
 interface SliderSettingProps {
   label: string;
@@ -31,6 +32,39 @@ interface SliderSettingProps {
   resetLabel?: string;
 }
 
+const READER_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }];
+
+/**
+ * The slider as a screen reader meets it: the setting's name, its value, and swipes that move it in
+ * about 20 stops, never less than one step. The native slider reports no drag for those moves, so
+ * they are committed here.
+ */
+const ReaderAdjustable: React.FC<React.PropsWithChildren<
+  Pick<SliderSettingProps, 'label' | 'value' | 'min' | 'max' | 'step' | 'testID'> & {
+    display: string;
+    onMove: (value: number) => void;
+  }
+>> = ({ label, value, min, max, step, testID, display, onMove, children }) => {
+  const stop = Math.max(step, Math.ceil((max - min) / 20 / step) * step);
+  const onAction = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+    if (actionName === 'increment') onMove(value + stop);
+    if (actionName === 'decrement') onMove(value - stop);
+  };
+  return (
+    <View
+      testID={testID ? `${testID}-adjust` : undefined}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: display }}
+      accessibilityActions={READER_ACTIONS}
+      onAccessibilityAction={onAction}
+    >
+      {children}
+    </View>
+  );
+};
+
 /**
  * A single numeric setting control: a draggable slider for quick changes, with
  * a live value you can tap to type an exact number (clamped to min/max) for
@@ -55,6 +89,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
   onReset,
   resetLabel = 'Use automatic value',
 }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
   const dp = decimals ?? (step < 1 ? 2 : 0);
 
@@ -124,6 +159,8 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
           <TouchableOpacity
             testID={testID ? `${testID}-value-button` : undefined}
             onPress={startEdit}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${display}`}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Text
@@ -150,38 +187,51 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
         <Text style={[styles.description, compact && styles.compactDescription, { color: warningColor ?? colors.error }]}>{warning}</Text>
       ) : null}
 
-      <Slider
-        testID={testID ? `${testID}-slider` : undefined}
-        style={[styles.slider, compact && styles.compactSlider]}
-        minimumValue={min}
-        maximumValue={max}
-        step={step}
+      <ReaderAdjustable
+        label={label}
         value={value}
-        onSlidingStart={() => {
-          dragging.current = true;
-        }}
-        onValueChange={(v) => {
-          // Native value updates can emit after typed input commits. Only a
-          // user drag may override the value supplied by the settings store.
-          if (dragging.current) setDragValue(v);
-        }}
-        onSlidingComplete={(v) => {
-          dragging.current = false;
-          setDragValue(null);
-          commitFromSlider(v);
-        }}
-        // A calm grey slider (desktop's): the value, not colour, says where it is; emerald is for the
-        // one main action and what is in use.
-        minimumTrackTintColor={colors.textSecondary}
-        maximumTrackTintColor={colors.surfaceLight}
-        // The platform's own knob (white, softly shadowed on iOS): calm, not a dark capsule.
-        thumbTintColor={Platform.OS === 'ios' ? undefined : colors.textSecondary}
-      />
+        min={min}
+        max={max}
+        step={step}
+        testID={testID}
+        display={display}
+        onMove={commitFromSlider}
+      >
+        <Slider
+          testID={testID ? `${testID}-slider` : undefined}
+          // Android would stop on this one too, with no name. The labelled control around it is the one to read.
+          importantForAccessibility="no"
+          style={[styles.slider, compact && styles.compactSlider]}
+          minimumValue={min}
+          maximumValue={max}
+          step={step}
+          value={value}
+          onSlidingStart={() => {
+            dragging.current = true;
+          }}
+          onValueChange={(v) => {
+            // Native value updates can emit after typed input commits. Only a
+            // user drag may override the value supplied by the settings store.
+            if (dragging.current) setDragValue(v);
+          }}
+          onSlidingComplete={(v) => {
+            dragging.current = false;
+            setDragValue(null);
+            commitFromSlider(v);
+          }}
+          // A calm grey slider (desktop's): the value, not colour, says where it is; emerald is for the
+          // one main action and what is in use.
+          minimumTrackTintColor={colors.textSecondary}
+          maximumTrackTintColor={colors.surfaceLight}
+          // The platform's own knob (white, softly shadowed on iOS): calm, not a dark capsule.
+          thumbTintColor={Platform.OS === 'ios' ? undefined : colors.textSecondary}
+        />
+      </ReaderAdjustable>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   group: {
     marginBottom: SPACING.lg,
   },

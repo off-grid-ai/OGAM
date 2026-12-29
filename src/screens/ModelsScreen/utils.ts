@@ -6,7 +6,7 @@ import { ImageModelDescriptor, ModelTypeFilter } from './types';
 import { imageBackendLabel } from '../../utils/imageBackend';
 import { looksLikeVisionModel } from '../../utils/visionModel';
 import { sizeToBytes } from '../../utils/fileSize';
-import { imageModelFitsPhone, imageModelNeedLabel } from '../../services/imageModelMemory';
+import { imageModelExceedsPhone, imageModelFitsPhone, imageModelNeedLabel, isImageModelWorthPicking } from '../../services/imageModelMemory';
 
 // Re-export the canonical byte formatter so existing importers keep working while
 // there is only ONE implementation (see src/utils/formatBytes.ts).
@@ -118,8 +118,9 @@ export function getImageModelCompatibility(
     imageRec.qnnVariant === '8gen2' ||
     (imageRec.qnnVariant === '8gen1' && model.variant !== '8gen2');
 
-  // The phone's memory is read with the recommendation; before that the total is only a guess.
-  const fitsMemory = !imageRec || imageModelFitsPhone(model);
+  // Only a model the phone can never hold is blocked. One that is short of free memory is not picked, and
+  // its download says so first. The phone's memory is read with the recommendation; before that it is a guess.
+  const fitsMemory = !imageRec || !imageModelExceedsPhone(model);
   const isCompatible = backendCompatible && variantCompatible && fitsMemory;
 
   let incompatibleReason: string | undefined;
@@ -139,6 +140,13 @@ export function getImageModelCompatibility(
   }
 
   return { isCompatible, incompatibleReason };
+}
+
+/** A model to pick for this phone: it runs here, and it fits the free memory the phone usually has. Where
+ *  sd.cpp draws only on the CPU, its models stay listed but are not picks. */
+export function isPickableImageModel(model: HFImageModel, imageRec: ImageModelRecommendation | null): boolean {
+  return getImageModelCompatibility(model, imageRec).isCompatible && imageModelFitsPhone(model) && isImageModelWorthPicking(model) &&
+    !(model.backend === 'sd' && imageRec?.sdCppOnCpu);
 }
 
 // -- HF model → descriptor conversion --

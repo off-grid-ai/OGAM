@@ -17,6 +17,8 @@ class CoreMLDiffusionModule: RCTEventEmitter {
   /// StableDiffusionPipelineProtocol, so we store whichever one was created.
   private var pipeline: StableDiffusionPipelineProtocol?
   private var loadedModelPath: String?
+  /// What Core ML was asked to draw on. It never says which chip it then used.
+  private var requestedDevice = "ane"
   private var generating = false
   private var cancelRequested = false
 
@@ -253,6 +255,7 @@ class CoreMLDiffusionModule: RCTEventEmitter {
         // NOT quietly enable the GPU (that was the bug), a preferGpu load uses CPU+GPU,
         // and everything else uses the Neural Engine.
         let primaryUnits: MLComputeUnits = cpuOnly ? .cpuOnly : (preferGpu ? .cpuAndGPU : .cpuAndNeuralEngine)
+        var requested = cpuOnly ? "cpu" : (preferGpu ? "metal" : "ane")
         let pipe: StableDiffusionPipelineProtocol
         do {
           pipe = try buildPipeline(primaryUnits)
@@ -264,10 +267,12 @@ class CoreMLDiffusionModule: RCTEventEmitter {
           guard preferGpu else { throw error }
           NSLog("[CoreMLDiffusion] GPU load failed (%@) — retrying on Neural Engine", error.localizedDescription)
           pipe = try buildPipeline(.cpuAndNeuralEngine)
+          requested = "ane"
         }
 
         self.pipeline = pipe
         self.loadedModelPath = modelPath
+        self.requestedDevice = requested
         resolve(true)
       } catch {
         // Log the real reason — the JS layer collapses this to a generic
@@ -432,7 +437,8 @@ class CoreMLDiffusionModule: RCTEventEmitter {
           "imagePath": imagePath.path,
           "width": cgImage.width,
           "height": cgImage.height,
-          "seed": seed
+          "seed": seed,
+          "requestedDevice": self.requestedDevice
         ] as [String: Any])
 
       } catch {

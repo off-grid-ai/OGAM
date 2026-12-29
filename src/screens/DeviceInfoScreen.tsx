@@ -12,6 +12,7 @@ import type { ThemeColors, ThemeShadows } from '../theme';
 import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { useAppStore } from '../stores';
 import { hardwareService } from '../services';
+import { iosLabelMinHeight } from '../components/settings/textGenAdvancedStyles';
 
 export const DeviceInfoScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -217,6 +218,8 @@ const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.text,
     width: 84,
+    // Taller than its line, or iOS can shrink it to 4 points (see textGenAdvancedStyles buttonText).
+    minHeight: iosLabelMinHeight(),
   },
   // Chosen is the grey fill; the name stays ink (hand test 60: an emerald "Flagship").
   tierNameActive: {

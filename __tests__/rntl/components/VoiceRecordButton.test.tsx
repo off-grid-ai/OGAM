@@ -29,7 +29,6 @@ describe('VoiceRecordButton', () => {
   const defaultProps = {
     isRecording: false,
     isAvailable: true,
-    partialResult: '',
     onStartRecording: jest.fn(),
     onStopRecording: jest.fn(),
     onCancelRecording: jest.fn(),
@@ -84,19 +83,6 @@ describe('VoiceRecordButton', () => {
 
       // Transcribing state renders a spinning indicator (no text in audio mode)
       expect(toJSON()).toBeTruthy();
-    });
-
-    it('shows partial result text when provided in chat mode (asSendButton)', () => {
-      const { getByText } = render(
-        <VoiceRecordButton
-          {...defaultProps}
-          asSendButton={true}
-          isRecording={true}
-          partialResult="Hello world"
-        />
-      );
-
-      expect(getByText('Hello world')).toBeTruthy();
     });
 
     it('shows error state via unavailable when error is provided and not available', () => {
@@ -355,19 +341,6 @@ describe('VoiceRecordButton', () => {
   // No Partial Result When Not Recording
   // ============================================================================
   describe('conditional rendering', () => {
-    it('does not show partial result when not recording', () => {
-      const { queryByText } = render(
-        <VoiceRecordButton
-          {...defaultProps}
-          isRecording={false}
-          partialResult="Some text"
-        />
-      );
-
-      // Partial result is only shown when isRecording is true
-      expect(queryByText('Some text')).toBeNull();
-    });
-
     it('does not show cancel hint when not recording', () => {
       const { toJSON } = render(
         <VoiceRecordButton {...defaultProps} isRecording={false} />
@@ -376,21 +349,6 @@ describe('VoiceRecordButton', () => {
       // Audio mode (default) uses tap-to-toggle, no slide-to-cancel
       const treeStr = JSON.stringify(toJSON());
       expect(treeStr).not.toContain('Slide to cancel');
-    });
-
-    it('does not show partial result when partialResult is empty', () => {
-      const { toJSON } = render(
-        <VoiceRecordButton
-          {...defaultProps}
-          isRecording={true}
-          partialResult=""
-        />
-      );
-
-      // partialResult is empty, so the partial result container should not render
-      const treeStr = JSON.stringify(toJSON());
-      // Audio mode uses tap-to-toggle with a stop icon
-      expect(treeStr).toContain('square');
     });
 
     it('shows recording UI elements but not transcribing when recording', () => {

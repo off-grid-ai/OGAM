@@ -280,6 +280,7 @@ describe('Gallery record repointed at its synced copy', () => {
 
     // The user pairs the Desktop from Settings > Sync.
     fireEvent.press(await waitFor(() => ui!.getByTestId('settings-tab')));
+    fireEvent.press(await waitFor(() => ui!.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('open-sync-settings')));
     const mobile = useSyncStore.getState().thisDevice;
     const discovery = getDiscoveryBoundaries().at(-1);
@@ -344,6 +345,7 @@ describe('Gallery record repointed at its synced copy', () => {
 
     // AFTER: back on Home, the user opens the Gallery again and the picture loads.
     fireEvent.press(ui.getByLabelText('Back'));
+    fireEvent.press(await waitFor(() => ui!.getByLabelText('Back')));
     fireEvent.press(await waitFor(() => ui!.getByTestId('home-tab')));
     fireEvent.press(await waitFor(() => ui!.getByText('Gallery')));
     await waitFor(async () => {

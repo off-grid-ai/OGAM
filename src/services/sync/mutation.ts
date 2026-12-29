@@ -149,7 +149,7 @@ const MODEL_SETTING_DESCRIPTORS: Readonly<
  * - `inferenceBackend` / `liteRTBackend`: NPU on a Snapdragon phone is meaningless on an iPhone,
  *   and pushing one device's accelerator to another selects a backend it cannot run.
  * - `imageThreads` / `imageUseOpenCL`: same reason, for the image engine.
- * - `speculativeDecoding`: whether MTP helps depends on the model FILE present on each device, and
+ * - `speculativeDecoding` / `speculativeMode`: whether drafting helps depends on the model FILE present on each device, and
  *   the engine gate already decides that per load.
  *
  * `threads` and `gpuLayers` are in the map above and arguably belong in this list too — a count

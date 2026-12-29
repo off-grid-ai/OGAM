@@ -8,12 +8,26 @@
 #include "BlankImage.hpp"
 #include "EngineErrorLog.hpp"
 #include "GpuBudgets.hpp"
+#include "ImageDecode.hpp"
+#include "StopCheck.hpp"
+#include "WanOpenCl.hpp"
 #include <atomic>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 #include <limits>
 #include <functional>
+#include <thread>
 #include <mutex>
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -59,6 +73,40 @@ inline std::string phoneGpuBudgets(const std::string &computeDevice) {
   }
   return gpuBudgets(devices, computeDevice, availableRamKb());
 }
+// While a Wan clip runs on OpenCL, an abort (ggml's CL_CHECK) writes the marker WanOpenCl.hpp reads, then
+// hands the signal on. Only an abort marks the phone: a clip the user or Android ends leaves no marker.
+inline char openClAbortMarker[512] = {};
+inline struct sigaction openClPreviousAbort {};
+inline void onOpenClAbort(int signal, siginfo_t *info, void *context) {
+  if (openClAbortMarker[0]) {
+    const int file = open(openClAbortMarker, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    if (file >= 0) close(file);
+  }
+  sigaction(SIGABRT, &openClPreviousAbort, nullptr);
+  if (openClPreviousAbort.sa_flags & SA_SIGINFO) {
+    if (openClPreviousAbort.sa_sigaction) openClPreviousAbort.sa_sigaction(signal, info, context);
+  } else if (openClPreviousAbort.sa_handler != SIG_IGN && openClPreviousAbort.sa_handler != SIG_DFL) {
+    openClPreviousAbort.sa_handler(signal);
+  }
+  raise(SIGABRT);
+}
+// Arms the handler for a marker path; an empty path disarms it.
+inline void markOpenClAbort(const std::string &path) {
+  static bool armed = false;
+  if (path.empty() || path.size() >= sizeof openClAbortMarker) {
+    openClAbortMarker[0] = 0;
+    if (armed) sigaction(SIGABRT, &openClPreviousAbort, nullptr);
+    armed = false;
+    return;
+  }
+  std::strcpy(openClAbortMarker, path.c_str());
+  if (armed) return;
+  struct sigaction handler {};
+  handler.sa_sigaction = onOpenClAbort;
+  handler.sa_flags = SA_SIGINFO;
+  sigemptyset(&handler.sa_mask);
+  armed = sigaction(SIGABRT, &handler, &openClPreviousAbort) == 0;
+}
 #endif
 struct VideoRequest {
   std::string weight, vae, encoder, prompt, negative;
@@ -69,12 +117,18 @@ struct VideoRequest {
   // The model's tiny decoder (taew2_1 / taew2_2), when it is on disk: frames in seconds, no tiling.
   std::string taesd;
   float flowShift = 0;
+  // The model's sampler from the catalog's cited defaults ("lcm" for Wan 2.2 Turbo); empty means euler.
+  std::string sampler;
   bool cpuOnly = false;
   bool skipNpu = false;
   int threads = 4;
   std::string imageFamily, imageSampler, imageScheduler;
   // Optional start image (Animate this photo, Continue): RGB, width x height x 3 of this request.
   std::vector<uint8_t> initImage;
+  // Where the clip's last finished denoise step is kept, and whether to go on from it. A new
+  // clip starts clean; a retry of an interrupted one samples on from its saved step.
+  std::string checkpointDir;
+  bool resume = false;
 };
 // One instance per process. Both host bridges use the same native lifecycle.
 class VideoRuntime {
@@ -89,6 +143,8 @@ class VideoRuntime {
   enum class ImagePlace { npu, gpu, cpu } imagePlace = ImagePlace::gpu;
   // Whether the last loadContext placed the model on the CPU (by request, by rule or as its fallback).
   bool lastLoadOnCpu = false;
+  // Whether it loaded with direct convolutions, and whether the picture model in memory did (ImageDecode.hpp).
+  bool lastLoadDirect = false, imageDirect = false;
   sample_method_t imageSampler = EULER_SAMPLE_METHOD;
   scheduler_t imageScheduler = SCHEDULER_COUNT;
   sd_ctx_t *loadContext(const VideoRequest &request, std::string &preferred, bool image = false) {
@@ -118,15 +174,23 @@ class VideoRuntime {
       const bool adrenoWan = wanVae && gpuDescription.find("Adreno") != std::string::npos;
       // The Hexagon backend returns a constant Wan DiT output: it ignores the
       // latent, timestep and prompt, so sampling leaves the start noise intact.
-      // Adreno Vulkan crashes in the same DiT graph. Wan diffusion runs on CPU.
-      const bool wanCpu = adrenoWan || (wanVae && !gpuDevice);
+      // Adreno Vulkan crashes in the same DiT graph, and Mali and PowerVR are slower than the CPU or crash.
+      const bool wanCpu = wanVae && !wanOnVulkan(gpuDescription);
       // Adreno Vulkan also crashes in the SD/SDXL UNet graph (SIGSEGV in ggml_vk_build_graph,
       // ggml-vulkan.cpp:12252; OnePlus SM8635, RealVisXL Lightning Q4, 2026-10-27), and a crash ends the
       // process before any fallback can run. SD images on Adreno run on the CPU, as Wan diffusion does.
       const bool imageCpu = image && gpuDescription.find("Adreno") != std::string::npos;
       // Qualcomm's OpenCL backend runs Wan on Adreno, where Vulkan crashes. The decoder stays on the CPU.
       // A load that fails falls back to the CPU below.
-      const bool wanOpenCl = adrenoWan && !request.cpuOnly && ggml_backend_dev_by_name("GPUOpenCL");
+      // A phone whose OpenCL clip once aborted draws on the CPU instead (WanOpenCl.hpp), and the log says why.
+      const std::string markerPath = wanOpenClMarker(request.checkpointDir);
+      const std::string openClBlock = adrenoWan && !image
+          ? wanOpenClBlockReason(!markerPath.empty() && std::filesystem::exists(markerPath)) : "";
+      if (!openClBlock.empty()) __android_log_print(ANDROID_LOG_WARN, "OffgridVideo", "Wan OpenCL off: %s", openClBlock.c_str());
+      const bool wanOpenCl = adrenoWan && openClBlock.empty() && !request.cpuOnly && ggml_backend_dev_by_name("GPUOpenCL");
+      // An abort while this clip runs on OpenCL leaves the marker, so the next clip does not try again.
+      if (wanOpenCl) markOpenClAbort(markerPath);
+      else markOpenClAbort("");
       // An SD/SDXL image UNet does not fit the HTP0 cap, so the scheduler splits it across HTP0 and
       // Vulkan0, and Hexagon cannot compute on a view Vulkan holds ("HTP0 cannot execute MUL: tensor
       // (view) uses Vulkan0 buffer"; OnePlus SM8635, RealVisXL Lightning Q4, 2026-10-27). No sd.cpp
@@ -179,14 +243,12 @@ class VideoRuntime {
 #endif
       config.n_threads = request.threads;
 #ifdef __ANDROID__
+      std::string openClTypeRules;  // the engine reads it while it loads
       if (wanOpenCl) {
         const bool encoderOnGpu = wanEncoderFitsGpu(request.weight, request.encoder);
         config.backend = encoderOnGpu ? "GPUOpenCL,vae=cpu" : "GPUOpenCL,te=cpu,vae=cpu";
-        // ggml's OpenCL Q4_K matmul is wrong on Adreno and faults the GPU on large matrices: test-backend-ops
-        // on a OnePlus Nord 5 (Adreno 735) failed MUL_MAT q4_K m=4096 k=1024 (err 338), then the process was
-        // killed, as the Q4_K Wan DiT was in the app (2026-10-30). Q4_0, Q8_0 and F16 pass, and Q4_0 has
-        // Qualcomm's Adreno kernels. What runs on the GPU is requantized to Q4_0 as it loads.
-        config.tensor_type_rules = encoderOnGpu ? "diffusion_model=q4_0,text_encoders=q4_0" : "diffusion_model=q4_0";
+        openClTypeRules = wanOpenClTypeRules(gpuDescription, vaeName == "wan2.2_vae.safetensors", encoderOnGpu);
+        config.tensor_type_rules = openClTypeRules.empty() ? nullptr : openClTypeRules.c_str();
       }
       if (request.cpuOnly || (wanCpu && !wanOpenCl) || imageCpu) {
 #else
@@ -195,9 +257,14 @@ class VideoRuntime {
         config.backend = "cpu"; config.params_backend = nullptr; config.auto_fit = true;
         lastLoadOnCpu = true;
 #ifdef __ANDROID__
+        if (wanCpu) config.n_threads = wanCpuThreads(static_cast<int>(std::thread::hardware_concurrency()));
         preferred.clear();
 #endif
       }
+#ifdef __ANDROID__
+      // Direct convolutions keep a picture decoded in one piece small (ImageDecode.hpp).
+      useDirectConvolutions(config, image, lastLoadOnCpu);
+#endif
       sd_ctx_t *loaded = nullptr;
       // Each attempt starts with an empty error log: a failed load names what its LAST attempt hit.
 #ifdef __ANDROID__
@@ -218,11 +285,13 @@ class VideoRuntime {
       if (!loaded && !cancelled.load()) {
         config.backend = "cpu";
         lastLoadOnCpu = true;
+        useDirectConvolutions(config, image, lastLoadOnCpu);
         engineErrors.clear(); loaded = new_sd_ctx(&config);
       }
 #else
       engineErrors.clear(); loaded = new_sd_ctx(&config);
 #endif
+      lastLoadDirect = config.vae_conv_direct;
       return loaded;
   }
 public:
@@ -264,6 +333,7 @@ public:
     imageContext = loaded; imagePath = path;
     imageLoad = request;
     imagePlace = !preferred.empty() ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+    imageDirect = lastLoadDirect;
     imageSampler = sampler;
     imageScheduler = scheduler == SCHEDULER_COUNT ? sd_get_default_scheduler(loaded, sampler) : scheduler;
   }
@@ -273,6 +343,21 @@ public:
     std::lock_guard<std::mutex> guard(contextMutex);
     if (imageContext) free_sd_ctx(imageContext);
     imageContext = nullptr; imagePath.clear();
+  }
+  // The chip the image model is on, after any fallback: read it once image() has returned.
+  std::string imageDevice() {
+    std::lock_guard<std::mutex> guard(contextMutex);
+    if (!imageContext) return "";
+    if (imagePlace == ImagePlace::npu) return "hexagon";
+    if (imagePlace == ImagePlace::cpu) return "cpu";
+#ifdef __ANDROID__
+    return "vulkan";
+#else
+    // The Apple build has no ggml headers; the engine lists its devices by the same names.
+    char devices[1024] = {};
+    sd_list_devices(devices, sizeof devices);
+    return std::string(devices).find("MTL0") != std::string::npos ? "metal" : "cpu";
+#endif
   }
   std::string loadedImagePath() {
     std::lock_guard<std::mutex> guard(contextMutex);
@@ -323,6 +408,9 @@ public:
       params.sample_params.sample_method = imageSampler;
       params.sample_params.scheduler = imageScheduler;
       params.vae_tiling_params.enabled = true;
+#ifdef __ANDROID__
+      params.vae_tiling_params.enabled = !decodePictureWhole(imageDirect, request.width, request.height, availableRamKb());
+#endif
       bool made = generate_image(imageContext, &params, &result) && produced();
       // A graph that fails on an accelerated backend gets one more try one step down (NPU -> GPU,
       // GPU -> CPU), as loading falls back: the person gets an image, not an error.
@@ -338,6 +426,7 @@ public:
           imageContext = reloaded;
           imageLoad = retry;
           imagePlace = lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+          imageDirect = lastLoadDirect;
           made = generate_image(imageContext, &params, &result) && produced();
         }
       }
@@ -360,11 +449,17 @@ public:
       const std::function<void(int, int)> &progress;
       const std::function<void(const sd_image_t &)> &frame;
     } observer{decodeProgress, preview};
+    StopCheck stopCheck{cancelled};
     auto cleanup = [&] {
       free_sd_video_generation_result(result);
       result = nullptr;
       sd_set_video_decode_callback(nullptr, nullptr, nullptr);
       sd_set_progress_callback(nullptr, nullptr);
+      sd_set_backend_eval_callback(nullptr, nullptr);
+      sd_set_video_checkpoint_dir(nullptr);
+#ifdef __ANDROID__
+      markOpenClAbort("");
+#endif
       std::lock_guard<std::mutex> guard(contextMutex);
       if (context) free_sd_ctx(context);
       context = nullptr;
@@ -388,6 +483,15 @@ public:
         try { static_cast<DecodeObserver *>(data)->frame(*image); }
         catch (...) { /* The optional preview must not fail generation. */ }
       }, &observer);
+#ifdef __ANDROID__
+      // Not on the NPU, which runs its own plan of the whole graph. An iPhone's step takes about 14 s.
+      // Keep this with android-opencl-low-priority.patch (c5948535a): it hands the GPU 32 operations at a time.
+      // Low priority without it drew 35% slower on an S25 Ultra (320 and 327 s, against 236 to 244 s; 28 Dec 2026).
+      if (preferred.empty())
+        sd_set_backend_eval_callback([](struct ggml_tensor *, bool ask, void *data) {
+          return (*static_cast<StopCheck *>(data))(ask);
+        }, &stopCheck);
+#endif
       sd_vid_gen_params_t params;
       sd_vid_gen_params_init(&params);
       params.prompt = request.prompt.c_str(); params.negative_prompt = request.negative.c_str();
@@ -396,11 +500,17 @@ public:
       params.sample_params.sample_steps = request.steps;
       params.sample_params.guidance.txt_cfg = request.guidance;
       params.sample_params.flow_shift = request.flowShift > 0 ? request.flowShift : std::numeric_limits<float>::infinity();
-      params.sample_params.sample_method = EULER_SAMPLE_METHOD;
-      params.sample_params.scheduler = sd_get_default_scheduler(loaded, EULER_SAMPLE_METHOD);
-      // The tiny decoder needs no tiling: it decodes the whole clip in one small graph.
+      sample_method_t method = request.sampler.empty() ? EULER_SAMPLE_METHOD : str_to_sample_method(request.sampler.c_str());
+      if (method == SAMPLE_METHOD_COUNT) method = EULER_SAMPLE_METHOD;
+      params.sample_params.sample_method = method;
+      params.sample_params.scheduler = sd_get_default_scheduler(loaded, method);
+      // The tiny decoder needs no spatial tiles, but in one graph it holds about 660 MB per latent frame
+      // at 832x480: +3.2 GB for 17 frames on an iPhone 17 Pro Max, and 49 frames were ended by iOS at
+      // decode (27 Dec 2026). Temporal tiles of 4 latent frames (its default, overlap 1) hold decode flat:
+      // 49 frames peaked at 4.79 GB for the whole clip, decode ~3.8 GB. 2-frame tiles flickered more.
       const bool tiny = !request.taesd.empty();
       params.vae_tiling_params.enabled = !tiny;
+      if (tiny) params.vae_tiling_params.temporal_tiling = true;
       if (request.initImage.size() == static_cast<size_t>(request.width) * request.height * 3)
         params.init_image = {static_cast<uint32_t>(request.width), static_cast<uint32_t>(request.height), 3,
                              const_cast<uint8_t *>(request.initImage.data())};
@@ -414,7 +524,9 @@ public:
         params.vae_tiling_params.tile_size_h = 128;
         params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
       }
-      conditioning(preferred.empty() ? "cpu" : "npu");
+      // Where the clip is drawn, not where its prompt is read: Wan on Adreno draws on the GPU with its
+      // text encoder on the CPU, and was reported as "cpu".
+      conditioning(lastLoadOnCpu ? "cpu" : preferred.empty() ? "gpu" : "npu");
 #else
       // Wan's stateful decoder retains causal feature caches between temporal
       // chunks. Bound the graph without dropping frames or changing resolution.
@@ -425,10 +537,30 @@ public:
       }
       conditioning("");
 #endif
+      if (!request.checkpointDir.empty()) {
+        // The engine matches a checkpoint to its prompt, size, seed and steps, not to the model: a saved
+        // step made by another or an updated model is dropped, so the clip starts from the first step.
+        std::error_code ignored;
+        const std::string stampPath = request.checkpointDir + "/model";
+        std::ostringstream stamp;
+        for (const std::string *file : {&request.weight, &request.encoder})
+          stamp << *file << ' ' << std::filesystem::file_size(*file, ignored) << '\n';
+        std::ostringstream saved;
+        saved << std::ifstream(stampPath).rdbuf();
+        if (!request.resume || saved.str() != stamp.str()) std::filesystem::remove_all(request.checkpointDir, ignored);
+        std::filesystem::create_directories(request.checkpointDir, ignored);
+        std::ofstream(stampPath) << stamp.str();
+        sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
+      }
       if (!generate_video(loaded, &params, &result) || !result || !result->frames || result->frame_count == 0)
         throw std::runtime_error(cancelled.load() ? "Video generation stopped." : "The video engine produced no frames.");
       if (cancelled.load()) throw std::runtime_error("Video generation stopped.");
       encode(result->frames, result->frame_count, result->fps > 0 ? result->fps : request.fps);
+      // The clip is saved: nothing is left to resume.
+      if (!request.checkpointDir.empty()) {
+        std::error_code ignored;
+        std::filesystem::remove_all(request.checkpointDir, ignored);
+      }
     } catch (...) { cleanup(); throw; }
     cleanup();
   }

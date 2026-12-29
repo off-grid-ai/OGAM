@@ -34,6 +34,8 @@ export interface BundledModelPort {
   getPacks(names: readonly string[]): Promise<Record<string, PackState>>;
   fetch(names: readonly string[]): Promise<Record<string, PackState>>;
   removePack(name: string): Promise<boolean>;
+  /** On a connection that costs nothing by the byte (Wi-Fi), so 1.5 GB may be fetched without asking. */
+  onFreeNetwork(): Promise<boolean>;
   onPack(listener: (state: PackState) => void): () => void;
 }
 
@@ -52,6 +54,7 @@ const noPacks: BundledModelPort = {
   getPacks: async names => absent(names),
   fetch: async names => absent(names),
   removePack: async () => false,
+  onFreeNetwork: async () => false,
   onPack: () => () => {},
 };
 
@@ -59,6 +62,7 @@ function nativePort(canMoveFiles: boolean, native: {
   getPacks(names: string[]): Promise<Record<string, PackState>>;
   fetch(names: string[]): Promise<Record<string, PackState>>;
   removePack(name: string): Promise<boolean>;
+  onFreeNetwork?(): Promise<boolean>;
 }): BundledModelPort {
   const emitter = new NativeEventEmitter(native as never);
   return {
@@ -67,6 +71,8 @@ function nativePort(canMoveFiles: boolean, native: {
     getPacks: names => native.getPacks([...names]),
     fetch: names => native.fetch([...names]),
     removePack: name => native.removePack(name),
+    // iOS has no answer yet: a stopped pack there waits for Retry.
+    onFreeNetwork: async () => (await native.onFreeNetwork?.()) ?? false,
     onPack: listener => {
       const sub = emitter.addListener(EVENT, listener);
       return () => sub.remove();

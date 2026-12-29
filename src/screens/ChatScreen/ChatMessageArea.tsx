@@ -1,5 +1,5 @@
 import { useTextModelReadiness } from '../../hooks/useTextModelReadiness';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   FlatList,
@@ -16,7 +16,6 @@ import {
   ChatInput,
   ThinkingIndicator,
   ModelFailureCard,
-  ImageGenAdviceCard,
   MtpAdviceCard,
   RequiredThinkingAdviceCard,
   VisionRepairAdviceCard,
@@ -25,9 +24,10 @@ import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { generationService } from '../../services';
 import type { QueueActions } from '../../components/ChatInput/Toolbar';
 import { RestyleSheet } from '../../components/MediaStyles/RestyleSheet';
-import { EmptyChat, ImageProgressIndicator, starterMode } from './ChatScreenComponents';
+import { EmptyChat, starterMode } from './ChatScreenComponents';
 import { retryArrivingChatModel } from '../../services/arrivingChatModel';
-import type { ImageModeState } from '../../types';
+import type { ImageModeState, Message } from '../../types';
+import { chatRowKey } from './types';
 import { getPlaceholderText, useChatScreen } from './useChatScreen';
 import { createStyles } from './styles';
 import { useTheme } from '../../theme';
@@ -38,7 +38,7 @@ import { enableAssistantTools, useAssistantToolAvailability, useExtensionToolCou
 import { offeredTools } from '../../services/tools';
 import { useOpenProTools } from '../../hooks/useOpenProTools';
 import { useIsProActive } from '../../hooks/useIsProActive';
-import { getSlot, useSlot, SLOTS } from '../../bootstrap/slotRegistry';
+import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
@@ -235,6 +235,12 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     };
   }, [chat.activeConversationId]);
   const interfaceMode = useUiModeStore(s => s.interfaceMode);
+  // Voice mode draws a live reply and a finished one as different players, so each keeps its own row.
+  const rowKey = useCallback(
+    (item: Message, index: number) =>
+      interfaceMode === 'audio' ? item.id : chatRowKey(chat.displayMessages, item, index),
+    [chat.displayMessages, interfaceMode],
+  );
   const tabNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   // The chat cannot answer: no model, or the computer it ran on is asleep. Said above the field.
   const textReadiness = useTextModelReadiness();
@@ -320,8 +326,6 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   // inset value keeps this correct on both iOS and Android without any
   // Platform.OS layout branching.
   const insets = useSafeAreaInsets();
-  // Video is Pro: its live status fills this slot; free builds render nothing here.
-  const VideoStatus = useSlot(SLOTS.videoStatus);
   const keyboardVisible = useKeyboardVisible();
   const footerPaddingBottom = computeFooterPaddingBottom(
     keyboardVisible,
@@ -370,7 +374,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               activeModelName={chat.activeModelName}
               activeProject={chat.activeProject}
               setShowProjectSelector={chat.setShowProjectSelector}
-              isRemote={chat.activeModelInfo?.isRemote}
+              isRemote={chat.activeModelInfo?.leavesPhone}
               arriving={chat.arrivingTextModel}
               onRetryArriving={queueActions.onRetryModel}
               mode={starterMode(composerMode)}
@@ -399,14 +403,9 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           // content-size pin below brings it to the end instead.
           onScrollToIndexFailed={ignoreScrollToIndexFailure}
           renderItem={renderItem}
-          keyExtractor={item => item.id}
+          keyExtractor={rowKey}
           extraData={interfaceMode}
-          ListFooterComponent={
-            <>
-              {VideoStatus ? <VideoStatus conversationId={chat.activeConversationId} /> : null}
-              <SetupAskCards />
-            </>
-          }
+          ListFooterComponent={SetupAskCards}
           contentContainerStyle={styles.messageList}
           onScroll={handleScroll}
           onContentSizeChange={(_w, h) => {
@@ -484,16 +483,6 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           </AnimatedPressable>
         </Animated.View>
       )}
-      {chat.isGeneratingImage && (
-        <ImageProgressIndicator
-          styles={styles}
-          colors={colors}
-          imagePreviewPath={chat.imagePreviewPath}
-          imageGenerationStatus={chat.imageGenerationStatus}
-          imageGenerationProgress={chat.imageGenerationProgress}
-          onStop={chat.handleStop}
-        />
-      )}
       <ModelStatusBar
         // While generating for this chat the loading state is shown inside the
         // reply bubble ("Loading <model>…"), so don't also show it in this bar.
@@ -515,12 +504,9 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           the composer. A flat bar carries a top border edge-to-edge, so putting one above a
           rounded card draws a hard rule across the card's top corners and the card reads as
           clipped. Cards on top, bars at the bottom, and each group keeps its own order. */}
-      {/* Single dismissible surface for every model failure (text/image/tts/stt/
-          embedding). Reads modelFailureStore itself — no props. */}
+      {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
+          the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
-      {/* GPU-path (no-NPU) image tips — shown in chat (not buried in settings) so a user
-          hitting slow/garbled generations sees the fix. Self-hides at good settings. */}
-      <ImageGenAdviceCard />
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard
@@ -558,10 +544,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
         styles={styles}
         colors={colors}
       />
-      <View
-        onLayout={e => setInputHeight(e.nativeEvent.layout.height)}
-        style={{ backgroundColor: colors.background }}
-      >
+      <View onLayout={e => setInputHeight(e.nativeEvent.layout.height)}>
         <RestyleSheet
           onSend={(prompt, kind) => chat.handleSend(prompt, undefined, kind === 'video' ? 'video' : 'force')}
         />

@@ -8,6 +8,7 @@ import { WHISPER_MODELS, findTranscriptionModel } from './whisperModels';
 import { withRemoteCatalog } from '../stores/modelCatalogStore';
 import type { MobileWhisperCatalogModel } from '@offgrid/models';
 import { failureDetails } from '../utils/downloadErrors';
+import type { BackgroundDownloadInfo } from '../types';
 
 /** One file of a transcription model download: Whisper has one, Qwen3-ASR two. */
 interface ModelDownloadFile {
@@ -80,6 +81,7 @@ interface MissingModelDownloadInput {
   files: ModelDownloadFile[];
   owner: ActiveDownloadOwner;
   onProgress?: (progress: number) => void;
+  underWay: BackgroundDownloadInfo[];
 }
 
 /** Owns Whisper download queue identity and native-download cleanup. */
@@ -98,9 +100,11 @@ export class WhisperModelDownloads {
     await RNFS.unlink(path);
   }
 
+  /** `underWay`: this model's native downloads from before a restart. Those are followed, not started again. */
   async downloadModel(
     modelId: string,
     onProgress?: (progress: number) => void,
+    underWay: BackgroundDownloadInfo[] = [],
   ): Promise<string> {
     const model = findTranscriptionModel(withRemoteCatalog('transcription', WHISPER_MODELS), modelId);
     if (!model) throw new Error(`Unknown model: ${modelId}`);
@@ -130,6 +134,7 @@ export class WhisperModelDownloads {
         files: downloadFilesFor(model, fileName, destPath),
         owner,
         onProgress,
+        underWay,
       });
     } catch (error) {
       // A failure (not a cancel) keeps its row as failed, so the Download Manager offers Retry, the same
@@ -151,6 +156,7 @@ export class WhisperModelDownloads {
     files,
     owner,
     onProgress,
+    underWay,
   }: MissingModelDownloadInput): Promise<string> {
     const modelId = model.id;
 
@@ -187,7 +193,7 @@ export class WhisperModelDownloads {
         continue;
       }
       if (doneBytes > 0) useDownloadStore.getState().setCompanionBytes(modelKey, doneBytes);
-      await this.downloadFile(file, { model, owner, doneBytes, totalBytes, onProgress });
+      await this.downloadFile(file, { model, owner, doneBytes, totalBytes, onProgress, running: underWay.find(row => row.fileName === file.fileName) });
       doneBytes += file.totalBytes;
     }
 
@@ -203,9 +209,10 @@ export class WhisperModelDownloads {
       doneBytes: number;
       totalBytes: number;
       onProgress?: (progress: number) => void;
+      running?: BackgroundDownloadInfo;
     },
   ): Promise<void> {
-    const { model, owner, doneBytes, totalBytes, onProgress } = job;
+    const { model, owner, doneBytes, totalBytes, onProgress, running } = job;
     const modelId = model.id;
     const { modelKey } = owner;
     const { destPath } = file;
@@ -214,8 +221,19 @@ export class WhisperModelDownloads {
       cancelled.cancelled = true;
       throw cancelled;
     }
-    const { downloadIdPromise, promise } =
-      backgroundDownloadService.downloadFileTo({
+    const reportProgress = onProgress
+      ? (bytesDownloaded: number, total: number) => {
+          // This file at the size the downloader reports, the files after it at their catalog size.
+          const overall = total > 0 ? totalBytes - file.totalBytes + total : 0;
+          onProgress(overall > 0 ? (doneBytes + bytesDownloaded) / overall : 0);
+        }
+      : undefined;
+    const { downloadIdPromise, promise } = running
+      ? {
+          downloadIdPromise: Promise.resolve(running.downloadId),
+          promise: backgroundDownloadService.followDownload(running.downloadId, destPath, reportProgress),
+        }
+      : backgroundDownloadService.downloadFileTo({
         params: {
           url: file.url,
           fileName: file.fileName,
@@ -228,13 +246,7 @@ export class WhisperModelDownloads {
           ...(file.exactSize ? {} : { metadataJson: JSON.stringify({ skipSizeValidation: true }) }),
         },
         destPath,
-        onProgress: onProgress
-          ? (bytesDownloaded, total) => {
-              // This file at the size the downloader reports, the files after it at their catalog size.
-              const overall = total > 0 ? totalBytes - file.totalBytes + total : 0;
-              onProgress(overall > 0 ? (doneBytes + bytesDownloaded) / overall : 0);
-            }
-          : undefined,
+        onProgress: reportProgress,
         silent: true,
       });
     downloadIdPromise.then(
@@ -249,7 +261,7 @@ export class WhisperModelDownloads {
 
     try {
       const downloadId = await downloadIdPromise;
-      if (!owner.cancelRequested) {
+      if (!owner.cancelRequested && !running) {
         useDownloadStore.getState().retryEntry(modelKey, downloadId);
       }
       await promise;

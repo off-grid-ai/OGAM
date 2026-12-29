@@ -1,4 +1,5 @@
 /** Release-candidate journeys on the production navigation stack. Only device boundaries are faked. */
+import { openMediaSheet } from '../harness/mediaSheet';
 import { pressImageAction } from '../harness/galleryRoutes';
 import { GB, installNativeBoundary, requireRTL } from '../harness/nativeBoundary';
 import { createDownloadedModel } from '../utils/factories';
@@ -389,6 +390,7 @@ it.each([
     await selectRemoteImage(app);
     app.rtl.fireEvent.press(app.view.getByText('Trip photos'));
     await draw(app);
+    await openMediaSheet(app.view, app.rtl);
     expect(await app.view.findByText(/Not enough memory for this image/)).toBeTruthy();
     expect(app.view.queryByText(/OFFGRID_IMAGE_MEMORY_LIMIT/)).toBeNull();
     app.rtl.fireEvent.press(app.view.getByText('Run anyway'));
@@ -414,6 +416,7 @@ it.each(['Home', 'ProjectDetail'] as const)(
       }
       rtl.fireEvent.press(await view.findByText('Trip photos'));
       await draw(app);
+      await openMediaSheet(view, rtl);
       expect(await view.findByText('Generating Image')).toBeTruthy();
       rtl.fireEvent.press(view.getByLabelText('Back'));
       if (surface === 'Home') rtl.fireEvent.press(await view.findByTestId('delete-conversation-button'));
@@ -482,6 +485,7 @@ it('M28: the Assistant control exposes its off and on states after pairing a Des
     device.port = peer.transport.boundPort;
     await rtl.act(async () => { await syncService.start(); });
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-connections'));
     rtl.fireEvent.press(await view.findByTestId('open-sync-settings'));
     const code = await pairingCodeOnScreen(view);
     const { useSyncStore } = require('../../pro/sync/syncStore');
@@ -497,6 +501,7 @@ it('M28: the Assistant control exposes its off and on states after pairing a Des
       });
     });
     rtl.fireEvent.press(view.getByLabelText('Back'));
+    rtl.fireEvent.press(await view.findByLabelText('Back'));
     rtl.fireEvent.press(view.getByTestId('home-tab'));
     await selectTextAndOpenChat(app);
     expect(view.getByRole('button', { name: 'Assistant', selected: false })).toBeTruthy();

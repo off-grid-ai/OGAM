@@ -1,7 +1,7 @@
 import { embeddingModelChanger } from '../../documents/embeddingModel';
 import { activeEmbeddingModel } from '../../documents/store';
 import { embeddingService } from '../../rag/embedding';
-import { RECOMMENDED_EMBEDDING_MODELS } from '../../huggingFaceModelBrowser';
+import { searchModelsForPhone } from '../../documents/searchModels';
 import { uniformDownloadId } from '../uniformId';
 import type { DownloadProvider, ModelDownload } from '../types';
 
@@ -12,14 +12,14 @@ import type { DownloadProvider, ModelDownload } from '../types';
  */
 const bare = (id: string) => id.replace(/^embedding:/, '');
 
-function known(): Array<{ id: string; name: string; size: number }> {
+async function known(): Promise<Array<{ id: string; name: string; size: number }>> {
   let active: { id: string; name: string; size: number } | null = null;
   try {
     active = activeEmbeddingModel();
   } catch {
     active = null;
   }
-  const list = [...RECOMMENDED_EMBEDDING_MODELS];
+  const list = [...await searchModelsForPhone()];
   return active && !list.some(model => model.id === active!.id) ? [...list, active] : list;
 }
 
@@ -28,7 +28,8 @@ export const embeddingProvider: DownloadProvider = {
   async list() {
     const change = embeddingModelChanger.getChange();
     const rows: ModelDownload[] = [];
-    const installing = change.candidateId ? known().find(model => model.id === change.candidateId) : undefined;
+    const models = await known();
+    const installing = change.candidateId ? models.find(model => model.id === change.candidateId) : undefined;
     const base = (model: { id: string; name: string; size: number }) => ({
       id: uniformDownloadId('embedding', model.id),
       modelType: 'embedding' as const,
@@ -46,7 +47,7 @@ export const embeddingProvider: DownloadProvider = {
         capabilities: { cancel: true, retry: true, remove: false, resumable: false, determinateProgress: true },
       });
     }
-    for (const model of known()) {
+    for (const model of models) {
       if (installing?.id === model.id && change.busy) continue;
       if (!(await embeddingService.hasModelFile(model))) continue;
       rows.push({

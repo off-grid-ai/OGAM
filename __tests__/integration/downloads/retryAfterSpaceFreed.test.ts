@@ -124,7 +124,6 @@ async function imagePhone(platform: 'ios' | 'android') {
       activeImageModelId: state.activeImageModelId,
       setActiveImageModelId: state.setActiveImageModelId,
       setAlertState: () => undefined,
-      triedImageGen: true,
     };
   };
   return {

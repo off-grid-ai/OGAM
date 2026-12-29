@@ -1,3 +1,4 @@
+import type { EngineDevice } from '@offgrid/models';
 import type {
   RecordProvenance,
   SyncedAssistantTimelineEntry,
@@ -261,6 +262,8 @@ export interface GenerationMeta {
   gpu?: boolean;
   /** GPU backend name (e.g., 'Metal', 'CPU') */
   gpuBackend?: string;
+  /** OGAI-E: where this reply ran against the shared router plan, with any fallback named. Local only. */
+  engine?: import('@offgrid/models').EngineRanOn;
   /** Number of GPU layers offloaded */
   gpuLayers?: number;
   /** Model name used for generation */
@@ -497,6 +500,10 @@ export interface GeneratedImage {
   height: number;
   steps: number;
   seed: number;
+  /** The chip the engine says drew it, when it says so. */
+  device?: EngineDevice;
+  /** The chip Core ML was asked for: it does not say which one it used. */
+  requestedDevice?: EngineDevice;
   modelId: string;
   createdAt: string;
   conversationId?: string;

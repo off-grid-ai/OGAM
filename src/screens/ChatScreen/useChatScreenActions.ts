@@ -4,13 +4,13 @@ import { shareMarkedImage } from '../../services/shareCard';
 import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
 import { useAppStore, useChatStore } from '../../stores';
 import {
-  DebugInfo,
   DownloadedModel,
   MediaAttachment,
   Project,
 } from '../../types';
 import type { ActiveTextModelResult } from '../../hooks/useActiveTextModel';
 import { saveImageToGallery } from './useSaveImage';
+import type { SentPrompt } from './useDebugInfo';
 import { computePendingSettings } from './pendingSettings';
 import { reloadTextModel } from './reloadTextModel';
 import {
@@ -59,7 +59,7 @@ interface ChatScreenActionsArgs {
     attachments?: MediaAttachment[];
   } | null>;
   startGenerationRef: MutableRefObject<StartGeneration | null>;
-  setDebugInfo: SetState<DebugInfo | null>;
+  setDebugInfo: SetState<SentPrompt | null>;
   setAlertState: SetState<AlertState>;
   activeConversationId: string | null;
   activeConversation: ChatStoreState['conversations'][number] | undefined;

@@ -36,3 +36,19 @@ it('a real allocation failure reads as out of memory', async () => {
   expect(card.title).toMatch(/Not enough memory/);
   expect(card.memoryPressure).toBe(true);
 });
+
+it.each([
+  ["llama_model_load: error loading model: tensor 'blk.0' data is not within the file bounds, model is corrupted or incomplete", 'model_file_damaged'],
+  ["gguf_init_from_file: invalid magic characters: '<htm', expected 'GGUF'", 'model_file_damaged'],
+  ["llama_model_load: error loading model: unknown model architecture: 'newkind'", 'model_unsupported'],
+  ["llama_model_load: error loading model: missing tensor 'blk.0.attn_q.weight'", 'model_unsupported'],
+  ['llama_init_from_model: failed to initialize the context: backend', 'engine_start_failed'],
+  ['alloc_tensor_range: failed to allocate CPU buffer of size 4294967296', 'out_of_memory'],
+  ['Failed to load model', 'model_load_unexplained'],
+])('the numbers say which cause it was, as a fixed code: %s', async (message, code) => {
+  d = await launchGeneration({ load: false });
+  d.boundary.llama!.scriptInitFailure(true, message);
+  const error = await d.activeModelService.loadTextModel(d.modelId).then(() => null, (e: unknown) => e);
+  const { errorCode } = require('../../../src/services/analytics/values');
+  expect(errorCode(error)).toBe(code);
+});

@@ -102,6 +102,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
     borderRadius: RADIUS.md,
     gap: SPACING.sm,
+    // Never wider than what holds it: a long label (German, a foldable's column) wraps instead.
+    maxWidth: '100%' as const,
   },
   // The screen's main action: lifted on the surface layer with the brand's soft emerald halo
   // (brand/DESIGN_PHILOSOPHY.md: "Primary actions carry a soft emerald halo"), not a flat bright outline.
@@ -166,6 +168,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   text: {
     ...TYPOGRAPHY.body,
     fontWeight: '400' as const,
+    flexShrink: 1,
+    textAlign: 'center' as const,
   },
   text_primary: {
     color: colors.primary,

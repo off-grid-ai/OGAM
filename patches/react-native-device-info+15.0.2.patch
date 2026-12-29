@@ -62493,3 +62493,45 @@ diff --git a/node_modules/react-native-device-info/android/build/tmp/compileRele
 new file mode 100644
 index 0000000..8f9f66c
 Binary files /dev/null and b/node_modules/react-native-device-info/android/build/tmp/compileReleaseJavaWithJavac/previous-compilation-data.bin differ
+diff --git a/node_modules/react-native-device-info/ios/RNDeviceInfo/RNDeviceInfo.m b/node_modules/react-native-device-info/ios/RNDeviceInfo/RNDeviceInfo.m
+index 948c561..e04e87e 100644
+--- a/node_modules/react-native-device-info/ios/RNDeviceInfo/RNDeviceInfo.m
++++ b/node_modules/react-native-device-info/ios/RNDeviceInfo/RNDeviceInfo.m
+@@ -693,8 +693,11 @@ - (NSString *) getIpAddress {
+     if (success == 0) {
+         // Loop through linked list of interfaces
+         temp_addr = interfaces;
+-        while(temp_addr != NULL) {
+-            sa_family_t addr_family = temp_addr->ifa_addr->sa_family;
++        // Off Grid: an interface lists its IPv4 address between its IPv6 ones, and the last one read used to win,
++        // so a phone on Wi-Fi with IPv6 looked as if it had no local address. IPv4 wins; IPv6 only without it.
++        BOOL foundIPv4 = NO;
++        while(temp_addr != NULL && !foundIPv4) {
++            sa_family_t addr_family = temp_addr->ifa_addr != NULL ? temp_addr->ifa_addr->sa_family : AF_UNSPEC;
+             // Check for IPv4 or IPv6-only interfaces
+             if(addr_family == AF_INET || addr_family == AF_INET6) {
+                 NSString* ifname = [NSString stringWithUTF8String:temp_addr->ifa_name];
+@@ -705,15 +708,20 @@ - (NSString *) getIpAddress {
+                         // Check if interface is en1 which is the wifi connection on the Apple TV
+                         [ifname isEqualToString:@"en1"]
+                     ) {
+-                        const struct sockaddr_in *addr = (const struct sockaddr_in*)temp_addr->ifa_addr;
++                        const void *addr = addr_family == AF_INET
++                            ? (const void *)&((const struct sockaddr_in *)temp_addr->ifa_addr)->sin_addr
++                            : (const void *)&((const struct sockaddr_in6 *)temp_addr->ifa_addr)->sin6_addr;
+                         socklen_t addr_len = addr_family == AF_INET ? INET_ADDRSTRLEN : INET6_ADDRSTRLEN;
+                         char addr_buffer[addr_len];
+                         // We use inet_ntop because it also supports getting an address from
+                         // interfaces that are IPv6-only
+-                        const char *netname = inet_ntop(addr_family, &addr->sin_addr, addr_buffer, addr_len);
++                        const char *netname = inet_ntop(addr_family, addr, addr_buffer, addr_len);
+ 
+                          // Get NSString from C String
+-                        address = [NSString stringWithUTF8String:netname];
++                        if (netname != NULL) {
++                            address = [NSString stringWithUTF8String:netname];
++                            foundIPv4 = addr_family == AF_INET;
++                        }
+                     }
+             }
+             temp_addr = temp_addr->ifa_next;

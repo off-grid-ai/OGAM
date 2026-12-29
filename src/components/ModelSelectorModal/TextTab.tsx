@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
 import { DownloadedModel, RemoteModel } from '../../types';
+import { msg, t } from '@offgrid/i18n';
 import { hardwareService } from '../../services';
+import { useAutoSpeedTest } from '../../services/autoSpeedTest';
+import { deviceWord, settingDevice } from '../../services/ogaiEngine';
 import { textOverheadMultiplier } from '../../services/activeModelService/types';
 import { estimateTextModelMemoryMB } from '../../services/activeModelService/memory';
 import { useAppStore } from '../../stores';
@@ -20,6 +23,7 @@ import { textRowState } from './rowState';
 import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 export interface TextTabProps {
   downloadedModels: DownloadedModel[];
   remoteModels: Array<{
@@ -58,6 +62,7 @@ export const TextTab: React.FC<TextTabProps> = ({
   onAddServer,
   onBrowseModels,
 }) => {
+  const localStyles = useLocalStyles();
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
   // RAM label uses the SAME backend-aware overhead owner (textOverheadMultiplier) that
@@ -78,6 +83,14 @@ export const TextTab: React.FC<TextTabProps> = ({
     return () => { current = false; };
   }, [downloadedModels, inferenceBackend]);
   const speedBadges = useDownloadedSpeedBadges(downloadedModels);
+  const testingId = useAutoSpeedTest(s => s.modelId);
+  const measuredChips = useAppStore(s => s.measuredChips);
+  /** What the phone's own speed test is doing with this model, or what it found. */
+  const speedNote = (modelId: string): string | undefined => {
+    if (modelId === testingId) return msg('Finding the fastest way to run this on your phone');
+    const fastest = measuredChips[modelId]?.fastest;
+    return fastest ? t('Fastest: {0}', deviceWord(settingDevice(fastest, false))) : undefined;
+  };
   const textResident = useResidentRows(true).text;
   // "Loaded" drives the Currently-Loaded + Unload section (only meaningful once a model
   // is actually in memory). "Active" also counts the selected-but-not-yet-loaded model
@@ -247,6 +260,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                 facts={[`${estimatedRamMB[model.id] != null
                   ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
                   : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
+                note={speedNote(model.id)}
                 isActive={row.isActive}
                 trailing={trailing}
                 disabled={row.disabled}
@@ -286,7 +300,7 @@ export const TextTab: React.FC<TextTabProps> = ({
   );
 };
 
-const localStyles = StyleSheet.create({
+const useLocalStyles = textSizedStyles({
   emptyActions: {
     flexDirection: 'row',
     gap: SPACING.md,

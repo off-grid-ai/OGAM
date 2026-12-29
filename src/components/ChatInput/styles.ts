@@ -4,12 +4,10 @@ import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { Platform } from 'react-native';
 
 // 44 pt: the frame is what a screen reader and a thumb measure, not hitSlop (hand test 37).
-export const PILL_ICON_SIZE = 44;
-export const ANIM_DURATION_IN = 180;
-export const ANIM_DURATION_OUT = 200;
+const PILL_ICON_SIZE = 44;
 
 export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
-  // The bar holds one box, edge to edge: anything queued or attached above it keeps the side inset.
+  // The bar holds one box in line with the messages; anything queued above it keeps the same side inset.
   // Transparent: the living field shows around the floating composer.
   container: {
     backgroundColor: 'transparent',
@@ -46,7 +44,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   documentPreview: {
     width: '100%' as const,
     height: '100%' as const,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceLight,
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
     padding: SPACING.xs,
@@ -146,85 +144,77 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textSecondary,
     marginBottom: SPACING.xs,
   },
-  // The send button sits 12 in from the right edge; the styles above scroll to the edge.
-  mainRow: {
+  // Text on its own full-width row, the controls under it (Mac, 2026-12-28: one row left the words no room).
+  textRow: {
     flexDirection: 'row' as const,
-    alignItems: 'flex-end' as const,
-    gap: SPACING.sm,
-    paddingRight: SPACING.md,
+    paddingHorizontal: SPACING.sm,
   },
-  // Send / mic / stop: centred on one line of the pill (the 44 god button, 6 padding and a 1 border each
-  // side = 58), so they sit level with the icons; a longer message grows the pill up and they stay at its foot.
-  actionSlot: {
-    height: 58,
-    justifyContent: 'center' as const,
+  /** The empty field while live words show in its place: mounted, out of the layout, unseen. */
+  textRowBehind: {
+    position: 'absolute' as const,
+    left: SPACING.sm,
+    right: SPACING.sm,
+    opacity: 0,
   },
-  // Pill container
-  pill: {
-    flex: 1,
+  /** The text row's size and inset; past three lines the oldest words slide out at the top. */
+  liveWordsRow: {
+    minHeight: 44,
+    maxHeight: 88,
+    justifyContent: 'flex-end' as const,
+    overflow: 'hidden' as const,
+    // Android's text field insets its text by 4 more, and centres it.
+    paddingHorizontal: Platform.OS === 'android' ? SPACING.md : SPACING.sm,
+    paddingTop: Platform.OS === 'android' ? SPACING.xs : SPACING.sm,
+    paddingBottom: Platform.OS === 'android' ? SPACING.md : SPACING.sm,
+  },
+  liveWords: {
+    ...TYPOGRAPHY.h2,
+    color: colors.text,
+    includeFontPadding: false,
+  },
+  /** Words still a guess: lighter, until their slice settles. */
+  liveWordsGuess: {
+    color: colors.textMuted,
+  },
+  controlsRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    backgroundColor: colors.surface,
-    borderRadius: RADIUS.xxl,
-    paddingLeft: SPACING.lg,
-    paddingRight: SPACING.xs,
-    paddingVertical: SPACING.sm,
-    minHeight: 56,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    ...shadows.small,
+    justifyContent: 'space-between' as const,
+    minHeight: PILL_ICON_SIZE,
   },
-  pillFocused: {
-    borderColor: `${colors.primary}80`,
-    ...shadows.glow,
-  },
-  // One box, edge to edge, in every mode: image or video mode adds the styles at its top, and nothing else moves.
-  // Only the top corners are rounded; the input inside draws no edge of its own (the theme shadow is a boxShadow,
-  // so it is cleared as one). Its bottom padding (with the home-indicator inset) is set where it is drawn.
-  // Full width, edge to edge (Mac, 2026-11-07: the floating box read small and cramped). A straight top
-  // edge with a hairline, like a system bar: rounded top corners left notches of the field showing
-  // beside the screen's own curved corners. Image or video mode adds its style row inside.
+  // One rounded surface at the message list's side margin, in every mode. Focus changes nothing: the
+  // keyboard coming up says it already (Mac, 2026-11-07: a line lit up along the top while typing).
   composer: {
     backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.xxl,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderLight,
-    marginHorizontal: 0,
-    paddingHorizontal: SPACING.sm,
+    marginHorizontal: SPACING.xl,
+    padding: SPACING.sm,
     overflow: 'hidden' as const,
-    paddingTop: SPACING.xs,
-    paddingBottom: SPACING.sm,
     ...shadows.small,
   },
-  // Focus draws light to the field: the edge turns emerald with a soft emerald ring (desktop's composer).
-  // Focus changes nothing: the keyboard coming up says it already (Mac, 2026-11-07: a line lit up
-  // along the top while typing).
-  composerFocused: {},
-  pillInComposer: { backgroundColor: 'transparent', borderRadius: 0, boxShadow: [] },
   pillInput: {
     ...TYPOGRAPHY.h2,
     flex: 1,
     color: colors.text,
     // What you type is reading text: Geist, not the Mono kept for labels and numbers.
-    minHeight: 36,
+    minHeight: 44,
     maxHeight: 150,
-    // One line sits on the row's centre, level with the god icon; more lines grow the field down.
     textAlignVertical: 'center' as const,
     // Android adds space above the font's ascent, which pushed the text above the icons' centre.
     includeFontPadding: false,
     paddingTop: Platform.OS === 'ios' ? SPACING.md : SPACING.sm,
     paddingBottom: Platform.OS === 'ios' ? SPACING.md : SPACING.sm,
-    paddingRight: SPACING.xs,
   },
   assistantButton: {
-    width: 36,
-    height: 44,
-    marginLeft: -SPACING.sm,
-    marginRight: SPACING.xs,
+    width: PILL_ICON_SIZE,
+    height: PILL_ICON_SIZE,
     paddingHorizontal: 0,
     paddingVertical: 0,
   },
   assistantGateContent: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.md,
     paddingBottom: SPACING.xl,
     gap: SPACING.lg,
@@ -233,8 +223,8 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.body,
     color: colors.textSecondary,
   },
-  // Push-to-talk hint that replaces the text field while holding to record: a recording dot on the
-  // left, "‹ Slide to cancel" centred (the mic sits to the right, outside the pill).
+  // Push-to-talk hint that replaces the icons while holding to record: a recording dot on the
+  // left, "‹ Slide to cancel" centred (the mic sits to its right).
   recordingRow: {
     flex: 1,
     flexDirection: 'row' as const,
@@ -260,7 +250,6 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textMuted,
     fontFamily: FONTS.mono,
   },
-  // Icons row inside pill (right side)
   pillIcons: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -368,10 +357,11 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   },
   // Voice cycle button — shows icon + voice name
   audioVoiceButton: {
+    flexShrink: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.xs,
-    paddingHorizontal: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
     height: 32,
     borderRadius: RADIUS.xl,
   },
@@ -379,6 +369,7 @@ export const createStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     backgroundColor: colors.surface,
   },
   audioVoiceLabel: {
+    flexShrink: 1,
     ...TYPOGRAPHY.meta,
     color: colors.textSecondary,
   },

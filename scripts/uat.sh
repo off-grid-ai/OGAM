@@ -223,7 +223,11 @@ trap 'cleanup' EXIT
 # ── generate release notes from commits (claude -p, else grouped fallback) ──
 LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
 RANGE=${LAST_TAG:+${LAST_TAG}..HEAD}
-COMMITS=$(git log ${RANGE:-HEAD~30..HEAD} --pretty=format:"%s (%h)" --no-merges 2>/dev/null || git log --pretty=format:"%s (%h)" --no-merges -30)
+# Testers read these notes, so a commit that touches only tests, CI, docs or the release scripts is left out.
+WHAT_TESTERS_SEE=(. ':(exclude)__tests__' ':(exclude).github' ':(exclude).husky' ':(exclude).artifacts' ':(exclude)docs' ':(exclude)release-notes'
+  ':(exclude,glob)*.md' ':(exclude,glob)scripts/*' ':(exclude)scripts/lib' ':(exclude)jest.*' ':(exclude)knip.json'
+  ':(exclude,glob)**/src/test/**' ':(exclude,glob)**/src/androidTest/**' ':(exclude,glob)ios/*Tests/**' ':(exclude,glob)**/[Tt]ests/**')
+COMMITS=$(git log ${RANGE:-HEAD~30..HEAD} --pretty=format:"%s (%h)" --no-merges -- "${WHAT_TESTERS_SEE[@]}" 2>/dev/null || git log --pretty=format:"%s (%h)" --no-merges -30 -- "${WHAT_TESTERS_SEE[@]}")
 # Notes live OUTSIDE the repo so they never dirty the tree (a failed run must not block the
 # next). The Android changelog (written under fastlane/metadata by the beta lane) IS in-repo;
 # the trap below removes it on any exit so leftovers can't fail the clean-tree pre-check.
@@ -233,7 +237,7 @@ ANDROID_CHANGELOG="$ROOT_DIR/fastlane/metadata/android/en-US/changelogs/${BUILD_
 gen_notes_with_claude() {
   command -v claude >/dev/null || return 1
   printf '%s\n' "$COMMITS" | claude -p \
-"Turn these git commits into concise user-facing beta release notes for testers of Off Grid AI (a private on-device AI app). Group under short markdown headings (Features / Fixes / Improvements). One bullet per user-visible change, plain language, focus on the outcome. Follow the brand voice: no em dashes, no exclamation marks, no words like revolutionary/seamlessly/robust. Output ONLY the markdown, no preamble." \
+"Turn these git commits into concise user-facing beta release notes for testers of Off Grid AI (a private on-device AI app). Group under short markdown headings (Features / Fixes / Improvements). One bullet per user-visible change, plain language, focus on the outcome. Say what the tester gets, in words anyone understands. Leave out tests, CI, build scripts, refactors and how the code works. Join commits about one thing into one bullet, 25 bullets at most. Follow the brand voice: no em dashes, no exclamation marks, no words like revolutionary/seamlessly/robust. Output ONLY the markdown, no preamble." \
     2>/dev/null
 }
 

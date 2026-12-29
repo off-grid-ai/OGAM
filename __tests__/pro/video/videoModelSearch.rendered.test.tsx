@@ -56,8 +56,8 @@ function serveHuggingFace(search: { results?: Array<{ id: string; downloads: num
   }) as typeof globalThis.fetch;
 }
 
-async function videoTab(): Promise<AnalyticsApp> {
-  app = await launchApp({ release: false, download: true });
+async function videoTab(phone: { socModel?: string } = {}): Promise<AnalyticsApp> {
+  app = await launchApp({ release: false, download: true, ...phone });
   await passOnboarding(app, false);
   await require('../../harness/proHarness').installPro();
   const { view, rtl } = app;
@@ -95,4 +95,18 @@ it('a model shows its versions, standard first; a version downloads and can be c
   rtl.fireEvent.press(view.getAllByLabelText('Back').pop()!);
   await rtl.waitFor(() => expect(view.queryByText('Available versions')).toBeNull());
   expect(view.getByText(REPO_NAME)).toBeTruthy();
+}, 60_000);
+
+it('on a phone where the 20-step models are too slow, their cards say so before the download, and Turbo\'s does not', async () => {
+  const { view, rtl } = await videoTab({ socModel: 'SM8650-AB' });
+  const slow = /Too slow for this phone: a clip takes an hour or more, or does not finish\. Wan 2\.2 Turbo takes 10 to 35 minutes\./;
+  const wan = rtl.within(await view.findByTestId('video-model-card-off-grid-ai/Wan2.1-T2V-1.3B-GGUF-Q4'));
+  expect(wan.getByText(slow)).toBeTruthy();
+  // The choice stays: the slow model can still be downloaded.
+  expect(wan.getByLabelText('Download Wan 2.1 (1.3B), Light')).toBeTruthy();
+  const turbo = rtl.within(view.getByTestId('video-model-card-hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF'));
+  expect(turbo.queryByText(slow)).toBeNull();
+  // The one this phone makes in minutes is the first card, not third under two slow ones.
+  const cards = view.getAllByTestId(/^video-model-card-[^/]+\/[^/]+$/).map(card => card.props.testID);
+  expect(cards[0]).toBe('video-model-card-hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF');
 }, 60_000);

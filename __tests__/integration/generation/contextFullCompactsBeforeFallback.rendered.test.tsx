@@ -48,14 +48,28 @@ describe('context full in a tool-enabled chat', () => {
       .toHaveTextContent('I was working through the first attempt.');
   });
 
+  it('keeps a reply that filled the window when there is nothing older to shorten, and says it was cut off', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
+    h.render();
+    h.boundary.llama!.scriptCompletions([
+      { text: 'First, the long list the person is reading', completionMeta: { context_full: true, stopped_eos: false } },
+      { text: 'A second answer nobody asked for' },
+    ]);
+    await h.tapSend('Write a very long list');
+
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/Reply cut off/)).not.toBeNull());
+    expect(h.view!.getByText('First, the long list the person is reading')).toBeTruthy();
+    expect(h.view!.queryByText('Context window full')).toBeNull();
+    expect(h.view!.queryByText('A second answer nobody asked for')).toBeNull();
+    expect(h.view!.queryByTestId('stop-button')).toBeNull();
+  });
+
   it('shows a context limit after the retry also fills, and ends the busy state', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', backupModel: true });
     h.enableToolViaUI('calculator');
     h.render();
-    h.boundary.llama!.scriptCompletions([
-      { completionMeta: { context_full: true } },
-      { completionMeta: { context_full: true } },
-    ]);
+    // Each of the two tries asks with the tools, then without them.
+    h.boundary.llama!.scriptCompletions(Array.from({ length: 4 }, () => ({ completionMeta: { context_full: true } })));
     await h.tapSend('Hi');
 
     await h.rtl.waitFor(() => {

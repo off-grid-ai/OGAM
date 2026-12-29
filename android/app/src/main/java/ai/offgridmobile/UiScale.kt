@@ -1,45 +1,51 @@
 package ai.offgridmobile
 
 import android.content.Context
-import android.content.res.Configuration
+import android.content.res.Resources
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.view.Display
-import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Makes a dp true to its own definition: 1/160 inch.
+ * Draws text at the size the phone asks for, and never smaller.
  *
- * Android only treats density as nominal. A phone set to a lower resolution, or sitting between
- * density buckets, ends up with dp larger or smaller than 1/160 inch, so every card, gap and
- * icon comes out the wrong physical size. We measure the panel's real pixels per inch at the
- * resolution in use and hand the app that as its density. Nothing is chosen by hand: a phone
- * whose density is already honest is left as it is.
+ * Android's Display size and Font size are the person's own choice, so both reach the text as they
+ * are. Android only treats density as nominal, though: on a panel finer than its default density says,
+ * text comes out smaller than its size, so there it is scaled up by the difference. It is never scaled
+ * down. That made text tiny on phones whose density is above the panel's real one, and comparing with
+ * the density in use, not the default, cancelled the person's Display size.
+ *
+ * Density itself must stay the system's. React Native lays out and draws with the system density
+ * whatever a context says, but reads the JS window size from the application context: overriding
+ * density there made `Dimensions.get('window')` 450 wide on a screen laid out 360 wide, and
+ * everything placed from it (the chat quick settings menu, dropdowns, grids) landed off.
  */
 object UiScale {
-  fun wrap(base: Context): Context {
+  /** Applied to the application's resources, where React Native reads its text scale. Safe to repeat. */
+  @Suppress("DEPRECATION")
+  fun applyTo(resources: Resources, context: Context, defaultDpi: Int = DisplayMetrics.DENSITY_DEVICE_STABLE) {
+    val dm = resources.displayMetrics
+    val fontScale = resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
+    dm.scaledDensity = dm.density * fontScale * finerThanNominal(context, defaultDpi)
+  }
+
+  /**
+   * How much finer the panel is than the phone's default density, both at the panel's full resolution;
+   * 1 when it is coarser or cannot be read.
+   */
+  private fun finerThanNominal(context: Context, defaultDpi: Int): Float {
     return try {
-      val res = base.resources
-      val dm = res.displayMetrics
-      val display = (base.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
-        .getDisplay(Display.DEFAULT_DISPLAY) ?: return base
-      val mode = display.mode
-      val physicalShort = min(mode.physicalWidth, mode.physicalHeight).toFloat()
-      // The whole display at the resolution in use: a split-screen window must not change the density.
-      val real = DisplayMetrics()
+      val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+        .getDisplay(Display.DEFAULT_DISPLAY) ?: return 1f
+      val panel = DisplayMetrics()
       @Suppress("DEPRECATION")
-      display.getRealMetrics(real)
-      val shownShort = min(real.widthPixels, real.heightPixels).toFloat()
-      if (physicalShort <= 0f || shownShort <= 0f || dm.xdpi <= 0f || dm.ydpi <= 0f) return base
-      val realPpi = ((dm.xdpi + dm.ydpi) / 2f * (shownShort / physicalShort)).roundToInt()
-      if (realPpi == dm.densityDpi) return base
-      // Only density: a full copy would pin font scale and locale so later system changes never arrive.
-      val config = Configuration()
-      config.densityDpi = realPpi
-      base.createConfigurationContext(config)
+      display.getRealMetrics(panel)
+      if (panel.xdpi <= 0f || panel.ydpi <= 0f || defaultDpi <= 0) return 1f
+      max(1f, ((panel.xdpi + panel.ydpi) / 2f).roundToInt() / defaultDpi.toFloat())
     } catch (_: Throwable) {
-      base
+      1f
     }
   }
 }

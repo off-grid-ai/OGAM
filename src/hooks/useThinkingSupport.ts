@@ -17,7 +17,7 @@ const OLLAMA_PORT = ':11434';
  * - OpenRouter: a token cap -> budget; Ollama: low / medium / high -> effort
  * - other servers: a switch (chat_template_kwargs.enable_thinking)
  */
-export function useThinkingSupport(): { support: ThinkingSupport; modelName: string } {
+export function useThinkingSupport(): { support: ThinkingSupport; modelName: string; keepsAnswerRoom: boolean } {
   const active = useActiveTextModel();
   const servers = useRemoteServerStore(s => s.servers);
   const isLoadingModel = useAppStore(s => s.isLoadingModel);
@@ -45,5 +45,7 @@ export function useThinkingSupport(): { support: ThinkingSupport; modelName: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active.model, active.isRemote, servers, isLoadingModel, loadedTextModelId]);
 
-  return { support, modelName: active.modelName || 'This model' };
+  // This phone's own engine ends thinking before the reply runs out; a server decides that for itself.
+  const keepsAnswerRoom = !active.isRemote && support.kind === 'budget';
+  return { support, modelName: active.modelName || 'This model', keepsAnswerRoom };
 }

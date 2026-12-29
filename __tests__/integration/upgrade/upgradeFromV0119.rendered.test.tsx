@@ -481,11 +481,14 @@ describe('an install upgraded from v0.0.119', () => {
 
     // ── Settings → Analytics: both switches off. v0.0.119 never asked, so nothing is shared.
     fireEvent.press(await waitFor(() => view.getByTestId('settings-tab'), WAIT));
+    fireEvent.press(view.getByTestId('settings-open-analytics'));
     await view.findByTestId('settings-analytics', {}, WAIT);
     expect(view.getByLabelText('Anonymous stats').props.value).toBe(false);
     expect(view.getByLabelText('Crash reports').props.value).toBe(false);
+    back();
 
     // ── Settings → Model Settings → Image tab: the custom Image Steps value is kept.
+    fireEvent.press(view.getByTestId('settings-open-models'));
     fireEvent.press(view.getByTestId('open-model-settings'));
     const imageTab = await view.findByTestId('model-settings-tab-image', {}, WAIT);
     expect(view.queryByTestId('image-steps-value')).toBeNull();
@@ -495,7 +498,10 @@ describe('an install upgraded from v0.0.119', () => {
     noCrash();
     back();
 
-    // ── Settings → Storage opens.
+    // ── Settings → Privacy & storage → Storage opens.
+    await view.findByTestId('open-model-settings', {}, WAIT);
+    back();
+    fireEvent.press(await waitFor(() => view.getByTestId('settings-open-privacy'), WAIT));
     fireEvent.press(await waitFor(() => view.getByText('Storage'), WAIT));
     await view.findByText('Space on this phone', {}, WAIT);
     noCrash();
@@ -505,6 +511,7 @@ describe('an install upgraded from v0.0.119', () => {
     while (header && !header.findAll(node => typeof node.props.onPress === 'function').length) header = header.parent;
     fireEvent.press(header!.findAll(node => typeof node.props.onPress === 'function')[0]!);
     await waitFor(() => expect(view.queryByText('Space on this phone')).toBeNull(), WAIT);
+    back();
 
     // ── Home → Models: the speech-to-text model v0.0.119 downloaded is the one chosen.
     fireEvent.press(await waitFor(() => view.getByTestId('home-tab'), WAIT));

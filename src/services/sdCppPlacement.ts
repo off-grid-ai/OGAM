@@ -19,8 +19,11 @@ export function sdCppRunsOnCpu(platform: string, socVendor: string | undefined):
   return platform === 'android' && socVendor === 'qualcomm';
 }
 
-/** Minutes for one image on the CPU, scaled from the measurement by pack size and step count. */
-export function sdCppCpuMinutesPerImage(packBytes: number, steps: number): number {
-  const seconds = CPU_LOAD_SECONDS + CPU_DECODE_SECONDS + steps * CPU_SECONDS_PER_STEP_PER_PACK_GB * (packBytes / GB);
-  return Math.max(1, Math.round(seconds / 60));
+/**
+ * Minutes for one image on the CPU, scaled from the measurement by pack size, step count and guidance. The measured
+ * run was guided, which runs the model twice a step; a model drawn without guidance (1 or less) runs it once.
+ */
+export function sdCppCpuMinutesPerImage(packBytes: number, steps: number, guidance: number): number {
+  const perStep = CPU_SECONDS_PER_STEP_PER_PACK_GB * (packBytes / GB) * (guidance > 1 ? 1 : 0.5);
+  return Math.max(1, Math.round((CPU_LOAD_SECONDS + CPU_DECODE_SECONDS + steps * perStep) / 60));
 }

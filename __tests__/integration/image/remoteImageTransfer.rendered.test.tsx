@@ -103,6 +103,7 @@ describe('remote image transfer', () => {
     await chooseRemoteImageModel(h);
     await h.tapSend('draw a lighthouse at dusk');
 
+    await h.openMediaSheet();
     const retry = await h.rtl.waitFor(() => h.view!.getByTestId('model-failure-retry-image'));
     expect(h.view!.queryByTestId('generated-image')).toBeNull();
     expect(h.boundary.fs!.listFiles(imagesDir())).toEqual([]);
@@ -111,7 +112,7 @@ describe('remote image transfer', () => {
     await h.rtl.act(async () => { h.rtl.fireEvent.press(retry); });
 
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('generated-image')).not.toBeNull(); });
-    expect(h.view!.queryByTestId('model-failure-image')).toBeNull();
+    expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull();
     expect(h.boundary.fs!.listFiles(imagesDir())).toHaveLength(1);
     expect(server.requests).toBe(2);
   });

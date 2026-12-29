@@ -57,6 +57,7 @@ export async function openProjectPage(options: ProjectPageOptions = {}) {
   const { createNativeStackNavigator } = require('@react-navigation/native-stack');
   const { KnowledgeBaseScreen } = require('../../src/screens/KnowledgeBaseScreen');
   const { DocumentPreviewScreen } = require('../../src/screens/DocumentPreviewScreen');
+  const { ChoiceSheetHost } = require('../../src/components/ChoiceSheet');
   const { ProjectDetailScreen } = require('../../src/screens/ProjectDetailScreen');
   const { useProjectStore } = require('../../src/stores/projectStore');
   options.beforeMount?.(engine);
@@ -97,6 +98,7 @@ export async function openProjectPage(options: ProjectPageOptions = {}) {
         React.createElement(Stack.Screen, { name: 'ProjectEdit', component: Elsewhere }),
         React.createElement(Stack.Screen, { name: 'Chat', component: Elsewhere }),
       ),
+      React.createElement(ChoiceSheetHost),
     ),
   );
   await view.findByTestId('project-detail-screen');
@@ -117,16 +119,13 @@ export async function openProjectPage(options: ProjectPageOptions = {}) {
         files.map(file => ({ uri: `file://${file.path}`, name: file.name, size: file.size ?? 0 })),
       );
       tapAdd(view, rtl);
-      // The header's + asks what to add (A file / Paste text / Cancel); a person picks A file.
-      const asked = dialog as { title: string; buttons: { text?: string; onPress?: () => void }[] } | null;
-      if (asked?.title === 'Add to Files') {
-        dialog = null;
-        const aFile = asked.buttons.find(button => button.text === 'A file');
-        if (!aFile) throw new Error('the add dialog has no "A file" button');
-        await rtl.act(async () => {
-          await aFile.onPress?.();
-        });
-      }
+      // The header's + asks what to add (A file or Paste text); a person picks A file.
+      const aFile = await rtl.waitFor(() => {
+        const row = view.queryByTestId('choice-file');
+        expect(row ?? view.queryByTestId('kb-add-first')).toBeTruthy();
+        return row;
+      });
+      if (aFile) await rtl.act(async () => { rtl.fireEvent.press(aFile); });
       // Each file is either listed or named on the error card, and the add button works again.
       await rtl.waitFor(() =>
         expect(files.every(file => view.queryByText(file.name)) || view.queryByTestId('kb-index-error-card')).toBeTruthy(),
@@ -148,6 +147,10 @@ export async function openProjectPage(options: ProjectPageOptions = {}) {
         await button.onPress?.();
       });
     },
+    /** Tap outside the open sheet. */
+    closeSheet: () => rtl.act(async () => {
+      view.UNSAFE_getAllByType(RN.Modal).find((modal: { props: { visible?: boolean } }) => modal.props.visible)!.props.onRequestClose();
+    }),
     dialogTitle: () => (dialog as { title: string } | null)?.title ?? null,
   };
 }

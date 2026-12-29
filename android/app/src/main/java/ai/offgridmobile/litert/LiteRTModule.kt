@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
@@ -35,6 +36,17 @@ import android.graphics.BitmapFactory
 class LiteRTModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
+    init {
+        enableEngineBenchmark()
+    }
+
+    // The engine's own prefill/decode speeds (getBenchmarkInfo) for "Use fastest settings": without
+    // the flag every conversation answers "Benchmark is not enabled" and JS falls back to wall-clock.
+    @OptIn(ExperimentalApi::class)
+    private fun enableEngineBenchmark() {
+        ExperimentalFlags.enableBenchmark = true
+    }
+
     companion object {
         private const val TAG = "LiteRTModule"
 
@@ -45,6 +57,12 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         const val EVENT_ERROR     = "litert_error"
         const val EVENT_TOOL_CALL = "litert_tool_call"
         const val EVENT_DEBUG_LOG = "litert_debug_log"
+
+        /** Set while a TPU engine initializes; still set at launch means that load killed the app. */
+        private const val TPU_LOAD_IN_FLIGHT = "tpu_load_in_flight"
+        private const val TPU_LOAD_STRIKES = "tpu_load_strikes"
+        private const val TPU_STRIKES_STAMP = "tpu_strikes_install"
+        private const val TPU_MAX_STRIKES = 2
 
         // Base timeouts per backend tier (for default 4096-token context).
         // Actual timeout scales up proportionally for larger context windows
@@ -139,6 +157,8 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
 
     private var engine: Engine? = null
     @Volatile private var conversation: com.google.ai.edge.litertlm.Conversation? = null
+    /** The chat's conversation, kept prefilled while a side call (a suggestion) runs in its own. */
+    @Volatile private var parkedConversation: com.google.ai.edge.litertlm.Conversation? = null
     private var activeBackend: String = "cpu"
     private var supportsVision: Boolean = false
     private var supportsAudio: Boolean = false
@@ -162,11 +182,15 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
 
         scope.launch {
             try {
+                val requestedBackend = parseBackend(backendStr)
                 // Clamp the token budget to what free RAM can actually hold. The KV cache
                 // grows with the budget, and an over-budget request aborts engine creation
                 // (SIGABRT in nativeCreateEngine) or segfaults during inference. Degrading
-                // to a smaller context keeps the app working instead of crashing.
-                configuredMaxTokens = resolveSafeMaxTokens(modelPath, maxNumTokens)
+                // to a smaller context keeps the app working instead of crashing. Not on the
+                // TPU: a TPU build's KV cache is fixed at compile time, so a smaller budget
+                // saves no memory and only shrinks the usable context.
+                configuredMaxTokens = if (requestedBackend is Backend.NPU) maxNumTokens
+                    else resolveSafeMaxTokens(modelPath, maxNumTokens)
                 engineCacheDir = withContext(Dispatchers.IO) { resolveEngineCacheDir(reactContext.cacheDir) }
                 if (engineCacheDir == null) Log.w(TAG, "loadModel — no writable engine cache dir, GPU programs will compile again")
                 // Unload any existing engine first
@@ -183,13 +207,12 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                     return@launch
                 }
 
-                val requestedBackend = parseBackend(backendStr)
                 Log.i(TAG, "loadModel — attempting backend chain from $backendStr")
 
+                // Sets supportsVision/supportsAudio to what the engine actually came up with — the
+                // NPU tier may have dropped to text-only.
                 val resolvedBackend = initializeWithFallback(modelPath, requestedBackend, visionEnabled, audioEnabled)
                 activeBackend = backendName(resolvedBackend)
-                supportsVision = visionEnabled
-                supportsAudio = audioEnabled
 
                 Log.i(TAG, "loadModel — success on backend=$activeBackend vision=$supportsVision audio=$supportsAudio maxNumTokens=$configuredMaxTokens")
                 // Resolve what we ACTUALLY configured, not just the backend: resolveSafeMaxTokens
@@ -199,6 +222,8 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 val result = com.facebook.react.bridge.Arguments.createMap().apply {
                     putString("backend", activeBackend)
                     putInt("maxNumTokens", configuredMaxTokens)
+                    putBoolean("vision", supportsVision)
+                    putBoolean("audio", supportsAudio)
                 }
                 safe.resolve(result)
             } catch (e: Exception) {
@@ -209,7 +234,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
-    // 3-tier fallback: NPU → GPU → CPU
+    // Fallback chain: GPU → CPU. NPU stands alone (see buildBackendChain).
     /** GPU init crashes on Pixel 10 (open LiteRT SDK bug) — skip the GPU delegate
      *  there, on both the main backend chain and the vision delegate. */
     private fun shouldSkipGpu(): Boolean =
@@ -218,11 +243,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     private fun buildBackendChain(requested: Backend): List<Backend> {
         val skipGpu = shouldSkipGpu()
         return when (requested) {
-            is Backend.NPU -> listOfNotNull(
-                Backend.NPU(nativeLibraryDir = reactContext.applicationInfo.nativeLibraryDir),
-                if (skipGpu) null else Backend.GPU(),
-                Backend.CPU(),
-            )
+            // NPU is requested only for a file compiled for this phone's TPU, whose graphs are
+            // TPU bytecode (DISPATCH_OP): no GPU or CPU tier can run it, so fail with the TPU's
+            // own error instead of masking it with a doomed fallback.
+            is Backend.NPU -> listOf(Backend.NPU(nativeLibraryDir = reactContext.applicationInfo.nativeLibraryDir))
             is Backend.GPU -> if (skipGpu) listOf(Backend.CPU()) else listOf(Backend.GPU(), Backend.CPU())
             else           -> listOf(Backend.CPU())
         }
@@ -247,13 +271,32 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 audioBackend = if (audioEnabled) Backend.CPU() else null,
             )
             eng = Engine(cfg)
-            // initialize() blocks in native code (GPU program compile) for up to minutes.
-            // Run it on the IO pool so it never holds a Default worker or the main thread.
-            // withTimeout cannot interrupt it; it only fails the attempt after it returns.
-            withTimeout(initTimeoutMs(backend, configuredMaxTokens)) {
-                withContext(Dispatchers.IO) { eng.initialize() }
+            // A broken TPU runtime aborts the process (SIGABRT) rather than throwing. Mark the
+            // attempt so the next launch reports the TPU as unusable instead of crashing again.
+            if (backend is Backend.NPU) markTpuLoadInFlight(true)
+            try {
+                // initialize() blocks in native code (GPU program compile) for up to minutes.
+                // Run it on the IO pool so it never holds a Default worker or the main thread.
+                // withTimeout cannot interrupt it; it only fails the attempt after it returns.
+                withTimeout(initTimeoutMs(backend, configuredMaxTokens)) {
+                    withContext(Dispatchers.IO) {
+                        eng.initialize()
+                        // LiteRT-LM starts the vision and audio encoders with the first conversation, not
+                        // in initialize(). Open one now, within the same time budget, so an encoder that
+                        // can't run on the TPU fails this attempt, and the text-only retry, instead of
+                        // every chat turn.
+                        if (backend is Backend.NPU && (visionEnabled || audioEnabled)) {
+                            eng.createConversation().close()
+                        }
+                    }
+                }
+            } finally {
+                if (backend is Backend.NPU) markTpuLoadInFlight(false)
             }
+            if (backend is Backend.NPU) recordTpuLoadSucceeded()
             engine = eng
+            supportsVision = visionEnabled
+            supportsAudio = audioEnabled
             true
         } catch (e: Exception) {
             Log.w(TAG, "initializeWithFallback — $name failed: ${e.message}")
@@ -271,12 +314,49 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         return firstWorkingBackend(chain) { backend ->
             val name = backendName(backend)
             Log.i(TAG, "initializeWithFallback — trying $name vision=$visionEnabled audio=$audioEnabled")
-            val ok = tryInitBackend(modelPath, backend, name, visionEnabled, audioEnabled)
+            var ok = tryInitBackend(modelPath, backend, name, visionEnabled, audioEnabled)
+            // Google's Tensor TPU reference app keeps a model on the TPU text-only when its vision
+            // or audio executor can't start there, rather than dropping to a far slower tier.
+            if (!ok && backend is Backend.NPU && (visionEnabled || audioEnabled)) {
+                Log.i(TAG, "initializeWithFallback — $name retrying text-only")
+                ok = tryInitBackend(modelPath, backend, name, visionEnabled = false, audioEnabled = false)
+            }
             if (!ok && backend != chain.last()) {
                 Log.i(TAG, "initializeWithFallback — $name failed, falling back to next tier")
             }
             ok
         } ?: throw IllegalStateException("All backends failed")
+    }
+
+    // -------------------------------------------------------------------------
+    // useSideConversation — a side call (the next-message suggestion) runs in a
+    // conversation of its own, so the chat's prefilled one is parked, not closed,
+    // and the next turn does not prefill the system prompt, tools and history again.
+    // -------------------------------------------------------------------------
+
+    @ReactMethod
+    fun useSideConversation(on: Boolean, promise: Promise) {
+        val safe = SafePromise(promise, TAG)
+        scope.launch {
+            try {
+                if (on) {
+                    if (parkedConversation == null) {
+                        currentJob?.join()
+                        parkedConversation = conversation
+                        conversation = null
+                    }
+                } else {
+                    closeConversationSafely()
+                    conversation = parkedConversation
+                    parkedConversation = null
+                }
+                debugLog("useSideConversation on=$on parked=${parkedConversation != null}")
+                safe.resolve(parkedConversation != null || conversation != null)
+            } catch (e: Exception) {
+                Log.e(TAG, "useSideConversation — error: ${e.message}", e)
+                safe.reject("LITERT_CONV_ERROR", "Side conversation failed: ${e.message}", e)
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -597,6 +677,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     private suspend fun cleanupEngine() {
         // conversation MUST be closed before engine
         closeConversationSafely()
+        parkedConversation?.let { parked ->
+            parkedConversation = null
+            try { parked.close() } catch (e: Exception) { Log.w(TAG, "cleanupEngine — parked close error: ${e.message}") }
+        }
         try {
             engine?.close()
             Log.d(TAG, "cleanupEngine — engine closed")
@@ -658,11 +742,88 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         else           -> "cpu"
     }
 
-    /** Vision delegate matched to the main backend tier (CPU main -> CPU vision).
-     *  Also honors the Pixel 10 GPU gate: never hand the GPU vision delegate to a
-     *  device where GPU init crashes, even on the NPU/GPU main path. */
-    private fun visionBackendFor(mainBackend: Backend): Backend =
-        if (mainBackend is Backend.CPU || shouldSkipGpu()) Backend.CPU() else Backend.GPU()
+    /** Vision delegate matched to the main backend tier (CPU main -> CPU vision, NPU main ->
+     *  NPU vision, as in Google's Tensor TPU reference app). Also honors the Pixel 10 GPU
+     *  gate: never hand the GPU vision delegate to a device where GPU init crashes. */
+    private fun visionBackendFor(mainBackend: Backend): Backend = when {
+        mainBackend is Backend.NPU -> Backend.NPU(nativeLibraryDir = reactContext.applicationInfo.nativeLibraryDir)
+        mainBackend is Backend.CPU || shouldSkipGpu() -> Backend.CPU()
+        else -> Backend.GPU()
+    }
+
+    // -------------------------------------------------------------------------
+    // getNpuSupport — can this phone run a LiteRT NPU build, and on which vendor's runtime?
+    // Google Tensor today (TensorTpu); another vendor adds its own check object beside it.
+    // -------------------------------------------------------------------------
+
+    @ReactMethod
+    fun getNpuSupport(promise: Promise) {
+        val safe = SafePromise(promise, TAG)
+        val sdk = Build.VERSION.SDK_INT
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else ""
+        val socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else ""
+        val generation = TensorTpu.generation(socModel, socManufacturer)
+        val dispatchLibPresent = File(reactContext.applicationInfo.nativeLibraryDir, TensorTpu.DISPATCH_LIB).exists()
+        // Only probe the vendor library on a phone that passed the cheap checks.
+        val eligible = generation != null && sdk >= TensorTpu.MIN_SDK && dispatchLibPresent
+        val vendorLoads = eligible && vendorLibLoads()
+        val driver = if (vendorLoads) TensorDriver.version() else null
+        val reason = TensorTpu.unsupportedReason(
+            generation, sdk, Build.ID ?: "", dispatchLibPresent,
+            vendorLibLoads = !eligible || vendorLoads,
+            previousInitCrashed = tpuLoadCrashedBefore(),
+            driver = driver,
+        )
+        Log.i(TAG, "getNpuSupport — soc=$socModel/$socManufacturer build=${Build.ID} tensorGeneration=$generation sdk=$sdk dispatchLib=$dispatchLibPresent driver=$driver reason=$reason")
+        safe.resolve(Arguments.createMap().apply {
+            putBoolean("supported", reason == null)
+            if (generation != null) putString("vendor", "google-tensor") else putNull("vendor")
+            // The chip and build, for the shared LiteRT NPU rules and for Test Lab logs (a BP2A build fails the gate).
+            putString("soc", socModel)
+            putString("buildId", Build.ID ?: "")
+            if (generation != null) putInt("tensorGeneration", generation) else putNull("tensorGeneration")
+            if (reason != null) putString("reason", reason) else putNull("reason")
+            if (driver != null) putString("driver", driver) else putNull("driver")
+        })
+    }
+
+    private fun vendorLibLoads(): Boolean = try {
+        System.loadLibrary(TensorTpu.VENDOR_LIB)
+        true
+    } catch (e: Throwable) {
+        Log.w(TAG, "getNpuSupport — lib${TensorTpu.VENDOR_LIB}.so does not load: ${e.message}")
+        false
+    }
+
+    // Strikes are keyed to this install: an app update gets a fresh start.
+    private val tpuPrefs by lazy { reactContext.getSharedPreferences("litert_tpu", Context.MODE_PRIVATE) }
+    private fun installStamp(): Long = try {
+        reactContext.packageManager.getPackageInfo(reactContext.packageName, 0).lastUpdateTime
+    } catch (e: Exception) { 0L }
+
+    private fun markTpuLoadInFlight(inFlight: Boolean) {
+        // commit(), not apply(): the marker must be on disk before a native abort can kill us.
+        val edit = tpuPrefs.edit()
+        if (inFlight) edit.putBoolean(TPU_LOAD_IN_FLIGHT, true) else edit.remove(TPU_LOAD_IN_FLIGHT)
+        edit.commit()
+    }
+
+    private fun recordTpuLoadSucceeded() { tpuPrefs.edit().remove(TPU_LOAD_STRIKES).commit() }
+
+    /**
+     * A marker still set at launch means a TPU load never returned: the process died in it. Two
+     * such deaths in a row (one may just be the user closing the app mid-load) turn the TPU off
+     * for this install, so a crashing TPU runtime cannot crash the app on every load.
+     */
+    private fun tpuLoadCrashedBefore(): Boolean {
+        val stamp = installStamp()
+        var strikes = if (tpuPrefs.getLong(TPU_STRIKES_STAMP, stamp) == stamp) tpuPrefs.getInt(TPU_LOAD_STRIKES, 0) else 0
+        if (tpuPrefs.getBoolean(TPU_LOAD_IN_FLIGHT, false)) {
+            strikes++
+            tpuPrefs.edit().remove(TPU_LOAD_IN_FLIGHT).putInt(TPU_LOAD_STRIKES, strikes).putLong(TPU_STRIKES_STAMP, stamp).commit()
+        }
+        return strikes >= TPU_MAX_STRIKES
+    }
 
     /** Current free system RAM in MB. */
     private fun availableRamMb(): Long {

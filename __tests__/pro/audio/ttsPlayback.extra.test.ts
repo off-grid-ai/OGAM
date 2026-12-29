@@ -45,6 +45,22 @@ async function speak(text: string, messageId: string) {
   return { done };
 }
 
+describe('Play on one reply, with "Read replies aloud" off', () => {
+  // Voice mode hides that switch, so Play on every voice note silently did nothing (Nord 5, 28 Dec 2026).
+  it('plays the reply that was tapped', async () => {
+    app.store().updateSettings({ enabled: false });
+    await speak('The gate code is tangeline-42.', 'm-tapped');
+    expect(app.store().currentMessageId).toBe('m-tapped');
+  });
+
+  it('still reads nothing aloud on its own', async () => {
+    app.store().updateSettings({ enabled: false });
+    await app.rtl.act(async () => { await app.store().speak('Nobody asked for this.', 'm-auto'); });
+    expect(app.store().playbackStatus).toBe('idle');
+    expect(app.store().currentMessageId).toBeNull();
+  });
+});
+
 describe('runPlayback (via playSavedFile) — session, ticker, promotion, finally', () => {
   it('mirrors the real position/duration, goes playing once audio flows, then ends to idle', async () => {
     let done!: Promise<void>;

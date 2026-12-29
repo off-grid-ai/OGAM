@@ -6,7 +6,6 @@ export interface ImageDownloadDeps {
   activeImageModelId: string | null;
   setActiveImageModelId: (id: string) => void;
   setAlertState: (state: AlertState) => void;
-  triedImageGen: boolean;
 }
 
 export interface ImageModelDescriptor {

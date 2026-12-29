@@ -13,7 +13,10 @@ export type { ModalityName, ProcessorPlace };
 export type { ModalityPlacement } from '@offgrid/models';
 
 export function savedPlace(modality: ModalityName): ProcessorPlace | undefined {
-  return useAppStore.getState().settings.modalityBackends?.[modality];
+  const place = useAppStore.getState().settings.modalityBackends?.[modality];
+  // Only Fastest settings ever saved video's place, and it saved the CPU on every Adreno phone from before Wan
+  // drew there through OpenCL (about 12 minutes a clip, not an hour). The video engine picks for itself.
+  return modality === 'video' && place === 'cpu' ? undefined : place;
 }
 
 export function savePlacements(placements: readonly ModalityPlacement[]): void {

@@ -1,3 +1,4 @@
+import { t } from '@offgrid/i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -15,6 +16,7 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from 'react-native-vector-icons/Feather';
 import { pick, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
+import { chooseFromSheet } from '../utils/chooseFromSheet';
 import { resolvePickedFileUri } from '../utils/resolvePickedFileUri';
 import logger from '../utils/logger';
 import { useTheme, useThemedStyles } from '../theme';
@@ -162,12 +164,18 @@ export const KnowledgeBaseScreen: React.FC = () => {
   };
 
   // One add, two ways in: a file from the phone, or text you paste.
-  const chooseAdd = () =>
-    Alert.alert('Add to Files', undefined, [
-      { text: 'A file', onPress: () => { handleAddDocument().catch(() => { /* it shows its own error */ }); } },
-      { text: 'Paste text', onPress: () => setPasting(true) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const chooseAdd = async () => {
+    const choice = await chooseFromSheet({
+      sheet: 'add-to-files',
+      title: t('Add to Files'),
+      choices: [
+        { id: 'file', label: t('A file'), icon: 'file' },
+        { id: 'paste', label: t('Paste text'), icon: 'clipboard' },
+      ],
+    });
+    if (choice === 'paste') setPasting(true);
+    else if (choice === 'file') await handleAddDocument();
+  };
 
   const handleToggleDocument = async (docId: number, enabled: boolean) => {
     try {
@@ -257,7 +265,7 @@ export const KnowledgeBaseScreen: React.FC = () => {
         // One add: while the list is empty, its own Add a file button is the add (hand test 74).
         right={kbDocs.length === 0 && !addingFile ? undefined : (
           <TouchableOpacity
-            onPress={chooseAdd}
+            onPress={() => { chooseAdd().catch(() => { /* it shows its own error */ }); }}
             style={styles.addButton}
             disabled={isPicking || !!addingFile}
             accessibilityRole="button"

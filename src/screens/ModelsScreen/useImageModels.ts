@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { AlertState } from '../../components/CustomAlert';
+import { t } from '@offgrid/i18n';
+import { AlertState, hideAlert, showAlert } from '../../components/CustomAlert';
 import { useAppStore } from '../../stores';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { useModelCatalogStore } from '../../stores/modelCatalogStore';
@@ -10,8 +11,9 @@ import { fetchAvailableModels, getOfferedSDImageModels, getRecommendedSDImageMod
 import { fetchAvailableCoreMLModels } from '../../services/coreMLModelBrowser';
 import { ImageModelRecommendation } from '../../types';
 import { BackendFilter, ImageFilterDimension, ImageModelDescriptor } from './types';
-import { matchesSdVersionFilter } from './utils';
-import { imageModelFitsPhone } from '../../services/imageModelMemory';
+import { hfModelToDescriptor, isPickableImageModel, matchesSdVersionFilter } from './utils';
+import { imagePicks } from './ImagePicksRow';
+import { imageModelFitsPhone, imageModelFreeMemory, isImageModelWorthPicking } from '../../services/imageModelMemory';
 import { cancelSyntheticImageDownload } from '../../services/imageDownloadActions';
 import { startImageModelDownload as downloadImageModel, type ImageDownloadDeps } from '../../services/imageModelDownloadOwner';
 import { resumeImageDownload } from './imageDownloadResume';
@@ -69,7 +71,6 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   const {
     downloadedImageModels, setDownloadedImageModels, addDownloadedImageModel,
     activeImageModelId, setActiveImageModelId,
-    onboardingChecklist,
   } = useAppStore();
   const downloads = useDownloadStore((s) => s.downloads);
   const resumingDownloadKeysRef = useRef<Set<string>>(new Set());
@@ -79,7 +80,6 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
     activeImageModelId,
     setActiveImageModelId,
     setAlertState,
-    triedImageGen: onboardingChecklist.triedImageGen,
   });
 
   const loadDownloadedImageModels = useCallback(async () => {
@@ -195,7 +195,7 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- remoteModels: a catalog check can add one
   const sdRecommended = useMemo(() => getRecommendedSDImageModels(hardwareService.getTotalMemoryGB()), [remoteModels]);
   const isRecommendedModel = useCallback((model: HFImageModel): boolean => {
-    if (!imageRec || !imageModelFitsPhone(model)) return false;
+    if (!imageRec || !imageModelFitsPhone(model) || !isImageModelWorthPicking(model)) return false;
     // sd.cpp runs on every phone; it is recommended when the catalog says it fits this one.
     if (model.backend === 'sd') return sdRecommended.some(candidate => candidate.id === model.id);
     if (model.backend !== imageRec.recommendedBackend && imageRec.recommendedBackend !== 'all') return false;
@@ -230,8 +230,27 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
   const hasActiveImageFilters = backendFilter !== 'all' || styleFilter !== 'all' || sdVersionFilter !== 'all';
   const imageRecommendation = imageRec?.bannerText ?? 'Loading recommendation...';
 
-  const handleDownloadImageModel = (modelInfo: ImageModelDescriptor) =>
-    downloadImageModel(modelInfo, makeDeps());
+  const handleDownloadImageModel = async (modelInfo: ImageModelDescriptor): Promise<void> => {
+    if (!imageRec || imageModelFitsPhone(modelInfo)) return downloadImageModel(modelInfo, makeDeps());
+    // Drawing would refuse this model for memory. Say so before the download, with the one that fits.
+    const fitting = imagePicks(allHFModels.filter(model => isPickableImageModel(model, imageRec)), hardwareService.getTotalMemoryGB(), isRecommendedModel)[0]?.item;
+    const { needsGB, hasGB } = imageModelFreeMemory(modelInfo);
+    const start = (model: ImageModelDescriptor) => () => {
+      setAlertState(hideAlert());
+      downloadImageModel(model, makeDeps()).catch(() => undefined);
+    };
+    const installed = !!fitting && downloadedImageModels.some(model => model.id === fitting.id);
+    setAlertState(showAlert(
+      t('This model may not run'),
+      `${t('{0} needs about {1} GB of free memory. This phone usually has about {2} GB.', modelInfo.name, needsGB, hasGB)} ${
+        fitting ? t('{0} fits.', fitting.displayName) : t('No picture model fits that.')}`,
+      [
+        ...(fitting && !installed ? [{ text: t('Download {0}', fitting.displayName), style: 'primary' as const, onPress: start(hfModelToDescriptor(fitting)) }] : []),
+        { text: t('Download Anyway'), onPress: start(modelInfo) },
+        { text: t('Cancel'), style: 'cancel' as const },
+      ],
+    ));
+  };
 
   // Cancel by reading the store entry's downloadId; for synthetic multifile
   // ids the native cancel is a no-op (downloadFileTo is in-process), but

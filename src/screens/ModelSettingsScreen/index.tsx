@@ -4,7 +4,8 @@ import { View, Text } from 'react-native';
 import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, NavigationRouteContext, type RouteProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../../navigation/types';
 import { Button } from '../../components';
 import {
   CustomAlert,
@@ -25,8 +26,11 @@ import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { WhisperPickerSheet } from '../../components/models/WhisperPickerSheet';
 import {
   NO_TRANSCRIPTION_MODEL_LABEL,
+  NO_VOICE_MODEL_LABEL,
   useTranscriptionModelSetting,
+  useVoiceModelSetting,
 } from '../../hooks/useTranscriptionModelSetting';
+import { VoiceModelsSheet } from '../../components/models/VoiceModelsSheet';
 import { UnderlineTabs, type UnderlineTab } from '../../components/UnderlineTabs';
 import { TranscriptionLanguageSelect } from '../../components/TranscriptionLanguageSelect';
 import { DictationAnywhere } from '../../components/settings/DictationAnywhere';
@@ -37,7 +41,25 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
 import { WideColumns } from '../../components/WideColumns';
 
-type SettingsTab = 'general' | 'text' | 'image' | 'voice';
+/** A model row: what it is, the chosen model and where it runs, and a chevron into the picker. */
+const ModelRow: React.FC<{
+  label: string;
+  value: string;
+  onPress: () => void;
+  testID: string;
+  styles: ReturnType<typeof createStyles>;
+  chevronColor: string;
+}> = ({ label, value, onPress, testID, styles, chevronColor }) => (
+  <TouchableOpacity style={styles.toggleRow} onPress={onPress} activeOpacity={0.7} testID={testID}>
+    <View style={styles.toggleInfo}>
+      <Text style={styles.toggleLabel}>{label}</Text>
+      <Text style={styles.toggleDesc}>{value}</Text>
+    </View>
+    <Icon name="chevron-right" size={18} color={chevronColor} />
+  </TouchableOpacity>
+);
+
+type SettingsTab = NonNullable<NonNullable<RootStackParamList['ModelSettings']>['tab']>;
 
 /**
  * Every model setting, in one place (the chat's settings sheet links here rather than copying them).
@@ -50,15 +72,20 @@ export const ModelSettingsScreen: React.FC = () => {
   const resetSettings = useAppStore(s => s.resetSettings);
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
 
-  const [tab, setTab] = useState<SettingsTab>('general');
+  // The route's tab, read without requiring one (the screen also renders outside a stack).
+  const route = React.useContext(NavigationRouteContext) as
+    | RouteProp<RootStackParamList, 'ModelSettings'>
+    | undefined;
+  const [tab, setTab] = useState<SettingsTab>(route?.params?.tab ?? 'general');
   const [whisperOpen, setWhisperOpen] = useState(false);
+  const [voiceModelsOpen, setVoiceModelsOpen] = useState(false);
   const textIsRemote = useRemoteServerStore(s => s.activeServerId != null);
   // TTS is a pro feature injected via a slot (same as the in-chat generation settings). Free builds have no
   // slot → the section is not shown at all.
   const TtsSection = getSlot(SLOTS.generationSettingsTts);
   const VideoSettings = getSlot(SLOTS.generationSettingsVideo);
-  const { modelName: sttModelName, isRemote: isRemoteTranscription } =
-    useTranscriptionModelSetting();
+  const stt = useTranscriptionModelSetting();
+  const voice = useVoiceModelSetting();
   const tabs: UnderlineTab<SettingsTab>[] = [
     { key: 'general', label: 'General', testID: 'model-settings-tab-general' },
     { key: 'text', label: 'Text', testID: 'model-settings-tab-text' },
@@ -150,28 +177,26 @@ export const ModelSettingsScreen: React.FC = () => {
 
         {tab === 'voice' && (
           <>
-            {/* Transcription: the same picker sheet Home and Chat open, on the same whisper store. */}
+            {/* The one place for speech, both ways (tester: "the settings are split"). Each half opens
+                with its model row, which also says where the model runs: the same picker sheets Home
+                opens hold this phone's models and every remote server's, so choosing the model chooses
+                the processor too. */}
+            <SectionLabel title="Transcription" testID="voice-settings-transcription" />
             <View style={styles.sectionsGroup}>
               <View style={styles.settingSection}>
                 <Text style={styles.settingDesc}>
-                  {isRemoteTranscription
-                    ? 'Your active remote server transcribes dictation and voice chat.'
-                    : 'The on-device model used to transcribe your voice for dictation and voice chat.'}
+                  {stt.isRemote
+                    ? 'Your remote server turns your voice into text, for dictation and voice chat.'
+                    : 'Turns your voice into text on this phone, for dictation and voice chat.'}
                 </Text>
-                <TouchableOpacity
-                  style={styles.toggleRow}
+                <ModelRow
+                  label="Transcription model"
+                  value={stt.modelName ? `${stt.modelName} · ${stt.runsOn}` : NO_TRANSCRIPTION_MODEL_LABEL}
                   onPress={() => setWhisperOpen(true)}
-                  activeOpacity={0.7}
                   testID="stt-open-picker"
-                >
-                  <View style={styles.toggleInfo}>
-                    <Text style={styles.toggleLabel}>Transcription model</Text>
-                    <Text style={styles.toggleDesc}>
-                      {sttModelName ?? NO_TRANSCRIPTION_MODEL_LABEL}
-                    </Text>
-                  </View>
-                  <Icon name="chevron-right" size={18} color={colors.textMuted} />
-                </TouchableOpacity>
+                  styles={styles}
+                  chevronColor={colors.textMuted}
+                />
                 {/* The same transcription, in every app (Android): the bubble beside your keyboard, or the dictation keyboard. */}
                 <DictationAnywhere styles={styles} setAlert={setAlertState} />
                 <TranscriptionLanguageSelect testID="settings-transcription-language" />
@@ -179,17 +204,35 @@ export const ModelSettingsScreen: React.FC = () => {
                 <VoiceTurnSettings />
               </View>
             </View>
-            {/* Text to speech is Pro, through a slot; free builds show none. */}
+            {/* Text to speech is Pro, through a slot; free builds show none of it. */}
             {TtsSection && (
-              <View style={styles.sectionGap}>
-                <TtsSection />
-              </View>
+              <>
+                <SectionLabel title="Spoken replies" style={styles.sectionGap} testID="voice-settings-tts" />
+                <View style={styles.sectionsGroup}>
+                  <View style={styles.settingSection}>
+                    <ModelRow
+                      label="Voice model"
+                      value={voice.modelName ? `${voice.modelName} · ${voice.runsOn}` : NO_VOICE_MODEL_LABEL}
+                      onPress={() => setVoiceModelsOpen(true)}
+                      testID="tts-open-picker"
+                      styles={styles}
+                      chevronColor={colors.textMuted}
+                    />
+                  </View>
+                </View>
+                <View style={styles.sectionGap}>
+                  <TtsSection />
+                </View>
+              </>
             )}
           </>
         )}
       </ScrollView>
       {whisperOpen ? (
         <WhisperPickerSheet visible onClose={() => setWhisperOpen(false)} />
+      ) : null}
+      {voiceModelsOpen ? (
+        <VoiceModelsSheet visible onClose={() => setVoiceModelsOpen(false)} />
       ) : null}
       <CustomAlert
         visible={alertState.visible}

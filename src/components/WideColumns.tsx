@@ -16,16 +16,17 @@ export const WideColumns: React.FC<{
   gap?: number;
 }> = ({ left, right, style, rightStyle, gap = SPACING.xl }) => {
   const { wide } = useWideLayout();
+  // A key each: reshaped in place when an open Fold or iPad is turned, the columns keep the phone's widths.
   if (!wide) {
     return (
-      <View style={style}>
+      <View key="stack" style={style}>
         {left}
         {right}
       </View>
     );
   }
   return (
-    <View style={[styles.row, { gap }, style]}>
+    <View key="wide" style={[styles.row, { gap }, style]}>
       <View style={styles.column}>{left}</View>
       <View style={[styles.column, rightStyle]}>{right}</View>
     </View>

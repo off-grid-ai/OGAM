@@ -11,6 +11,7 @@ import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
 import { clearModelFailure } from './modelFailureHandler';
 import type { ToolResult } from './tools/types';
 import logger from '../utils/logger';
+import { chatRanOn, loadPhoneFacts, phoneFacts } from './ogaiEngine';
 
 export const FLUSH_INTERVAL_MS = 50; // ~20 updates/sec
 
@@ -131,6 +132,7 @@ function buildLiteRTMeta(
 
 export function buildGenerationMetaImpl(svc: any): GenerationMeta {
   const meta = buildBaseGenerationMeta(svc);
+  if (!svc.isUsingRemoteProvider()) attachRanOn(meta);
   if (svc.contextUsage) Object.assign(meta, svc.contextUsage);
   if (!svc.isUsingRemoteProvider() && !isLiteRTActive()) {
     const nativePromptTokens = llmService.getPerformanceStats().lastPromptTokenCount;
@@ -142,6 +144,24 @@ export function buildGenerationMetaImpl(svc: any): GenerationMeta {
   const routed = svc.state?.routedToolNames;
   if (Array.isArray(routed) && routed.length > 0) meta.routedToolNames = routed;
   return meta;
+}
+/** OGAI-E: where this reply ran against the shared router plan, so a fallback is named, never silent. */
+function attachRanOn(meta: GenerationMeta): void {
+  if (!phoneFacts()) {
+    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
+    return;
+  }
+  const backend = meta.gpuBackend ?? (meta.gpu === false ? 'CPU' : undefined);
+  // The plan the model was loaded with: a setting changed since then was never tried, so it did not fail.
+  const { settings, loadedSettings } = useAppStore.getState();
+  const planned = loadedSettings?.inferenceBackend ?? settings.inferenceBackend;
+  const ranOn = chatRanOn(isLiteRTActive(), planned, backend, {
+    liteRTAsked: liteRTService.getRequestedBackend() ?? undefined,
+    movedBecause: isLiteRTActive() ? undefined : llmService.getGpuInfo().movedToCpuBecause,
+  });
+  if (!ranOn) return;
+  const share = isLiteRTActive() ? undefined : llmService.getPerformanceStats().lastProcessorShare;
+  meta.engine = share === undefined ? ranOn : { ...ranOn, processor_share: share };
 }
 function buildBaseGenerationMeta(svc: any): GenerationMeta {
   if (svc.isUsingRemoteProvider()) {

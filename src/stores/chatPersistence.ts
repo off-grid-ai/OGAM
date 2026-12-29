@@ -1,4 +1,5 @@
 import { generateId } from '../utils/generateId';
+import type { StorageValue } from 'zustand/middleware';
 import type { Message } from '../types';
 
 export interface PersistedChatState {
@@ -7,6 +8,31 @@ export interface PersistedChatState {
 }
 
 export const CHAT_STORAGE_VERSION = 2;
+
+/**
+ * Turns the chats into the text JSON.stringify gives, keeping each unchanged chat's text from the last
+ * save. Every message saves the whole history on the JS thread, so with 1,500 chats a send tap waited
+ * 0.2 to 0.7 s for text that had not changed (Nord 5). The store replaces a changed chat, never edits
+ * it in place, so the same object is the same text.
+ */
+export function createChatsToText(): (value: StorageValue<PersistedChatState>) => string {
+  const texts = new WeakMap<object, string>();
+  const textOf = (chat: unknown): string => {
+    if (!isRecord(chat)) return JSON.stringify(chat) ?? 'null';
+    let text = texts.get(chat);
+    if (text === undefined) {
+      text = JSON.stringify(chat);
+      texts.set(chat, text);
+    }
+    return text;
+  };
+  return ({ state: { conversations, ...rest }, ...value }) => {
+    const chats = `"conversations":[${conversations.map(textOf).join(',')}]`;
+    const others = JSON.stringify(rest).slice(1);
+    const head = JSON.stringify({ ...value }).slice(1);
+    return `{"state":{${chats}${others === '}' ? '' : ','}${others}${head === '}' ? '' : ','}${head}`;
+  };
+}
 
 export function createPersistedMessage(
   data: Omit<Message, 'id' | 'timestamp'>,

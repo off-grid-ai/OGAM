@@ -101,7 +101,7 @@ describe('Model download pause and resume', () => {
       huggingFaceRepo: 'sample/model', huggingFaceFiles: [{ path: 'weights.bin', size: 128 * MB }],
     }, {
       addDownloadedImageModel: () => {}, activeImageModelId: null,
-      setActiveImageModelId: () => {}, setAlertState: () => {}, triedImageGen: true,
+      setActiveImageModelId: () => {}, setAlertState: () => {},
     });
     const screen = render(React.createElement(DownloadManagerScreen, {}));
     await waitFor(() => { expect(boundary.download!.active()).toHaveLength(1); });

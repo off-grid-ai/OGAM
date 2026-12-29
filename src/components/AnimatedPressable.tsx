@@ -5,9 +5,9 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
-  useReducedMotion,
 } from 'react-native-reanimated';
 import { triggerHaptic, type HapticType } from '../utils/haptics';
+import { useStillTouch } from '../hooks/useReducedMotion';
 
 // Use TouchableOpacity instead of Pressable as the base component.
 // Pressable wrapped in Reanimated's Animated.createAnimatedComponent inside
@@ -49,7 +49,7 @@ export function AnimatedPressable({
   accessibilityHint,
 }: AnimatedPressableProps) {
   const scale = useSharedValue(1);
-  const reducedMotion = useReducedMotion();
+  const still = useStillTouch();
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -57,7 +57,7 @@ export function AnimatedPressable({
 
   const handlePressIn = useCallback(
     (e: any) => {
-      if (!disabled && !reducedMotion) {
+      if (!disabled && !still) {
         scale.value = withSpring(scaleValue, { damping: 15, stiffness: 400 });
       }
       if (hapticType) {
@@ -65,22 +65,23 @@ export function AnimatedPressable({
       }
       onPressIn?.(e);
     },
-    [disabled, reducedMotion, scaleValue, hapticType, onPressIn, scale],
+    [disabled, still, scaleValue, hapticType, onPressIn, scale],
   );
 
   const handlePressOut = useCallback(
     (e: any) => {
-      if (!disabled && !reducedMotion) {
+      if (!disabled && !still) {
         scale.value = withSpring(1, { damping: 10, stiffness: 400 });
       }
       onPressOut?.(e);
     },
-    [disabled, reducedMotion, onPressOut, scale],
+    [disabled, still, onPressOut, scale],
   );
 
   return (
     <AnimatedTouchable
-      activeOpacity={1}
+      // Held still, a tap dims instead of pressing in, so it still answers.
+      activeOpacity={still ? 0.7 : 1}
       disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}

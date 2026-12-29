@@ -20,6 +20,12 @@ interface DictationNative {
 
 const native = NativeModules.DictationKeyboard as DictationNative | undefined;
 
+// The two Settings jumps as plain functions. Handed straight to onPress, the native methods got the
+// press event as an argument; they take none, and the bridge threw "Exception in HostFunction", which
+// closed the app from Model settings (0.0.136, Android 11-16).
+const showKeyboardPicker = (): void => native?.showKeyboardPicker();
+const openBubbleSettings = (): void => native?.openBubbleSettings();
+
 interface RowStyles {
   toggleRow: object;
   toggleInfo: object;
@@ -68,7 +74,7 @@ export function DictationAnywhere({
             style: 'primary',
             onPress: () => {
               setAlert(hideAlert());
-              native.openBubbleSettings();
+              openBubbleSettings();
             },
           },
         ],
@@ -81,7 +87,7 @@ export function DictationAnywhere({
       {on.hasBubble && (
       <TouchableOpacity
         style={styles.toggleRow}
-        onPress={on.bubble ? native.openBubbleSettings : turnOnBubble}
+        onPress={on.bubble ? openBubbleSettings : turnOnBubble}
         activeOpacity={0.7}
         accessibilityRole="button"
         testID="dictation-bubble-settings"
@@ -101,10 +107,10 @@ export function DictationAnywhere({
         style={styles.toggleRow}
         onPress={() => {
           // Not in the list yet: Android's keyboard list. In the list: switch to it now.
-          if (on.keyboard) native.showKeyboardPicker();
-          else Linking.sendIntent('android.settings.INPUT_METHOD_SETTINGS').catch(() => native.showKeyboardPicker());
+          if (on.keyboard) showKeyboardPicker();
+          else Linking.sendIntent('android.settings.INPUT_METHOD_SETTINGS').catch(showKeyboardPicker);
         }}
-        onLongPress={native.showKeyboardPicker}
+        onLongPress={showKeyboardPicker}
         activeOpacity={0.7}
         accessibilityRole="button"
         testID="dictation-keyboard-settings"
@@ -122,7 +128,7 @@ export function DictationAnywhere({
       {!on.keyboard && (
         <TouchableOpacity
           style={styles.toggleRow}
-          onPress={native.showKeyboardPicker}
+          onPress={showKeyboardPicker}
           activeOpacity={0.7}
           accessibilityRole="button"
           testID="dictation-keyboard-switch"

@@ -201,7 +201,8 @@ function stripMarkdownForSpeech(content: string): string {
  * markdown aloud (Q19).
  */
 export function prepareMessageForSpeech(content: string): string {
-  return stripMarkdownForSpeech(stripControlTokens(content));
+  // Source tags ("[S1]") are links in text; aloud they are noise.
+  return stripMarkdownForSpeech(checkCitations(stripControlTokens(content), 0));
 }
 
 // ── Model-output parsing (moved from ChatMessage/utils so store/service/pro layers
@@ -250,6 +251,7 @@ export function withoutReasoning(text: string): string {
   const { answer, reasoning } = parseModelOutput(text);
   return (answer || reasoning || text).trim();
 }
+import { checkCitations } from '@offgrid/rag/documents';
 import {
   REASONING_DELIMITERS as SHARED_REASONING_DELIMITERS,
   TOOL_CALL_CLOSERS as SHARED_TOOL_CALL_CLOSERS,

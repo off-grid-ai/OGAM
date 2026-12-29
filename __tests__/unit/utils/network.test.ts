@@ -66,12 +66,18 @@ describe('network utils', () => {
   describe('isOnLocalNetwork', () => {
     test.each<[string, string | null, boolean]>([
       ['private WiFi', '192.168.1.100', true],
-      ['public IP', '8.8.8.8', false],
-      ['IPv6 address', 'fe80::1', false],
+      ['Wi-Fi that hands out 100.64/10', '100.101.4.7', true],
+      ['Wi-Fi that hands out public addresses', '8.8.8.8', true],
+      ['IPv6-only Wi-Fi', '2001:db8::7', true],
+      ['IPv6-only Wi-Fi with a local prefix', 'fd12:3456::7', true],
+      ['self-assigned IPv6', 'fe80::1', false],
+      ['self-assigned IPv4', '169.254.10.2', false],
+      ['IPv6 loopback', '::1', false],
+      ['Android without Wi-Fi details', 'unknown', false],
       ['null IP', null, false],
       ['0.0.0.0', '0.0.0.0', false],
       ['127.0.0.1', '127.0.0.1', false],
-    ])('returns %s for %s', async (_desc, ip, expected) => {
+    ])('%s (%s) → %s', async (_desc, ip, expected) => {
       mockGetIpAddress.mockResolvedValue(ip);
       expect(await isOnLocalNetwork()).toBe(expected);
     });

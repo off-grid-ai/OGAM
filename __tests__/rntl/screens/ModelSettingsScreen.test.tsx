@@ -16,7 +16,9 @@ import DeviceInfo from 'react-native-device-info';
 import React from 'react';
 import { render, fireEvent, within } from '@testing-library/react-native';
 import { APP_CONFIG } from '../../../src/constants';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native';
+import { useUiModeStore } from '../../../src/stores/uiModeStore';
+import { remoteServerManager } from '../../../src/services/remoteServerManager';
 import { StyleSheet } from 'react-native';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useRemoteServerStore } from '../../../src/stores/remoteServerStore';
@@ -1006,11 +1008,13 @@ describe('ModelSettingsScreen', () => {
           nThreads: undefined as any,
           nBatch: undefined as any,
           speculativeDecoding: false,
+          speculativeMode: 'mtp',
           speculativeDraftMax: 3,
           imageGenerationMode: undefined as any,
           autoDetectMethod: undefined as any,
           classifierModelId: null,
           imageSteps: undefined as any,
+          imageStepsChecked: true,
           imageGuidanceScale: undefined as any,
           imageThreads: undefined as any,
           imageWidth: undefined as any,
@@ -1041,13 +1045,13 @@ describe('ModelSettingsScreen', () => {
           videoParams: undefined as any,
           videoSeed: undefined as any,
           videoNegative: undefined as any,
-          enhanceVideoPrompts: undefined as any,
+          describeVideoPrompts: undefined as any,
         },
       });
 
       const view = renderTab('image');
       // Verify fallback values are used
-      expect(view.getByText('50')).toBeTruthy(); // imageSteps || the platform default
+      expect(view.getByText('28')).toBeTruthy(); // imageSteps || the shared default
       expect(view.getByText('7.5')).toBeTruthy(); // imageGuidanceScale || 7.5
       openTab(view, 'text');
       expect(view.getByText('0.70')).toBeTruthy(); // temperature || 0.7
@@ -1256,4 +1260,67 @@ describe('Voice tab — Transcription (STT) + Text to Speech (TTS)', () => {
     const view = renderTab('voice');
     expect(view.getByText('Shared TTS settings')).toBeTruthy();
   });
+
+  // The tester: "the settings are split". Model settings > Voice is the one place for speech both
+  // ways: each half opens with its model row, which names where the model runs.
+  const registerVoiceSlots = () => {
+    const { Text, View } = require('react-native');
+    registerSlot(SLOTS.generationSettingsTts, () => <Text>Shared TTS settings</Text>);
+    registerSlot(SLOTS.modelsScreenVoiceTab, () => <View testID="voice-models-panel" />);
+  };
+
+  it('labels the two halves Transcription and Spoken replies', () => {
+    registerVoiceSlots();
+    const view = renderTab('voice');
+    expect(view.getByTestId('voice-settings-transcription')).toBeTruthy();
+    expect(view.getByTestId('voice-settings-tts')).toBeTruthy();
+  });
+
+  it('the transcription row names the remote server when a server transcribes', async () => {
+    const server = await remoteServerManager.addServer({
+      name: 'Desk',
+      endpoint: 'http://192.168.1.50:7878',
+      providerType: 'openai-compatible',
+      mediaModels: { transcription: 'whisper-1' },
+    });
+    await remoteServerManager.setActiveRemoteMediaModel(server.id, 'transcription', 'whisper-1');
+    const view = renderTab('voice');
+    expect(within(view.getByTestId('stt-open-picker')).getByText(/On Desk$/)).toBeTruthy();
+  });
+
+  it('shows the voice model row, with where it runs, and opens the voice model picker', () => {
+    registerVoiceSlots();
+    useUiModeStore.getState().setVoiceSummary('Kokoro TTS · Heart');
+    const view = renderTab('voice');
+    const row = view.getByTestId('tts-open-picker');
+    expect(within(row).getByText('Kokoro TTS · Heart · On this phone')).toBeTruthy();
+    expect(view.queryByTestId('voice-models-panel')).toBeNull();
+    fireEvent.press(row);
+    expect(view.getByTestId('voice-models-panel')).toBeTruthy();
+  });
+
+  it('the voice model row says nothing is chosen before a voice is picked', () => {
+    registerVoiceSlots();
+    useUiModeStore.getState().setVoiceSummary(null);
+    const view = renderTab('voice');
+    expect(within(view.getByTestId('tts-open-picker')).getByText('No voice selected. Tap to choose.')).toBeTruthy();
+  });
+
+  it('shows no voice model row in a free build (no Pro voice)', () => {
+    const view = renderTab('voice');
+    expect(view.queryByTestId('tts-open-picker')).toBeNull();
+    expect(view.queryByTestId('voice-settings-tts')).toBeNull();
+  });
+
+  it('opens on the tab its route asks for', () => {
+    const view = render(
+      <NavigationContainer>
+        <NavigationRouteContext.Provider value={{ key: 'ms', name: 'ModelSettings', params: { tab: 'voice' } }}>
+          <ModelSettingsScreen />
+        </NavigationRouteContext.Provider>
+      </NavigationContainer>,
+    );
+    expect(view.getByTestId('stt-open-picker')).toBeTruthy();
+  });
+
 });

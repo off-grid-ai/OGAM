@@ -49,4 +49,18 @@ describe('LiteRT compaction', () => {
     expect(rebuilt.at(-1)).toEqual(longHistory.at(-1));
     expect(String(sends[0][0])).not.toContain(longHistory.at(-1)!.content);
   });
+
+  it("replays a chat as Gemma 3's template takes it: turns alternate from the user and end with the assistant", async () => {
+    await d.liteRTService.prepareConversation('conv-short', 'System', {
+      history: [
+        { role: 'assistant', content: 'Summary of the chat' },
+        { role: 'user', content: 'Asked, then stopped before the first word' },
+      ],
+    });
+
+    const replayed = historyOf(d.boundary.litert.calls.resetConversation.at(-1)!);
+    expect(replayed.map(turn => turn.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(replayed[1].content).toBe('Summary of the chat');
+    expect(replayed[2].content).toBe('Asked, then stopped before the first word');
+  });
 });

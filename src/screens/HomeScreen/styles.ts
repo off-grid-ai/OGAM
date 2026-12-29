@@ -37,6 +37,7 @@ const createLayoutStyles = (colors: ThemeColors) => ({
     minWidth: 0,
     gap: SPACING.xs,
   },
+  wideEven: { flex: 1 },
   header: {
     gap: SPACING.sm,
     marginBottom: SPACING.sm,
@@ -256,20 +257,15 @@ const createSectionStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
     color: colors.textSecondary,
   },
   setupCard: {
-    alignItems: 'center' as const,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    padding: SPACING.md,
     marginBottom: SPACING.md,
-    gap: SPACING.sm,
+    gap: SPACING.md,
   },
-  setupActions: {
-    flexDirection: 'row' as const,
-    gap: SPACING.sm,
-  },
+  // The way on for most people: the same outline as its neighbour, in the app's green.
+  setupMain: { color: colors.primary },
   setupText: {
     ...TYPOGRAPHY.body,
-    color: colors.textMuted,
-    textAlign: 'center' as const,
+    color: colors.text,
   },
   section: {
     marginBottom: SPACING.md,

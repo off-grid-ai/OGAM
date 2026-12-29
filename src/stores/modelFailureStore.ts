@@ -9,6 +9,9 @@ import { create } from 'zustand';
  * blocking degradation like enhancement skipped).
  */
 export type ModelFailureType = 'text' | 'image' | 'video' | 'tts' | 'stt' | 'embedding';
+/** Shown in the chat's media sheet; every other failure shows above the message box. */
+export const isMediaFailure = (failure: { modelType: ModelFailureType }): boolean =>
+  failure.modelType === 'image' || failure.modelType === 'video';
 export type ModelFailureSeverity = 'error' | 'warning';
 
 export interface ModelFailure {

@@ -48,6 +48,7 @@ it('a Snapdragon phone lists sd.cpp models with their time per image, and never 
 it('a phone whose GPU runs sd.cpp keeps sd.cpp picks and shows no CPU time', async () => {
   const models = await openImageTab('mt6989');
   const { waitFor } = requireRTL();
-  await waitFor(() => expect(models.getAllByText(/^FLUX\.2 klein 4B/).length).toBeGreaterThan(0), { timeout: 5000 });
+  // Only sd.cpp models are listed here (the network answers nothing else), so the picks are theirs.
+  await waitFor(() => expect(models.getByTestId('image-picks')).toBeTruthy(), { timeout: 5000 });
   expect(models.queryAllByText(/min per image on this phone/)).toHaveLength(0);
 });

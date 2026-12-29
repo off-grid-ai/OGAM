@@ -1,7 +1,8 @@
 /**
  * HAPPY-PATH (UI, BEHAVIORAL) — image generation across compute backends via the REAL ChatScreen: the user
  * turns on the image-mode toggle (ON/force) and sends; the generated image's details show the correct
- * backend label: NPU→"QNN (NPU)" · MNN(GPU)→"MNN (GPU)" · Metal(iOS)→"Core ML".
+ * chip: MNN names the chip that drew it, so a Snapdragon phone says GPU, or CPU when the GPU failed there; a phone
+ * whose GPU is unproven draws on the CPU and says so · iOS → "Core ML".
  *
  * Only the native diffusion + LiteRT leaves are faked. The image model is DOWNLOADED (boundary) and ACTIVATED
  * by the real toggle gesture (not setState). Generation details are turned on via the real toggle.
@@ -14,15 +15,20 @@ import { setupChatScreen } from '../../harness/chatHarness';
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string };
+type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string; hardware?: string; drewOn?: string };
 const CONFIGS: Cfg[] = [
-  { label: 'MNN GPU (Android)', backend: 'mnn', platform: 'android', expected: 'MNN (GPU)' },
+  { label: 'MNN on a Snapdragon GPU', backend: 'mnn', platform: 'android', expected: 'ran on the GPU', hardware: 'qcom', drewOn: 'opencl' },
+  { label: 'MNN when that GPU fails', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'qcom', drewOn: 'cpu' },
+  { label: 'MNN on another GPU', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'mt6989', drewOn: 'cpu' },
   { label: 'Metal (Core ML, iOS)', backend: 'mnn', platform: 'ios', expected: 'Core ML' },
 ];
 
 describe('happy — image generation shows the correct backend label (heavy entry point)', () => {
   it.each(CONFIGS)('$label: produces an image and the details show "$expected"', async (cfg) => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: cfg.platform, deviceHardware: cfg.hardware });
+    const { generateImage } = h.boundary.diffusion.module;
+    const draw = generateImage.getMockImplementation()!;
+    if (cfg.drewOn) generateImage.mockImplementation(async (params: unknown) => ({ ...(await draw(params)), device: cfg.drewOn }));
     h.enableGenerationDetailsViaUI(); // turn details on BEFORE mounting the chat (separate render)
     h.render();
     await h.placeImageModel({ backend: cfg.backend });
@@ -35,6 +41,19 @@ describe('happy — image generation shows the correct backend label (heavy entr
     await h.rtl.waitFor(() => { expect(h.boundary.diffusion.calls.generateImage.length).toBe(1); });
     // ...and the user sees the correct backend label in the message details.
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('generation-details-toggle')));
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText(new RegExp(cfg.expected.replace(/[()]/g, '\\$&')))).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(cfg.expected, { exact: false })).not.toBeNull(); });
+  });
+
+  // The Nord 5 said "Optimizing GPU for your device (a few minutes, one-time)..." over a picture its NPU drew.
+  it.each([
+    { on: 'NPU', backend: 'qnn' as const, says: false },
+    { on: 'GPU', backend: 'mnn' as const, says: true },
+  ])('a first picture on the $on speaks of preparing the GPU: $says', async ({ backend, says }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android', deviceHardware: 'qcom', socModel: 'SM8635' });
+    h.boundary.diffusion.module.isNpuSupported?.mockResolvedValue(true);
+    await h.generateImageViaUI({ backend, hold: true });
+    await h.openMediaSheet();
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(says ? /GPU/ : /Starting image generation|Generating image/)).not.toBeNull(); });
+    expect(h.view!.queryAllByText(/optimizing GPU/i).length > 0).toBe(says);
   });
 });

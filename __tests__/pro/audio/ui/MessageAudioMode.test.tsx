@@ -20,7 +20,7 @@ import { render, fireEvent } from '@testing-library/react-native';
 import { MessageAudioMode } from '@offgrid/pro/audio/ui/MessageAudioMode';
 import type { MessageAudioModeProps } from '@offgrid/pro/audio/ui/MessageAudioMode';
 import { useTTSStore } from '@offgrid/pro/audio/ttsStore';
-import { useChatStore } from '@offgrid/core/stores';
+import { useChatStore, useAppStore } from '@offgrid/core/stores';
 import type { Message } from '@offgrid/core/types';
 import {
   createUserMessage,
@@ -47,11 +47,13 @@ const renderMode = (msg: Message, overrides: Partial<MessageAudioModeProps> = {}
 
 const initialTTSState = useTTSStore.getState();
 const initialChatState = useChatStore.getState();
+const initialAppState = useAppStore.getState();
 
 afterEach(() => {
   jest.clearAllMocks();
   useTTSStore.setState(initialTTSState, true);
   useChatStore.setState(initialChatState, true);
+  useAppStore.setState(initialAppState, true);
 });
 
 describe('MessageAudioMode', () => {
@@ -95,6 +97,12 @@ describe('MessageAudioMode', () => {
     expect(getByText('•••')).toBeTruthy();
   });
 
+  it('shows an answer from a document without its source tag, which is a link only in text', () => {
+    const view = renderMode(createAssistantMessage('The gate code is tangeline-42 [S1].'));
+    expect(view.getByText('The gate code is tangeline-42.')).toBeTruthy();
+    expect(view.queryByText(/\[S1\]/)).toBeNull();
+  });
+
   it('keeps a Hindi assistant answer visible in Voice Mode', () => {
     const msg = createAssistantMessage('बाहर ही रहे आप प्लीज');
     const { getByTestId } = renderMode(msg);
@@ -113,6 +121,34 @@ describe('MessageAudioMode', () => {
 
     expect(getByText('Hide transcript')).toBeTruthy();
     expect(getByText('The newest answer stays readable.')).toBeTruthy();
+  });
+
+  // Tester: "I click show transcription every time; most are a few lines". Shown by default, and
+  // the person's choice is one setting that every bubble follows, kept across launches.
+  it('shows an older answer\'s transcript by default too', () => {
+    const msg = createAssistantMessage('An older answer, still readable.');
+    const { getByText } = renderMode(msg);
+    expect(getByText('Hide transcript')).toBeTruthy();
+    expect(getByText('An older answer, still readable.')).toBeTruthy();
+  });
+
+  it('remembers hiding transcripts: the setting is saved and every bubble follows it', () => {
+    const first = createAssistantMessage('First answer words.');
+    const view = renderMode(first);
+    fireEvent.press(view.getByText('Hide transcript'));
+    expect(useAppStore.getState().settings.showVoiceTranscripts).toBe(false);
+    expect(view.queryByText('First answer words.')).toBeNull();
+    view.unmount();
+
+    // A later bubble (or the same chat after a relaunch) opens closed, and showing it again saves that.
+    const second = createUserMessage('Second note words.', {
+      attachments: [createAudioAttachment({ textContent: 'Second note words.' })],
+    });
+    const next = renderMode(second);
+    expect(next.queryByText('Second note words.')).toBeNull();
+    fireEvent.press(next.getByText('Show transcript'));
+    expect(useAppStore.getState().settings.showVoiceTranscripts).toBe(true);
+    expect(next.getByText('Second note words.')).toBeTruthy();
   });
 
   it('pressing copy on a completed assistant bubble passes the transcript to onCopy', () => {

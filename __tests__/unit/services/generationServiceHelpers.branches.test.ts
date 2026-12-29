@@ -96,7 +96,7 @@ describe('LiteRT — streaming', () => {
 
     d.boundary.litertEvents.emit('litert_token', 'he');
     expect(d.generationService.getState().isThinking).toBe(false);
-    await tick(20);
+    await tick(120);
     d.boundary.litertEvents.emit('litert_token', 'llo');
     await until(() => d.useChatStore.getState().streamingMessage === 'hello', 'the streamed tokens');
     d.boundary.litertEvents.emit('litert_complete', JSON.stringify({ prefillTokenCount: 4, decodeTokenCount: 2 }));

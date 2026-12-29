@@ -42,7 +42,7 @@ export function SegmentedRow<T extends string>(props: {
             <TouchableOpacity
               key={o.id}
               testID={testIdFor?.(o.id)}
-              style={[styles.button, active && styles.buttonActive]}
+              style={[styles.button, active && styles.buttonActive, isDisabled?.(o.id) && styles.buttonDisabled]}
               disabled={isDisabled?.(o.id)}
               onPress={() => onSelect(o.id)}
             >

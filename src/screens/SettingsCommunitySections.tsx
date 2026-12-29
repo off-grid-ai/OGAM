@@ -4,7 +4,6 @@ import { TouchableOpacity } from '../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import IconMC from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AnimatedEntry } from '../components/AnimatedEntry';
-import { SectionLabel } from '../components/SectionLabel';
 import {
   FOLLOW_X_URL,
   GITHUB_URL,
@@ -55,10 +54,10 @@ function useRatingStoreId(): RatingStoreId {
 }
 
 /**
- * The community rows of the Settings screen: one labelled group (hand test 64 found two cards,
+ * The community rows, on their own page of Settings: one group (hand test 64 found two cards,
  * one with its own header paragraph, saying the same kind of thing).
  *
- * Split out because the screen's render was over its line cap. These rows are outbound links and
+ * These rows are outbound links and
  * carry no screen state.
  */
 export const SettingsCommunitySections: React.FC<
@@ -69,12 +68,11 @@ export const SettingsCommunitySections: React.FC<
     { key: 'x', icon: <Icon name="at-sign" size={16} color={colors.textSecondary} />, title: 'Follow @alichherawalla on X', desc: 'New features first, promo discounts, the roadmap', onPress: () => Linking.openURL(FOLLOW_X_URL), testID: 'follow-on-x' },
     { key: 'slack', icon: <IconMC name="slack" size={16} color={colors.textSecondary} />, title: 'Join the Slack community', desc: 'Get help fast and try things early', onPress: () => Linking.openURL(SLACK_INVITE_URL), testID: 'join-slack' },
     { key: 'github', icon: <Icon name="star" size={16} color={colors.textSecondary} />, title: 'Star on GitHub', desc: 'Support the open-source project', onPress: () => { githubStarTapped('settings'); Linking.openURL(GITHUB_URL); } },
-    { key: 'feedback', icon: <Icon name="mail" size={16} color={colors.textSecondary} />, title: 'Send feedback', desc: 'Report a bug or share an idea', onPress: onSendFeedback },
+    { key: 'feedback', icon: <Icon name="message-square" size={16} color={colors.textSecondary} />, title: 'Send feedback', desc: 'Report a bug or share an idea, in Slack or by email', onPress: onSendFeedback, testID: 'settings-send-feedback' },
     { key: 'rate', icon: <Icon name="thumbs-up" size={16} color={colors.textSecondary} />, title: storeName, desc: 'A rating helps other people find Off Grid AI', onPress: () => rateOnStore() },
   ];
   return (
-    <AnimatedEntry index={7} staggerMs={40} trigger={focusTrigger}>
-      <SectionLabel title="Community" />
+    <AnimatedEntry index={0} staggerMs={40} trigger={focusTrigger}>
       <View style={styles.navSection}>
         {rows.map((row, i) => (
           <TouchableOpacity

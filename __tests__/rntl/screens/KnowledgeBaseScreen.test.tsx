@@ -44,10 +44,10 @@ describe('KnowledgeBaseScreen', () => {
     await kb.addFiles([{ path: '/docs/Downloads/a.txt', name: 'a.txt' }]);
 
     expect(kb.view.queryByTestId('kb-add-first')).toBeNull();
-    // The header's + asks what to add; Cancel adds nothing.
+    // The header's + asks what to add; closing the sheet adds nothing.
     kb.rtl.fireEvent.press(kb.view.getByLabelText('Add files'));
-    expect(kb.dialogTitle()).toBe('Add to Files');
-    await kb.answerDialog('Cancel');
+    expect(await kb.view.findByText('Add to Files')).toBeTruthy();
+    await kb.closeSheet();
     expect(kb.view.queryByText('b.txt')).toBeNull();
 
     await kb.addFiles([{ path: '/docs/Downloads/b.txt', name: 'b.txt' }]);

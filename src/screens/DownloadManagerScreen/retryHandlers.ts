@@ -37,7 +37,6 @@ async function resumeImageFinalization(
     activeImageModelId: appState.activeImageModelId,
     setActiveImageModelId: appState.setActiveImageModelId,
     setAlertState,
-    triedImageGen: appState.onboardingChecklist.triedImageGen,
   });
 }
 
@@ -59,7 +58,6 @@ async function retryIosImageDownload(entry: DownloadEntry, setAlertState: (s: Al
     activeImageModelId: appState.activeImageModelId,
     setActiveImageModelId: appState.setActiveImageModelId,
     setAlertState,
-    triedImageGen: appState.onboardingChecklist.triedImageGen,
   };
   await proceedWithDownload(imageDescriptorFromMetadata(modelId, meta), deps);
 }

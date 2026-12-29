@@ -169,6 +169,17 @@ describe('modelManager.importLocalModel', () => {
       expect(result).toEqual(expect.objectContaining({ id: `local_import/${fileName}`, engine: 'litert', liteRTVision }));
       expect(await device.readRegistry()).toEqual([expect.objectContaining({ engine: 'litert', liteRTVision })]);
     });
+
+    it.each([
+      ['Gemma3-1B-IT_w4a16_int8kv_aot_ekv4096_G5.litertlm', 'Gemma 3 1B (Tensor NPU)', 'LiteRT'],
+      ['my-own-model.litertlm', 'my-own-model', 'Unknown'],
+    ])('names an imported %s "%s"', async (fileName, name, quantization) => {
+      device.fs.seedFile('/picked/source.litertlm', 500_000_000);
+
+      await device.modelManager.importLocalModel({ sourceUri: '/picked/source.litertlm', fileName, engine: 'litert' });
+
+      expect(await device.readRegistry()).toEqual([expect.objectContaining({ fileName, name, quantization })]);
+    });
   });
 
   describe('on Android', () => {

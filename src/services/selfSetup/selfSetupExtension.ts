@@ -129,7 +129,7 @@ export const selfSetupExtension: ToolExtension = {
       return result(call, 'The person already has this card open. Wait for their answer.', started);
     }
     const yes = await askOnPhone(ask);
-    if (!yes) return result(call, 'The person said no. Nothing changed.', started);
+    if (!yes) return { ...result(call, 'The person said no. Nothing changed.', started), declined: true };
     return result(call, await apply(checked.value), started);
   },
 };

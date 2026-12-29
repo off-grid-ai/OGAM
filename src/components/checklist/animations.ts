@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing } from 'react-native';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface SpringConfig {
   damping: number;
@@ -26,13 +27,16 @@ export function useStaggeredEntrance(
   spring: SpringConfig,
 ) {
   const anims = useRef<Animated.Value[]>([]);
+  const still = useReducedMotion();
 
   while (anims.current.length < itemCount) {
     anims.current.push(new Animated.Value(0));
   }
 
   useEffect(() => {
-    if (expanded) {
+    if (still) {
+      anims.current.slice(0, itemCount).forEach(anim => anim.setValue(expanded ? 1 : 0));
+    } else if (expanded) {
       const staggered = anims.current.slice(0, itemCount).map((anim, i) =>
         Animated.sequence([
           Animated.delay(i * 50),
@@ -51,7 +55,7 @@ export function useStaggeredEntrance(
         ),
       ).start();
     }
-  }, [expanded, itemCount, spring]);
+  }, [expanded, itemCount, spring, still]);
 
   return anims.current;
 }
@@ -60,9 +64,14 @@ export function useCheckmark(completed: boolean, spring: SpringConfig) {
   const fillProgress = useRef(new Animated.Value(completed ? 1 : 0)).current;
   const checkScale = useRef(new Animated.Value(completed ? 1 : 0)).current;
   const pulse = useRef(new Animated.Value(1)).current;
+  const still = useReducedMotion();
 
   useEffect(() => {
-    if (completed) {
+    if (completed && still) {
+      fillProgress.setValue(1);
+      checkScale.setValue(1);
+      pulse.setValue(1);
+    } else if (completed) {
       Animated.sequence([
         springTo(fillProgress, 1, { ...spring, stiffness: spring.stiffness * 1.2 }),
         Animated.sequence([
@@ -87,37 +96,43 @@ export function useCheckmark(completed: boolean, spring: SpringConfig) {
       checkScale.setValue(0);
       pulse.setValue(1);
     }
-  }, [completed, fillProgress, checkScale, pulse, spring]);
+  }, [completed, fillProgress, checkScale, pulse, spring, still]);
 
   return { fillProgress, checkScale, pulse };
 }
 
 export function useStrikethrough(completed: boolean) {
   const width = useRef(new Animated.Value(completed ? 1 : 0)).current;
+  const still = useReducedMotion();
 
   useEffect(() => {
     Animated.timing(width, {
       toValue: completed ? 1 : 0,
-      duration: completed ? 400 : 200,
+      duration: still ? 0 : completed ? 400 : 200,
       easing: completed ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [completed, width]);
+  }, [completed, width, still]);
 
   return width;
 }
 
 export function useProgressAnimation(progress: number) {
   const animatedProgress = useRef(new Animated.Value(progress)).current;
+  const still = useReducedMotion();
 
   useEffect(() => {
+    if (still) {
+      animatedProgress.setValue(progress);
+      return;
+    }
     Animated.spring(animatedProgress, {
       toValue: progress,
       damping: 20,
       stiffness: 120,
       useNativeDriver: false,
     }).start();
-  }, [progress, animatedProgress]);
+  }, [progress, animatedProgress, still]);
 
   return animatedProgress;
 }

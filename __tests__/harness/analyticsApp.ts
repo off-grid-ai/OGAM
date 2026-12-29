@@ -34,9 +34,13 @@ export async function launchApp(options: {
   relaunch?: boolean;
   /** Installed before this version: onboarding was finished on an earlier launch. */
   returningUser?: boolean;
+  /** No chat model on the phone: a person who chats through a computer, or only makes pictures or clips. */
+  noChatModel?: boolean;
   platform?: 'ios' | 'android';
   /** The native background-download module, for journeys that download a model. */
   download?: boolean;
+  /** The phone's chip, e.g. 'SM8650-AB'. Default: none reported. */
+  socModel?: string;
   /** More device boundaries, placed after the native boundary and before the App loads. */
   beforeApp?: (boundary: NativeBoundary) => void;
 }): Promise<AnalyticsApp> {
@@ -45,6 +49,7 @@ export async function launchApp(options: {
     llama: true,
     fs: true,
     download: options.download,
+    socModel: options.socModel,
     ram: { platform: options.platform ?? 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
   });
   const endpoint = installPostHogEndpoint();
@@ -62,11 +67,11 @@ export async function launchApp(options: {
     origin: { repoId: 'unsloth/Qwen3-0.6B-GGUF', revision: 'main', path: 'small.gguf' },
   };
   // The disk a download leaves behind: the file and its record. Nothing else is pre-placed.
-  boundary.fs!.seedFile(model.filePath!, model.fileSize);
+  if (!options.noChatModel) boundary.fs!.seedFile(model.filePath!, model.fileSize);
   const storage = require('@react-native-async-storage/async-storage');
   if (!options.relaunch) {
     await storage.clear();
-    await storage.setItem('@local_llm/downloaded_models', JSON.stringify([model]));
+    await storage.setItem('@local_llm/downloaded_models', JSON.stringify(options.noChatModel ? [] : [model]));
     if (options.returningUser) {
       // What an earlier version left on disk: onboarding done, the setup tour dismissed.
       await storage.setItem(
@@ -146,5 +151,6 @@ export async function openSettings(app: AnalyticsApp): Promise<void> {
   const back = view.queryAllByLabelText('Back');
   if (back.length > 0) rtl.fireEvent.press(back[0]);
   rtl.fireEvent.press(await view.findByTestId('settings-tab'));
+  rtl.fireEvent.press(await view.findByTestId('settings-open-analytics'));
   await view.findByTestId('settings-analytics');
 }

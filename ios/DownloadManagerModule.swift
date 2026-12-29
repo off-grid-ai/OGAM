@@ -232,6 +232,8 @@ class DownloadManagerModule: RCTEventEmitter {
   /// Task keys the module let go of on purpose (a hand-off, a cancel, a retry, a failed multi-file
   /// download). A late completion from one is not reattached from its description.
   var retiredTaskKeys = Set<Int>()
+  /// Tasks iOS holds back until there is a connection. The first byte takes a task out.
+  var waitingTaskKeys = Set<Int>()
   /// Whether the app is on screen. New tasks and hand-offs go to the fast session while it is, and to
   /// the background session while it is not.
   var isInForeground = true
@@ -247,6 +249,9 @@ class DownloadManagerModule: RCTEventEmitter {
   let queue = DispatchQueue(label: "ai.offgridmobile.downloadmanager", attributes: .concurrent)
   var hasListeners = false
   private let storageKey = "ai.offgridmobile.downloadmanager.state.v1"
+  /// The last number given to a download. Kept apart from the downloads, which are forgotten once
+  /// saved: a number used again after a relaunch gives one model's progress to another.
+  private static let lastIdKey = "ai.offgridmobile.downloadmanager.lastId.v1"
 
   // MARK: - Backup Exclusion
 
@@ -290,6 +295,15 @@ class DownloadManagerModule: RCTEventEmitter {
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     excludeFromBackup(at: URL(fileURLWithPath: dir))
     return dir
+  }
+
+  /// Where a saved path is now. An update can give the app a new container, so a full path saved
+  /// before it points nowhere while the file sits in the new Documents: a finished picture model
+  /// then stayed at 100% "processing" (iPhone, 2026-12-29).
+  static func currentPath(_ saved: String) -> String {
+    guard let documents = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first,
+          let inside = saved.range(of: "/Documents/") else { return saved }
+    return (documents as NSString).appendingPathComponent(String(saved[inside.upperBound...]))
   }
 
   // MARK: - RCTEventEmitter
@@ -587,7 +601,7 @@ class DownloadManagerModule: RCTEventEmitter {
       fileTasks[persistedTask.taskIdentifier] = FileTask(
         url: url,
         relativePath: persistedTask.relativePath,
-        destinationDir: persistedTask.destinationDir,
+        destinationDir: DownloadManagerModule.currentPath(persistedTask.destinationDir),
         task: nil,
         taskIdentifier: persistedTask.taskIdentifier,
         bytesDownloaded: persistedTask.bytesDownloaded,
@@ -609,9 +623,9 @@ class DownloadManagerModule: RCTEventEmitter {
       metadataJson: persisted.metadataJson,
       task: nil,
       taskIdentifier: persisted.taskIdentifier,
-      localUri: persisted.localUri,
+      localUri: persisted.localUri.map(DownloadManagerModule.currentPath),
       fileTasks: fileTasks,
-      multiFileDestDir: persisted.multiFileDestDir,
+      multiFileDestDir: persisted.multiFileDestDir.map(DownloadManagerModule.currentPath),
       isMultiFile: persisted.isMultiFile
     )
   }
@@ -626,8 +640,20 @@ class DownloadManagerModule: RCTEventEmitter {
     }
   }
 
+  /// A number no download on this phone has had before.
+  func takeDownloadId() -> String {
+    queue.sync(flags: .barrier) {
+      let id = nextDownloadId
+      nextDownloadId += 1
+      UserDefaults.standard.set(Int(id), forKey: DownloadManagerModule.lastIdKey)
+      return String(id)
+    }
+  }
+
   private func loadPersistedState() {
     queue.sync(flags: .barrier) {
+      let lastId = Int64(UserDefaults.standard.integer(forKey: DownloadManagerModule.lastIdKey))
+      nextDownloadId = max(lastId + 1, nextDownloadId)
       guard let data = UserDefaults.standard.data(forKey: storageKey) else { return }
       do {
         let payload = try JSONDecoder().decode([PersistedDownloadInfo].self, from: data)
@@ -701,11 +727,11 @@ class DownloadManagerModule: RCTEventEmitter {
       taskIdentifier: nil,
       localUri: nil,
       fileTasks: [:],
-      multiFileDestDir: desc.destinationDir,
+      multiFileDestDir: desc.destinationDir.map(DownloadManagerModule.currentPath),
       isMultiFile: desc.isMultiFile
     )
     if desc.isMultiFile {
-      guard let relativePath = desc.relativePath, let destinationDir = desc.destinationDir else { return nil }
+      guard let relativePath = desc.relativePath, let destinationDir = desc.destinationDir.map(DownloadManagerModule.currentPath) else { return nil }
       restoreMultiFileTask(downloadTask, key: key, desc: desc, relativePath: relativePath, destinationDir: destinationDir, info: &info)
     } else {
       info.task = downloadTask
@@ -811,11 +837,7 @@ extension DownloadManagerModule {
     let modelType = (params["modelType"] as? String) ?? "text"
     let combinedTotalBytes = (params["combinedTotalBytes"] as? NSNumber)?.int64Value ?? 0
     let metadataJson = params["metadataJson"] as? String
-    let downloadId = queue.sync(flags: .barrier) { () -> String in
-      let id = String(nextDownloadId)
-      nextDownloadId += 1
-      return id
-    }
+    let downloadId = takeDownloadId()
 
     NSLog("[DownloadManager] Starting download #%@: url=%@, fileName=%@, modelId=%@, totalBytes=%lld, modelType=%@",
           downloadId, urlString, fileName, modelId, totalBytes, modelType)
@@ -890,11 +912,7 @@ extension DownloadManagerModule {
     }
 
     let totalBytes = (params["totalBytes"] as? NSNumber)?.int64Value ?? 0
-    let downloadId = queue.sync(flags: .barrier) { () -> String in
-      let id = String(nextDownloadId)
-      nextDownloadId += 1
-      return id
-    }
+    let downloadId = takeDownloadId()
 
     NSLog("[DownloadManager] Starting multi-file download #%@: %d files, totalBytes=%lld, dest=%@",
           downloadId, filesArray.count, totalBytes, destinationDir)
@@ -1279,7 +1297,7 @@ extension DownloadManagerModule {
           "modelId": info.modelId,
           "bytesDownloaded": NSNumber(value: info.bytesDownloaded),
           "totalBytes": NSNumber(value: info.totalBytes),
-          "status": info.status
+          "status": DownloadManagerModule.shownStatus(info.status, waiting: self.isWaitingForNetwork(info))
         ] as [String: Any])
       }
       if !events.isEmpty {
@@ -1293,6 +1311,27 @@ extension DownloadManagerModule {
   }
 }
 
+// MARK: - Waiting for the network
+
+extension DownloadManagerModule {
+  /// The session waits for a connection without an error or a timeout, which looked like a download
+  /// stuck at 0%. A running download that iOS holds back is shown as waiting, as on Android.
+  static func shownStatus(_ status: String, waiting: Bool) -> String {
+    status == "running" && waiting ? "waiting_for_network" : status
+  }
+
+  /// Call on `queue`.
+  func isWaitingForNetwork(_ info: DownloadInfo) -> Bool {
+    let keys = info.isMultiFile ? Array(info.fileTasks.keys) : [info.taskIdentifier].compactMap { $0 }
+    return keys.contains { waitingTaskKeys.contains($0) }
+  }
+
+  func handleWaitingForConnectivity(taskId: Int) {
+    NSLog("[DownloadManager] task#%d is waiting for a connection", taskId)
+    queue.async(flags: .barrier) { self.waitingTaskKeys.insert(taskId) }
+  }
+}
+
 // MARK: - URLSession Delegate Callbacks
 
 extension DownloadManagerModule {
@@ -1302,6 +1341,7 @@ extension DownloadManagerModule {
                                   totalBytesWritten: Int64,
                                   totalBytesExpected: Int64) {
     queue.async(flags: .barrier) {
+      self.waitingTaskKeys.remove(taskId)
       guard let downloadId = self.taskToDownloadId[taskId],
             var info = self.downloads[downloadId] else {
         NSLog("[DownloadManager] handleProgress: task#%d NOT FOUND in taskToDownloadId (map has %d entries)",
@@ -1354,6 +1394,18 @@ extension DownloadManagerModule {
       guard let downloadId = self.taskToDownloadId[taskId],
             var info = self.downloads[downloadId] else {
         NSLog("[DownloadManager] handleCompletion: task#%d NOT FOUND in taskToDownloadId", taskId)
+        return
+      }
+
+      // URLSession also "finishes" a refused request: the file then holds the error page, or nothing.
+      let expected = info.isMultiFile ? (info.fileTasks[taskId]?.totalBytes ?? 0) : info.totalBytes
+      let received = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.int64Value ?? 0
+      let http = task?.response as? HTTPURLResponse
+      if let code = DownloadManagerModule.badResponseCode(status: http?.statusCode, received: received, expected: expected) {
+        NSLog("[DownloadManager] Download #%@ (%@) got no file: HTTP %d, %lld of %lld bytes, from %@",
+              downloadId, info.fileName, http?.statusCode ?? -1, received, expected, http?.url?.host ?? "?")
+        try? FileManager.default.removeItem(at: location)
+        self.handleError(taskId: taskId, error: DownloadManagerModule.badResponse(code, status: http?.statusCode, host: http?.url?.host))
         return
       }
 
@@ -1520,8 +1572,27 @@ extension DownloadManagerModule {
     return code == "disk_full" ? code : "save_failed"
   }
 
+  private static let badResponseDomain = "OffgridDownloadResponse"
+  private static let badResponseCodeKey = "reasonCode"
+
+  /// Why a finished transfer is not the file asked for, in the codes Android sends; nil when it is.
+  static func badResponseCode(status: Int?, received: Int64, expected: Int64) -> String? {
+    if let status, !(200..<300).contains(status) {
+      if status >= 500 || status == 408 { return "server_unavailable" }
+      return [401, 403, 404, 416, 429].contains(status) ? "http_\(status)" : "client_error"
+    }
+    return received == 0 && expected > 0 ? "empty_response" : nil
+  }
+
+  static func badResponse(_ code: String, status: Int?, host: String? = nil) -> NSError {
+    let text = "\(code == "empty_response" ? "An empty file arrived" : "The server refused the file"), HTTP \(status ?? 0) from \(host ?? "?")"
+    return NSError(domain: badResponseDomain, code: status ?? 0,
+                   userInfo: [NSLocalizedDescriptionKey: text, badResponseCodeKey: code])
+  }
+
   static func reasonCode(for error: Error?) -> String {
     guard let error = error as NSError? else { return "unknown_error" }
+    if error.domain == badResponseDomain { return error.userInfo[badResponseCodeKey] as? String ?? "unknown_error" }
     if error.domain == NSURLErrorDomain {
       switch error.code {
       case NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
@@ -1551,7 +1622,7 @@ extension DownloadManagerModule {
   /// background transfer (the app was closed). Never a cancel by the person or a full disk.
   static func isTransient(_ code: String) -> Bool {
     code == "network_lost" || code == "network_timeout" || code == "server_unavailable"
-      || code == "download_interrupted"
+      || code == "download_interrupted" || code == "empty_response" || code == "http_429"
   }
 
   fileprivate func handleError(taskId: Int, error: Error?) {
@@ -1686,6 +1757,11 @@ class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate {
       NSLog("[DownloadManager] Delegate: didCompleteWithError for task#%d: NO error (success)",
             task.taskIdentifier)
     }
+  }
+
+  func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+    guard let module else { return }
+    module.handleWaitingForConnectivity(taskId: module.taskKey(task, in: session))
   }
 
   /// iOS woke the app for background download events and they are all delivered: tell it so.

@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text } from 'react-native';
 import { guessStyle } from '../../services/huggingFaceModelBrowser';
 import { TouchableOpacity } from '../Touchable';
 import { LoadingDots } from '../LoadingDots';
@@ -14,6 +14,7 @@ import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { createAllStyles } from './styles';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 export interface ImageTabProps {
   downloadedImageModels: ONNXImageModel[];
   remoteVisionModels: Array<{
@@ -50,6 +51,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
   onSelectRemoteVisionModel,
   onBrowseModels,
 }) => {
+  const localStyles = useLocalStyles();
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
   const hasRemoteSelection = !!activeRemoteImageModelId && !!activeRemoteImageServerId;
@@ -58,6 +60,17 @@ export const ImageTab: React.FC<ImageTabProps> = ({
   const activeModel = hasRemoteSelection
     ? undefined
     : downloadedImageModels.find(m => m.id === activeImageModelId);
+
+  // An NPU model downloaded on a phone whose chip cannot run it stays listed, and says so.
+  const hasNpuModel = downloadedImageModels.some(m => m.backend === 'qnn');
+  const [npuTooOld, setNpuTooOld] = useState(false);
+  useEffect(() => {
+    if (!hasNpuModel) return undefined;
+    let current = true;
+    hardwareService.getSoCInfo().then(soc => { if (current) setNpuTooOld(!soc.hasNPU); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [hasNpuModel]);
+  const chipFact = (model: ONNXImageModel) => (model.backend === 'qnn' && npuTooOld ? ['Requires newer Snapdragon'] : []);
 
   // Find active remote vision model info
   const activeRemoteModelInfo = useMemo(() => {
@@ -89,7 +102,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
             file={activeModel ? { name: activeModel.name, size: activeModel.size, quantization: '', downloadUrl: '' } : undefined}
             sourceBadge={activeRemoteModelInfo ? 'Remote' : undefined}
             facts={activeModel ? [guessStyle(activeModel.name) || 'Image',
-              `${hardwareService.formatBytes(hardwareService.estimateImageModelRam(activeModel))} RAM`] : []}
+              `${hardwareService.formatBytes(hardwareService.estimateImageModelRam(activeModel))} RAM`, ...chipFact(activeModel)] : []}
             isActive
             trailing={<TouchableOpacity
               style={styles.unloadButton}
@@ -163,6 +176,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
                   // From the name, not the stored guess, so models saved under the old guess read right.
                   guessStyle(model.name) || 'Image',
                   `~${(estimatedMemory / (1024 * 1024 * 1024)).toFixed(1)} GB RAM${memoryFits ? '' : ' (may not fit)'}`,
+                  ...chipFact(model),
                 ]}
                 isActive={isCurrent}
                 trailing={isCurrent
@@ -198,7 +212,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
   );
 };
 
-const localStyles = StyleSheet.create({
+const useLocalStyles = textSizedStyles({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -20,7 +20,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
-import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, summarizeWithActiveEngine } from './engines';
+import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
 import {
@@ -37,6 +37,7 @@ import {
   promptBreakdown,
   repeatedToolCallDecision,
   repeatedToolCallFinalAnswerInstruction,
+  offeredToolDecision,
   toolArgumentsDecision,
   toolCallKey,
   toolLimitFinalAnswerInstruction,
@@ -44,9 +45,13 @@ import {
   toolResultCharBudget,
 } from '@offgrid/models';
 import type { ToolCallRecord } from '@offgrid/models';
-const currentMaxToolSteps = (): number => {
-  const configured = useAppStore.getState().settings.maxToolCalls;
-  return normalizeMaxToolCalls(configured);
+/** Tool calls for a tiny on-device model. It rarely stops by itself: on a phone, Llama 3.2 1B searched for
+ *  over ten minutes on "what is a llama". The setting is a maximum and syncs between devices, so a high one
+ *  picked for a large model does not raise this; a lower one still applies. */
+const TINY_MODEL_MAX_TOOL_CALLS = 4;
+const currentMaxToolSteps = (remote = false): number => {
+  const limit = normalizeMaxToolCalls(useAppStore.getState().settings.maxToolCalls);
+  return !remote && isTinyLocalModelLoaded() ? Math.min(limit, TINY_MODEL_MAX_TOOL_CALLS) : limit;
 };
 // On-device: above this many tools, run a fast routing pass to pick the relevant ones
 // before generating (small models can't fit many schemas in context). Tunable.
@@ -54,6 +59,8 @@ const TOOL_SELECTION_THRESHOLD = 5;
 // MCP enabled: how many MCP/ext tools the hybrid router keeps for the prompt.
 // Small enough to keep prefill fast, large enough to cover a multi-step request.
 const MCP_TOOL_ROUTE_TOPK = 12;
+// How many of a message's best matches must be in the chat's tool list for the list to stay as it is.
+const STRONGEST_MATCHES = 3;
 // LiteRT runs the tool loop natively, but it must use the same product limit as
 // the JS loop. One limit means the two engines cannot stop at different counts.
 type StreamChunk = string | StreamToken;
@@ -364,8 +371,11 @@ function getLastUserQuery(messages: Message[]): string {
       return messages[i].content.trim();
   return '';
 }
+const schemaNames = (schemas: readonly any[]): string[] =>
+  schemas.map(schema => schema?.function?.name).filter(Boolean);
 /**
- * The single defensive seam every tool execution funnels through. A tool that THROWS
+ * The single defensive seam every tool execution funnels through. A tool that is not switched on is
+ * refused here, whatever the model names: a switched-off web search must never go online. A tool that THROWS
  * (e.g. an MCP server that's down or disconnected) must NOT crash the turn; an empty
  * result must NOT be mistaken for success. We normalize EVERY outcome to a typed
  * ToolResult via the toolResult contract, so both the JS loop and the LiteRT native
@@ -380,14 +390,19 @@ async function executeToolCallSafely(
   if (ASSISTANT_TOOL_NAMES.has(tc.name) && !assistantEnabled) {
     return toolErrorResult(tc, new Error('Assistant is off for this turn.'), Date.now());
   }
-  const builtInOwnsCall = getToolsAsOpenAISchema(enabledBuiltInToolIds).some(
-    schema => schema.function.name === tc.name,
-  );
-  const exts = getToolExtensions();
-  const ext = builtInOwnsCall
-    ? undefined
-    : exts.find(e => e.canHandle(tc.name));
   const start = Date.now();
+  const exts = getToolExtensions();
+  const builtInOn = schemaNames(getToolsAsOpenAISchema(enabledBuiltInToolIds));
+  // Every tool that is on, not only the ones routed to the model for this message. An extension knows
+  // the names of its switched-off tools too, so what it offers decides, not what it can handle.
+  const on = [...builtInOn, ...exts.flatMap(e => schemaNames(e.getOpenAISchemas?.() ?? []))].filter(
+    name => assistantEnabled || !ASSISTANT_TOOL_NAMES.has(name),
+  );
+  const offered = offeredToolDecision(tc.name, on);
+  if (offered.action === 'refuse') {
+    return { ...toolErrorResult(tc, new Error(offered.message), start), errorCategory: 'not-found' };
+  }
+  const ext = builtInOn.includes(tc.name) ? undefined : exts.find(e => e.canHandle(tc.name));
   try {
     const raw = ext ? await ext.execute(tc) : await executeToolCall(tc);
     return normalizeToolResult(tc, raw);
@@ -405,10 +420,16 @@ interface ToolCallGuard {
   records: ToolCallRecord[];
   /** Calls per tool whose arguments failed the schema check. */
   invalidArguments: Map<string, number>;
+  /** What the person said no to in this reply: asking again is not a new question. */
+  declined: Set<string>;
 }
 
+/** One thing a card asks about: the tool and the name it would add, save or remove. */
+const askedAbout = (tc: ToolCall): string =>
+  `${tc.name}:${String(tc.arguments.name ?? '').trim().toLowerCase()}`;
+
 function newToolCallGuard(): ToolCallGuard {
-  return { records: [], invalidArguments: new Map() };
+  return { records: [], invalidArguments: new Map(), declined: new Set() };
 }
 
 type ScreenedToolCall =
@@ -443,6 +464,9 @@ function screenToolCall(
   }
   tc.arguments = checked.args;
   const key = toolCallKey(tc.name, tc.arguments);
+  if (guard.declined.has(askedAbout(tc))) {
+    return { action: 'note', content: 'The person already said no to this. Do not ask again: answer them now.' };
+  }
   const repeat = repeatedToolCallDecision(guard.records, tc.name, key);
   if (repeat.action === 'stop') {
     return {
@@ -524,6 +548,7 @@ async function executeToolCalls(
     ctx.callbacks?.onToolCallStart?.(tc.name, tc.arguments);
     const result = await executeToolCallSafely(tc, ctx.enabledToolIds, ctx.assistantEnabled);
     ctx.callbacks?.onToolCallComplete?.(tc.name, result);
+    if (result.declined) guard.declined.add(askedAbout(tc));
     guard.records.push({
       key: screened.key,
       outcome: result.status === 'error' ? 'failed' : 'completed',
@@ -708,7 +733,7 @@ async function callRemoteLLMWithTools(
 async function callLocalWithRetry(
   messages: Message[],
   tools: any[],
-  onStream?: (data: StreamToken) => void,
+  { onStream, toolChoice }: Pick<CallLLMOptions, 'onStream' | 'toolChoice'>,
 ): Promise<{
   fullResponse: string;
   toolCalls: ToolCall[];
@@ -719,6 +744,7 @@ async function callLocalWithRetry(
     try {
       return await llmService.generateResponseWithTools(messages, {
         tools,
+        toolChoice,
         onStream,
       });
     } catch (e: any) {
@@ -856,6 +882,7 @@ function buildLiteRTToolCallHandler(
     // mistake it for a successful answer.
     const result = await executeToolCallSafely(toolCall, ctx.enabledToolIds, ctx.assistantEnabled);
     ctx.callbacks?.onToolCallComplete?.(name, result);
+    if (result.declined) guard.declined.add(askedAbout(toolCall));
     guard.records.push({
       key: screened.key,
       outcome: result.status === 'error' ? 'failed' : 'completed',
@@ -979,7 +1006,7 @@ async function callLiteRTForLoop(
     // Native SDK handles all tool→model cycles internally; toolCalls always empty here. Keep an
     // empty final response empty: completed tool output already has a visible owner in the Work
     // timeline and must not also be presented as if it were the model's answer.
-    return { fullResponse, toolCalls: [] };
+    return { fullResponse, toolCalls: [], completedToolMessages: outcome.messages };
   } catch (e: any) {
     if (outcome.limitReached) {
       return {
@@ -994,6 +1021,8 @@ async function callLiteRTForLoop(
     // The litertlm native FC parser hard-fails (Status Code 3) when a small model emits
     // a malformed tool call. Rather than surface a raw "Generation Error", retry once
     // WITHOUT tools so the user still gets a text answer instead of a crashed turn.
+    // A full context is also Status Code 3; the caller compacts for that instead.
+    if (contextCompactionService.isContextFullError(msg)) throw e;
     if (!/parse (tool|FC) calls|Status Code: 3/i.test(msg)) throw e;
     logger.warn(
       `[ToolLoop] LiteRT tool-call parse failed; retrying without tools: ${msg.slice(
@@ -1216,6 +1245,8 @@ interface CallLLMOptions {
   conversationId?: string;
   ctx?: ToolLoopContext;
   finalAnswerOnly?: boolean;
+  /** 'none' keeps the tools in an on-device prompt and lets the model call none of them. */
+  toolChoice?: 'auto' | 'none';
 }
 
 /** Call LLM with retry+backoff for transient native context errors. */
@@ -1229,6 +1260,7 @@ async function callLLMWithRetry(
     conversationId,
     ctx,
     finalAnswerOnly,
+    toolChoice,
   }: CallLLMOptions = {},
 ): Promise<{
   fullResponse: string;
@@ -1292,7 +1324,7 @@ async function callLLMWithRetry(
       throw new Error(e?.message || String(e) || 'Remote LLM error');
     }
   }
-  return callLocalWithRetry(augmentedMessages, tools, onStream);
+  return callLocalWithRetry(augmentedMessages, tools, { onStream, toolChoice });
 }
 
 /** Detect if text contains any tool call pattern (various model formats). */
@@ -1305,10 +1337,38 @@ function containsToolCallMarkup(text: string): boolean {
   );
 }
 
+/**
+ * A whole reply that is one JSON call to a tool offered this turn, with no markup around it (Llama 3.2 1B
+ * writes `{"type":"function","function":{"name":…,"parameters":{…}}}`). Any other JSON is the answer.
+ */
+function parseBareJsonToolCall(text: string, offered: ReadonlySet<string>): ToolCall | null {
+  const body = text.trim();
+  if (!body.startsWith('{')) return null;
+  // The model also drops closing braces (seen live: three opened, two closed), so try with up to two added.
+  for (const closing of ['', '}', '}}']) {
+    try {
+      const parsed = parseJsonLenient(body + closing);
+      const inner = parsed?.function;
+      const call = parseToolCallBody(
+        JSON.stringify(inner && typeof inner === 'object' ? inner : parsed),
+        0,
+      );
+      return call && offered.has(call.name) ? call : null;
+    } catch {
+      // Not whole JSON yet.
+    }
+  }
+  return null;
+}
+
 /** If no structured tool calls, try parsing tool-call markup (<tool_call>, <invoke>, namespaced
  *  wrappers, <function_call>) or Gemma's native format from text. Also collects tool calls from
  *  any registered extensions and strips their syntax from display text. */
-function resolveToolCalls(fullResponse: string, toolCalls: ToolCall[]) {
+function resolveToolCalls(
+  fullResponse: string,
+  toolCalls: ToolCall[],
+  offered: ReadonlySet<string> = new Set(),
+) {
   let effectiveToolCalls: ToolCall[] =
     toolCalls.length > 0 ? [...toolCalls] : [];
   let displayResponse = fullResponse;
@@ -1335,6 +1395,12 @@ function resolveToolCalls(fullResponse: string, toolCalls: ToolCall[]) {
         effectiveToolCalls = parsed.toolCalls;
         displayResponse = parsed.cleanText;
       }
+    } else {
+      const call = parseBareJsonToolCall(fullResponse, offered);
+      if (call) {
+        effectiveToolCalls = [call];
+        displayResponse = '';
+      }
     }
   }
 
@@ -1356,6 +1422,8 @@ interface ToolLoopState {
   streamedContent: string;
   reasoningContent: string;
   successfulToolResults: string[];
+  /** The tools every request of this reply carries. */
+  tools: any[];
 }
 
 function buildStreamHandler(
@@ -1381,6 +1449,12 @@ function buildStreamHandler(
   };
 }
 
+/** What a turn with nothing to show is stored as. Not an answer. */
+export const NO_RESPONSE_TEXT = '_(No response)_';
+/** The model still asked for a tool after its last allowed call, instead of answering. */
+const TOOLS_BUT_NO_ANSWER_TEXT =
+  'This model kept using tools and did not write an answer. Try again, or turn tools off for this question.';
+
 function emitFinalResponse(
   ctx: ToolLoopContext,
   state: ToolLoopState,
@@ -1391,8 +1465,39 @@ function emitFinalResponse(
       ctx.onThinkingDone();
       ctx.callbacks?.onFirstToken?.();
     }
-    ctx.onFinalResponse(displayResponse || '_(No response)_');
+    ctx.onFinalResponse(displayResponse || NO_RESPONSE_TEXT);
   }
+}
+
+/** True when a reply is one or more bare JSON tool calls and nothing else, whatever tool they name: a small
+ *  model also invents tools. */
+function isOnlyBareJsonCalls(text: string): boolean {
+  const opensWithCall =
+    /^\s*\{\s*(?:"type"\s*:\s*"function"\s*,\s*)?(?:"function"\s*:\s*\{\s*)?"name"\s*:\s*"[^"]+"\s*,\s*"(?:parameters|arguments)"\s*:/;
+  return opensWithCall.test(text) && !/[^\s;,\]]/.test(text.slice(text.lastIndexOf('}') + 1));
+}
+
+/** The conversation as asked, with what the tools found added to the question and none of the calls. */
+function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[] {
+  const last = ctx.messages.map(message => message.role).lastIndexOf('user');
+  const found = results.join('\n\n').slice(0, toolResultCharBudget({
+    contextLength: activeContextTokens(),
+    promptChars: toolPromptChars(ctx.messages),
+    replyReserveTokens: useAppStore.getState().settings.maxTokens,
+  }));
+  const note = found
+    ? `Answer in plain words. Use these notes if they help, and what you know:\n\n${found}`
+    : 'Answer in plain words from what you know.';
+  return ctx.messages.map((message, index) =>
+    index === last ? { ...message, content: `${message.content}\n\n${note}` } : message,
+  );
+}
+
+/** The conversation with a note at the end of its last message, the newest tool result: everything before it
+ *  stays as the model read it, and no extra turn is added (some chat templates refuse two in a row). */
+function withLastResultNote(messages: Message[], note: string): Message[] {
+  const last = messages[messages.length - 1];
+  return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${note}` }];
 }
 
 /** Run one final model pass with completed results and no available tool execution path. */
@@ -1417,36 +1522,79 @@ async function emitToolLimitFinalAnswer(
   state.streamedContent = '';
   state.reasoningContent = '';
   state.firstTokenFired = false;
-  const finalMessages: Message[] = [
-    {
-      id: `tool-limit-final-${Date.now()}`,
-      role: 'system',
-      content: completed.instruction ?? toolLimitFinalAnswerInstruction(maximum),
-      timestamp: Date.now(),
-    },
-    ...loopMessages.filter(message => message.role !== 'system'),
+  const instruction = completed.instruction ?? toolLimitFinalAnswerInstruction(maximum);
+  const options: CallLLMOptions = {
+    onStream: buildStreamHandler(ctx, state),
+    forceRemote: ctx.forceRemote,
+    disableThinking: true,
+    conversationId: ctx.conversationId,
+  };
+  const withoutTools = (messages: Message[]) =>
+    callLLMWithRetry(messages, [], { ...options, finalAnswerOnly: true });
+  // On the phone's own llama engine the tools stay in the prompt and only calling them is off. They open the
+  // prompt, so dropping them made the model read the whole chat again (3.5 minutes on a Galaxy A52s), and
+  // small models then answered worse, asking for one more tool instead.
+  const answerAttempts = [
+    () => isUsingRemote(ctx.forceRemote) || isLiteRTActive()
+      ? withoutTools([
+          { id: `tool-limit-final-${Date.now()}`, role: 'system', content: instruction, timestamp: Date.now() },
+          ...loopMessages.filter(message => message.role !== 'system'),
+        ])
+      : callLLMWithRetry(withLastResultNote(loopMessages, instruction), state.tools, { ...options, ctx, toolChoice: 'none' }),
+    // A small model copies the calls it sees above, so the second try shows it only the question and the results.
+    () => withoutTools(questionWithResults(ctx, state.successfulToolResults)),
   ];
-  const { fullResponse, interrupted } = await callLLMWithRetry(
-    finalMessages,
-    [],
-    {
-      onStream: buildStreamHandler(ctx, state),
-      forceRemote: ctx.forceRemote,
-      disableThinking: true,
-      conversationId: ctx.conversationId,
-      finalAnswerOnly: true,
-    },
-  );
-  if (interrupted || ctx.isAborted()) {
-    return { interrupted: true };
+  // Tool use is over: a call here cannot run, so it is never the answer the person reads.
+  const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
+  logger.log(`[ToolLoop] tool use ended, asking for the answer: ${instruction.slice(0, 60)}`);
+  const startOver = () => {
+    ctx.onStreamReset?.();
+    state.streamedContent = '';
+    state.reasoningContent = '';
+  };
+  for (const attempt of answerAttempts) {
+    let answered;
+    try {
+      answered = await attempt();
+    } catch (error) {
+      // The first try carries the whole tool conversation. When that does not fit, the second one does: it is
+      // cut to the context. Failing here would run the turn, and every search in it, from the start.
+      if (attempt !== answerAttempts[0] || !contextCompactionService.isContextFullError(error)) throw error;
+      logger.log('[ToolLoop] the answer did not fit with every tool result, asking with the question and results only');
+      startOver();
+      continue;
+    }
+    const { fullResponse, interrupted } = answered;
+    if (interrupted || ctx.isAborted()) return { interrupted: true };
+    const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
+    // Read after the markup is gone: Llama 3.2 1B writes a call bare, then again inside <tool_call>.
+    const onlyAskedForTools =
+      (effectiveToolCalls.length > 0 && !displayResponse.trim()) || isOnlyBareJsonCalls(displayResponse);
+    if (!onlyAskedForTools) {
+      emitFinalResponse(ctx, state, displayResponse);
+      return { interrupted: false };
+    }
+    startOver();
   }
-  const { displayResponse } = resolveToolCalls(fullResponse, []);
-  emitFinalResponse(
-    ctx,
-    state,
-    displayResponse,
-  );
+  emitFinalResponse(ctx, state, TOOLS_BUT_NO_ANSWER_TEXT);
   return { interrupted: false };
+}
+
+/** The routed tools each chat was last offered, by conversation, since the app opened. */
+const routedInChat = new Map<string, Set<string>>();
+
+/**
+ * The routed tools a message is offered: the chat's own list, plus any of this message's strongest matches
+ * it lacks. The tool list opens the prompt, so a list picked afresh for every message makes the model read
+ * the whole chat again before its first word (OGAM #187). Past two routed lists the chat starts over from
+ * this message's, so the prompt stays small.
+ */
+function routedForChat(conversationId: string, extSchemas: any[], routed: string[], strongest = routed): any[] {
+  const before = routedInChat.get(conversationId);
+  const grown = before ? new Set([...before, ...strongest]) : new Set(routed);
+  const names = grown.size > MCP_TOOL_ROUTE_TOPK * 2 ? new Set(routed) : grown;
+  routedInChat.set(conversationId, names);
+  return extSchemas.filter(schema => names.has(schema.function.name));
 }
 
 /**
@@ -1512,15 +1660,14 @@ async function selectEffectiveSchemas(
               : (s, u) => llmService.generateToolSelection(s, u),
           );
           if (chosen !== null) {
-            return [...builtInSchemas, ...shortlist.filter(s =>
-              chosen.includes(s.function.name),
-            )];
+            const names = shortlist.map(s => s.function.name).filter(name => chosen.includes(name));
+            return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, names)];
           }
         } catch (error) {
           logger.warn(`[ToolLoop] tool selection failed; using embedding shortlist: ${String(error)}`);
         }
       }
-      return [...builtInSchemas, ...shortlist];
+      return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, selected, selected.slice(0, STRONGEST_MATCHES))];
     } catch (e) {
       logger.warn(
         `[ToolLoop] embedding tool routing failed; using all tools: ${String(
@@ -1549,14 +1696,8 @@ async function selectEffectiveSchemas(
       uniqueExtSchemas,
       generate,
     );
-    if (!selected || selected.length === 0) {
-      // No MCP tool named (router said "none" OR just didn't name one) → built-in only.
-      return builtInSchemas;
-    }
-    const filteredExt = uniqueExtSchemas.filter(s =>
-      selected.includes(s.function.name),
-    );
-    return [...builtInSchemas, ...filteredExt];
+    // No MCP tool named (router said "none" OR just didn't name one) → built-in, and what the chat already has.
+    return [...builtInSchemas, ...routedForChat(ctx.conversationId, uniqueExtSchemas, selected ?? [])];
   } catch (e) {
     logger.warn(
       `[ToolLoop] tool selection failed; using all tools: ${String(e)}`,
@@ -1593,7 +1734,7 @@ export async function runToolLoop(
   const builtInSchemas = [...getToolsAsOpenAISchema(ctx.enabledToolIds), ...offered(true)];
   const extSchemas = offered(false);
 
-  const effectiveSchemas = await selectEffectiveSchemas(
+  let effectiveSchemas = await selectEffectiveSchemas(
     ctx,
     builtInSchemas,
     extSchemas,
@@ -1604,17 +1745,21 @@ export async function runToolLoop(
   );
 
   const loopMessages = [...ctx.messages];
-  const maxToolSteps = currentMaxToolSteps();
+  const maxToolSteps = currentMaxToolSteps(isUsingRemote(ctx.forceRemote));
   // Every call this response made, declined or asked to repair, across rounds.
   const guard = newToolCallGuard();
   let totalToolCalls = 0;
   let compactionRetries = 0;
+  const offeredNames = new Set<string>(
+    effectiveSchemas.map((schema: any) => schema?.function?.name).filter(Boolean),
+  );
   const state: ToolLoopState = {
     firstTokenFired: false,
     thinkingDoneFired: false,
     streamedContent: '',
     reasoningContent: '',
     successfulToolResults: [],
+    tools: effectiveSchemas,
   };
   for (let iteration = 0; iteration < maxToolSteps; iteration++) {
     if (ctx.isAborted()) {
@@ -1674,6 +1819,32 @@ export async function runToolLoop(
           iteration -= 1;
           continue;
         }
+      }
+      // The request fitted and the reply filled what was left. With nothing older to shorten, asking again
+      // writes the same reply into the same space: what the person is reading stays, marked as cut off.
+      if (state.streamedContent.trim() && contextCompactionService.isContextFullError(error)) {
+        logger.warn('[ToolLoop] the reply filled the context window; keeping what was written');
+        return { interrupted: false };
+      }
+      // Nothing left to shorten and it still does not fit: the tools go, or the same request fails again
+      // and the person gets an error for a question the model could have answered. Not once words or
+      // thoughts are shown: then the reply filled the context, and what was shown stays.
+      if (
+        iteration === 0 &&
+        !state.streamedContent &&
+        !state.reasoningContent &&
+        effectiveSchemas.length > 0 &&
+        state.successfulToolResults.length === 0 &&
+        contextCompactionService.isContextFullError(error)
+      ) {
+        logger.warn(`[ToolLoop] the request does not fit with its ${effectiveSchemas.length} tools; asking without them`);
+        effectiveSchemas = [];
+        state.tools = [];
+        offeredNames.clear();
+        ctx.onToolsRouted?.([]);
+        chatStore.setIsThinking(true);
+        iteration -= 1;
+        continue;
       }
       const corruptedSignature =
         error instanceof Error &&
@@ -1752,7 +1923,10 @@ export async function runToolLoop(
     const { effectiveToolCalls, displayResponse } = resolveToolCalls(
       fullResponse,
       toolCalls,
+      offeredNames,
     );
+    // Calls read out of the text: what streamed was the call itself, so it is not kept as words.
+    if (toolCalls.length === 0 && effectiveToolCalls.length > 0) state.streamedContent = '';
     const cappedToolCalls = callsWithinToolBudget(
       effectiveToolCalls,
       totalToolCalls,
@@ -1768,6 +1942,12 @@ export async function runToolLoop(
         !displayResponse.trim() &&
         !ctx.isAborted()
       ) {
+        logger.warn(
+          `[ToolLoop] the model returned nothing (step ${iteration + 1}, tools offered=${offeredNames.size}); asking again without tools`,
+        );
+        // The answer comes from a prompt with no tools, so the details card must not list any, unless
+        // the model already used one this turn (LiteRT runs its calls inside the first step).
+        if (iteration === 0 && !completedToolMessages?.length) ctx.onToolsRouted?.([]);
         state.streamedContent = '';
         state.reasoningContent = '';
         state.firstTokenFired = false;

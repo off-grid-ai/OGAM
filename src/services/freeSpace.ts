@@ -7,7 +7,7 @@ const FREE_SPACE_MARGIN_BYTES = 500 * 1024 * 1024;
 class NotEnoughSpaceError extends Error {
   readonly code = 'disk_full';
   constructor(readonly neededBytes: number, readonly freeBytes: number) {
-    super(`Not enough space. This needs ${formatFileSize(neededBytes)} and your phone has ${formatFileSize(freeBytes)} free. Free up space in Settings → Storage, then try again.`);
+    super(`Not enough space. This needs ${formatFileSize(neededBytes)} and your phone has ${formatFileSize(freeBytes)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`);
     this.name = 'NotEnoughSpaceError';
   }
 }

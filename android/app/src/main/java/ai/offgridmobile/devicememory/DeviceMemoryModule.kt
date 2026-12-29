@@ -30,6 +30,8 @@ class DeviceMemoryModule(reactContext: ReactApplicationContext) :
             val map = Arguments.createMap()
             map.putDouble("processAvailableBytes", mi.availMem.toDouble())
             map.putDouble("footprintBytes", (mi.totalMem - mi.availMem).toDouble())
+            // Only picture loads read this one: how other models load against it is not measured yet.
+            map.putDouble("kernelAvailableBytes", AvailableMemory.bytes(mi).toDouble())
             map.putBoolean("lowMemory", mi.lowMemory)
             promise.resolve(map)
         } catch (e: Exception) {

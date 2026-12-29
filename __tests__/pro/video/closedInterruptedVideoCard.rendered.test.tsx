@@ -4,7 +4,8 @@
  * SPEC (OGAM user's view): a clip the app was making when it closed shows "Video generation
  * interrupted" at the next launch. If I close that card, it does not come back at the next launch.
  * If I press Retry instead, the same clip is tried again. When the app itself clears the card (a new
- * clip starts), the interrupted clip is still kept.
+ * clip starts), the interrupted clip is still kept. A clip that stopped while the app was open (refused
+ * for memory, a missing file) keeps its own reason at the next launch: it was not cut off.
  *
  * The real video service, the real failure store and the real ModelFailureCard run. Device boundaries
  * only: AsyncStorage (jest's in-memory store), the file system and the native video module (absent, as
@@ -37,7 +38,7 @@ const storedJournal = () => AsyncStorage.getItem(JOURNAL_KEY);
 /** The app opens: the service restores what it left, and the card shows what it reports. */
 async function launch() {
   await act(async () => { await videoGenerationService.restore(); });
-  return render(<ModelFailureCard />);
+  return render(<ModelFailureCard media />);
 }
 
 beforeEach(async () => {
@@ -109,6 +110,33 @@ it('closing the card while that clip is running again keeps the clip', async () 
     expect(view.getByTestId('model-failure-video')).toHaveTextContent(/Video model file is incomplete/),
   );
   expect(JSON.parse((await storedJournal())!).id).toBe('clip-interrupted-1');
+});
+
+it('a clip that stopped while the app was open keeps its reason at the next launch', async () => {
+  useAppStore.setState({ downloadedVideoModels: [{ ...MODEL, kind: 'video' } as never] });
+  const first = await launch();
+  fireEvent.press(first.getByTestId('model-failure-retry-video'));
+  await act(async () => { await videoGenerationService.whenIdle(); });
+  await waitFor(() => expect(first.getByTestId('model-failure-video')).toHaveTextContent(/Video model file is incomplete/));
+  first.unmount();
+  useModelFailureStore.getState().clear();
+
+  const next = await launch();
+  expect(next.getByTestId('model-failure-video')).toHaveTextContent(/Video model file is incomplete/);
+  expect(next.queryByText('Video generation interrupted')).toBeNull();
+});
+
+it('a clip refused for memory still says so at the next launch, and can still be forced', async () => {
+  const message = 'This clip needs about 4.6 GB of memory. This phone can spare about 4.0 GB now.';
+  await AsyncStorage.setItem(JOURNAL_KEY, JSON.stringify({
+    ...interruptedJournal(),
+    failure: { message, stage: 'preparing', overridable: true },
+  }));
+  const view = await launch();
+  expect(view.getByTestId('model-failure-video')).toHaveTextContent(/This phone can spare about 4\.0 GB now/);
+  expect(view.getByText(/Not enough memory$/)).toBeTruthy();
+  expect(view.getByTestId('model-failure-load-anyway-video')).toBeTruthy();
+  expect(view.queryByText('Video generation interrupted')).toBeNull();
 });
 
 it('a phone that cannot write its storage still closes the card', async () => {

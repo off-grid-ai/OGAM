@@ -61,11 +61,15 @@ const WARNING_MESSAGE = /may exceed your device's memory/;
  * An Android phone with `totalGB` of RAM (the curated LiteRT parent only appears in the recommended
  * list on Android), Hugging Face recommending nothing, and the Models screen open.
  */
-async function openModelsOn(totalGB: number) {
+async function openModelsOn(totalGB: number, npu?: { model: string; support: Record<string, unknown> }) {
   const boundary = installNativeBoundary({
     download: true, fs: true, ram: { platform: 'android', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB },
   });
   serveHfModelApi({ repos: {} });
+  if (npu) {
+    boundary.litert.module.getNpuSupport.mockResolvedValue(npu.support);
+    require('react-native-device-info').getModel.mockReturnValue(npu.model);
+  }
   const React = require('react');
   const rtl = requireRTL();
   await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
@@ -121,4 +125,61 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
     expect(utils.queryByText('No compatible files found for this model.')).toBeNull();
     expect(boundary.download!.active()).toHaveLength(0);
   });
+});
+
+// Pixel 11, 28 Dec 2026: searching "Gemma 4 LiteRT" listed a stranger's upload and not our own card, which holds
+// the build for that phone's NPU.
+describe('searching for the LiteRT card', () => {
+  async function search(totalGB: number, query: string) {
+    installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB } });
+    const file = { path: 'model-Q4_K_M.gguf', size: 1_000_000_000 };
+    serveHfModelApi({ repos: { 'someone/Gemma 4 LiteRT upload': [file], 'someone/Qwen upload': [file] } });
+    const React = require('react');
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), query); });
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
+    await rtl.waitFor(() => expect(utils.getByText(/ upload$/)).toBeTruthy());
+    return utils;
+  }
+
+  it('lists it first, above other people\'s uploads', async () => {
+    const utils = await search(12, 'gemma 4 litert');
+    const names = utils.getAllByText(/Gemma 4 LiteRT/).map((n: any) => [n.props.children].flat().join(''));
+    expect(names[0]).toBe('Gemma 4 LiteRT');
+    expect(names).toHaveLength(2);
+  }, 30000);
+
+  it('leaves it out of a search for something else', async () => {
+    expect((await search(12, 'qwen')).queryByText('Gemma 4 LiteRT')).toBeNull();
+  }, 30000);
+
+  it('leaves it out on a phone it does not fit', async () => {
+    expect((await search(4, 'gemma 4 litert')).queryByText('Gemma 4 LiteRT')).toBeNull();
+  }, 30000);
+});
+
+describe('the LiteRT page on a Pixel with an NPU', () => {
+  const pixel10 = (support: Record<string, unknown>) => ({ model: 'Pixel 10 Pro', support: { vendor: 'google-tensor', soc: 'Tensor G5', tensorGeneration: 5, ...support } });
+
+  it('says the NPU driver is too old and hides the NPU build', async () => {
+    const { rtl, utils } = await openModelsOn(16, pixel10({ supported: false, reason: 'npu_driver_too_old', driver: '0.14.0' }));
+    await rtl.waitFor(() => expect(utils.getByText("This phone's NPU driver is too old (0.14.0, needs 0.18). A system update brings the new one. Until then, models run on the CPU.")).toBeTruthy());
+    expect(utils.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+  }, 30000);
+
+  it('lists the NPU build when the driver is new enough', async () => {
+    const { rtl, utils } = await openModelsOn(16, pixel10({ supported: true, reason: null, driver: '0.18.0' }));
+    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 E2B (Tensor NPU)')).toBeTruthy());
+    expect(utils.queryByText(/driver is too old/)).toBeNull();
+  }, 30000);
+
+  it('says the same on a Pixel 11, known by its chip and not its name', async () => {
+    const { rtl, utils } = await openModelsOn(16, { model: 'Some Phone', support: { supported: false, vendor: 'google-tensor', soc: 'Tensor G6', tensorGeneration: 6, reason: 'npu_driver_too_old', driver: '0.17.0' } });
+    await rtl.waitFor(() => expect(utils.getByText(/NPU driver is too old \(0\.17\.0, needs 0\.18\)/)).toBeTruthy());
+    expect(utils.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+  }, 30000);
 });

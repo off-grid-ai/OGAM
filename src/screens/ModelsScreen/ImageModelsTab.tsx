@@ -22,10 +22,11 @@ import { ModelsScreenViewModel } from './useModelsScreen';
 import { ImagePicksRow, imagePicks, imageFamilyName } from './ImagePicksRow';
 import { ImageFilterBar } from './ImageFilterBar';
 import { BackendFilter, ImageFilterDimension } from './types';
-import { formatBytes, getImageModelCompatibility, hfModelToDescriptor } from './utils';
+import { t } from '@offgrid/i18n';
+import { formatBytes, getImageModelCompatibility, hfModelToDescriptor, isPickableImageModel } from './utils';
 import { standardImageModelDefaults } from '@offgrid/models';
 import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
-import { imageModelFitsPhone } from '../../services/imageModelMemory';
+import { imageModelFitsPhone, isImageModelWorthPicking } from '../../services/imageModelMemory';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import logger from '../../utils/logger';
@@ -92,8 +93,9 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
   const variantSuffix = model.variant ? ` \u00B7 ${getVariantLabel(model.variant)}` : '';
   // Where sd.cpp can only use the CPU, say how long an image takes, so nobody starts a long render
   // by surprise (measured: services/sdCppPlacement).
+  const drawn = standardImageModelDefaults(model.displayName);
   const cpuTime = model.backend === 'sd' && imageRec?.sdCppOnCpu
-    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, standardImageModelDefaults(model.displayName).defaultSteps)} min per image on this phone`
+    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, drawn.defaultSteps, drawn.defaultCfg)} min per image on this phone`
     : '';
   return (
     <View>
@@ -190,10 +192,11 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
 
   // A pick is shown once, in the row above; the list leaves out every variant of a picked model.
   // Where sd.cpp runs only on the CPU, its models stay listed but are not picks: Local Dream is.
-  const compatible = availableHFModels.filter(model =>
-    getImageModelCompatibility(model, imageRec).isCompatible && !(model.backend === 'sd' && imageRec?.sdCppOnCpu));
+  const compatible = availableHFModels.filter(model => isPickableImageModel(model, imageRec));
   const pickedFamilies = new Set(imagePicks(compatible, ramGB, isRecommendedModel).map(({ item }) => imageFamilyName(item.displayName)));
-  const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)));
+  // With every model shown, a variant this phone is never picked (an iPhone's "Low RAM" one) is listed too.
+  const listedModels = filteredHFModels.filter(model => !pickedFamilies.has(imageFamilyName(model.displayName)) ||
+    (!showRecommendedOnly && !isImageModelWorthPicking(model)));
 
   // Every model was left out for memory: say that once, instead of a hint about best fits and an empty list.
   const noneFit = !!imageRec && !hfModelsLoading && availableHFModels.length > 0 &&
@@ -204,7 +207,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
     emptyMessage = 'No models match your search';
   } else if (noneFit && showRecommendedOnly) {
     // Before the filter line: Android sets a backend filter by itself, so that line would always win.
-    emptyMessage = "This phone doesn't have enough memory to make pictures. Chat, documents and voice still work.";
+    emptyMessage = t("This phone usually doesn't have enough free memory to make pictures. Tap ★ to see every model.");
   } else if (hasActiveImageFilters) {
     emptyMessage = 'No models match your filters';
   } else {
@@ -271,7 +274,8 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
           </View>
         )}
 
-        {!hfModelsLoading && !hfModelsError && listedModels.length > 0 && (
+        {/* A failed search of Hugging Face does not hide the matches the phone already knows. */}
+        {!hfModelsLoading && listedModels.length > 0 && (
           <ModelGrid>
             {listedModels.map((model, index) => (
               <ImageModelCardItem

@@ -411,6 +411,25 @@ function remotePreviewMessage(preview: RemoteStreamItem): ChatMessageItem {
   };
 }
 
+/**
+ * The list key of a row. The first reply under a question keeps one key from the loading dots, through
+ * the live text and its tools, to the saved message: those change the row's id, and a new key would
+ * mount the row again and fade the whole reply in, so the text never seemed to stream.
+ */
+export function chatRowKey(
+  rows: readonly (Message | ChatMessageItem)[],
+  row: Message | ChatMessageItem,
+  index: number,
+): string {
+  if (row.role !== 'assistant' || row.isSystemInfo) return row.id;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const before = rows[i];
+    if (before?.role === 'user') return `reply-to:${before.id}`;
+    if (before?.role === 'assistant' && !before.isSystemInfo) return row.id;
+  }
+  return row.id;
+}
+
 let _lastDisplayBranch = '';
 export function getDisplayMessages(
   allMessages: Message[],

@@ -126,6 +126,7 @@ describe('Pro tools and Sync name the same computers', () => {
       </NavigationContainer>,
     );
     fireEvent.press(ui.getByTestId('settings-tab'));
+    fireEvent.press(await waitFor(() => ui.getByTestId('settings-open-connections')));
     fireEvent.press(await waitFor(() => ui.getByTestId('open-sync-settings')));
 
     // Both credentials are saved, so a list built from them would name this Mac twice.

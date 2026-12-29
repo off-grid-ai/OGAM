@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { whisperService } from '../services/whisperService';
 import { languagesForTranscriptionModel, transcriptionResidentSizeMB } from '../services/whisperModels';
 import { modelResidencyManager } from '../services/modelResidency';
+import type { BackgroundDownloadInfo } from '../types';
 import logger from '../utils/logger';
 import { createHydrationGatedStorage } from '../utils/hydrationGatedStorage';
 import { resolveLocale } from '@offgrid/i18n';
@@ -50,7 +51,8 @@ interface WhisperState {
   transcriptionLanguagePicked?: boolean;
 
   // Actions
-  downloadModel: (modelId: string) => Promise<void>;
+  /** `underWay` (after a restart): native downloads of this model to follow. The model in use then stays the choice. */
+  downloadModel: (modelId: string, underWay?: BackgroundDownloadInfo[]) => Promise<void>;
   cancelDownload: (modelId: string) => Promise<void>;
   /** Activate an already-downloaded model without re-downloading. */
   selectModel: (modelId: string) => Promise<void>;
@@ -103,21 +105,21 @@ export const useWhisperStore = create<WhisperState>()(
       error: null,
       transcriptionLanguage: 'en',
 
-      downloadModel: async (modelId: string) => {
+      downloadModel: async (modelId: string, underWay?: BackgroundDownloadInfo[]) => {
         setProgress(set, modelId, 0);
         set({ error: null });
 
         try {
           await whisperService.downloadModel(modelId, (progress) => {
             setProgress(set, modelId, progress);
-          });
+          }, underWay);
 
           const downloadedPath = whisperService.getModelPath(modelId);
+          const keepsChoice = !!underWay && !!get().downloadedModelId;
           set((s) => ({
-            downloadedModelId: modelId,
             // Download selects the model but does not load it. If a different
             // context is resident, do not project that old context as ready.
-            isModelLoaded: whisperService.getLoadedModelPath() === downloadedPath,
+            ...(keepsChoice ? {} : { downloadedModelId: modelId, isModelLoaded: whisperService.getLoadedModelPath() === downloadedPath }),
             presentModelIds: s.presentModelIds.includes(modelId) ? s.presentModelIds : [...s.presentModelIds, modelId],
           }));
 

@@ -1,6 +1,7 @@
 import { initWhisper, WhisperContext } from 'whisper.rn';
 import { RealtimeTranscriber } from 'whisper.rn/realtime-transcription/RealtimeTranscriber';
 import { Platform, PermissionsAndroid } from 'react-native';
+import RNFS from 'react-native-fs';
 import logger from '../utils/logger';
 import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
@@ -16,6 +17,7 @@ import {
 } from '@offgrid/speech';
 import * as whisperModelFiles from './whisperModelFiles';
 import { whisperDecodeOptions } from './whisperDecodeOptions';
+import { coreMLEncoderPath, pickWhisperRoute, whisperModelIdFromPath } from './whisperCoreML';
 import { RealtimeStartBarrier } from './realtimeStartBarrier';
 import { WhisperModelDownloads } from './whisperModelDownloads';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
@@ -25,6 +27,7 @@ import { modelRef } from './analytics/values';
 import { fileName } from './analytics/scrub';
 import { QwenAsrEngine } from './qwenAsrEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
+import type { BackgroundDownloadInfo } from '../types';
 import { isSystemRecognizer, RecognitionError, SystemRecognizer } from './systemRecognizer';
 
 // Re-export the model catalog + transcription normalizer (moved to whisperModels.ts
@@ -67,6 +70,8 @@ export class TranscriptionFailure extends Error {}
 
 class WhisperService {
   private context: WhisperContext | null = null;
+  /** The chip the loaded Whisper model's encoder was routed to, for the model it was loaded for. */
+  private encoderRoute: { path: string; device: 'ane' | 'metal' } | null = null;
   private currentModelPath: string | null = null;
   private isTranscribing: boolean = false;
   private stopFn: (() => Promise<void>) | null = null;
@@ -170,8 +175,9 @@ class WhisperService {
   async downloadModel(
     modelId: string,
     onProgress?: (progress: number) => void,
+    underWay?: BackgroundDownloadInfo[],
   ): Promise<string> {
-    return this.modelDownloads.downloadModel(modelId, onProgress);
+    return this.modelDownloads.downloadModel(modelId, onProgress, underWay);
   }
   /** List every downloaded ggml whisper model on disk (for the Download Manager). */
   async listDownloadedModels(): Promise<
@@ -226,8 +232,11 @@ class WhisperService {
 
     logger.log(`[Whisper] Loading model: ${modelPath}`);
     try {
-      this.context = await initWhisper({ filePath: modelPath });
+      const route = await this.whisperRoute(modelPath);
+      logger.log(`[Whisper] encoder route: ${route.reason}`);
+      this.context = await initWhisper({ filePath: modelPath, ...route.options });
       this.currentModelPath = modelPath;
+      this.encoderRoute = route.route === 'default' ? null : { path: modelPath, device: route.route };
       logger.log('[Whisper] Model loaded successfully');
     } catch (error) {
       logger.error('[Whisper] Failed to load model:', error);
@@ -235,6 +244,13 @@ class WhisperService {
       this.currentModelPath = null;
       throw error;
     }
+  }
+
+  /** Which chip runs the encoder: the ANE only for a model measured faster there, with its encoder on disk. */
+  private async whisperRoute(modelPath: string) {
+    const encoder = Platform.OS === 'ios' ? coreMLEncoderPath(modelPath) : null;
+    const encoderPresent = encoder ? await RNFS.exists(encoder).catch(() => false) : false;
+    return pickWhisperRoute({ platform: Platform.OS, modelId: whisperModelIdFromPath(modelPath), encoderPresent });
   }
 
   private async loadSystemRecognizer(modelPath: string): Promise<void> {
@@ -303,6 +319,11 @@ class WhisperService {
   }
   getLoadedModelPath(): string | null {
     return this.currentModelPath;
+  }
+  /** The chip the loaded Whisper model's encoder runs on (iOS), or null where no route was picked. */
+  getEncoderDevice(): 'ane' | 'metal' | null {
+    const route = this.encoderRoute;
+    return route && this.context && route.path === this.currentModelPath ? route.device : null;
   }
 
   async requestPermissions(): Promise<boolean> {

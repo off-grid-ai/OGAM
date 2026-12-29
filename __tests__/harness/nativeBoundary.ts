@@ -105,6 +105,8 @@ export interface LiteRTTurn {
   reasoning?: string;
   /** Final content tokens emitted on litert_token before litert_complete. Empty ⇒ the model said nothing. */
   content?: string;
+  /** What the engine's getBenchmarkInfo reports with litert_complete (native buildBenchmarkJson). */
+  benchmark?: Record<string, number>;
 }
 
 export interface LiteRTFake {
@@ -184,7 +186,7 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   const emitCompletion = (turn: LiteRTTurn) => {
     if (turn.reasoning) handle.emit('litert_thinking', turn.reasoning);
     if (turn.content) handle.emit('litert_token', turn.content);
-    handle.emit('litert_complete', '{}');
+    handle.emit('litert_complete', turn.benchmark ? JSON.stringify(turn.benchmark) : '{}');
   };
 
   const onSend = () => {
@@ -276,6 +278,8 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
     }),
     stopGeneration: jest.fn().mockResolvedValue(undefined),
     unloadModel: jest.fn().mockResolvedValue(undefined),
+    // Not a Google Tensor phone unless a test says otherwise (e.g. a Pixel 10: supported, generation 5).
+    getNpuSupport: jest.fn().mockResolvedValue({ supported: false, tensorGeneration: null, reason: 'not_tensor' }),
     getMemoryInfo: jest.fn().mockResolvedValue({
       totalRamMb: 12000,
       usedRamMb: 4000,
@@ -374,6 +378,10 @@ export interface LlamaFake {
   scriptCompletions(results: LlamaCompletionScript[]): void;
   /** Release a stream held via scriptCompletion({ pauseAfter }). No-op if not paused. */
   releaseStream(): void;
+  /** How many tokens the engine counts in any text from now on (default 3), e.g. a nearly full chat. */
+  scriptTokenCount(count: number): void;
+  /** No GPU driver opened but the NPU did: a load that names no device goes to the NPU, and hangs. */
+  scriptNoGpuDriver(): void;
   /** Make every GPU/HTP context init (initLlama with n_gpu_layers > 0) REJECT, as a real hung/timed-out
    *  accelerator init does — so initContextWithFallback falls back to the CPU attempt (n_gpu_layers:0).
    *  Models B24 (GPU init timeout → CPU/partial fallback). Persistent until cleared. */
@@ -399,6 +407,11 @@ export interface LlamaFake {
   calls: {
     completion: unknown[][];
     clearCache: boolean[];
+    /** Every context.tokenize(text): the engine counting a text, which on a phone takes real time. */
+    tokenize: string[];
+    /** What happened to the engine's one chat memory, in order: a prompt was run over it, it was
+     *  copied aside, put back, or wiped. */
+    memory: Array<'run' | 'hold' | 'restore' | 'clear'>;
     /** Every initLlama params object, in order. */
     initLlama: Array<Record<string, unknown>>;
     /** Every context.bench() run, with the backend its context was loaded on. */
@@ -407,6 +420,8 @@ export interface LlamaFake {
     saveSession: string[];
     loadSession: string[];
   };
+  /** Files saveSession also writes beside the state: 'meta' for a chat with pictures, 'ckpt' for a hybrid model. */
+  sessionSidecars: string[];
   /** The OS changed the app's state. iOS forbids Metal command buffers in background: a completion in
    *  flight on a Metal context when the app goes to 'background' ends where it is (llama.rn sets
    *  has_next_token=false: no EOS, no stop word, no cap, not interrupted), and the backend error STICKS
@@ -416,6 +431,11 @@ export interface LlamaFake {
   osAppStateChanged(state: 'active' | 'background' | 'inactive'): void;
   /** Script what context.bench() reports per backend (default: 10 tok/s on every backend). */
   scriptBench(outcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>>): void;
+  /** The chips that compute something else than the CPU: from the first word, only at one prompt length, or only
+   *  once they carry on from what they already hold (Qwen3.5 on an Adreno 830). Default: every chip is right. */
+  scriptWrongChips(chips: Partial<Record<LlamaBenchBackend, 'always' | 'one length' | 'carrying on'>>): void;
+  /** Script how fast each backend reads the fixed text of "Use fastest settings", in tokens a second (default: ten times its bench speed). */
+  scriptBenchReads(reads: Partial<Record<LlamaBenchBackend, number>>): void;
   /** Release every bench() held by a 'hang' outcome (it then reports 1 tok/s). */
   releaseBench(): void;
 }
@@ -431,13 +451,20 @@ function makeLlamaFake(
   const calls: LlamaFake['calls'] = {
     completion: [],
     clearCache: [],
+    tokenize: [],
+    memory: [],
     initLlama: [],
     bench: [],
     saveSession: [],
     loadSession: [],
   };
+  const sessionSidecars: string[] = [];
   // bench(): the backend the context was last initialised on decides what it reports.
   let benchOutcomes: Partial<Record<LlamaBenchBackend, LlamaBenchOutcome>> = {};
+  let wrongChips: Partial<Record<LlamaBenchBackend, 'always' | 'one length' | 'carrying on'>> = {};
+  let cacheHolds = false; // whether a prompt was read since the last clearCache
+  const fixedTokens = Array.from({ length: 560 }, (_, i) => i); // a tokenizer's count of the fixed text
+  let benchReads: Partial<Record<LlamaBenchBackend, number>> = {};
   let initBackend: LlamaBenchBackend = 'cpu';
   const heldBenches: Array<() => void> = [];
   const backendOf = (params?: Record<string, unknown>): LlamaBenchBackend => {
@@ -468,6 +495,7 @@ function makeLlamaFake(
   let stopRequested = false;
   const tokenCallbackErrors: unknown[] = [];
   let htpUnavailable = false; // when true, the registry has no HTP device (session probe failed)
+  let noGpuDriver = false; // when true, the phone's OpenCL did not open but its NPU did
   let gpuInitFails = false; // when true, initLlama with n_gpu_layers>0 rejects (GPU/HTP init timeout → CPU fallback)
   let initFails = false; // when true, EVERY initLlama attempt rejects (a model that fails to load on any backend)
   let initFailMessage = 'Failed to load model: unsupported architecture'; // what llama.cpp says when it does
@@ -514,7 +542,31 @@ function makeLlamaFake(
           reasoning_content?: string;
         }) => void,
       ) => {
+        // The question a LiteRT build and its GGUF twin are both asked; not a chat turn either.
+        if (/^The secret word is Lisbon\..*The secret word is$/.test(String((params as { prompt?: unknown })?.prompt)))
+          return { text: ' Lisbon. In the morning', timings: { prompt_per_second: 100 } };
+        // The fixed text "Use fastest settings" reads for its scores; not a chat turn, so it takes no scripted reply.
+        const asked = params as { prompt?: unknown; n_probs?: number; post_sampling_probs?: boolean };
+        const fixedLength = /^fixed text to (\d+)$/.exec(String(asked?.prompt))?.[1];
+        if (fixedLength) {
+          const carriesOn = cacheHolds;
+          cacheHolds = true;
+          const how = wrongChips[initBackend];
+          const wrong = how === 'always' || (how === 'one length' && fixedLength === '460') || (how === 'carrying on' && carriesOn);
+          // The model's own scores for the next word, a little different on each chip because each rounds its own way.
+          const rounding = initBackend === 'cpu' ? 0 : 0.01;
+          const word = Number(fixedLength) % 7;
+          const probs = wrong
+            ? [{ tok_id: 99, tok_str: '!', prob: 1 }]
+            : [{ tok_id: word, tok_str: 'a', prob: 0.7 - rounding }, { tok_id: word + 10, tok_str: 'b', prob: 0.2 + rounding }];
+          return {
+            text: 'a',
+            completion_probabilities: asked.n_probs && asked.post_sampling_probs === false ? [{ content: 'a', probs }] : undefined,
+            timings: { prompt_per_second: benchReads[initBackend] ?? 10 * (Number(benchOutcomes[initBackend] ?? 10) || 1) },
+          };
+        }
         calls.completion.push([params]);
+        calls.memory.push('run');
         const scripted = completionQueue.shift() ?? pending;
         if (completionQueue.length === 0) pending = { text: '' };
         stopRequested = false; // per-completion abort flag — a fresh completion starts un-stopped
@@ -650,9 +702,10 @@ function makeLlamaFake(
           stopped_limit: meta.stopped_limit ?? 0,
           truncated: meta.truncated ?? false,
           context_full: meta.context_full ?? false,
-          timings: { predicted_per_token_ms: 50, predicted_per_second: 20 },
+          timings: { prompt_ms: 50, predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
       };
+  let tokenCount = 3;
   const context: Record<string, jest.Mock> = {
     // Faithful to llama.rn: completion(params, onToken) STREAMS token-by-token through the callback
     // (each call carries the delta `token` + the cumulative `content`, as the native lib does) BEFORE
@@ -691,6 +744,16 @@ function makeLlamaFake(
     }),
     clearCache: jest.fn(async (clearData: boolean = false) => {
       calls.clearCache.push(clearData);
+      cacheHolds = false;
+      calls.memory.push('clear');
+    }),
+    holdState: jest.fn(async () => {
+      calls.memory.push('hold');
+      return true;
+    }),
+    restoreHeldState: jest.fn(async () => {
+      calls.memory.push('restore');
+      return true;
     }),
     // llama.rn bench(pp, tg, pl, nr): loads nothing new, runs on the context's own backend and reports
     // its speeds plus how many layers actually ran off the CPU.
@@ -720,6 +783,7 @@ function makeLlamaFake(
       calls.saveSession.push(path);
       sessionTokens += 16;
       fs?.seedFile(path, 4 * 1024 * 1024);
+      for (const sidecar of sessionSidecars) fs?.seedFile(`${path}.${sidecar}`, 1024);
       return sessionTokens;
     }),
     loadSession: jest.fn(async (path: string) => {
@@ -733,7 +797,13 @@ function makeLlamaFake(
     release: jest.fn(async () => {
       setTimeout(() => onRelease?.(), 50);
     }),
-    tokenize: jest.fn().mockResolvedValue({ tokens: [1, 2, 3] }),
+    tokenize: jest.fn(async (text: string) => {
+      if (text === require('@offgrid/models').AGREEMENT_TEXT) return { tokens: fixedTokens };
+      calls.tokenize.push(text);
+      return { tokens: new Array(tokenCount).fill(1) };
+    }),
+    // Only the fixed text's tokens come back through here: named by their count, which is all the fake needs.
+    detokenize: jest.fn(async (tokens: number[]) => `fixed text to ${tokens.length}`),
     initMultimodal: jest.fn().mockResolvedValue(vision || audio),
     // llama.rn renders the chat with the model's template; each media part becomes its marker and
     // its path joins media_paths, in order.
@@ -775,8 +845,8 @@ function makeLlamaFake(
     })),
   };
   // The service reads context.model.chatTemplates.jinja to decide tool-calling support.
+  // No nParams: a made-up count would make every model here look tiny. A test about size sets its own.
   (context as Record<string, unknown>).model = {
-    nParams: 1_000_000,
     chatTemplates: {
       jinja: {
         defaultCaps: { toolCalls: true },
@@ -799,6 +869,7 @@ function makeLlamaFake(
     // The native libraries load here on device; nothing to load in node.
     installJsi: jest.fn(async () => {}),
     loadLlamaModelInfo: jest.fn(async () => modelInfo ?? {}),
+    getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
     toggleNativeLog: jest.fn(async (enabled: boolean) => {
       nativeLogOn = enabled;
     }),
@@ -830,13 +901,18 @@ function makeLlamaFake(
       // names that are registered, minus 'CPU' (always the fallback, never an offload target). An
       // empty result counts as a CPU-only list only when 'CPU' was named; otherwise the request is
       // treated as absent and the platform default applies (Android: the OpenCL GPU).
-      const registered = (d: string) => d === 'CPU' || !(htpUnavailable && d.startsWith('HTP'));
+      // With no device named llama.rn offers every GPU but the NPU; with no GPU either, llama.cpp picks the
+      // NPU by itself, whatever n_gpu_layers says. 0.0.136, OnePlus 10T: it crashed and the load hung.
+      if (noGpuDriver && requested.length === 0) throw new Error('Text model loading timed out after 120s.');
+      const registered = (d: string) => d === 'CPU' || (d.startsWith('HTP') ? !htpUnavailable : !noGpuDriver);
       const selected = requested.filter(d => d !== 'CPU' && registered(d));
       const cpuOnlyList = requested.length > 0 && selected.length === 0 && requested.includes('CPU');
       const usedDefault = requested.length > 0 && selected.length === 0 && !cpuOnlyList;
       const onDevice = n > 0 && !cpuOnlyList;
       (context as Record<string, unknown>).gpu = onDevice;
-      (context as Record<string, unknown>).devices = onDevice && !usedDefault ? selected : [];
+      // Built without the Hexagon SDK, llama.rn's own choice on Android holds the NPU too (Galaxy S23, 26 Dec 2026).
+      const unnamed = requested.length === 0 && require('react-native').Platform.OS === 'android' ? ['GPUOpenCL', 'HTP0'] : [];
+      (context as Record<string, unknown>).devices = !onDevice || usedDefault ? [] : [...selected, ...unnamed];
       (context as Record<string, unknown>).reasonNoGPU =
         onDevice ? '' : 'gpu layers not requested';
       initBackend = cpuOnlyList ? 'cpu' : backendOf(usedDefault ? { n_gpu_layers: n } : params);
@@ -852,6 +928,7 @@ function makeLlamaFake(
   return {
     module,
     calls,
+    sessionSidecars,
     tokenCallbackErrors,
     osAppStateChanged: state => {
       // iOS refuses Metal command buffers once the app is in background; 'inactive' keeps the GPU.
@@ -870,6 +947,9 @@ function makeLlamaFake(
       completionQueue.push(...results.map(prepareCompletion));
       pending = { text: '' };
     },
+    scriptTokenCount: count => {
+      tokenCount = count;
+    },
     releaseStream: () => {
       const f = releaseFn;
       releaseFn = null;
@@ -877,6 +957,9 @@ function makeLlamaFake(
     },
     scriptHtpUnavailable: (unavailable = true) => {
       htpUnavailable = unavailable;
+    },
+    scriptNoGpuDriver: () => {
+      noGpuDriver = true;
     },
     scriptGpuInitFailure: (fail = true) => {
       gpuInitFails = fail;
@@ -901,6 +984,12 @@ function makeLlamaFake(
     multimodalHoldActive: () => mmHoldEngaged,
     scriptBench: outcomes => {
       benchOutcomes = { ...outcomes };
+    },
+    scriptBenchReads: reads => {
+      benchReads = { ...reads };
+    },
+    scriptWrongChips: chips => {
+      wrongChips = { ...chips };
     },
     releaseBench: () => {
       heldBenches.splice(0).forEach(release => release());
@@ -1547,6 +1636,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     emitAppStateChange: state => {
       // The native engine meets the OS change first (the GPU refuses work at once); JS hears it after.
       llamaFake?.osAppStateChanged(state);
+      RN.AppState.currentState = state; // React Native updates it before its listeners hear the change.
       appState.handle.emit('change', state);
     },
     setMicPermission: status => {

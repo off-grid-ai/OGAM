@@ -10,6 +10,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { closeStudioApp, launchStudioApp } from '../../harness/videoStudioApp';
 
 afterEach(() => closeStudioApp(), 90_000);
@@ -32,6 +33,7 @@ it('a clip the computer cannot make shows the computer\'s reason once, on its fa
   await rtl.waitFor(() => expect(app.jobs.submissions).toHaveLength(1), { timeout: 15_000 });
   app.jobs.failRunning('The video model ran out of memory on this computer.');
   app.jobs.release();
+  await openMediaSheet(view, rtl);
   await view.findByText(/The video model ran out of memory on this computer\./, {}, { timeout: 15_000 });
   expect(view.getAllByText(/The video model ran out of memory on this computer\./)).toHaveLength(1);
   expect(view.queryByText('Could not make the video')).toBeNull();

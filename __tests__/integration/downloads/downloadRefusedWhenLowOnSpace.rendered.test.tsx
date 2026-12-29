@@ -61,7 +61,7 @@ describe('download refused when the phone is low on space', () => {
     const needs = formatFileSize(fileBytes + 500 * MB);
     const free = formatFileSize(1 * GB);
     expect(screen.getAllByText(
-      `Not enough space. This needs ${needs} and your phone has ${free} free. Free up space in Settings → Storage, then try again.`,
+      `Not enough space. This needs ${needs} and your phone has ${free} free. Free up space in Settings → Privacy & storage → Storage, then try again.`,
     // In the alert, and on the failed download's own card.
     )).not.toHaveLength(0);
     expect(boundary.download!.active()).toHaveLength(0);

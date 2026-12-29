@@ -17,6 +17,7 @@ import { ImageModelsTab } from './ImageModelsTab';
 import { VoiceModelsUpsell } from '../../components/models/VoiceModelsUpsell';
 import { VideoUpsell } from '../../components/models/VideoUpsell';
 import { TranscriptionModelsTab } from './TranscriptionModelsTab';
+import { SpeechSettingsLink } from './SpeechSettingsLink';
 import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import type { ModelTab } from './types';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -302,6 +303,9 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
           isRecommendedModel={vm.isRecommendedModel}
         />
       )}
+
+      {/* Voice and transcription settings live in one place, Model settings > Voice; the library links there. */}
+      {(vm.activeTab === 'voice' || vm.activeTab === 'transcription') && <SpeechSettingsLink />}
 
       {/* Voice Models Tab: pro panel when registered, otherwise an upsell. */}
       {vm.activeTab === 'voice' && (

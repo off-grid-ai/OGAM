@@ -85,6 +85,53 @@ it('the build caches are pinned by full commit SHA', () => {
   for (const uses of caching) expect(uses).toMatch(/@[0-9a-f]{40}$/);
 });
 
+describe('a beta signed now and published later', () => {
+  const inputs = (parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows/uat-dev.yml'), 'utf8')) as {
+    on: { workflow_dispatch: { inputs: Record<string, { default: unknown }> } };
+  }).on.workflow_dispatch.inputs;
+  /** Whether GitHub would start the job: its own condition, worked out for these inputs and results. */
+  const runs = (name: string, given: Record<string, unknown>, results: Record<string, string>) => {
+    const js = (jobs[name].if ?? '')
+      .replace(/^\$\{\{|\}\}$/g, '')
+      .replace(/!cancelled\(\)/g, 'true')
+      .replace(/!contains\(needs\.\*\.result, 'failure'\)/g, "!Object.values(needs).some(job => job.result === 'failure')")
+      .replace(/needs\.([a-z-]+)\.result/g, "needs['$1'].result");
+    const jobResults = Object.fromEntries(needs(name).map(job => [job, { result: results[job] }]));
+    // eslint-disable-next-line no-new-func
+    return new Function('inputs', 'needs', `return (${js});`)(given, jobResults) as boolean;
+  };
+  const uploads = ['upload-android', 'upload-ios'];
+  const built = { plan: 'success', 'build-android': 'success', 'build-ios': 'success' };
+  const skipped = { plan: 'success', 'build-android': 'skipped', 'build-ios': 'skipped' };
+
+  it('publishes by default, as before', () => {
+    expect(inputs.publish.default).toBe(true);
+    for (const upload of uploads) expect(runs(upload, { platform: 'both', publish: true, from_run: '' }, built)).toBe(true);
+  });
+
+  it('uploads nothing and tags nothing with publish off, even when both builds succeed', () => {
+    for (const upload of uploads) expect(runs(upload, { platform: 'both', publish: false, from_run: '' }, built)).toBe(false);
+    expect(runs('finalize', {}, { plan: 'success', 'upload-android': 'skipped', 'upload-ios': 'skipped' })).toBe(false);
+  });
+
+  it('builds nothing and uploads the earlier run\'s files with from_run', () => {
+    const given = { platform: 'both', publish: true, from_run: '123' };
+    for (const build of ['build-android', 'build-ios']) expect(runs(build, given, { plan: 'success' })).toBe(false);
+    for (const upload of uploads) expect(runs(upload, given, skipped)).toBe(true);
+    // The plan is where the earlier run is checked: refused there, nothing is published.
+    for (const upload of uploads) expect(runs(upload, given, { ...skipped, plan: 'failure' })).toBe(false);
+    for (const name of [...uploads, 'finalize']) {
+      const downloads = jobs[name].steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
+      expect(downloads.length).toBeGreaterThan(0);
+      for (const step of downloads) expect(step.with?.['run-id']).toBe('${{ env.BUILDS_RUN }}');
+    }
+  });
+
+  it('never uploads when a build was skipped without from_run', () => {
+    for (const upload of uploads) expect(runs(upload, { platform: 'both', publish: true, from_run: '' }, skipped)).toBe(false);
+  });
+});
+
 it('each upload job really uploads its platform, so a green job means the store has the build', () => {
   for (const platform of ['android', 'ios']) {
     const uploads = jobs[`upload-${platform}`].steps.filter(step => step.run?.includes(`scripts/uat.sh --upload-only --${platform}`));

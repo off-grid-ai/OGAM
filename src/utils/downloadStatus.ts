@@ -99,3 +99,7 @@ export function isDownloadingStatus(status: DownloadStatus): boolean {
 export function jobBytesDownloaded(entry: { bytesDownloaded?: number; mmProjBytesDownloaded?: number; companionBytesDownloaded?: number }): number {
   return (entry.bytesDownloaded ?? 0) + (entry.mmProjBytesDownloaded ?? 0) + (entry.companionBytesDownloaded ?? 0);
 }
+
+/** Stands in for a download number that now belongs to another model's download. */
+export const letGoId = (modelKey: ModelKey, part: 'model' | 'mmproj'): string => `let-go:${part}:${modelKey}`;
+export const isLetGoId = (id: string | undefined): boolean => !!id?.startsWith('let-go:');

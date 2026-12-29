@@ -1,7 +1,7 @@
 package ai.offgridmobile
 
 import android.app.Application
-import android.content.Context
+import android.content.res.Resources
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -30,9 +30,21 @@ import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
 
-  override fun attachBaseContext(base: Context) {
-    super.attachBaseContext(UiScale.wrap(base))
+  // Every read, because Android resets the metrics when the configuration changes.
+  override fun getResources(): Resources {
+    val resources = super.getResources()
+    // Measuring the display asks this application for its resources again, on the same thread:
+    // without this the two call each other until the stack runs out, at every cold start.
+    if (scaling.get() == true) return resources
+    scaling.set(true)
+    try {
+      UiScale.applyTo(resources, baseContext)
+    } finally {
+      scaling.remove()
+    }
+    return resources
   }
+  private val scaling = ThreadLocal<Boolean>()
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
@@ -44,6 +56,7 @@ class MainApplication : Application(), ReactApplication {
           add(LocalDreamPackage())
           add(ai.offgridmobile.video.VideoGenerationPackage())
           add(PDFExtractorPackage())
+          add(ai.offgridmobile.onnx.OnnxPackage())
           add(LiteRTPackage())
           add(DeviceMemoryPackage())
           add(ai.offgridmobile.systemspeech.SystemSpeechPackage())
@@ -60,7 +73,9 @@ class MainApplication : Application(), ReactApplication {
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
           add(EnginePackPackage())
+          add(ai.offgridmobile.enginehost.EngineHostPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
+          add(ai.offgridmobile.chipprobe.ChipProbePackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
           add(ai.offgridmobile.playupdate.PlayUpdatePackage())
           // Builds outside Google Play carry the app's own updater (android/appupdate); Play's do not.
@@ -88,6 +103,8 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // The process that only tries a chip (chipprobe) runs the engine by itself.
+    if (ai.offgridmobile.chipprobe.ChipProbeService.isProbeProcess(this)) return
     // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
     EnginePackBoot.apply(this)
     // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.

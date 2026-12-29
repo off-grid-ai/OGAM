@@ -63,7 +63,7 @@ describe('LiteRT compaction on a clamped context', () => {
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Paris\./)).not.toBeNull(), { timeout: 20000 });
     expect(refusals).toEqual([]);
 
-    await h.send(`Now one about Lyon. ${'Lyon '.repeat(260)}`, { content: 'Once upon a time in Lyon.' });
+    await h.send(`Now one about Lyon. ${'Lyon '.repeat(220)}`, { content: 'Once upon a time in Lyon.' });
 
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Lyon\./)).not.toBeNull(), { timeout: 20000 });
     expect(renderedThread(view).filter(line => line.startsWith('assistant:'))).toEqual([
@@ -72,8 +72,26 @@ describe('LiteRT compaction on a clamped context', () => {
     ]);
     expect(view.queryByText(/Exceeding the maximum number of tokens|Failed to generate|context/i)).toBeNull();
     expect(refusals).toEqual([]);
-    // Kept whole, the Paris turn and the Lyon turn come to about 1,260 tokens: compaction dropped it.
+    // Kept whole, the Paris turn and the Lyon turn come to about 1,210 tokens: compaction dropped it.
     const lastSession = String(h.boundary.litert.calls.resetConversation.at(-1)![5] ?? '');
     expect(lastSession).not.toContain('Write a short story about Paris.');
+  }, 60000);
+
+  it('a message that fits only without the tools is answered without them, not refused', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', deferInitialLoad: true });
+    h.setTextSettingViaUI('liteRTMaxTokens', 4096);
+    h.render();
+    const view = h.view!;
+    h.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'gpu', maxNumTokens: LOADED_CONTEXT_TOKENS });
+    const { refusals } = refuseSendsOverLoadedContext(h);
+
+    // About 550 tokens; the prompt and the tools take about 600 of the 1,024.
+    await h.send(`Write a short story about Paris. ${'Paris '.repeat(360)}`, { content: 'Once upon a time in Paris.' });
+
+    await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Paris\./)).not.toBeNull(), { timeout: 20000 });
+    expect(view.queryByText(/Exceeding the maximum number of tokens|Failed to generate|context/i)).toBeNull();
+    // Tried once with the tools, then answered from a session that has none.
+    expect(refusals).toHaveLength(1);
+    expect(h.boundary.litert.calls.resetConversation.at(-1)![4]).toBe('');
   }, 60000);
 });

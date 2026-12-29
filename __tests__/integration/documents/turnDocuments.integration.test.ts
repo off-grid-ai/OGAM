@@ -156,6 +156,25 @@ describe('a project knowledge base', () => {
     expect(found.error).toBeUndefined();
     expect(found.content).toContain('dal makhani every Friday');
   });
+
+  it('answers a question asked in other words than the document, and leaves an unrelated one alone', async () => {
+    const h = setup({ topics: [['spare', 'extra'], ['lamps', 'floor'], ['capital', 'france']] });
+    h.engine.seedText('/docs/Downloads/house.txt', 'The lamps were tested. The spare key for the boat shed is inside the blue teapot. The floor is dry.');
+    await h.knowledgeBase.addFile({
+      projectId: 'project-house',
+      filePath: '/docs/Downloads/house.txt',
+      fileName: 'house.txt',
+      fileSize: 98,
+    });
+    const ask = (question: string, conversationId: string) =>
+      turnFor(h, { conversationId, projectId: 'project-house', question, knowledgeSearch: true });
+
+    const reworded = await ask('Where do I find the extra key for the boat house, and who can give it to me?', 'chat-1');
+    expect(reworded?.turn).toContain('blue teapot');
+    expect(reworded?.sources.map(source => source.name)).toEqual(['house.txt']);
+
+    expect(await ask('What is the capital of France?', 'chat-2')).toBeNull();
+  });
 });
 
 describe('a knowledge-base search during the turn', () => {

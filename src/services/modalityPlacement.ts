@@ -4,7 +4,12 @@ import { useWhisperStore } from '../stores/whisperStore';
 import type { MobileBackend } from '@offgrid/models';
 import logger from '../utils/logger';
 import { hardwareService } from './hardware';
+import { loadPhoneFacts, phoneFacts } from './ogaiEngine';
+import { videoDevice } from './phoneVideoPacks';
 import { embeddingService } from './rag/embedding';
+import { activeEmbeddingModel } from './documents/store';
+import { isNpuSearchModel } from './onnxSearch';
+import { cosine } from '../utils/cosine';
 import type { ModalityPlacement, ProcessorPlace } from './modalityBackends';
 
 /**
@@ -19,20 +24,15 @@ export function llmPlacement(backend: MobileBackend): ModalityPlacement {
   return { modality: 'llm', place: LLM_PLACE[backend], engine: 'llama.cpp' };
 }
 
-function cosine(a: number[], b: number[]): number {
-  if (a.length !== b.length || !a.length) return 0;
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
-}
-
 /** The GPU only when it gives the same vectors as the CPU (cosine >= 0.99) and is faster. */
 async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement> {
-  const gpuPossible = Platform.OS === 'ios' || (await hardwareService.getOpenCLCapability()).supported;
+  // Chosen for the NPU, which it was checked on when it was chosen: load it to see that it still runs there.
+  if (isNpuSearchModel(activeEmbeddingModel()?.id)) {
+    await embeddingService.load();
+    if (embeddingService.usesNpu()) return { modality: 'embeddings', place: 'npu', engine: 'ONNX Runtime' };
+    return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp', reason: 'The NPU did not start.' };
+  }
+  const gpuPossible = Platform.OS === 'ios' || (await hardwareService.getGpuCapability()).supported;
   if (!gpuPossible || signal?.aborted) return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp' };
   const cpu = await embeddingService.measure('cpu');
   if (!cpu || signal?.aborted) return { modality: 'embeddings', place: 'cpu', engine: 'llama.cpp' };
@@ -45,16 +45,12 @@ async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement>
 }
 
 /**
- * Video (sd.cpp). iOS runs it on the GPU (Metal). On Android the documented exception holds: the
- * Hexagon NPU returns a constant Wan output and the Adreno GPU crashes in the same graph, so Wan
- * runs on the CPU there; other Android GPUs use Vulkan.
+ * Video (sd.cpp) draws on the GPU, except Wan on a phone whose GPU is slower than its CPU (videoDevice). The
+ * native runtime makes that choice, and moves to the CPU itself if the GPU cannot load the model.
  */
-async function placeVideo(): Promise<ModalityPlacement> {
-  if (Platform.OS === 'ios') return { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
-  const adreno = (await hardwareService.getOpenCLCapability()).supported;
-  return adreno
-    ? { modality: 'video', place: 'cpu', engine: 'sd.cpp', reason: 'This phone’s NPU and GPU give wrong video output, so video runs on the CPU.' }
-    : { modality: 'video', place: 'gpu', engine: 'sd.cpp' };
+async function placeVideo(modelId: string): Promise<ModalityPlacement> {
+  await loadPhoneFacts();
+  return { modality: 'video', place: videoDevice(modelId, !!phoneFacts()?.opencl) === 'cpu' ? 'cpu' : 'gpu', engine: 'sd.cpp' };
 }
 
 /** Image runs where its installed variant was built for: Core ML or QNN on the NPU, MNN on the CPU. */
@@ -78,7 +74,7 @@ export async function placeOtherModalities(signal?: AbortSignal): Promise<Modali
   const app = useAppStore.getState();
   const placements: ModalityPlacement[] = [];
   placements.push(await placeEmbeddings(signal).catch(() => ({ modality: 'embeddings' as const, place: 'cpu' as const, engine: 'llama.cpp' })));
-  if (app.downloadedVideoModels.length) placements.push(await placeVideo());
+  if (app.downloadedVideoModels.length) placements.push(await placeVideo(app.activeVideoModelId ?? ''));
   const image = placeImage();
   if (image) placements.push(image);
   if (useWhisperStore.getState().presentModelIds.length)

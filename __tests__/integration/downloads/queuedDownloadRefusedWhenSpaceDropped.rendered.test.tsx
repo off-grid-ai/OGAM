@@ -92,7 +92,7 @@ describe('a queued download checks free space when it starts', () => {
 
     // After: the queued download is refused, in plain words, with the space it needs and the space
     // free right now (not the 64 GB free when it was tapped), on its own file card.
-    const refusal = `Not enough space. This needs ${formatFileSize(fileBytes + 500 * MB)} and your phone has ${formatFileSize(freeNow)} free. Free up space in Settings → Storage, then try again.`;
+    const refusal = `Not enough space. This needs ${formatFileSize(fileBytes + 500 * MB)} and your phone has ${formatFileSize(freeNow)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`;
     // (It shows on the file card and in the Download Failed pop-up, so it appears more than once.)
     await rtl.waitFor(() => expect(screen.getAllByText(refusal).length).toBeGreaterThan(0));
     // The queued file never reached the native downloader.

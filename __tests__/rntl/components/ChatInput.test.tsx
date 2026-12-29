@@ -20,7 +20,7 @@
 import React from 'react';
 import { voiceSession } from '../../../src/services/voiceSession';
 import { recordingController } from '../../../src/services/recordingController';
-import { ActionSheetIOS, Keyboard, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { Keyboard, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { ChatInput } from '../../../src/components/ChatInput';
 import { useAppStore } from '../../../src/stores/appStore';
@@ -616,34 +616,26 @@ describe('ChatInput', () => {
   // Attachments
   // ============================================================================
   describe('attachments', () => {
-    // iPhone: one sheet, one step (Mac, 2026-11-07). The native sheet is the platform's, so the test
-    // reads what the composer asks it to show and answers the way a tap on a row does.
-    describe('on iPhone', () => {
+    // One sheet, one step, the same on both phones (Mac, 2026-11-07 and 2026-12-28).
+    describe.each(['ios', 'android'] as const)('the + sheet on %s', os => {
       const realOS = Platform.OS;
-      let sheet: jest.SpyInstance;
-      beforeEach(() => {
-        Platform.OS = 'ios';
-        sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
-      });
-      afterEach(() => {
-        Platform.OS = realOS;
-        sheet.mockRestore();
-      });
-      const shown = () => sheet.mock.calls[0][0];
-      const tapRow = (label: string) => sheet.mock.calls[0][1](shown().options.indexOf(label));
+      beforeEach(() => { Platform.OS = os; });
+      afterEach(() => { Platform.OS = realOS; });
+      const labels = (result: ReturnType<typeof render>) =>
+        result.getAllByTestId(/^attach-(camera|library|photo|document|folder)$/).map(row => row.props.accessibilityLabel);
 
-      it('a model that sees photos offers Take photo, Choose photo, Document and Folder in one sheet', async () => {
+      it('a model that sees photos offers Take photo, Choose photo, Document and Folder', async () => {
         const { launchImageLibrary } = require('react-native-image-picker');
         launchImageLibrary.mockResolvedValue({
           assets: [{ uri: 'file:///chosen.jpg', type: 'image/jpeg', width: 800, height: 600 }],
         });
         const result = render(<ChatInput {...defaultProps} supportsVision={true} />);
-        fireEvent.press(result.getByTestId('attach-button'));
+        openAttachPicker(result);
 
-        expect(shown().options).toEqual(['Take photo', 'Choose photo', 'Document', 'Folder', 'Cancel']);
-        await act(async () => { tapRow('Choose photo'); });
+        expect(labels(result)).toEqual(['Take photo', 'Choose photo', 'Document', 'Folder']);
+        await act(async () => { fireEvent.press(result.getByText('Choose photo')); });
         await waitFor(() => expect(result.queryByTestId('attachments-container')).toBeTruthy());
-        expect(sheet).toHaveBeenCalledTimes(1);
+        expect(result.queryByText('Take photo')).toBeNull();
       });
 
       it('Take photo opens the camera and Document opens the file picker, each straight from the sheet', async () => {
@@ -651,36 +643,23 @@ describe('ChatInput', () => {
         launchCamera.mockResolvedValue({ assets: [{ uri: 'file:///taken.jpg', type: 'image/jpeg', width: 800, height: 600 }] });
         mockPick.mockResolvedValue([]);
         const result = render(<ChatInput {...defaultProps} supportsVision={true} />);
-        fireEvent.press(result.getByTestId('attach-button'));
-        await act(async () => { tapRow('Take photo'); });
+        openAttachPicker(result);
+        await act(async () => { fireEvent.press(result.getByTestId('attach-camera')); });
         await waitFor(() => expect(result.queryByTestId('attachments-container')).toBeTruthy());
 
-        sheet.mockClear();
-        fireEvent.press(result.getByTestId('attach-button'));
-        await act(async () => { tapRow('Document'); });
+        openAttachPicker(result);
+        await act(async () => { fireEvent.press(result.getByTestId('attach-document')); });
         expect(mockPick).toHaveBeenCalled();
       });
 
       it("a model that can't see photos offers Photo, Document and Folder, and Photo says why", async () => {
         const result = render(<ChatInput {...defaultProps} supportsVision={false} />);
-        fireEvent.press(result.getByTestId('attach-button'));
+        openAttachPicker(result);
 
-        expect(shown().options).toEqual(['Photo', 'Document', 'Folder', 'Cancel']);
-        expect(shown().cancelButtonIndex).toBe(3);
-        await act(async () => { tapRow('Photo'); });
+        expect(labels(result)).toEqual(['Photo', 'Document', 'Folder']);
+        await act(async () => { fireEvent.press(result.getByText('Photo')); });
         expect(result.getByText('Needs a model that can see pictures.')).toBeTruthy();
         expect(result.queryByTestId('attachments-container')).toBeNull();
-      });
-
-      it('Cancel runs nothing', async () => {
-        mockPick.mockClear();
-        const result = render(<ChatInput {...defaultProps} supportsVision={true} />);
-        fireEvent.press(result.getByTestId('attach-button'));
-
-        expect(shown().cancelButtonIndex).toBe(4);
-        await act(async () => { tapRow('Cancel'); });
-        expect(result.queryByTestId('attachments-container')).toBeNull();
-        expect(mockPick).not.toHaveBeenCalled();
       });
     });
 
@@ -1587,62 +1566,17 @@ describe('ChatInput', () => {
   });
 
   // ============================================================================
-  // Icon collapse animation (triggered by text content)
+  // The controls under the text
   // ============================================================================
-  describe('icon collapse animation', () => {
-    it('starts Animated.timing to collapse when text is entered', () => {
-      const timingSpy = jest.spyOn(require('react-native').Animated, 'timing');
-      const { getByTestId } = render(<ChatInput {...defaultProps} />);
+  describe('the controls under the text', () => {
+    it('attach and chat options still open while there is text', () => {
+      const { getByTestId, getByText } = render(<ChatInput {...defaultProps} />);
+      fireEvent.changeText(getByTestId('chat-input'), 'a longer message');
 
-      fireEvent.changeText(getByTestId('chat-input'), 'a');
-
-      expect(timingSpy).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({ toValue: 1 }),
-      );
-      timingSpy.mockRestore();
-    });
-
-    it('starts Animated.timing to expand when text is cleared', () => {
-      const timingSpy = jest.spyOn(require('react-native').Animated, 'timing');
-      const { getByTestId } = render(<ChatInput {...defaultProps} />);
-
-      fireEvent.changeText(getByTestId('chat-input'), 'a');
-      timingSpy.mockClear();
-      fireEvent.changeText(getByTestId('chat-input'), '');
-
-      expect(timingSpy).toHaveBeenCalledWith(
-        expect.any(Object),
-        expect.objectContaining({ toValue: 0 }),
-      );
-      timingSpy.mockRestore();
-    });
-
-    it('disables pointer events on pill icons when text is present', () => {
-      const { getByTestId, UNSAFE_queryAllByProps } = render(
-        <ChatInput {...defaultProps} />
-      );
-
-      // Before typing, icons should be interactive
-      expect(getByTestId('attach-button')).toBeTruthy();
-
-      fireEvent.changeText(getByTestId('chat-input'), 'hello');
-
-      // After typing, the Animated.View wrapping icons should have pointerEvents='none'
-      const pointerNoneViews = UNSAFE_queryAllByProps({ pointerEvents: 'none' });
-      expect(pointerNoneViews.length).toBeGreaterThan(0);
-    });
-
-    it('re-enables pointer events on pill icons when text is cleared', () => {
-      const { getByTestId, UNSAFE_queryAllByProps } = render(
-        <ChatInput {...defaultProps} />
-      );
-
-      fireEvent.changeText(getByTestId('chat-input'), 'hello');
-      fireEvent.changeText(getByTestId('chat-input'), '');
-
-      const pointerNoneViews = UNSAFE_queryAllByProps({ pointerEvents: 'none' });
-      expect(pointerNoneViews.length).toBe(0);
+      fireEvent.press(getByTestId('quick-settings-button'));
+      expect(getByText('Chat options')).toBeTruthy();
+      fireEvent.press(getByTestId('attach-button'));
+      expect(getByText('Document')).toBeTruthy();
     });
 
     it('icons remain accessible when input is empty', () => {

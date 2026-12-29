@@ -196,7 +196,7 @@ export const GatewayScreen: React.FC = () => {
                 )}
               </View>
             </View>
-            <Text style={styles.hint}>{t('Works with any app that speaks the OpenAI API: give it the base URL and the key. Text chat only; one answer at a time.')}</Text>
+            <Text style={styles.hint}>{t('Works with any app that speaks the OpenAI API: give it the base URL and the key. Chat, pictures, video, voice and search all work, with the models chosen on this phone. One request at a time.')}</Text>
           </>
         )}
       </ScrollView>

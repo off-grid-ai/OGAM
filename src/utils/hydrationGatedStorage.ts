@@ -71,6 +71,7 @@ export interface HydrationGatedStorage<S> {
 export function createHydrationGatedStorage<S>(
   base: StateStorage = AsyncStorage,
   unchanged?: (previous: S, next: S) => boolean,
+  toText: (value: StorageValue<S>) => string = JSON.stringify,
 ): HydrationGatedStorage<S> {
   let hydrated = false;
   let attached: GatedStore | null = null;
@@ -142,7 +143,7 @@ export function createHydrationGatedStorage<S>(
       if (lastIssued === issued) lastIssued = undefined;
     };
     try {
-      await json.setItem(name, value);
+      await base.setItem(name, toText(value));
     } catch (error) {
       // Only a committed snapshot counts as saved, so the same content is written again later.
       settle();

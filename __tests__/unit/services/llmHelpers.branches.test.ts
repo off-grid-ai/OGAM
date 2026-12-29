@@ -92,6 +92,15 @@ describe('buildModelParams — mmap from the GGUF header quant type', () => {
 });
 
 describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => {
+  it('the GPU reads the prompt in steps of 128, so the screen keeps moving and the buffer fits (1,024 froze it for 5 s)', () => {
+    const steps = (inferenceBackend: string) => {
+      const p = buildModelParams('/m.gguf', { nBatch: 1024, contextLength: 16384, inferenceBackend }).baseParams as any;
+      return [p.n_batch, p.n_ubatch];
+    };
+    expect(steps(INFERENCE_BACKENDS.OPENCL)).toEqual([1024, 128]);
+    expect(steps(INFERENCE_BACKENDS.CPU)).toEqual([1024, 1024]);
+  });
+
   it('auto batch is 128 on HTP and 512 on the CPU; a chosen batch wins', () => {
     expect(buildModelParams('/m.gguf', { nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.HTP }).nBatch).toBe(128);
     expect(buildModelParams('/m.gguf', { nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.CPU }).nBatch).toBe(512);
@@ -99,11 +108,11 @@ describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => 
   });
 
   it('MTP passes the draft length (default 3) and a downloaded head as the draft model', () => {
-    const on = buildModelParams('/m.gguf', { speculativeDecoding: true }, { mtpHeadPath: '/head.gguf' }).baseParams as any;
+    const on = buildModelParams('/m.gguf', {}, { speculative: { type: 'mtp', draftPath: '/head.gguf' } }).baseParams as any;
     expect([on.spec_draft_n_max, on.model_draft]).toEqual([3, '/head.gguf']);
-    const five = buildModelParams('/m.gguf', { speculativeDecoding: true, speculativeDraftMax: 5 }).baseParams as any;
+    const five = buildModelParams('/m.gguf', { speculativeDraftMax: 5 }, { speculative: { type: 'ngram-cache' } }).baseParams as any;
     expect([five.spec_draft_n_max, five.model_draft]).toEqual([5, undefined]);
-    const off = buildModelParams('/m.gguf', { speculativeDecoding: false }, { mtpHeadPath: '/head.gguf' }).baseParams as any;
+    const off = buildModelParams('/m.gguf', {}, { speculative: null }).baseParams as any;
     expect([off.speculative, off.model_draft]).toEqual([undefined, undefined]);
   });
 
@@ -152,6 +161,7 @@ describe('buildThinkingCompletionParams', () => {
     expect(buildThinkingCompletionParams(true, false)).toEqual({
       enable_thinking: true,
       reasoning_format: 'deepseek',
+      thinking_budget_tokens: expect.any(Number),
     });
   });
 
@@ -161,7 +171,16 @@ describe('buildThinkingCompletionParams', () => {
     expect(buildThinkingCompletionParams(true, true)).toEqual({
       enable_thinking: true,
       reasoning_format: 'auto',
+      thinking_budget_tokens: expect.any(Number),
     });
+  });
+
+  it.each([
+    ['unlimited', 0, 512],
+    ['as large as the whole reply', 1024, 512],
+    ['smaller than the reply', 256, 256],
+  ])('ends %s thinking before a 1,024 token reply does (OGAM #253)', (_what, budget, sent) => {
+    expect(buildThinkingCompletionParams(true, false, budget, 1024).thinking_budget_tokens).toBe(sent);
   });
 
   it('uses none format when thinking disabled', () => {
@@ -323,6 +342,14 @@ describe('recordGenerationStats', () => {
     expect(stats.lastTimeToFirstToken).toBeCloseTo(0.5);
     // decodeTime = 2 - 0.5 = 1.5, (10-1)/1.5 = 6
     expect(stats.lastDecodeTokensPerSecond).toBeCloseTo(6);
+  });
+
+  // Seen on Test Lab: a 7-token reply that arrived in one piece was shown as "wrote 6000.0 tokens a second".
+  it('gives no writing speed for a short reply that arrived all at once', () => {
+    Date.now = jest.fn(() => 1501);
+    const stats = recordGenerationStats(1000, 500, 7);
+    expect(stats.lastTokenCount).toBe(7);
+    expect(stats.lastDecodeTokensPerSecond).toBe(0);
   });
 
   it('reports 0 rates when elapsed is 0 and tokenCount is 1 (guard branches)', () => {

@@ -1,5 +1,8 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
 
+/** The four pages Settings opens (Mac, 28 Dec 2026: one long list was too much on one screen). */
+export type SettingsGroupId = 'general' | 'ui' | 'models' | 'connections' | 'privacy' | 'community' | 'analytics';
+
 export type RootStackParamList = {
   Onboarding: undefined;
   OnboardingGroups: undefined;
@@ -27,10 +30,13 @@ export type RootStackParamList = {
     page?: number;
   };
   // Former SettingsStack
-  ModelSettings: undefined;
+  /** `tab`: open on one tab (the Models screen's voice and transcription tabs open 'voice'). */
+  ModelSettings: { tab?: 'general' | 'text' | 'image' | 'voice' } | undefined;
   RemoteServers: undefined;
   /** `needsKey`: the scan found Off Grid AI Desktop, and it asks for an API key. */
   RemoteServerEditor: { serverId?: string; needsKey?: boolean; preset?: 'boost' } | undefined;
+  /** One of Settings' four groups. */
+  SettingsGroup: { group: SettingsGroupId };
   DeviceInfo: undefined;
   StorageSettings: undefined;
   SearchModel: undefined;

@@ -61,6 +61,9 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: true
 
+      - name: The published engine packs fit this release
+        run: node scripts/check-engine-packs.mjs HEAD
+
       - name: Bump patch version
         run: |
           git config user.name "github-actions[bot]"

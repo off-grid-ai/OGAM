@@ -43,19 +43,24 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 let notes = '';
 try { notes = readFileSync(notesFile, 'utf8').trim(); } catch { /* notes optional */ }
 // Slack section text caps at 3000 chars; keep well under and never dump a wall.
-if (notes.length > 2600) { notes = `${notes.slice(0, 2600)}\n…`; }
+// The cut falls between lines, so a link is never cut in half.
+if (notes.length > 2600) {
+  const lineEnd = notes.lastIndexOf('\n', 2600);
+  notes = `${notes.slice(0, lineEnd > 0 ? lineEnd : 2600)}\n…`;
+}
 
 const tag = label ? `  \`${label}\`` : '';
 const header = `:package:  *${esc(product)}*  \`${version || 'release'}\`${tag}`;
 const linkLine = releaseUrl ? `<${releaseUrl}|Download / release page>` : '';
 // Release notes are GitHub markdown; Slack mrkdwn is not. Convert, so the post reads clean:
-// headings and **bold** become *bold*, version-bump commits go, commit hashes go.
+// headings and **bold** become *bold*, [words](url) becomes <url|words>, version-bump commits go, commit hashes go.
 const toMrkdwn = (md) => md
   .split('\n')
   .filter((l) => !/^- chore: bump version/i.test(l))
   .map((l) => l
     .replace(/^#{1,6}\s+(.*)$/, '*$1*')
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<$2|$1>')
     .replace(/\s\([0-9a-f]{7,12}\)$/, '')
     .replace(/^- /, '• '))
   .join('\n')

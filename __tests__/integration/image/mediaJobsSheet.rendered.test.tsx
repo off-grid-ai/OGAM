@@ -1,0 +1,114 @@
+/**
+ * While a picture is made, the chat header shows a media icon and nothing stacks above the message box (Mac,
+ * 2026-12-29: "I don't want the card ... stacked above the chat input box"). The icon opens a sheet with the picture in
+ * progress, Cancel, what failed, and the way to the Gallery. The finished picture still lands in the chat.
+ *
+ * The real chat screen on real navigation; only the native engines and the device are faked.
+ */
+import { setupChatScreen } from '../../harness/chatHarness';
+
+jest.unmock('@react-navigation/native');
+
+type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
+
+async function drawing(prompt = 'a red bicycle'): Promise<Harness> {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+  h.render();
+  await h.placeImageModel();
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull());
+  h.boundary.diffusion.holdNextGeneration();
+  await h.tapSend(prompt);
+  await h.rtl.waitFor(() => expect(h.boundary.diffusion.generationHeld()).toBe(true));
+  return h;
+}
+
+/** Everything the chat shows between its messages and the message box. */
+function stackedAboveTheBox(h: Harness): string[] {
+  const list = h.view!.getByTestId('chat-message-list');
+  let node = list;
+  const holds = (n: typeof list, id: string) => n.findAll((c: any) => c.props?.testID === id).length > 0;
+  while (node.parent && !holds(node, 'chat-input')) node = node.parent;
+  const parts = node.children.filter((c): c is typeof list => typeof c !== 'string');
+  const from = parts.findIndex(c => holds(c, 'chat-message-list') || c.props?.testID === 'chat-message-list');
+  const to = parts.findIndex(c => holds(c, 'chat-input'));
+  return parts.slice(from + 1, to).flatMap(c => c.findAll((n: any) => typeof n.type === 'string' && n.props?.testID).map((n: any) => String(n.props.testID)));
+}
+
+it('the icon comes with the picture, nothing stacks above the message box, and the picture lands in the chat', async () => {
+  const h = await drawing();
+  const view = h.view!;
+  await h.rtl.waitFor(() => expect(view.queryByTestId('media-jobs-icon')).not.toBeNull());
+  expect(view.queryByText('Generating Image')).toBeNull();
+  expect(stackedAboveTheBox(h)).toEqual([]);
+
+  await h.openMediaSheet();
+  expect(view.getByText('Generating Image')).toBeTruthy();
+  expect(view.getByTestId('image-job-prompt')).toHaveTextContent('a red bicycle');
+
+  await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
+  await h.rtl.waitFor(() => expect(view.queryByTestId('generated-image')).not.toBeNull());
+  await h.rtl.waitFor(() => {
+    expect(view.queryByTestId('media-jobs-icon')).toBeNull();
+    expect(view.queryByTestId('media-jobs-sheet')).toBeNull();
+  }, { timeout: 5000 });
+});
+
+it('Cancel in the sheet stops the picture', async () => {
+  const h = await drawing();
+  await h.openMediaSheet();
+  h.rtl.fireEvent.press(h.view!.getByTestId('image-job-cancel'));
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull());
+  expect(h.boundary.diffusion.module.cancelGeneration).toHaveBeenCalled();
+  expect(h.view!.queryByTestId('generated-image')).toBeNull();
+});
+
+it('"See gallery" opens the Gallery, where the picture goes on', async () => {
+  const h = await drawing();
+  await h.openMediaSheet();
+  h.rtl.fireEvent.press(h.view!.getByTestId('media-jobs-gallery'));
+  expect(await h.view!.findByLabelText('Stop image generation', {}, { timeout: 5000 })).toBeTruthy();
+});
+
+it('a failure turns the icon into a warning until it is looked at, and Retry draws again', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+  const view = h.render();
+  await h.placeImageModel();
+  await h.cycleImageMode();
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(new Error('The engine stopped'));
+  await h.tapSend('a red bicycle');
+  await h.rtl.waitFor(() => expect(view.getByTestId('media-jobs-icon').props.accessibilityLabel).toBe('A picture or video needs your attention'));
+  expect(view.queryByTestId('model-failure-image')).toBeNull(); // not above the message box
+  expect(stackedAboveTheBox(h)).toEqual([]);
+
+  await h.openMediaSheet();
+  expect(view.getByTestId('model-failure-image')).toBeTruthy();
+  expect(view.getByTestId('media-jobs-icon').props.accessibilityLabel).not.toBe('A picture or video needs your attention');
+
+  h.boundary.diffusion.holdNextGeneration();
+  h.rtl.fireEvent.press(view.getByTestId('model-failure-retry-image'));
+  await h.rtl.waitFor(() => expect(view.queryByTestId('image-job')).not.toBeNull());
+  expect(view.queryByTestId('model-failure-image')).toBeNull();
+});
+
+it('the same failure coming back after a retry turns the icon into a warning again', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+  const view = h.render();
+  const warning = 'A picture or video needs your attention';
+  await h.placeImageModel();
+  await h.cycleImageMode();
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(new Error('The engine stopped'));
+  await h.tapSend('a red bicycle');
+  await h.openMediaSheet();
+  await h.rtl.waitFor(() => expect(view.getByTestId('media-jobs-icon').props.accessibilityLabel).not.toBe(warning));
+
+  // Retry, and close the sheet while it draws. It fails the same way.
+  let fail: ((why: Error) => void) | undefined;
+  h.boundary.diffusion.module.generateImage.mockImplementationOnce(() => new Promise((_done, reject) => { fail = reject; }));
+  h.rtl.fireEvent.press(view.getByTestId('model-failure-retry-image'));
+  await h.rtl.waitFor(() => expect(fail).toBeDefined());
+  h.rtl.fireEvent.press(view.getByText('Done'));
+  await h.rtl.waitFor(() => expect(view.queryByTestId('media-jobs-sheet')).toBeNull());
+  await h.rtl.act(async () => { fail!(new Error('The engine stopped')); });
+  await h.rtl.waitFor(() => expect(view.getByTestId('media-jobs-icon').props.accessibilityLabel).toBe(warning));
+});

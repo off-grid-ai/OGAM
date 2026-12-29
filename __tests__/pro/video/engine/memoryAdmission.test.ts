@@ -1,17 +1,19 @@
 /**
  * Whether the phone has the memory to make a clip, below the UI.
  *
- * SPEC (OGAM): before a clip starts, the phone checks it has the memory for it. On an iPhone the
- * model's weights are memory-mapped (clean pages, not counted against the app's limit), so only the
- * clip's own working set is checked: an iPhone 17 Pro Max with 5.9 GB free makes a clip without a
- * word about memory. An Android phone copies the weights, so they count there. A phone that is truly
- * short refuses before the engine starts, says it is memory, and offers Run anyway, which makes it.
+ * SPEC (OGAM): before a clip starts, the phone checks it has the memory for it. On an iPhone each
+ * stage of the clip holds its own weights in the app's footprint (Wan 2.2 Turbo's text-encoder stage
+ * peaked 4.84 GB over the app's own on an iPhone 17 Pro Max, 27 Dec 2026), so the largest stage is
+ * checked: with 5.9 GB free the clip is made without a word about memory, with 3 GB it is refused.
+ * An Android phone copies the DiT, so it counts there. A phone that is truly short refuses before the
+ * engine starts, says it is memory, and offers Run anyway, which makes it.
  *
  * Real: the video seam, the video services, the residency manager and memory budget, the stores.
  * Device boundary only: the RAM sensor, the native video engine, the disk, the native downloads.
  */
 import { GB } from '../../../harness/nativeBoundary';
 import { bootPhoneVideo, closePhoneVideo, until } from '../../../harness/phoneVideoServices';
+import { createDownloadedModel } from '../../../utils/factories';
 
 afterEach(() => closePhoneVideo());
 
@@ -28,11 +30,10 @@ it('an iPhone 17 Pro Max with 5.9 GB free makes the clip without a memory refusa
   expect(phone.failure()).toBeUndefined();
 });
 
-it('counts only the working set on iOS: 3 GB free is enough there, but not on Android where the weights count', async () => {
+it('3 GB free is not enough for a clip on an iPhone or on Android: its largest stage does not fit', async () => {
   const ios = await phoneWith('ios', 12, 3);
-  const clip = (await ios.phone.seam.generate({ prompt: 'a candle in the dark', conversationId: ios.chat })) as { id: string };
-  expect(ios.phone.video(clip.id)).toBeDefined();
-  expect(ios.phone.failure()).toBeUndefined();
+  await expect(ios.phone.seam.generate({ prompt: 'a candle in the dark', conversationId: ios.chat })).rejects.toThrow(/memory/i);
+  expect(ios.phone.engine.generations).toHaveLength(0);
   await closePhoneVideo();
 
   const android = await phoneWith('android', 12, 3);
@@ -54,12 +55,44 @@ it('a phone truly short of memory refuses before the engine starts, says why, an
   const card = phone.failure()!;
   expect(`${card.title} ${card.message}`).toMatch(/memory/i);
   expect(card.onLoadAnyway).toEqual(expect.any(Function));
+  // In the clip's own chat only: it once showed in the next chat, over a clip that had not been refused.
+  expect(card.conversationId).toBe(chat);
 
   card.onLoadAnyway!();
   await until(() => phone.service.getState().phase === 'succeeded', 10_000, 'the clip run anyway');
   expect(phone.engine.generations).toHaveLength(1);
-  expect(phone.engine.generations[0].prompt).toBe('a fox in the snow');
+  expect(phone.engine.generations[0].prompt).toMatch(/^a fox in the snow\. Realistic video footage/);
   const [clip] = phone.app().generatedVideos;
   expect(await phone.onDisk(clip.videoPath)).toBe(true);
   expect(phone.messages(chat).some(message => message.attachments?.some(item => item.id === clip.id))).toBe(true);
+});
+
+it('the memory the card says the phone can spare counts the chat model that would be unloaded', async () => {
+  const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+  const phone = await bootPhoneVideo({ keptPack: TURBO, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 2.2 * GB } });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
+  phone.app().setActiveVideoModelId(TURBO);
+  const chatModel = createDownloadedModel({ id: 'm', filePath: '/docs/models/m.gguf', fileName: 'm.gguf', fileSize: 1 * GB });
+  phone.boundary.fs!.seedFile(chatModel.filePath, chatModel.fileSize);
+  phone.app().addDownloadedModel(chatModel);
+  phone.app().setActiveModelId('m');
+  phone.boundary.llama!.scriptCompletion({ text: 'A white paper boat drifts slowly across a still pond, wide shot.' });
+
+  // The chat model describes the idea, so it is loaded when the clip asks for memory.
+  await expect(phone.seam.generate({ prompt: 'a paper boat on a pond', conversationId: phone.newChat() })).rejects.toThrow(/memory/i);
+  expect(phone.boundary.llama!.calls.completion).toHaveLength(1);
+  const spare = Number(/can spare about ([\d.]+) GB/.exec(phone.failure()!.message)![1]);
+  expect(spare).toBeGreaterThanOrEqual(3.1);
+});
+
+it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, before turning it into pictures ends the app', async () => {
+  // That step alone holds about 11 GB at 832x480. Counted as 3 GB, the clip started and the phone closed the app.
+  for (const platform of ['ios', 'android'] as const) {
+    const { phone, chat } = await phoneWith(platform, 12, 8);
+    phone.app().updateSettings({ videoParams: { default: { width: 832, height: 480 } } });
+    await expect(phone.seam.generate({ prompt: 'a lighthouse at night', conversationId: chat })).rejects.toThrow(/needs about 1[01]\.\d GB/);
+    expect(phone.engine.generations).toHaveLength(0);
+    await closePhoneVideo();
+  }
 });

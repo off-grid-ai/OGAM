@@ -8,7 +8,7 @@
  * is made here too, shot by shot, then joined. A download can be paused, resumed or cancelled, and
  * an installed model deleted; a download the network drops says so and can be retried or removed, and one cut off by the app
  * closing says so and can be retried. A clip still being made when the app opens again carries on; one the phone stopped with the
- * app says so and Retry makes it again; one the worker could not finish shows why. While a clip is
+ * app says so and Retry goes on from the last step it finished; one the worker could not finish shows why. While a clip is
  * made, the engine's first frame shows; a phone short of free
  * memory says so before it starts and can run it anyway.
  *
@@ -17,6 +17,7 @@
  */
 jest.unmock('@react-navigation/native');
 
+import { openMediaSheet } from '../../harness/mediaSheet';
 import { GB } from '../../harness/nativeBoundary';
 import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
 import { installNativeVideoEngine, phoneDownloads, type NativeVideoEngine, type PhoneDownloads } from '../../harness/nativeVideoEngine';
@@ -60,6 +61,8 @@ async function launch(
     installedModel?: boolean;
     /** Files the previous launch left on its disk (path and size), which a relaunch keeps. */
     keptFiles?: Array<{ path: string; size: number }>;
+    /** Small files the previous launch left on its disk, with their contents. */
+    keptTextFiles?: Array<{ path: string; text: string }>;
     /** Native downloads still running across the restart (Android keeps them), as the native layer lists them. */
     nativeRows?: Array<Record<string, unknown>>;
     carryOver?: NativeVideoEngine;
@@ -73,10 +76,12 @@ async function launch(
     // finished download left there is put back, file by file, at its real size.
     if (options.installedModel) {
       const { videoModelDirectory } = require('../../../src/services/videoModelFiles');
-      const entry = require('@offgrid/models').CATALOG.find((model: { id: string }) => model.id === MODEL.id);
+      const { CATALOG, videoPackForPhone } = require('@offgrid/models');
+      const entry = videoPackForPhone(CATALOG.find((model: { id: string }) => model.id === MODEL.id));
       for (const file of entry.files) boundary.fs!.seedFile(`${videoModelDirectory(MODEL.id)}/${file.name}`, file.sizeBytes);
     }
     for (const file of options.keptFiles ?? []) boundary.fs!.seedFile(file.path, file.size);
+    for (const file of options.keptTextFiles ?? []) boundary.fs!.seedTextFile(file.path, file.text);
     for (const row of options.nativeRows ?? []) boundary.download!.seedActive(row as never);
     engine = installNativeVideoEngine(boundary, options.carryOver);
   } });
@@ -133,6 +138,7 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   current.engine.hold();
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
   // In flight on the phone: the engine's step count, and no clip card yet.
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   // A 24 GB phone renders the model's trained size, so nothing says the clip was made smaller.
@@ -142,7 +148,49 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
   expect(current.engine.generations).toHaveLength(1);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
-  expect(current.engine.generations[0].prompt).toBe('a hummingbird hovering over a red flower');
+  expect(current.engine.generations[0].prompt).toMatch(/^a hummingbird hovering over a red flower\. Realistic video footage/);
+}, 90_000);
+
+/** The phone's maker, as Android reports it: read before the app starts. */
+function madeBy(manufacturer: string): void {
+  const { Platform } = require('react-native');
+  Object.defineProperty(Platform, 'constants', { configurable: true, value: { ...Platform.constants, Manufacturer: manufacturer } });
+}
+
+it('on a OnePlus, a clip being made says how to let it finish with the screen off, until its settings are opened once', async () => {
+  const current = await launch();
+  madeBy('OnePlus');
+  const { view, rtl } = current;
+  await downloadVideoModel(current);
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await openMediaSheet(view, rtl);
+  await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+
+  expect(view.getByTestId('video-screen-off')).toHaveTextContent(
+    'This phone pauses apps when the screen is off. To let your video finish, open Battery usage and choose Allow background activity.  Open settings',
+  );
+  const before = current.boundary.settingsOpenedCount();
+  rtl.fireEvent.press(view.getByTestId('video-screen-off-settings'));
+
+  expect(current.boundary.settingsOpenedCount()).toBe(before + 1);
+  expect(view.queryByTestId('video-screen-off')).toBeNull();
+  // The clip is not disturbed by the trip to settings.
+  current.engine.release();
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+}, 90_000);
+
+it('on a phone that keeps working with the screen off, a clip being made says nothing about it', async () => {
+  const current = await launch();
+  madeBy('samsung');
+  await downloadVideoModel(current);
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await openMediaSheet(current.view, current.rtl);
+  await current.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  expect(current.view.queryByTestId('video-screen-off')).toBeNull();
+  current.engine.release();
+  await current.view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);
 
 it('stops a clip midway', async () => {
@@ -151,6 +199,7 @@ it('stops a clip midway', async () => {
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'waves rolling onto a sandy beach');
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   rtl.fireEvent.press(view.getByTestId('stop-button'));
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull(), { timeout: 10_000 });
@@ -303,6 +352,7 @@ it('shows the engine\'s first frame while the clip is still being made', async (
   current.engine.showPreviews();
   current.engine.hold();
   await describeClipOnPhone(current, 'a red kite over a hillside');
+  await openMediaSheet(view, rtl);
   await view.findByLabelText('Live preview of the clip', {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   current.engine.release();
@@ -315,6 +365,7 @@ it('on a phone short of free memory, says so before it starts, and Run anyway ma
   const { view } = current;
   await downloadVideoModel(current);
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
+  await openMediaSheet(view, current.rtl);
   const runAnyway = await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 });
   // The refusal quotes the numbers the gate compared: what it needs is more than what it can spare.
   const [, need, spare] = view.getByText(/needs about/).props.children.match(/needs about ([\d.]+) GB.*spare about ([\d.]+) GB/);
@@ -467,7 +518,8 @@ it('a video model download carries on after the app restarts while Android keeps
     !first.boundary.fs!.listFiles(folder).some(path => String(row.modelKey ?? '').endsWith(`/${path.split('/').pop()}`)));
   await first.rtl.waitFor(() => expect(underWay()).toHaveLength(1));
   const stillRunning = underWay();
-  const entry = require('@offgrid/models').CATALOG.find((model: { id: string }) => model.id === MODEL.id);
+  const { CATALOG, videoPackForPhone } = require('@offgrid/models');
+  const entry = videoPackForPhone(CATALOG.find((model: { id: string }) => model.id === MODEL.id));
   const sizeOf = (path: string) => entry.files.find((file: { name: string }) => path.endsWith(`/${file.name}`)).sizeBytes;
   const keptFiles = first.boundary.fs!.listFiles(folder).map(path => ({ path, size: sizeOf(path) }));
   first.view.unmount();
@@ -537,6 +589,7 @@ it('a clip still being made when the app is opened again carries on and lands in
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a lantern floating down a dark river');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   first.view.unmount();
   first.endpoint.restore();
@@ -546,6 +599,7 @@ it('a clip still being made when the app is opened again carries on and lands in
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a lantern floating down a dark river');
+  await openMediaSheet(view, rtl);
   await view.findByTestId('video-progress', {}, { timeout: 10_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
   current.engine.release();
@@ -554,20 +608,26 @@ it('a clip still being made when the app is opened again carries on and lands in
   expect(current.engine.generations).toHaveLength(1);
 }, 90_000);
 
-it('a clip lost with the app (the phone stopped the worker) says so, and Retry makes it again', async () => {
+it('a clip lost with the app (the phone stopped the worker) says so, and Retry goes on from its last finished step', async () => {
   const first = await launch();
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a paper plane over the rooftops');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  // The engine saved the step it finished in the app's cache, which outlives the app.
+  const saved = `${first.boundary.fs!.module.CachesDirectoryPath}/video-checkpoint/latent.bin`;
+  const savedStep = await first.boundary.fs!.module.readFile(saved, 'utf8');
+  expect(savedStep).toBe('1');
   first.view.unmount();
   first.endpoint.restore();
 
   // Opened again after the phone ended the whole app, video worker included: a fresh engine knows no job.
-  const current = await launch({ relaunch: true, installedModel: true });
+  const current = await launch({ relaunch: true, installedModel: true, keptTextFiles: [{ path: saved, text: savedStep }] });
   const { view, rtl } = current;
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a paper plane over the rooftops');
+  await openMediaSheet(view, rtl);
   await view.findByText(/The app closed before the clip was done\./, {}, { timeout: 10_000 });
   // Titled as an interrupted clip, never as a model that failed to load.
   expect(view.queryByText(/Video generation interrupted/)).not.toBeNull();
@@ -576,7 +636,11 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry m
   rtl.fireEvent.press(view.getByTestId('model-failure-retry-video'));
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   expect(current.engine.generations).toHaveLength(1);
-  expect(current.engine.generations[0].prompt).toBe('a paper plane over the rooftops');
+  expect(current.engine.generations[0].prompt).toMatch(/^a paper plane over the rooftops\. Realistic video footage/);
+  expect(current.engine.generations[0].resume).toBe(true);
+  expect(current.engine.startedFrom).toEqual([1]);
+  // Made, so nothing is left to resume.
+  expect(await current.boundary.fs!.exists(saved)).toBe(false);
 }, 90_000);
 
 it('a clip the worker could not finish while the app was away shows the engine\'s reason', async () => {
@@ -584,6 +648,7 @@ it('a clip the worker could not finish while the app was away shows the engine\'
   await downloadVideoModel(first);
   first.engine.hold();
   await describeClipOnPhone(first, 'a whale breaching at sunset');
+  await openMediaSheet(first.view, first.rtl);
   await first.view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   first.view.unmount();
   first.endpoint.restore();
@@ -594,6 +659,7 @@ it('a clip the worker could not finish while the app was away shows the engine\'
   current.engine.release();
   rtl.fireEvent.press(await view.findByTestId('chats-tab'));
   await openOnlyChat(current, 'a whale breaching at sunset');
+  await openMediaSheet(view, rtl);
   await view.findByText(/The video engine ran out of memory\./, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
 }, 90_000);
@@ -606,9 +672,10 @@ it('a phone that cannot hold the trained size makes the clip smaller, and the ca
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a lighthouse at night');
+  await openMediaSheet(view, current.rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
-  expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 16 GB phone/);
-  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
+  expect(view.getByTestId('video-smaller-on-phone').props.children).toMatch(/pair a computer or use a 24 GB phone/);
+  expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([480, 272]);
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);
@@ -639,6 +706,10 @@ it('a phone judged too small can still ask for the full size in settings, and th
   rtl.fireEvent.press(await view.findByTestId('quick-video-mode'));
   rtl.fireEvent.changeText(view.getByTestId('chat-input'), 'a lighthouse at night');
   rtl.fireEvent.press(view.getByTestId('send-button'));
+  // The full size may not fit, so the phone says what it needs first, and Run anyway makes it.
+  await openMediaSheet(view, rtl);
+  rtl.fireEvent.press(await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 }));
+  await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();
@@ -648,7 +719,7 @@ it('a phone judged too small can still ask for the full size in settings, and th
 
 it('a smaller clip the person chose on a phone that holds the full size says nothing about this phone', async () => {
   // Found on a 24 GB emulator (2026-12-20): a clip set to 256x192 in settings said "Smaller to fit this
-  // phone… use a 16 GB phone". The phone did not shrink it; the person did.
+  // phone… use a 24 GB phone". The phone did not shrink it; the person did.
   const current = await launch();
   const { view } = current;
   await downloadVideoModel(current);
@@ -656,6 +727,7 @@ it('a smaller clip the person chose on a phone that holds the full size says not
   useAppStore.getState().updateSettings({ videoParams: { default: { width: 320, height: 192 } } });
   current.engine.hold();
   await describeClipOnPhone(current, 'a paper boat on a pond');
+  await openMediaSheet(view, current.rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([320, 192]);
   expect(view.queryByTestId('video-smaller-on-phone')).toBeNull();

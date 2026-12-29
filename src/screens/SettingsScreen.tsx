@@ -15,29 +15,23 @@ import {
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { createStyles } from './SettingsScreen.styles';
-import { SettingsAppearanceRow } from './SettingsAppearanceRow';
-import { activeLocale, t } from '@offgrid/i18n';
-import { SettingsCommunitySections } from './SettingsCommunitySections';
-import { SettingsAnalyticsSection } from './SettingsAnalyticsSection';
+import { SettingsNavRow } from './SettingsNavRow';
+import { settingsGroups } from './settingsGroups';
 import { AnimatedEntry } from '../components/AnimatedEntry';
-import { AnimatedListItem } from '../components/AnimatedListItem';
 import { MadeWithLove } from '../components/MadeWithLove';
 import { DebugLogsScreen } from '../components/DebugLogsScreen';
 import { useSettingsSections } from '../components/settings/sectionRegistry';
 import { ProUpsellBanner } from '../components/settings/ProUpsellBanner';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useTheme, useThemedStyles } from '../theme';
-import RNFS from 'react-native-fs';
-import { useAppStore, useRemoteServerStore } from '../stores';
-import { hardwareService } from '../services';
+import { useAppStore } from '../stores';
 import { RootStackParamList, MainTabParamList } from '../navigation/types';
 import { useHasRegisteredScreen } from '../navigation/screenRegistry';
 import { clearProForTesting } from '../services/proLicenseService';
 import { useProStatusLabel } from '../hooks/useProStatusLabel';
 import { useOpenSync } from '../hooks/useOpenSync';
-import { appBuildLabel, appVersion } from '../utils/appVersion';
+import { appVersion } from '../utils/appVersion';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { openSupportEmail } from '../utils/supportEmail';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { ScreenField } from '../components/LivingField';
 import { useGetPro } from '../hooks/useGetPro';
@@ -73,17 +67,16 @@ export const SettingsScreen: React.FC = () => {
   // loadProFeatures) show up live without an app restart.
   const settingsSections = useSettingsSections();
   const hasSync = useHasRegisteredScreen('Sync');
-  const { isSyncUnlocked, openSync } = useOpenSync();
+  const { isSyncUnlocked } = useOpenSync();
+  const syncState = isSyncUnlocked ? 'unlocked' : 'locked';
+  const groups = settingsGroups(hasSync ? syncState : 'none');
   const getPro = useGetPro();
   const setOnboardingComplete = useAppStore(s => s.setOnboardingComplete);
-  const themeMode = useAppStore(s => s.themeMode);
-  const setThemeMode = useAppStore(s => s.setThemeMode);
   const completeChecklistStep = useAppStore(s => s.completeChecklistStep);
   const showSyncStatusBar = useAppStore(s => s.showSyncStatusBar);
   const setShowSyncStatusBar = useAppStore(s => s.setShowSyncStatusBar);
   const [showDebugLogs, setShowDebugLogs] = useState(false);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
-  const deviceInfo = useAppStore(s => s.deviceInfo);
   // Hidden once the user dismisses it, or once Pro is active (the upsell makes no
   // sense to a paid user). hasRegisteredPro only flips true after RC verification
   // (activateProByEmail / revalidatePro), so this also covers "paid and verified".
@@ -95,35 +88,6 @@ export const SettingsScreen: React.FC = () => {
   useEffect(() => {
     completeChecklistStep('exploredSettings');
   }, [completeChecklistStep]);
-
-  const handleSendFeedback = async () => {
-    const { downloadedModels, activeModelId } = useAppStore.getState();
-    const { activeServerId } = useRemoteServerStore.getState();
-
-    const fsInfo = await RNFS.getFSInfo();
-
-    const ramGB = hardwareService.getTotalMemoryGB().toFixed(1);
-    const tier = hardwareService.getDeviceTier();
-    const freeGB = (fsInfo.freeSpace / (1024 * 1024 * 1024)).toFixed(1);
-    const activeModel = downloadedModels.find(m => m.id === activeModelId);
-    const modelLine = activeModel ? activeModel.fileName : 'None';
-    const remoteServer = activeServerId ? 'Yes' : 'No';
-    const deviceLine = deviceInfo
-      ? `Device: ${deviceInfo.deviceModel} (${deviceInfo.systemName} ${deviceInfo.systemVersion})`
-      : 'Device: Unknown';
-
-    const subject = `[Feedback] Off Grid AI v${appVersion()}`;
-    const body =
-      `Hi,\n\n[Describe your feedback or issue here]\n\n` +
-        `---\n` +
-        `App: ${appBuildLabel()}\n` +
-        `${deviceLine}\n` +
-        `RAM: ${ramGB} GB · Tier: ${tier}\n` +
-        `Model: ${modelLine}\n` +
-        `Free storage: ${freeGB} GB\n` +
-        `Remote server: ${remoteServer}`;
-    await openSupportEmail({ subject, body });
-  };
 
   // DEV-only: flip the Pro auto-unlock. Disabling also clears the cached license
   // so the build behaves like a fresh free install. We flip the store flags
@@ -175,149 +139,43 @@ export const SettingsScreen: React.FC = () => {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        {/* Wide (iPad, DeX): two columns that fill the window, Pro and the main settings on the left, the
-            rest on the right; a phone keeps the one list. */}
-        <View style={wide ? styles.wideColumns : undefined}>
-        <View style={wide ? styles.wideColumn : undefined}>
-        {/* PRO Banner */}
+        {/* A new key lays the page out afresh when an open Fold or iPad is turned: reshaped in place it keeps the
+            phone's widths and runs off the right edge (Pixel Fold, 28 Dec 2026). */}
+        <View key={wide ? 'wide' : 'stack'}>
         <ProUpsellBanner
           trigger={focusTrigger}
           onGetPro={() => getPro('settings-banner')}
           onEnterKey={() => navigation.navigate('ProDetail', { unlock: true })}
         />
 
-        {/* Navigation Items. Appearance is the first row of the same list, not a card of its own
-            (hand test 43: its own 68 pt card, label out of line with the rows). */}
+        {/* The groups, each its own page; two by two on a wide window. */}
+        <View style={wide ? styles.groupGrid : undefined}>
+          {groups.map((group, index) => (
+            <View key={group.id} style={wide ? styles.groupCell : undefined}>
+              <SettingsNavRow
+                item={group}
+                index={index}
+                focusTrigger={focusTrigger}
+                styles={styles}
+                colors={colors}
+                style={[styles.navSection, styles.navItem, styles.navItemLast]}
+                onPress={() => navigation.navigate('SettingsGroup', { group: group.id })}
+                testID={`settings-open-${group.id}`}
+              />
+            </View>
+          ))}
+          {/* An odd last card keeps its column instead of stretching across both. */}
+          {wide && groups.length % 2 === 1 ? <View style={styles.groupCell} /> : null}
+        </View>
+
+        {/* Wide (iPad, DeX): the rest in two columns that fill the window; a phone keeps the one list. */}
+        <View style={wide ? styles.wideColumns : undefined}>
+        <View style={wide ? styles.wideColumn : undefined}>
+        {/* Pro and About */}
+        <AnimatedEntry index={9} staggerMs={40} trigger={focusTrigger}>
           <View style={styles.navSection}>
-            <SettingsAppearanceRow
-              focusTrigger={focusTrigger}
-              styles={styles}
-              colors={colors}
-              themeMode={themeMode}
-              onSelect={setThemeMode}
-            />
-            {[
-              {
-                icon: 'globe',
-                title: 'Language',
-                // The language in use, in its own name: "Deutsch".
-                desc: activeLocale().name,
-                screen: 'Language' as const,
-                testID: 'open-language',
-              },
-              {
-                icon: 'star',
-                title: 'Features',
-                desc: t("Star what you use, switch off what you don't"),
-                screen: 'FeaturesSettings' as const,
-                testID: 'open-features-settings',
-              },
-              {
-                icon: 'sliders',
-                title: 'Model settings',
-                desc: t('Instructions, replies, and speed'),
-                screen: 'ModelSettings' as const,
-                testID: 'open-model-settings',
-              },
-              {
-                // Its own page (Back returns here), showing the same picker as Models → Search.
-                icon: 'search',
-                title: 'Document search',
-                // What it does for you; the model's name is one tap in, on its own screen.
-                desc: t('How chats find the right part of a file'),
-                screen: 'SearchModel' as const,
-                testID: 'open-search-model',
-              },
-              {
-                icon: 'wifi',
-                title: 'Remote servers',
-                desc: t('Your computer, Ollama or LM Studio'),
-                screen: 'RemoteServers' as const,
-              },
-              {
-                icon: 'radio',
-                title: 'Gateway',
-                desc: t('Let your computer use this phone\'s model'),
-                screen: 'Gateway' as const,
-                testID: 'open-gateway',
-              },
-              ...(hasSync
-                ? [
-                    {
-                      icon: 'refresh-cw',
-                      title: isSyncUnlocked ? 'Sync' : 'Sync with Pro',
-                      desc: isSyncUnlocked
-                        ? t('Chats and files on all your devices')
-                        : t('Chats and files on all your devices, with Pro'),
-                      screen: 'Sync' as const,
-                      testID: 'open-sync-settings',
-                    },
-                  ]
-                : []),
-              //  { icon: 'search', title: 'Web Search', desc: 'Configure search API key for reliable results', screen: 'WebSearchSettings' as const },
-              {
-                icon: 'lock',
-                title: 'Security',
-                desc: t('Passphrase and app lock'),
-                screen: 'SecuritySettings' as const,
-              },
-              {
-                icon: 'smartphone',
-                title: 'Device information',
-                desc: t('Hardware and compatibility'),
-                screen: 'DeviceInfo' as const,
-              },
-              {
-                icon: 'hard-drive',
-                title: 'Storage',
-                desc: t('Models and data usage'),
-                screen: 'StorageSettings' as const,
-              },
-              {
-                icon: 'cpu',
-                title: 'Engine updates',
-                desc: t('What runs your models'),
-                screen: 'EngineUpdates' as const,
-                testID: 'open-engine-updates',
-              },
-            ].map((item, index) => (
-              <AnimatedListItem
-                key={item.screen}
-                index={index + 1}
-                staggerMs={40}
-                trigger={focusTrigger}
-                style={styles.navItem}
-                onPress={() => {
-                  if (item.screen === 'Sync') openSync();
-                  // Document search has one home, the Models tab's Documents; a second screen here
-                  // copied it (hand test 84).
-                  else if (item.screen === 'SearchModel') navigation.navigate('ModelsTab', { initialTab: 'embedding' });
-                  else navigation.navigate(item.screen);
-                }}
-                testID={'testID' in item ? item.testID : undefined}
-                // Said in words. A grouped row builds its label from its children, and on iOS an icon
-                // child gives its glyph ("\uf193, Security", hand test 40) whatever label it carries.
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}. ${item.desc}`}
-              >
-                <View style={styles.navItemIcon}>
-                  <Icon
-                    name={item.icon}
-                    size={16}
-                    color={colors.textSecondary}
-                  />
-                </View>
-                <View style={styles.navItemContent}>
-                  <Text style={styles.navItemTitle}>{item.title}</Text>
-                  {/* One line, so every row in the list keeps one height (design philosophy: rhythm). */}
-                  <Text style={styles.navItemDesc} numberOfLines={1}>{item.desc}</Text>
-                </View>
-                <Icon name="chevron-right" size={16} color={colors.textMuted} />
-              </AnimatedListItem>
-            ))}
-            {/* Pro is the last row of this list, not a card on its own (hand tests 60-62). */}
             <TouchableOpacity
-              style={[styles.navItem, styles.navItemLast]}
+              style={styles.navItem}
               onPress={() => getPro('settings')}
               activeOpacity={0.75}
               accessibilityRole="button"
@@ -332,29 +190,6 @@ export const SettingsScreen: React.FC = () => {
               </View>
               <Icon name="chevron-right" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-          </View>
-
-        </View>
-        <View style={wide ? styles.wideColumn : undefined}>
-        <SettingsCommunitySections
-          focusTrigger={focusTrigger}
-          styles={styles}
-          colors={colors}
-          onSendFeedback={handleSendFeedback}
-        />
-
-
-        {/* Analytics: opt-in consent, what is shared, Report a problem */}
-        <SettingsAnalyticsSection
-          focusTrigger={focusTrigger}
-          styles={styles}
-          colors={colors}
-          onWhatWeShare={() => navigation.navigate('AnalyticsInfo')}
-        />
-
-        {/* About */}
-        <AnimatedEntry index={9} staggerMs={40} trigger={focusTrigger}>
-          <View style={styles.navSection}>
             <TouchableOpacity
               style={[styles.navItem, styles.navItemLast]}
               onPress={() => navigation.navigate('About')}
@@ -374,7 +209,8 @@ export const SettingsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </AnimatedEntry>
-
+        </View>
+        <View style={wide ? styles.wideColumn : undefined}>
         {/* Pro feature sections registered at runtime by @offgrid/pro */}
         {settingsSections.map((Section, i) => (
           <Section key={Section.displayName ?? String(i)} />
@@ -442,6 +278,7 @@ export const SettingsScreen: React.FC = () => {
           </AnimatedEntry>
         )}
 
+        </View>
         </View>
         </View>
         <MadeWithLove />

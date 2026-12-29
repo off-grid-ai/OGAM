@@ -48,6 +48,17 @@ export async function askPermission(kind: PermissionKind): Promise<boolean> {
   return false;
 }
 
+/**
+ * OnePlus and OPPO freeze an app about 30 seconds after the screen goes off, even while it works in a foreground
+ * service with a wake lock (Nord 5, OxygenOS 16, 28 Dec 2026). With "Allow background activity" on, the same clip
+ * finished. An app can neither read that setting nor open its page: it is under Battery usage in App info.
+ */
+export function freezesAppsWithScreenOff(): boolean {
+  if (Platform.OS !== 'android') return false;
+  const maker = (Platform.constants as { Manufacturer?: string } | undefined)?.Manufacturer ?? '';
+  return ['oneplus', 'oppo'].includes(maker.toLowerCase());
+}
+
 export function openAppSettings(): void {
   Linking.openSettings().catch(error => logger.error('[Permissions] could not open Settings:', error));
 }

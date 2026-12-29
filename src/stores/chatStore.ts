@@ -12,9 +12,11 @@ import {
   type ReplyEnd,
   type StreamingSnapshot,
 } from './chatStoreReplyFinalization';
+import { keepReplyDraft } from './replyDraft';
 import { callHook, HOOKS } from '../bootstrap/hookRegistry';
 import {
   CHAT_STORAGE_VERSION,
+  createChatsToText,
   createPersistedMessage,
   migratePersistedChatState,
   type PersistedChatState,
@@ -201,6 +203,7 @@ const chatStorage = createHydrationGatedStorage<PersistedChatState>(
   (previous, next) =>
     previous.conversations === next.conversations &&
     previous.activeConversationId === next.activeConversationId,
+  createChatsToText(),
 );
 
 type ChatSet = (
@@ -626,3 +629,5 @@ chatStorage.attach(useChatStore);
 /** Wait until the latest persisted chat projection is durable. */
 export const waitForChatPersistence = (): Promise<void> =>
   chatStorage.waitForWrites();
+
+keepReplyDraft(useChatStore, waitForChatPersistence);

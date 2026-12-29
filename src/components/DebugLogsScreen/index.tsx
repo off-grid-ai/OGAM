@@ -13,6 +13,7 @@ import {
   SafeAreaView,
   Modal,
 } from 'react-native';
+import { ChoiceSheetHost } from '../ChoiceSheet';
 import { TouchableOpacity } from '../Touchable';
 import { LIST_CLIPPING_PROPS } from '../../constants/listClipping';
 import Icon from 'react-native-vector-icons/Feather';
@@ -140,7 +141,7 @@ export const DebugLogsScreen: React.FC<DebugLogsScreenProps> = ({ visible, onClo
               testID="debug-logs-send-report"
             >
               <Icon name="send" size={16} color={theme.colors.primary} style={styles.actionIcon} />
-              <Text style={styles.actionButtonText}>Send to support</Text>
+              <Text style={styles.actionButtonText}>Send to us</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -191,6 +192,7 @@ export const DebugLogsScreen: React.FC<DebugLogsScreenProps> = ({ visible, onClo
             inverted
           />
         )}
+        {onSend ? <ChoiceSheetHost /> : null}
       </SafeAreaView>
     </Modal>
   );

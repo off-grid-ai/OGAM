@@ -37,6 +37,7 @@ function fakePlay(initial: Record<string, PackState>): FakePlay {
   return {
     canMoveFiles: true,
     inApp: true,
+    onFreeNetwork: async () => false,
     removed,
     getPacks: async names => Object.fromEntries(names.map(n => [n, initial[n]])),
     fetch: async names => Object.fromEntries(names.map(n => [n, initial[n]])),
@@ -109,8 +110,11 @@ describe('bundledModelState', () => {
 
   it('a failed or canceled pack stops the arrival', () => {
     expect(state(pack('chat_model', 'failed', { bytesDownloaded: 7 }), pack('chat_mmproj', 'downloading'))).toEqual(
-      { kind: 'stopped', bytes: 7, total: WEIGHTS + MMPROJ });
-    expect(state(pack('chat_model', 'canceled', { totalBytes: 0 }), pack('chat_mmproj', 'completed', { totalBytes: 0, assetsPath: null })).kind).toBe('stopped');
+      { kind: 'stopped', bytes: 7, total: WEIGHTS + MMPROJ, reason: 'pack_failed' });
+    expect(state(pack('chat_model', 'canceled', { totalBytes: 0 }), pack('chat_mmproj', 'completed', { totalBytes: 0, assetsPath: null }))).toEqual(
+      expect.objectContaining({ kind: 'stopped', reason: 'pack_canceled' }));
+    const reason = (errorCode: number) => (state(pack('chat_model', 'failed', { errorCode }), pack('chat_mmproj', 'pending')) as { reason?: string }).reason;
+    expect([-6, -10, -7, -13, -15, -100].map(reason)).toEqual(['pack_network', 'pack_storage', 'pack_refused', 'pack_refused', 'pack_refused', 'pack_failed']);
   });
 
   it('asks for the packs only when Play holds one it has not started', () => {
@@ -200,15 +204,102 @@ describe('startBundledModel', () => {
   });
 
   it('a stopped pack shows Retry, and Retry is the regular download of the same model', async () => {
-    await svc.startBundledModel(fakePlay({ chat_model: pack('chat_model', 'failed'), chat_mmproj: pack('chat_mmproj', 'completed', { assetsPath: null }) }));
+    await svc.startBundledModel(fakePlay({ chat_model: pack('chat_model', 'failed', { errorCode: -6 }), chat_mmproj: pack('chat_mmproj', 'completed', { assetsPath: null }) }));
     const row = downloads().downloads[KEY];
-    expect(row).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'pack_stopped' }));
+    // The row keeps why Play stopped, so the numbers can tell a full phone from a lost connection.
+    expect(row).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'pack_network' }));
 
     const { restartNeverStarted } = require('../../../../src/services/queuedStarts');
     expect(await restartNeverStarted(row)).toBe(true);
     await device.settle();
     // The regular download starts: the projector first, then the weights, on the one row.
     expect(device.nativeRows()).toContainEqual(expect.objectContaining({ modelId: 'LiquidAI/LFM3-VL-2B-GGUF' }));
+  });
+
+  it('a pack that fails is asked for once more, and arrives without a tap', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'failed', { errorCode: -6 }), chat_mmproj: pack('chat_mmproj', 'completed') });
+    play.fetch = jest.fn(async () => ({ chat_model: pack('chat_model', 'pending'), chat_mmproj: pack('chat_mmproj', 'completed') }));
+    const done = svc.startBundledModel(play);
+    await flush();
+    expect(downloads().downloads[KEY]).toEqual(expect.objectContaining({ status: 'running' }));
+
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    await done;
+    expect(stores().useAppStore.getState().activeModelId).toBe(KEY);
+    expect(play.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pack that fails again on Wi-Fi is fetched by the regular download, without a tap', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed', { assetsPath: null }) });
+    play.onFreeNetwork = async () => true;
+    play.fetch = jest.fn(async () => ({ chat_model: pack('chat_model', 'failed', { errorCode: -100 }), chat_mmproj: pack('chat_mmproj', 'completed', { assetsPath: null }) }));
+    const done = svc.startBundledModel(play);
+    await flush();
+    play.emit(pack('chat_model', 'failed', { errorCode: -100 }));
+    await done;
+    await device.settle();
+    expect(play.fetch).toHaveBeenCalledTimes(1);
+    expect(device.nativeRows()).toContainEqual(expect.objectContaining({ modelId: 'LiquidAI/LFM3-VL-2B-GGUF' }));
+    expect(downloads().downloads[KEY].status).not.toBe('failed');
+  });
+
+  it('a pack the person canceled waits for their Retry, on any network', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'canceled'), chat_mmproj: pack('chat_mmproj', 'completed', { assetsPath: null }) });
+    play.onFreeNetwork = async () => true;
+    play.fetch = jest.fn(play.fetch);
+    await svc.startBundledModel(play);
+    await device.settle();
+    expect(play.fetch).not.toHaveBeenCalled();
+    expect(device.nativeRows()).toEqual([]);
+    expect(downloads().downloads[KEY]).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'pack_canceled' }));
+  });
+
+  it('a pack that lands twice at once is taken in once, and the model file stays', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const done = svc.startBundledModel(play);
+    await flush();
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    play.emit(pack('chat_mmproj', 'completed'));
+    await done;
+    await device.settle();
+    const model = stores().useAppStore.getState().downloadedModels.find((m: { id: string }) => m.id === KEY)!;
+    expect(await device.fs.module.exists(model.filePath)).toBe(true);
+    expect(play.removed).toHaveLength(2);
+  });
+
+  it('a pack that lands while the app is downloading the same model leaves that download alone', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const { startModelDownload } = require('../../../../src/services/startModelDownload');
+    startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), {});
+    await device.settle();
+    const before = downloads().downloads[KEY].downloadId;
+    const done = svc.startBundledModel(play);
+    await flush();
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    await done;
+    expect(downloads().downloads[KEY].downloadId).toBe(before);
+    expect(stores().useAppStore.getState().downloadedModels).toEqual([]);
+    expect(await device.fs.module.exists('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf')).toBe(true);
+  });
+
+  it('a pack that lands after the model is in the library never replaces its file', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const done = svc.startBundledModel(play);
+    await flush();
+    const { modelManager } = require('../../../../src/services/modelManager');
+    const filePath = `${modelManager.getModelsDirectory()}/LFM3-VL-2B-Q4_K_M.gguf`;
+    device.fs.seedFile(filePath, WEIGHTS);
+    stores().useAppStore.getState().addDownloadedModel({ id: KEY, name: 'LFM3-VL-2B', filePath, fileSize: WEIGHTS } as never);
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    await done;
+    // The pack's own copy was given back to Play, not moved over the file a chat may be reading.
+    expect(await device.fs.module.exists('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf')).toBe(true);
+    expect(play.removed).toHaveLength(2);
+    expect(downloads().downloads[KEY]).toBeUndefined();
   });
 
   it('packs Play has not started are asked for once, then arrive as the chat model', async () => {

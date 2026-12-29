@@ -5,6 +5,7 @@ export { HomeScreen } from './HomeScreen';
 export { ModelsScreen } from './ModelsScreen';
 export { ChatScreen } from './ChatScreen';
 export { SettingsScreen } from './SettingsScreen';
+export { SettingsGroupScreen } from './SettingsGroupScreen';
 export { GalleryScreen } from './GalleryScreen';
 export { GalleryImageScreen } from './GalleryScreen/GalleryImageScreen';
 export { GalleryVideoScreen } from './GalleryScreen/GalleryVideoScreen';

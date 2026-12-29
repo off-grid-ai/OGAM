@@ -1,0 +1,16 @@
+<resources>
+
+    <!-- Android 15 lays text out by the ink of its letters, so Hindi needs a little more width than its letters advance.
+         React Native measures by advance alone, and the last word of a label wrapped onto a line nobody saw.
+         Both sides measure by advance again. -->
+    <style name="OffgridTextView" parent="android:Widget.Material.TextView">
+        <item name="android:useBoundsForWidth">false</item>
+        <item name="android:shiftDrawingOffsetForStartOverhang">false</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:textViewStyle">@style/OffgridTextView</item>
+    </style>
+
+</resources>

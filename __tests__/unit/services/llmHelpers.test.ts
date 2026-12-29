@@ -78,6 +78,20 @@ describe('getGpuLayersForDevice', () => {
       expect(getGpuLayersForDevice(12 * GB, 16)).toBe(16);
     });
 
+    it('puts a model that fits in free memory on the GPU whole (Galaxy S24: 6.9GB, 3.3GB free)', () => {
+      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 3.3 * GB })).toBe(99);
+      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 6 * GB })).toBe(99);
+    });
+
+    it('keeps the cap for a model that does not fit in free memory', () => {
+      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 2 * GB, availableBytes: 3.3 * GB })).toBe(12);
+      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 3.3 * GB })).toBe(24);
+    });
+
+    it('keeps a 6GB phone on the CPU even when the model fits', () => {
+      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 4 * GB })).toBe(0);
+    });
+
     it('passes through 0 GPU layers unchanged on Android', () => {
       expect(getGpuLayersForDevice(8 * GB, 0)).toBe(0);
     });
@@ -373,6 +387,7 @@ describe('captureGpuInfo', () => {
     const ctx = { gpu: false, reasonNoGPU: 'No GPU', devices: [] } as any;
     const info = captureGpuInfo(ctx, false, 32);
     expect(info.gpuEnabled).toBe(false);
+    expect(info.activeGpuLayers).toBe(0);
   });
 
   it('carries gpuAttemptFailed through for the fallback verdict', () => {
@@ -403,6 +418,34 @@ describe('describeGpuFallback — the silent GPU→CPU downgrade verdict (device
     const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false });
     expect(notice).toMatch(/running on CPU/i);
     expect(notice).toMatch(/on this device/i);
+  });
+
+  it("shows the engine's own reason when the engine moved the model to the CPU (Nord 5 rc11 clip 2026-12-27)", () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: true, engineMovedToCpu: true, engineReason: 'LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU' });
+    expect(notice).toBe('LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU.');
+  });
+
+  it('drops a lowercase engine tag and keeps the sentence', () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, engineMovedToCpu: true, engineReason: 'Ran on the CPU: some gpu decode bug: this model answers wrongly on the GPU, so it runs on the CPU' });
+    expect(notice).toBe('This model answers wrongly on the GPU, so it runs on the CPU.');
+  });
+
+  it('keeps the plain line when the engine moved the model but gave no reason', () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, engineMovedToCpu: true, engineReason: '' });
+    expect(notice).toMatch(/doesn't work on this phone's GPU/);
+  });
+});
+
+describe('captureGpuInfo — the engine moving a model to the CPU', () => {
+  it('counts a "Ran on the CPU: " reason as the engine moving it, even without gpuFallbackFrom (older JS layer)', () => {
+    const info = captureGpuInfo({ gpu: false, reasonNoGPU: 'Ran on the CPU: LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU', devices: ['CPU'] } as any, true, 99);
+    expect(info.engineMovedToCpu).toBe(true);
+    expect(info.gpuReason).toBe('LFM3 on this GPU answers some prompts wrongly, so it runs on the CPU');
+  });
+
+  it('does not count a plain "not available" reason as the engine moving it', () => {
+    const info = captureGpuInfo({ gpu: false, reasonNoGPU: 'GPU backend is not available', devices: [] } as any, false, 99);
+    expect(info.engineMovedToCpu).toBe(false);
   });
 });
 
@@ -491,6 +534,18 @@ describe('initContextWithFallback — HTP device stripping and timeout', () => {
     );
   });
 
+  it('says a GPU load ran on the CPU when an Android phone has no GPU driver', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      mockedInitLlama.mockResolvedValueOnce({ gpu: false, devices: [], release: jest.fn() } as any);
+      const result = await initContextWithFallback({ model: '/model.gguf' }, 2048, 24);
+      expect(result).toMatchObject({ gpuAttemptFailed: true, attemptedGpuLayers: 0 });
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
   it('strips devices from params on CPU fallback (attempt 2)', async () => {
     mockedInitLlama.mockRejectedValueOnce(new Error('HTP init failed'));
     const mockCtx = { gpu: false, release: jest.fn() };
@@ -551,6 +606,19 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
     jest.useRealTimers();
   });
 
+  it('keeps the GPU when its first load, which compiles the kernels, takes 75 seconds', async () => {
+    const gpuCtx = { gpu: true, devices: ['GPUOpenCL'], release: jest.fn() };
+    mockedInitLlama.mockReturnValueOnce(new Promise<any>(resolve => { setTimeout(() => resolve(gpuCtx), 75_000); }));
+
+    const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
+    await jest.advanceTimersByTimeAsync(75_001);
+    const result = await resultPromise;
+
+    expect(result.context).toBe(gpuCtx);
+    expect(result.gpuAttemptFailed).toBe(false);
+    expect(gpuCtx.release).not.toHaveBeenCalled();
+  });
+
   it('falls back to CPU when GPU init times out (withTimeout + tryGpuInit catch)', async () => {
     let resolveGpu!: (ctx: any) => void;
     const slowGpu = new Promise<any>(resolve => { resolveGpu = resolve; });
@@ -561,7 +629,7 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
       .mockResolvedValueOnce(cpuCtx);
 
     const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
-    jest.advanceTimersByTime(25001);
+    await jest.advanceTimersByTimeAsync(90001);
     const result = await resultPromise;
 
     expect(result.gpuAttemptFailed).toBe(true);
@@ -585,7 +653,7 @@ describe('initContextWithFallback — GPU timeout on Android', () => {
       .mockResolvedValueOnce(cpuCtx);
 
     const resultPromise = initContextWithFallback({ model: '/m.gguf' }, 2048, 4);
-    jest.advanceTimersByTime(25001);
+    await jest.advanceTimersByTimeAsync(90001);
     await resultPromise;
 
     // Late ctx whose release() throws — safeRelease must swallow the error

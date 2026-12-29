@@ -54,6 +54,7 @@ async function launchReturningUser(stored: Record<string, unknown> = {}) {
 /** Settings → Features, as a person gets there. */
 async function openFeatures(view: any, rtl: any) {
   rtl.fireEvent.press(view.getByTestId('settings-tab'));
+  rtl.fireEvent.press(await rtl.waitFor(() => view.getByTestId('settings-open-general')));
   rtl.fireEvent.press(await rtl.waitFor(() => view.getByTestId('open-features-settings')));
   await rtl.waitFor(() => expect(view.getByTestId('settings-feature-switches')).toBeTruthy());
 }
@@ -68,7 +69,8 @@ async function seeAllCards(view: any, rtl: any) {
 async function goHome(view: any, rtl: any) {
   rtl.fireEvent.press(view.getByTestId('features-settings-back'));
   await rtl.waitFor(() => expect(view.queryByTestId('settings-feature-switches')).toBeNull());
-  rtl.fireEvent.press(view.getByTestId('home-tab'));
+  rtl.fireEvent.press(await view.findByLabelText('Back'));
+  rtl.fireEvent.press(await view.findByTestId('home-tab'));
 }
 
 describe('Turning Vault and Scribe off in Settings (rendered, real App)', () => {

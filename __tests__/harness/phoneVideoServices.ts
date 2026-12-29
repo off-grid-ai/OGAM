@@ -66,7 +66,8 @@ export async function bootPhoneVideo(options: {
   carryOver?: NativeVideoEngine;
   keptFiles?: Array<{ path: string; size: number }>;
   nativeRows?: DownloadRow[];
-  /** The pack a finished download left on the disk, which a relaunch keeps (its files at their real size). */
+  /** The pack a finished download left on the disk (its files at their real size). A relaunch keeps the one
+   *  the app recorded; otherwise it is one an earlier version of the app downloaded, with the standard encoder. */
   keptPack?: string;
 } = {}): Promise<PhoneVideo> {
   (global as DevGlobal).__DEV__ = true;
@@ -78,10 +79,11 @@ export async function bootPhoneVideo(options: {
   });
   const storage = require('@react-native-async-storage/async-storage');
   if (!options.relaunch) await storage.clear();
-  const { CATALOG } = require('@offgrid/models');
+  const { CATALOG, videoPackForPhone } = require('@offgrid/models');
   if (options.keptPack) {
     const { videoModelDirectory } = require('../../src/services/videoModelFiles');
-    const entry = CATALOG.find((model: { id: string }) => model.id === options.keptPack);
+    const saved = JSON.parse((await storage.getItem('local-llm-app-storage')) ?? '{}').state?.downloadedVideoModels ?? [];
+    const entry = [...saved, ...CATALOG].find((model: { id: string }) => model.id === options.keptPack);
     for (const file of entry.files) boundary.fs!.seedFile(`${videoModelDirectory(entry.id)}/${file.name}`, file.sizeBytes);
   }
   for (const file of options.keptFiles ?? []) boundary.fs!.seedFile(file.path, file.size);
@@ -118,7 +120,8 @@ export async function bootPhoneVideo(options: {
     failure: () => useModelFailureStore.getState().failures.find((item: { modelType: string }) => item.modelType === 'video'),
     onDisk: path => RNFS.exists(path),
     installPack: async (id = WAN) => {
-      const model = CATALOG.find((entry: { id: string }) => entry.id === id);
+      // What the Models screen downloads on a phone, not the computer's pack.
+      const model = videoPackForPhone(CATALOG.find((entry: { id: string }) => entry.id === id));
       const downloads = phoneDownloads(boundary, act);
       const started = provider.start({ modelType: 'video', model });
       let finished = 0;

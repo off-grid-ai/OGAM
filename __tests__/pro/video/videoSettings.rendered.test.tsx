@@ -54,8 +54,8 @@ it('a fixed seed and what to avoid reach the computer with the next clip', async
   const app = await videoSettings();
   const { view, rtl } = app;
   const seed = view.getByLabelText('Video seed');
+  // The number pad has no Return: I type it and go straight back to the chat.
   rtl.fireEvent.changeText(seed, '42');
-  rtl.fireEvent(seed, 'endEditing');
   rtl.fireEvent.changeText(view.getByLabelText('Video negative prompt'), 'blurry, text');
   await sendClip(app, CLIP);
   expect(app.jobs.submissions[0]).toMatchObject({ prompt: CLIP, seed: 42, negative_prompt: 'blurry, text' });

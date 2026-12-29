@@ -1,7 +1,7 @@
 import { videoSeam } from '../bootstrap/videoSeam';
 import { ramFitScore } from '../utils/recommendedModels';
 import { fileExceedsBudget } from './memoryBudget';
-import { imageModelFitsPhone } from './imageModelMemory';
+import { imageModelFitsPhone, isImageModelWorthPicking } from './imageModelMemory';
 import { devicePicks, starterPick, type DevicePick, type PickSlot } from './devicePicks';
 import { fetchModelFiles } from './modelCatalogFiles';
 import { hardwareService } from './hardware';
@@ -64,7 +64,7 @@ export async function loadAutoSetupCompatibleCatalog(
   const compatibleImages = imageModels.filter(model =>
     (model.backend === 'sd' || imageRecommendation.compatibleBackends.includes(model.backend)) &&
     (!imageRecommendation.qnnVariant || model.backend !== 'qnn' || model.variant === imageRecommendation.qnnVariant) &&
-    !fileExceedsBudget(model.size, ramGB) && imageModelFitsPhone(model, ramGB),
+    !fileExceedsBudget(model.size, ramGB) && imageModelFitsPhone(model, ramGB) && isImageModelWorthPicking(model),
   );
   const recommendedBackendImages = compatibleImages.filter(
     model => model.backend === imageRecommendation.recommendedBackend,

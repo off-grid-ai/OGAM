@@ -1,3 +1,4 @@
+import MultipeerConnectivity
 import XCTest
 import PDFKit
 import Darwin
@@ -214,6 +215,69 @@ final class ProximityAdvertisingControllerTests: XCTestCase {
     XCTAssertFalse(controller.isAdvertising)
     XCTAssertEqual(replacementStarts, 1)
     XCTAssertEqual(firstStarts, 1)
+  }
+}
+
+final class ProximityBrowsingControllerTests: XCTestCase {
+  func testLookingAgainNeverRestartsARunningBrowser() {
+    let controller = ProximityBrowsingController()
+    var starts = 0
+    var stops = 0
+    controller.install(start: { starts += 1 }, stop: { stops += 1 })
+    XCTAssertTrue(controller.ensureStarted())
+    for _ in 0..<5 { XCTAssertFalse(controller.ensureStarted()) }
+    XCTAssertEqual(starts, 1)
+    XCTAssertEqual(stops, 0)
+
+    // Turned off, or refused by iOS: the next look starts it.
+    controller.stop()
+    XCTAssertEqual(stops, 1)
+    XCTAssertTrue(controller.ensureStarted())
+    controller.failed()
+    XCTAssertTrue(controller.ensureStarted())
+    XCTAssertEqual(starts, 3)
+    XCTAssertEqual(stops, 1)
+  }
+}
+
+final class ClosedSessionKeeperTests: XCTestCase {
+  func testAClosedNearbySessionOutlivesItsConnectionThenIsFreed() {
+    let queue = DispatchQueue(label: "closed-session-test")
+    weak var closed: MCSession?
+    autoreleasepool {
+      let session = MCSession(
+        peer: MCPeerID(displayName: "test"), securityIdentity: nil, encryptionPreference: .required)
+      closed = session
+      session.disconnect()
+      ClosedSessionKeeper.keep(session, on: queue, for: 0.5)
+    }
+    // Nothing of ours holds it now: an event the framework already queued still finds it alive.
+    XCTAssertNotNil(closed)
+
+    let freed = expectation(description: "the session is freed once the framework is done")
+    queue.asyncAfter(deadline: .now() + 1.5) { if closed == nil { freed.fulfill() } }
+    wait(for: [freed], timeout: 5)
+  }
+
+  func testAnAppSuspendedThroughTheWaitKeepsTheSessionForAWholeWaitMore() {
+    let queue = DispatchQueue(label: "closed-session-suspended-test")
+    weak var closed: NSObject?
+    autoreleasepool {
+      let session = NSObject()
+      closed = session
+      ClosedSessionKeeper.keep(session, on: queue, for: 0.5, lateBy: 0.2)
+    }
+    queue.suspend()
+    let resumed = expectation(description: "the app comes back after the wait ran out")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+      queue.resume()
+      queue.asyncAfter(deadline: .now() + 0.1) { if closed != nil { resumed.fulfill() } }
+    }
+    wait(for: [resumed], timeout: 5)
+
+    let freed = expectation(description: "and is freed after that")
+    queue.asyncAfter(deadline: .now() + 1.5) { if closed == nil { freed.fulfill() } }
+    wait(for: [freed], timeout: 5)
   }
 }
 

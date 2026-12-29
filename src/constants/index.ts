@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { t } from '@offgrid/i18n';
 export {
   MODEL_RECOMMENDATIONS,
@@ -174,6 +175,17 @@ export const onboardingIntro = (): OnboardingIntro => ({
 });
 
 // Fonts, type, spacing, radius and the living field come from @offgrid/design (the one token source).
-import { FONTS, TYPOGRAPHY, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE } from '@offgrid/design';
+import { FONTS, TYPOGRAPHY as TYPE_TOKENS, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE } from '@offgrid/design';
 
-export { FONTS, TYPOGRAPHY, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE };
+/**
+ * The type tokens, without their tightened letter spacing on Android. Android measures tightened Hindi
+ * a little narrower than it draws it, so a heading that had room broke its last word onto a new line.
+ */
+export const TYPOGRAPHY: typeof TYPE_TOKENS = Platform.OS === 'android'
+  ? Object.fromEntries(Object.entries(TYPE_TOKENS).map(([name, style]) => {
+    const spacing = 'letterSpacing' in style ? Number(style.letterSpacing) : 0;
+    return [name, spacing < 0 ? { ...style, letterSpacing: 0 } : style];
+  })) as typeof TYPE_TOKENS
+  : TYPE_TOKENS;
+
+export { FONTS, TRACKING, SPACING, RADIUS, LIVING_FIELD, ALIVE };

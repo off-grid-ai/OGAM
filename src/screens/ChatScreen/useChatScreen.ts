@@ -23,7 +23,6 @@ import { useGeneratingConversationId } from '../../hooks/useGenerationSession';
 import {
   MediaAttachment,
   DownloadedModel,
-  DebugInfo,
   RemoteModel,
 } from '../../types';
 import { RootStackParamList } from '../../navigation/types';
@@ -35,6 +34,7 @@ import {
 } from './useChatModelActions';
 import type { GenerationDeps } from './useChatGenerationActions';
 import { getDisplayMessages } from './types';
+import { useDebugInfo, type SentPrompt } from './useDebugInfo';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
 import { needsVisionRepair } from '../../utils/visionRepair';
 import {
@@ -84,7 +84,8 @@ export const useChatScreen = () => {
   const [showDebugPanel, setShowDebugPanel] = useState(false);
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
-  const [debugInfo, setDebugInfo] = useState<DebugInfo | null>(null);
+  const [sentPrompt, setDebugInfo] = useState<SentPrompt | null>(null);
+  const debugInfo = useDebugInfo(sentPrompt, showDebugPanel);
   const [alertState, setAlertState] = useState<AlertState>(initialAlertState);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [isClassifying, setIsClassifying] = useState(false);

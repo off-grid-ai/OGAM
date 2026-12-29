@@ -6,11 +6,15 @@ import RNFS from 'react-native-fs';
 import logger from '../../utils/logger';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents/store';
 import { modelResidencyManager } from '../modelResidency';
+import { besideReplies } from '../replySteps';
 import { ensureNativeLogCapture, resetNativeLogCapture, recentNativeLog, loadFailure } from '../llmNativeLog';
+import { hardwareService } from '../hardware';
 import { remoteMediaRuntime } from '../remoteMediaRuntime';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
+import { cosine } from '../../utils/cosine';
+import { isNpuSearchModel, openOnNpu, type NpuSearchModel } from '../onnxSearch';
 
-const EMBEDDING_MODEL_FILENAME = 'all-MiniLM-L6-v2-Q8_0.gguf';
+export const EMBEDDING_MODEL_FILENAME = 'all-MiniLM-L6-v2-Q8_0.gguf';
 const EMBEDDING_DIMENSION = 384;
 const EMBEDDING_CTX_SIZE = 512;
 /**
@@ -25,6 +29,10 @@ const EMBEDDING_RESIDENT_KEY = 'embedding';
 const EMBEDDING_RESIDENT_MB = 90;
 /** Bound the native init so a stalled load can't hold the global load lock. */
 const EMBEDDING_LOAD_TIMEOUT_MS = 30000;
+/** A sentence every engine embeds, to check one against another. */
+const CHECK_SENTENCE = 'Off Grid AI keeps your documents on your device.';
+/** How close the NPU's vector must be to the CPU's: its whole-number copy scored 0.93 at worst on real passages. */
+const NPU_MIN_MATCH = 0.9;
 const LOAD_TIMEOUT_MESSAGE = 'Embedding model load timed out';
 
 /**
@@ -52,6 +60,8 @@ const REMOTE_BATCH = 32;
 
 class EmbeddingService {
   private context: LlamaContext | null = null;
+  /** The same model on the NPU. `context` stays open beside it: it splits the text, and answers if the NPU stops. */
+  private npu: NpuSearchModel | null = null;
   /** Set while the chosen search model runs on one of your servers instead of this phone. */
   private remote: { serverId: string; model: string } | null = null;
   private loading: Promise<void> | null = null;
@@ -97,7 +107,7 @@ class EmbeddingService {
   }
 
   async isModelDownloaded(candidate: { id: string; size: number; sha256?: string }): Promise<boolean> {
-    const filePath = `${RNFS.DocumentDirectoryPath}/embedding-${sha256(candidate.id)}.gguf`;
+    const filePath = this.modelPath(candidate.id);
     if (!await RNFS.exists(filePath)) return false;
     return Number((await RNFS.stat(filePath)).size) === candidate.size &&
       (!candidate.sha256 || await RNFS.hash(filePath, 'sha256') === candidate.sha256);
@@ -105,12 +115,12 @@ class EmbeddingService {
 
   /** Where a downloaded search model's file lives. */
   modelPath(id: string): string {
-    return `${RNFS.DocumentDirectoryPath}/embedding-${sha256(id)}.gguf`;
+    return `${RNFS.DocumentDirectoryPath}/embedding-${sha256(id)}.${isNpuSearchModel(id) ? 'onnx' : 'gguf'}`;
   }
 
   /** Cheap check for the Models list: the file is on disk at its expected size (no hash). */
   async hasModelFile(candidate: { id: string; size: number }): Promise<boolean> {
-    const filePath = `${RNFS.DocumentDirectoryPath}/embedding-${sha256(candidate.id)}.gguf`;
+    const filePath = this.modelPath(candidate.id);
     if (!await RNFS.exists(filePath)) return false;
     return Number((await RNFS.stat(filePath)).size) === candidate.size;
   }
@@ -119,7 +129,7 @@ class EmbeddingService {
   async deleteModelFile(candidate: { id: string }): Promise<void> {
     if (activeEmbeddingModel()?.id === candidate.id)
       throw new Error('This search model is in use. Choose another one first.');
-    const filePath = `${RNFS.DocumentDirectoryPath}/embedding-${sha256(candidate.id)}.gguf`;
+    const filePath = this.modelPath(candidate.id);
     // Whatever its size (a file that failed its check is the wrong size), and the partial file too.
     // A file that is not there is fine; one that will not delete is reported, so it is not forgotten.
     await Promise.all([filePath, `${filePath}.part`].map(async path => {
@@ -149,7 +159,7 @@ class EmbeddingService {
     if (!Number.isFinite(candidate.size) || candidate.size <= 0) {
       throw new Error('The embedding model has no valid file size.');
     }
-    const filePath = `${RNFS.DocumentDirectoryPath}/embedding-${sha256(candidate.id)}.gguf`;
+    const filePath = this.modelPath(candidate.id);
     const selection = { id: candidate.id, name: candidate.name, size: candidate.size, filePath };
     if (await RNFS.exists(filePath)) {
       if (await this.isModelDownloaded(candidate)) {
@@ -218,13 +228,13 @@ class EmbeddingService {
       logger.log(`[Embedding] Using ${remote.model} on a server (${probe.length} dimensions)`);
       return;
     }
+    const npuModel = isNpuSearchModel(selected?.id) ? selected : null;
+    const llamaModel = npuModel ? null : selected;
     // iOS can move the app container after a restore; derive its current path from the stable identity.
-    const modelPath = selected
-      ? `${RNFS.DocumentDirectoryPath}/embedding-${sha256(selected.id)}.gguf`
-      : await this.ensureModelCopied();
+    const modelPath = llamaModel ? this.modelPath(llamaModel.id) : await this.ensureModelCopied();
     this.dimension = EMBEDDING_DIMENSION;
     let contextSize = EMBEDDING_CTX_SIZE;
-    if (selected) {
+    if (llamaModel) {
       const info = await loadLlamaModelInfo(modelPath) as Record<string, unknown>;
       // Only bidirectional BERT encoders with sentence pooling fit this runtime contract.
       // Decoder models and rerankers need different prompting/output handling.
@@ -260,11 +270,12 @@ class EmbeddingService {
       ensureNativeLogCapture();
       resetNativeLogCapture();
       // The GPU when Fastest settings found it correct here; the CPU otherwise, and as the fallback.
-      const open = (gpuLayers: number) => withTimeout(
+      const open = async (gpuLayers: number) => withTimeout(
         initLlama({
           model: modelPath,
           embedding: true,
           n_gpu_layers: gpuLayers,
+          ...await hardwareService.loadDevices(gpuLayers),
           n_ctx: contextSize,
           n_batch: contextSize,
           n_threads: 2,
@@ -277,7 +288,7 @@ class EmbeddingService {
           onOrphan: (orphan) => { (orphan as LlamaContext)?.release?.().catch(() => {}); },
         },
       );
-      const onGpu = savedPlace('embeddings') === 'gpu';
+      const onGpu = !npuModel && savedPlace('embeddings') === 'gpu';
       const ctx = await open(onGpu ? 99 : 0).catch(error => {
         if (!onGpu) throw error;
         logger.warn('[Embedding] GPU load failed; using the CPU', error);
@@ -299,9 +310,38 @@ class EmbeddingService {
         spec,
         () => this.unload(),
       );
+      if (npuModel) {
+        this.npu = await this.openNpu(npuModel, ctx).catch(async error => {
+          // Trying it for the first time: the change fails and says why. Later, the CPU answers instead.
+          if (this.pendingModel !== undefined) {
+            await ctx.release().catch(() => {});
+            modelResidencyManager.release(EMBEDDING_RESIDENT_KEY);
+            throw error;
+          }
+          logger.warn('[Embedding] NPU load failed; using the CPU', error);
+          return null;
+        });
+      }
       return ctx;
     });
-    logger.log('[Embedding] Model loaded successfully');
+    logger.log(`[Embedding] Model loaded successfully${this.npu ? ' on the NPU' : ''}`);
+  }
+
+  private async openNpu(model: EmbeddingModelSelection, context: LlamaContext): Promise<NpuSearchModel> {
+    const npu = await withTimeout(openOnNpu(this.modelPath(model.id)), {
+      ms: EMBEDDING_LOAD_TIMEOUT_MS, message: LOAD_TIMEOUT_MESSAGE,
+      onOrphan: orphan => { orphan.close().catch(() => {}); },
+    });
+    try {
+      const { tokens } = await context.tokenize(CHECK_SENTENCE);
+      const match = cosine(await npu.embed(tokens), (await context.embedding(CHECK_SENTENCE)).embedding);
+      logger.log(`[Embedding] NPU matches the CPU: ${match.toFixed(4)}`);
+      if (match < NPU_MIN_MATCH) throw new Error("This phone's AI chip gave wrong results with this search model.");
+      return npu;
+    } catch (error) {
+      await npu.close().catch(() => {});
+      throw error;
+    }
   }
 
   /**
@@ -316,11 +356,11 @@ class EmbeddingService {
       let context: LlamaContext | null = null;
       try {
         context = await withTimeout(
-          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
+          initLlama({ model: modelPath, embedding: true, n_gpu_layers: place === 'gpu' ? 99 : 0, ...await hardwareService.loadDevices(place === 'gpu' ? 99 : 0), n_ctx: EMBEDDING_CTX_SIZE, n_batch: EMBEDDING_CTX_SIZE, n_threads: 2, use_mlock: false, use_mmap: true } as any),
           { ms: EMBEDDING_LOAD_TIMEOUT_MS, message: 'Embedding benchmark load timed out', onOrphan: orphan => { (orphan as LlamaContext)?.release?.().catch(() => {}); } },
         ) as LlamaContext;
         const started = Date.now();
-        const result = await context.embedding('Off Grid AI keeps your documents on your device.');
+        const result = await context.embedding(CHECK_SENTENCE);
         return { ms: Date.now() - started, vector: result.embedding };
       } catch (error) {
         logger.warn(`[Embedding] ${place} benchmark failed`, error);
@@ -364,7 +404,7 @@ class EmbeddingService {
     if (this.remote) return (await this.embedRemote(this.remote, [text], signal))[0];
     if (!this.context) throw new Error('Embedding model not loaded. Call load() first.');
     try {
-      const result = await (this.context as any).embedding(text);
+      const result = (await this.embedOnNpu(text)) ?? await besideReplies<any>(() => (this.context as any).embedding(text));
       // [WIRE] embedding dim + a sample (not the whole vector) so fixtures match the real model's dimensionality.
       logger.log(`[WIRE-EMBED] ${JSON.stringify({ dim: result?.embedding?.length, sample: result?.embedding?.slice?.(0, 8) })}`);
       const vector: unknown = result.embedding;
@@ -388,6 +428,30 @@ class EmbeddingService {
     }
   }
 
+  /** Null when the model is not on the NPU, or has just stopped working there: the CPU answers. */
+  private async embedOnNpu(text: string): Promise<{ embedding: number[] } | null> {
+    if (!this.npu || !this.context) return null;
+    try {
+      const { tokens } = await this.context.tokenize(text);
+      return { embedding: await this.npu.embed(tokens) };
+    } catch (error) {
+      logger.warn('[Embedding] The NPU stopped; using the CPU', error);
+      await this.closeNpu();
+      return null;
+    }
+  }
+
+  private async closeNpu(): Promise<void> {
+    const npu = this.npu;
+    this.npu = null;
+    await npu?.close().catch(error => logger.warn('[Embedding] Error closing the NPU model:', error));
+  }
+
+  /** Whether vectors come from the NPU: known once loaded, else what the chosen model asks for. */
+  usesNpu(): boolean {
+    return this.context ? this.npu !== null : isNpuSearchModel(activeEmbeddingModel()?.id);
+  }
+
   async embedBatch(texts: string[]): Promise<number[][]> {
     if (this.remote) {
       const remote = this.remote;
@@ -406,6 +470,7 @@ class EmbeddingService {
 
   async unload(): Promise<void> {
     this.remote = null;
+    await this.closeNpu();
     if (this.context) {
       try {
         await this.context.release();

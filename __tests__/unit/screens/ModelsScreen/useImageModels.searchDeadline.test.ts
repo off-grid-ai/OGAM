@@ -92,4 +92,33 @@ describe('image model search deadline', () => {
     expect(m.result.current.hfModelsError).toBe('Hugging Face search failed: HTTP 500');
     expect(m.result.current.hfModelsError).not.toBe(DEADLINE_LINE);
   });
+
+  it('keeps the models read before the deadline when another repository never answers', async () => {
+    const m = await mount();
+    const header = JSON.stringify(Object.fromEntries(['model.diffusion_model.input_blocks.0.0.weight',
+      'first_stage_model.decoder.conv_in.weight', 'conditioner.embedders.0.transformer.text_model.embeddings.position_ids']
+      .map((name, i) => [name, { dtype: 'F16', shape: [1], data_offsets: [i * 2, i * 2 + 2] }])));
+    const bytes = Buffer.concat([Buffer.alloc(8), Buffer.from(header)]);
+    bytes.writeUInt32LE(header.length, 0);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    catalogFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (SEARCH.test(url)) return json([{ id: 'acme/silent' }, { id: 'acme/photo' }]);
+      if (url.includes('/api/models/acme/photo')) return json({ sha: 'a'.repeat(40), siblings: [{ rfilename: 'photo-xl.safetensors', size: 6 * GB }] });
+      if (url.includes('/acme/photo/resolve/')) {
+        return new Response(bytes, { status: 206, headers: { 'content-range': `bytes 0-${bytes.length - 1}/${6 * GB}`, 'content-length': String(bytes.length) } });
+      }
+      return neverAnswers(init?.signal ?? undefined);
+    }) as typeof globalThis.fetch;
+    jest.useFakeTimers();
+
+    m.rtl.act(() => { m.result.current.setImageSearchQuery('photo'); });
+    await m.rtl.act(async () => { jest.advanceTimersByTime(300); });
+    await m.rtl.act(async () => { jest.advanceTimersByTime(m.deadlineMs); });
+    await m.rtl.waitFor(() => expect(m.result.current.hfModelsLoading).toBe(false));
+
+    expect(m.result.current.filteredHFModels.map((model: { fileName: string }) => model.fileName)).toContain('photo-xl.safetensors');
+    expect(m.result.current.hfModelsError).toBeNull();
+  });
 });

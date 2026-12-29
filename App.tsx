@@ -39,6 +39,7 @@ import { registerToolExtension } from './src/services/tools/extensions';
 import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
 import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
+import { continueSttDownloads } from './src/services/sttDownloadRecovery';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
 import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
@@ -47,6 +48,7 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
+import { startBuiltInEngine } from './src/services/builtInEngine';
 import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -68,9 +70,13 @@ import { usageSnapshot } from './src/services/analytics/usageSnapshot';
 import { startEnginePacks } from './src/services/enginePacks';
 import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
+import { startAutoSpeedTest } from './src/services/autoSpeedTest';
 import { AppUpdateSheet } from './src/components/AppUpdateSheet';
+import { ChoiceSheetHost } from './src/components/ChoiceSheet';
 
 import { SPACING, TYPOGRAPHY } from './src/constants';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
+import { useReducedMotion } from './src/hooks/useReducedMotion';
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
@@ -168,6 +174,7 @@ function App() {
   // The app language, set before any screen renders. A change remounts the screens under its key (the
   // React Compiler memoizes JSX, so a redraw alone would keep the old text) and reopens the same route.
   const language = useAppLanguage();
+  const still = useReducedMotion();
   const navigationState = useRef<NavigationState | undefined>(undefined);
   useEffect(() => () => {
     stopStartupProbe?.();
@@ -293,6 +300,10 @@ function App() {
         logger.error('[App] Failed to hydrate download store during startup:', error);
       });
       await reattachTextDownloadRecovery();
+      // Speech downloads Android kept going. Not awaited: it follows them until they land.
+      continueSttDownloads().catch((error) => {
+        logger.error('[App] Failed to continue speech downloads during startup:', error);
+      });
 
       // Register the core download providers so the unified service is reactive for
       // any screen (registration only subscribes — no writes). NOTE: do NOT call
@@ -403,8 +414,9 @@ function App() {
 
       // Initialize remote server providers in the background — don't block
       // the home screen while fetching models from potentially unreachable servers.
-      remoteServerManager
-        .initializeProviders()
+      startBuiltInEngine()
+        .catch(err => logger.error('[App] The built-in engine did not start:', err))
+        .then(() => remoteServerManager.initializeProviders())
         .catch((err) => {
           logger.error('[App] Failed to initialize remote server providers:', err);
         })
@@ -415,9 +427,6 @@ function App() {
           // must still start the watcher so a later network recovery can repair the connection.
           startNetworkReconnectWatcher();
         });
-
-      // The Gateway comes back on if the person left it on. Never blocks the home screen.
-      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
 
       // Check if passphrase is set and lock app if needed
       logger.log('[BOOT] auth passphrase check');
@@ -442,6 +451,10 @@ function App() {
         logger.error('[App] Pro feature load failed, continuing without Pro:', proError);
       }
 
+      // The Gateway comes back on if the person left it on. After Pro, or its first callers
+      // hear that video and speech need Pro. Never blocks the home screen.
+      restorePhoneGateway().catch(err => logger.warn('[App] Gateway did not restart:', err));
+
       // Show the UI immediately
       logger.log('[BOOT] startup complete');
       setIsInitializing(false);
@@ -458,7 +471,7 @@ function App() {
       checkOtaUpdate(__DEV__ ? null : otaClient).catch(logger.warn); // never throws
       if (generation === startupGeneration.current) {
         stopUpdates?.();
-        const stops = [startAppUpdates(), startPlayUpdates()];
+        const stops = [startAppUpdates(), startPlayUpdates(), startAutoSpeedTest()];
         stopUpdates = () => stops.forEach(stop => stop());
       }
 
@@ -536,6 +549,8 @@ function App() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
+        {/* Settings > UI > Animations reaches every Reanimated animation from here. */}
+        <ReducedMotionConfig mode={still ? ReduceMotion.Always : ReduceMotion.Never} />
         {/* The alive layer hears every touch and scroll on the UI thread so the living field answers. */}
         <AliveProvider>
         <SystemBars style={isDark ? 'light' : 'dark'} />
@@ -589,6 +604,7 @@ function App() {
         </NavigationContainer>
         <AnalyticsConsentPrompt />
         <AppUpdateSheet />
+        <ChoiceSheetHost />
         <ShareCardHost />
         </React.Fragment>
         {__DEV__ && showSyncStatusBar ? <DevSyncStrip /> : null}

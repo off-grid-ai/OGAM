@@ -14,8 +14,6 @@
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
-
-
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
@@ -47,13 +45,10 @@ async function selectBackendViaUI(h: Awaited<ReturnType<typeof setupChatScreen>>
 
 describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloaded (heavy entry point)', () => {
   it('selecting OpenCL + reloading renders a GPU-offloaded backend, not CPU', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
     h.enableGenerationDetailsViaUI();
-    // Device boundary: an Adreno (Qualcomm) GPU — getOpenCLCapability keys off DeviceInfo.getHardware.
+    // Device boundary: an Adreno (Qualcomm) GPU — getGpuCapability keys off DeviceInfo.getHardware.
     // The seeded 'unknown' device would (correctly) refuse OpenCL, so seed the real device's SoC family.
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
 
     h.enableGenerationDetailsViaUI(); // real segmented toggle → the details row renders under each reply
     h.render();
@@ -77,17 +72,76 @@ describe('T014 — GPU/OpenCL backend → GenerationMeta shows GPU layers offloa
     // — the layers reached the GPU, not a silent CPU fallback.
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
     const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
-    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(OpenCL\)( · |$)/);
+    expect(meta).toHaveTextContent(/(^R| · r)an on the GPU \(GPUOpenCL\)( · |$)/);
     // And it is NOT running on CPU.
     expect(meta).not.toHaveTextContent(/\bCPU\b/);
   }, 120000); // reload can queue behind the broad push-hook journeys — allow for it under load
 
-  it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+  // Test Lab, S25 Ultra: GPU was picked after the model had loaded on the CPU, the banner was not tapped, and
+  // every reply ran on the CPU while its details said the GPU "did not take it". The GPU was never tried.
+  // Off Snapdragon the GPU is the one the engine lists through Vulkan, and the load has to name it.
+  it.each([
+    { phone: 'a Snapdragon', deviceHardware: 'qcom', gpu: 'GPUOpenCL' },
+    { phone: 'an Exynos phone', deviceHardware: 's5e9945', gpu: 'Vulkan0' },
+  ])('selecting the GPU and just sending reloads the model first, and the reply runs on it ($phone)', async ({ deviceHardware, gpu }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware,
+      engineDevices: [{ deviceName: gpu, type: 'gpu', description: 'Samsung Xclipse 940' }, { deviceName: 'CPU', type: 'cpu' }] });
     h.enableGenerationDetailsViaUI();
-     
-    const DeviceInfo = require('react-native-device-info');
-    (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
+    h.render();
+    await h.send('first', { text: 'On the CPU.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/On the CPU\./)).not.toBeNull(); });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+
+    expect(h.view!.queryByTestId('reload-model-banner')).toBeNull();
+    const toggles = h.view!.getAllByTestId('generation-details-toggle');
+    await h.rtl.act(async () => { pressByWalkingUp(toggles[toggles.length - 1]); });
+    const meta = await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'));
+    expect(meta).toHaveTextContent(new RegExp(`(^R| · r)an on the GPU \\(${gpu}\\)( · |$)`));
+    expect(meta).not.toHaveTextContent(/did not take it/);
+  }, 120000);
+
+  // Galaxy S24: the engine moves steps the GPU driver can't build to the CPU, while the label still said only GPU.
+  it.each([
+    { work: 'none beside it', beside: false, processorSteps: 12, says: /an on the GPU \(GPUOpenCL\), with 12% of the work on the CPU( · |$)/ },
+    { work: 'every step on the GPU', beside: false, processorSteps: 0, says: /an on the GPU \(GPUOpenCL\)( · |$)/ },
+    { work: 'a document search beside it, so the counts are mixed', beside: true, processorSteps: 12, says: /an on the GPU \(GPUOpenCL\)( · |$)/ },
+  ])('says what the CPU did of a GPU reply ($work)', async ({ beside, processorSteps, says }) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.enableGenerationDetailsViaUI();
+    h.render();
+    await selectBackendViaUI(h, 'opencl');
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('reload-model-banner')).not.toBeNull(); });
+    // The engine's counts since the app started, which grow as each completion runs.
+    const llama = require('llama.rn');
+    const completions = () => h.boundary.llama!.calls.completion.length;
+    llama.getBackendDevicesInfo = jest.fn(async () => [
+      { deviceName: 'GPUOpenCL', type: 'gpu', ops: 500 + completions() * (100 - processorSteps) },
+      { deviceName: 'CPU', type: 'cpu', ops: 9000 + completions() * processorSteps },
+    ]);
+    let searchEnds = () => {};
+    if (beside) {
+      const { besideReplies } = require('../../../src/services/replySteps');
+      besideReplies(() => new Promise<void>(resolve => { searchEnds = resolve; }));
+    }
+    await h.send('hello', { text: 'Hi there.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi there\./)).not.toBeNull(); }, { timeout: 20000 });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); });
+    searchEnds();
+
+    await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('generation-details-toggle')); });
+    expect(await h.rtl.waitFor(() => h.view!.getByTestId('generation-meta'))).toHaveTextContent(says);
+  }, 120000);
+
+  it('falsify: CPU backend renders "CPU" with no offloaded layers', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom' });
+    h.enableGenerationDetailsViaUI();
+
     h.enableGenerationDetailsViaUI();
     h.render();
 

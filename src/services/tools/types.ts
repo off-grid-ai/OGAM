@@ -49,5 +49,7 @@ export interface ToolResult {
   errorCategory?: ToolErrorCategory;
   /** Derived/normalized by the loop (normalizeToolResult): ok | empty | error. */
   status?: ToolResultStatus;
+  /** The person tapped Not now on this tool's card. */
+  declined?: boolean;
   durationMs: number;
 }

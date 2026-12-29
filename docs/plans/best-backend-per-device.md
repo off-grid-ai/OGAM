@@ -11,7 +11,7 @@ out-of-box TTFT/throughput experience.
 | Concern | Where | Today |
 |---|---|---|
 | SoC/NPU detection | `src/services/hardware.ts:308` `getSoCInfo()` | JS heuristics: chip allowlist (`FLAGSHIP_8GEN2/1`), `DeviceInfo.getHardware()`; `hasNPU` true only for Qualcomm w/ qnnVariant |
-| GPU capability | `src/services/hardware.ts:436` `getOpenCLCapability()` | returns `{supported, reason}` (qcom/mali) |
+| GPU capability | `src/services/hardware.ts:436` `getGpuCapability()` | returns `{supported, device, reason}`: OpenCL on Snapdragon, Vulkan elsewhere |
 | Text default | `src/stores/appStore.ts:187` `DEFAULT_SETTINGS` | **static**: iOS=Metal, **Android=CPU** |
 | LiteRT default | `src/stores/appStore.ts:200` | `'gpu'` |
 | Backend→engine | `src/services/llm.ts:175`, `src/services/llmHelpers.ts:58` | maps `inferenceBackend`→`n_gpu_layers`/`devices` |

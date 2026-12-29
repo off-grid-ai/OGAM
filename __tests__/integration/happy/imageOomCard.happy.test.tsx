@@ -33,6 +33,7 @@ describe('happy — image-gen OOM surfaces the graceful "Not enough memory" card
     await h.tapSend('a fox in the snow');
 
     // Graceful outcome: the user sees the memory card + the override, and NO image was generated.
+    await h.openMediaSheet();
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('model-failure-load-anyway-image')).not.toBeNull(); });
     expect(h.view!.queryByText('Run anyway')).not.toBeNull();
     expect(h.boundary.diffusion.calls.generateImage.length).toBe(0);

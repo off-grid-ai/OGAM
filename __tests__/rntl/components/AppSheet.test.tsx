@@ -779,7 +779,7 @@ describe('AppSheet', () => {
       };
     }
 
-    it('onStartShouldSetPanResponder returns false (no capture on start)', () => {
+    it('takes the touch as it starts, or Android never gives it the drag', () => {
       const { UNSAFE_getAllByType } = render(
         <AppSheet visible={true} onClose={jest.fn()}>
           <Text>Content</Text>
@@ -789,14 +789,11 @@ describe('AppSheet', () => {
       const handle = getHandleContainer(UNSAFE_getAllByType);
       expect(handle).toBeTruthy();
 
-      // The onStartShouldSetResponder handler is the PanResponder wrapper around
-      // onStartShouldSetPanResponder. Calling it exercises line 168.
       act(() => {
         const result = handle.props.onStartShouldSetResponder?.(
           makeTouchEvent(100),
         );
-        // Our config returns false, so the responder should not claim the gesture
-        expect(result).toBe(false);
+        expect(result).toBe(true);
       });
     });
 
@@ -916,6 +913,7 @@ describe('AppSheet', () => {
         </AppSheet>,
       );
       act(() => {
+        expect(handle.props.onStartShouldSetResponder?.(makeTouchEvent(0))).toBe(false);
         expect(
           handle.props.onMoveShouldSetResponder?.(makeTouchEvent(200, 0)),
         ).toBe(false);
