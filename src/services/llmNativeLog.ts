@@ -83,10 +83,12 @@ export function resetNativeLogCapture(): void {
  * kind this engine cannot read. `code` says which, for the numbers (utils/modelLoadCause).
  */
 export function loadFailure(contextLength: number, detail: string): Error & { loadFailure: 'out-of-memory' | 'unloadable-file'; code: string } {
-  const code = loadCauseCode(detail);
+  // The whole buffer, not only the lines in `detail`: a memory refusal can come well before the last line.
+  const said = `${detail}\n${recent.join('\n')}`;
+  const code = loadCauseCode(said);
   // The first line tells the person the cause; the rest is the engine's detail, for the log and support.
   const technical = `Failed to load model at selected context ${contextLength}.\n\n${detail}`;
-  if (ALLOCATION_FAILURE.test(detail)) {
+  if (ALLOCATION_FAILURE.test(said)) {
     return Object.assign(new Error(`Not enough memory to load this model.\n\n${technical}`), {
       loadFailure: 'out-of-memory' as const,
       code,
