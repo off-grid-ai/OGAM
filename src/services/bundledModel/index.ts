@@ -12,7 +12,7 @@
  */
 import RNFS from 'react-native-fs';
 import { useAppStore } from '../../stores';
-import { useDownloadStore } from '../../stores/downloadStore';
+import { isActiveStatus, useDownloadStore } from '../../stores/downloadStore';
 import { makeModelKey } from '../../utils/modelKey';
 import logger from '../../utils/logger';
 import { modelManager } from '../modelManager';
@@ -78,9 +78,12 @@ async function follow(port: BundledModelPort): Promise<void> {
     };
     if (await next()) return;
     await new Promise<void>(resolve => {
+      // One update at a time: two packs landing together must not both take the files in.
+      let turn: Promise<boolean> = Promise.resolve(false);
       onState = state => {
         packs[state.name] = state;
-        next().then(done => {
+        turn = turn.then(done => done || next());
+        turn.then(done => {
           if (done) resolve();
         }, err => { logger.error('[BundledModel] pack update failed', err); resolve(); });
       };
@@ -164,8 +167,24 @@ function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: nu
   }
 }
 
+/** The library already has this model and its files are whole: a late pack has nothing to add. */
+async function alreadyWhole(): Promise<boolean> {
+  const model = useAppStore.getState().downloadedModels.find(m => m.id === REGISTERED_ID);
+  if (!model || !(await RNFS.exists(model.filePath))) return false;
+  return Number((await RNFS.stat(model.filePath)).size) === BUNDLED_MODEL.weights.sizeBytes;
+}
+
+/** The packs' row goes and Play takes its copies back. */
+async function letGoOfPacks(port: BundledModelPort): Promise<void> {
+  const row = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (row?.downloadId === DOWNLOAD_ID) useDownloadStore.getState().remove(MODEL_KEY);
+  await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
+}
+
 async function bringInto(port: BundledModelPort, dir: string, from: string, name: string): Promise<string> {
   const to = `${dir}/${name}`;
+  // Checked before the old file goes: with nothing to put in its place, it stays.
+  if (!(await RNFS.exists(from))) throw new Error(`The pack holds no ${name}`);
   if (await RNFS.exists(to)) await RNFS.unlink(to);
   if (port.canMoveFiles) await RNFS.moveFile(from, to);
   else await RNFS.copyFile(from, to);
@@ -174,6 +193,11 @@ async function bringInto(port: BundledModelPort, dir: string, from: string, name
 
 async function adopt(port: BundledModelPort, paths: Record<string, string>): Promise<void> {
   await modelManager.initialize();
+  // A chat may be reading the file, so a model that is here is never replaced.
+  if (await alreadyWhole()) return letGoOfPacks(port);
+  // The regular downloader is fetching it: that download finishes, and the next launch gives the packs back.
+  const fetching = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (fetching && fetching.downloadId !== DOWNLOAD_ID && isActiveStatus(fetching.status)) return undefined;
   const dir = modelManager.getModelsDirectory();
   const { weights, mmproj, modelId } = BUNDLED_MODEL;
   const weightsPath = await bringInto(port, dir, `${paths[weights.pack]}/${weights.name}`, weights.name);
@@ -184,8 +208,6 @@ async function adopt(port: BundledModelPort, paths: Record<string, string>): Pro
   await persistDownloadedModel(model, dir);
   useAppStore.getState().addDownloadedModel(model);
   selectArrivedChatModel(model);
-  const row = useDownloadStore.getState().downloads[MODEL_KEY];
-  if (row?.downloadId === DOWNLOAD_ID) useDownloadStore.getState().remove(MODEL_KEY);
-  await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
+  await letGoOfPacks(port);
   logger.log(`[BundledModel] ${modelId} arrived with the app`);
 }

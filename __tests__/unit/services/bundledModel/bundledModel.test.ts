@@ -255,6 +255,53 @@ describe('startBundledModel', () => {
     expect(downloads().downloads[KEY]).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'pack_canceled' }));
   });
 
+  it('a pack that lands twice at once is taken in once, and the model file stays', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const done = svc.startBundledModel(play);
+    await flush();
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    play.emit(pack('chat_mmproj', 'completed'));
+    await done;
+    await device.settle();
+    const model = stores().useAppStore.getState().downloadedModels.find((m: { id: string }) => m.id === KEY)!;
+    expect(await device.fs.module.exists(model.filePath)).toBe(true);
+    expect(play.removed).toHaveLength(2);
+  });
+
+  it('a pack that lands while the app is downloading the same model leaves that download alone', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const { startModelDownload } = require('../../../../src/services/startModelDownload');
+    startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), {});
+    await device.settle();
+    const before = downloads().downloads[KEY].downloadId;
+    const done = svc.startBundledModel(play);
+    await flush();
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    await done;
+    expect(downloads().downloads[KEY].downloadId).toBe(before);
+    expect(stores().useAppStore.getState().downloadedModels).toEqual([]);
+    expect(await device.fs.module.exists('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf')).toBe(true);
+  });
+
+  it('a pack that lands after the model is in the library never replaces its file', async () => {
+    const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'completed') });
+    const done = svc.startBundledModel(play);
+    await flush();
+    const { modelManager } = require('../../../../src/services/modelManager');
+    const filePath = `${modelManager.getModelsDirectory()}/LFM3-VL-2B-Q4_K_M.gguf`;
+    device.fs.seedFile(filePath, WEIGHTS);
+    stores().useAppStore.getState().addDownloadedModel({ id: KEY, name: 'LFM3-VL-2B', filePath, fileSize: WEIGHTS } as never);
+    landPacks();
+    play.emit(pack('chat_model', 'completed'));
+    await done;
+    // The pack's own copy was given back to Play, not moved over the file a chat may be reading.
+    expect(await device.fs.module.exists('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf')).toBe(true);
+    expect(play.removed).toHaveLength(2);
+    expect(downloads().downloads[KEY]).toBeUndefined();
+  });
+
   it('packs Play has not started are asked for once, then arrive as the chat model', async () => {
     const play = fakePlay({ chat_model: pack('chat_model', 'not_installed'), chat_mmproj: pack('chat_mmproj', 'not_installed') });
     play.fetch = jest.fn(async (names: readonly string[]) =>
