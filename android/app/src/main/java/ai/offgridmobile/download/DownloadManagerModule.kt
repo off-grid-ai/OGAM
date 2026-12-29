@@ -589,7 +589,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                 if (partial.length() != source.length()) throw IOException("${target.name} was not copied in full")
                 if (!partial.renameTo(target)) throw IOException("${target.name} could not be moved into place")
             } finally {
-                partial.delete()
+                if (partial.exists() && !partial.delete()) partial.deleteOnExit()
             }
         }
 
