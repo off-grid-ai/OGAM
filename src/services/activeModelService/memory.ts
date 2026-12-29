@@ -46,20 +46,23 @@ const getMemoryWarningThresholdGB = async (): Promise<number> => {
 // Size estimators
 // ---------------------------------------------------------------------------
 
-export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise<number> {
+/** What a text model takes going by its file size alone: the answer until its header is read, and the only one for LiteRT. */
+export function flatTextModelMemoryMB(model: DownloadedModel, inferenceBackend?: string): number {
   if (model.engine === 'litert' && Platform.OS === 'ios') return liteRTIPhoneMemoryMB(model.fileSize);
+  const multiplier = model.engine === 'litert' ? LITERT_ANDROID_OVERHEAD_MULTIPLIER : textOverheadMultiplier(inferenceBackend);
+  return Math.ceil(hardwareService.estimateModelRam(model, multiplier) / (1024 * 1024));
+}
+
+export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise<number> {
   const settings = useAppStore.getState().settings;
-  const fallback = hardwareService.estimateModelRam(
-    model,
-    model.engine === 'litert' ? LITERT_ANDROID_OVERHEAD_MULTIPLIER : textOverheadMultiplier(settings.inferenceBackend),
-  );
-  if (model.engine !== 'llama') return Math.ceil(fallback / (1024 * 1024));
+  const fallbackMB = flatTextModelMemoryMB(model, settings.inferenceBackend);
+  if (model.engine !== 'llama') return fallbackMB;
   try {
     // The header is read once per file and shared (modelHeader). Reading it fresh here for every
     // downloaded model held the JS thread for ~2.5 s each time the text picker opened (hand test 89).
     const metadata = (await readModelHeader(model.filePath)) ?? {};
     const architecture = metadata['general.architecture'];
-    if (typeof architecture !== 'string') return Math.ceil(fallback / (1024 * 1024));
+    if (typeof architecture !== 'string') return fallbackMB;
     const number = (field: string): number | undefined => {
       const value = metadata[`${architecture}.${field}`];
       const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
@@ -73,7 +76,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
     const valueLength = number('attention.value_length') ?? keyLength;
     const vocabulary = number('vocab_size');
     if (!blocks || !kvHeads || !embedding || !keyLength || !valueLength) {
-      return Math.ceil(fallback / (1024 * 1024));
+      return fallbackMB;
     }
     const params = buildModelParams(model.filePath, settings);
     const context = Math.min(params.ctxLen, number('attention.sliding_window') ?? params.ctxLen);
@@ -85,7 +88,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
     const totalBytes = Math.ceil((model.fileSize + (model.mmProjFileSize ?? 0) + kvBytes + computeBytes) * 1.1);
     return Math.ceil(totalBytes / (1024 * 1024));
   } catch {
-    return Math.ceil(fallback / (1024 * 1024));
+    return fallbackMB;
   }
 }
 

@@ -6,6 +6,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { useThemedStyles, useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
+import { TEXT_SIZE, useTextSize } from '../theme/textSize';
 import { createStyles } from './ModelCard.styles';
 import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
@@ -108,9 +109,9 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  // The badge's own height, at the text size the person set on the phone.
+  // The badge's own height, at the text size set on the phone and the one set in the app.
   const { fontScale } = useWindowDimensions();
-  const badgeLine = TYPOGRAPHY.meta.lineHeight * fontScale + 2 * SPACING.xxs;
+  const badgeLine = (TYPOGRAPHY.meta.lineHeight * useTextSize() * fontScale) / TEXT_SIZE.normal + 2 * SPACING.xxs;
   const description = cardDescription(model.description, recommended?.highlightText);
   // "Code" says what a model is good at; "Text" and "Vision" repeat what the icons already say.
   const goodAt = model.modelType === 'code' ? 'Code' : undefined;

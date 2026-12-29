@@ -66,3 +66,13 @@ describe('visionRepair', () => {
     });
   });
 });
+
+it('Downloads offers no projector repair for a LiteRT model that sees pictures itself', () => {
+  const { modelStoreCompletedItems } = require('../../../src/screens/DownloadManagerScreen/downloadItemMapping');
+  const [item] = modelStoreCompletedItems([{
+    engine: 'litert', id: 'gemma', name: 'Gemma 4 E4B', author: 'google', fileName: 'gemma-4-E4B-it.litertlm', filePath: '/m/gemma.litertlm',
+    fileSize: 3.4e9, quantization: 'int4', downloadedAt: '2026-12-30', liteRTVision: true,
+  }], []);
+  expect(item.isVisionModel).toBe(true);
+  expect(needsVisionRepair(item)).toBe(false);
+});
