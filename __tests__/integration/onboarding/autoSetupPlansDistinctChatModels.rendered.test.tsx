@@ -156,8 +156,19 @@ describe('Auto Setup plans by phone memory', () => {
   it('a 6 GB phone sees its own three picks, and no chat model twice', async () => {
     const small = await plansSeenOnPhone(6);
     expect(small.map(plan => plan.tier)).toEqual(['lean', 'balanced', 'extreme']);
-    expect(chatModels(small)).toEqual(['Qwen 3.5 0.8B', 'Qwen 3.5 4B', 'MiniCPM5 2B']);
+    // Not Qwen 3.5 4B: on 6 GB iPhones memory refused it for 32 people and it loaded for 15 (60 days to
+    // 2026-12-30). It stays in the model list, marked Tight.
+    expect(chatModels(small)).toEqual(['Qwen 3.5 0.8B', 'Qwen 3.5 2B', 'MiniCPM5 2B']);
     expect(new Set(chatModels(small)).size).toBe(small.length);
+  });
+
+  // The 2B models were offered here as models that run well, and memory refused them for about seven in
+  // ten people on 4 GB iPhones (60 days to 2026-12-30).
+  it('a 4 GB iPhone is offered no 2B vision model it would then refuse', async () => {
+    const plans = await plansSeenOnPhone(4);
+    expect(plans[0]).toEqual({ tier: 'lean', chatModel: 'Qwen 3.5 0.8B' });
+    expect(chatModels(plans)).not.toContain('Qwen 3.5 2B');
+    expect(chatModels(plans)).not.toContain('MiniCPM5 2B');
   });
 
   // Someone who chose the fullest loading mode starts on Extreme. A phone too small for anything past
