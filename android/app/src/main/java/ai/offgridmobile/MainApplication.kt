@@ -31,8 +31,20 @@ import com.hotupdater.HotUpdater
 class MainApplication : Application(), ReactApplication {
 
   // Every read, because Android resets the metrics when the configuration changes.
-  override fun getResources(): Resources =
-    super.getResources().also { UiScale.applyTo(it, baseContext) }
+  override fun getResources(): Resources {
+    val resources = super.getResources()
+    // Measuring the display asks this application for its resources again, on the same thread:
+    // without this the two call each other until the stack runs out, at every cold start.
+    if (scaling.get() == true) return resources
+    scaling.set(true)
+    try {
+      UiScale.applyTo(resources, baseContext)
+    } finally {
+      scaling.remove()
+    }
+    return resources
+  }
+  private val scaling = ThreadLocal<Boolean>()
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
