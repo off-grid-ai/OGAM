@@ -12,11 +12,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "ggml-backend.h"
+#include "ggml-cpu.h"
 #include "llama.h"
 #include "rn-gpu-policy.h"
 
@@ -80,6 +84,22 @@ std::string top_words(const float * logits, int n_vocab, int count) {
     return out + "]";
 }
 
+/** The fastest cores, one thread on each, as llama.rn does for a chat (set_best_cores): what the chip hands back to the CPU runs there. */
+ggml_threadpool * best_cores(int n_threads) {
+    std::vector<std::pair<int, int>> cores;
+    for (int i = 0; i < static_cast<int>(std::thread::hardware_concurrency()); i++) {
+        std::ifstream file("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpufreq/cpuinfo_max_freq");
+        int speed;
+        if (file >> speed) cores.emplace_back(speed, i);
+    }
+    std::sort(cores.rbegin(), cores.rend());
+    ggml_threadpool_params pool = ENGINE(ggml_threadpool_params_default)(n_threads);
+    std::fill(std::begin(pool.cpumask), std::end(pool.cpumask), false);
+    for (int i = 0; i < n_threads && i < static_cast<int>(cores.size()); i++) pool.cpumask[cores[i].second] = true;
+    pool.strict_cpu = true;
+    return ENGINE(ggml_threadpool_new)(&pool);
+}
+
 struct Settings {
     std::vector<std::string> devices;
     std::vector<std::string> prompts;
@@ -96,8 +116,10 @@ std::string run(const std::string & core, const std::string & model_path, const 
     for (const auto & name : s.devices) {
         ggml_backend_dev_t device = ENGINE(ggml_backend_dev_by_name)(name.c_str());
         if (device == nullptr) throw std::runtime_error("the engine lists no " + name);
-        devices.push_back(device);
+        // As llama.rn does: listed as a device, the CPU would get part of the model's layers, in its slowest form.
+        if (ENGINE(ggml_backend_dev_type)(device) != GGML_BACKEND_DEVICE_TYPE_CPU) devices.push_back(device);
     }
+    if (devices.empty()) throw std::runtime_error("no chip was named");
     const std::string chip = ENGINE(ggml_backend_dev_description)(devices.at(0));
     devices.push_back(nullptr);
 
@@ -141,6 +163,15 @@ std::string run(const std::string & core, const std::string & model_path, const 
     auto one = ENGINE(llama_batch_get_one);
     auto scores = ENGINE(llama_get_logits_ith);
     llama_memory_t memory = ENGINE(llama_get_memory)(ctx);
+
+    ggml_threadpool * pool = best_cores(s.n_threads);
+    if (pool != nullptr) ENGINE(llama_attach_threadpool)(ctx, pool, nullptr);
+
+    // One run before the clock starts, as every model load does: the first one sets the chip up.
+    llama_token first = 0;
+    decode(ctx, one(&first, 1));
+    ENGINE(llama_synchronize)(ctx);
+    ENGINE(llama_memory_clear)(memory, true);
 
     std::vector<llama_token> held;
     double read_speed = 0;
