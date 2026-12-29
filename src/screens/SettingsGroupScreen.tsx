@@ -10,22 +10,23 @@ import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useOpenSync } from '../hooks/useOpenSync';
 import { useHasRegisteredScreen } from '../navigation/screenRegistry';
 import type { RootStackParamList } from '../navigation/types';
-import { useAppStore } from '../stores';
 import { useTheme, useThemedStyles } from '../theme';
-import { SettingsAppearanceRow } from './SettingsAppearanceRow';
+import { useSendFeedback } from '../hooks/useSendFeedback';
+import { SettingsAnalyticsSection } from './SettingsAnalyticsSection';
+import { SettingsCommunitySections } from './SettingsCommunitySections';
+import { SettingsUiSection } from './SettingsUiSection';
 import { SettingsNavRow } from './SettingsNavRow';
 import { settingsGroups, type SettingsRow } from './settingsGroups';
 import { createStyles } from './SettingsScreen.styles';
 
-/** One group of Settings: General, Models, Connections, or Privacy & storage. */
+/** One group of Settings: a list of pages, or the settings themselves. */
 export const SettingsGroupScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { group: id } = useRoute<RouteProp<RootStackParamList, 'SettingsGroup'>>().params;
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const focusTrigger = useFocusTrigger();
-  const themeMode = useAppStore(s => s.themeMode);
-  const setThemeMode = useAppStore(s => s.setThemeMode);
+  const sendFeedback = useSendFeedback();
   const hasSync = useHasRegisteredScreen('Sync');
   const { isSyncUnlocked, openSync } = useOpenSync();
   const syncState = isSyncUnlocked ? 'unlocked' : 'locked';
@@ -39,19 +40,22 @@ export const SettingsGroupScreen: React.FC = () => {
     else navigation.navigate(screen as 'StorageSettings');
   };
 
+  const look = { focusTrigger, styles, colors };
+
   return (
     <AliveScreen style={styles.container} edges={['top']} testID={`settings-group-${group.id}`}>
       <ScreenHeader title={group.title} onBack={() => navigation.goBack()} />
       <ScrollView {...SCROLL_DEPTH_PROPS} style={styles.scrollView} contentContainerStyle={styles.content}>
+        {group.id === 'ui' ? <SettingsUiSection {...look} /> : null}
+        {group.id === 'community' ? <SettingsCommunitySections {...look} onSendFeedback={sendFeedback} /> : null}
+        {group.id === 'analytics' ? <SettingsAnalyticsSection {...look} onWhatWeShare={() => navigation.navigate('AnalyticsInfo')} /> : null}
+        {group.rows.length > 0 ? (
         <View style={styles.navSection}>
-          {group.id === 'general' ? (
-            <SettingsAppearanceRow focusTrigger={focusTrigger} styles={styles} colors={colors} themeMode={themeMode} onSelect={setThemeMode} />
-          ) : null}
           {group.rows.map((row, index) => (
             <SettingsNavRow
               key={row.screen}
               item={row}
-              index={index + 1}
+              index={index}
               focusTrigger={focusTrigger}
               styles={styles}
               colors={colors}
@@ -61,6 +65,7 @@ export const SettingsGroupScreen: React.FC = () => {
             />
           ))}
         </View>
+        ) : null}
       </ScrollView>
     </AliveScreen>
   );

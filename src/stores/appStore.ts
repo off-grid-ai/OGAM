@@ -50,6 +50,7 @@ import {
   mobileModelSettingPatch,
 } from '../services/sync/mutation';
 import { createProAccessSlice, type ProAccessSlice } from './proAccessSlice';
+import { createUiSlice, type UiSlice } from './uiSlice';
 import {
   isExcludedTextModel,
   isSuspiciousRecoveredImageModel,
@@ -205,7 +206,7 @@ export type AppSettings = {
 
 type ThemeMode = 'system' | 'light' | 'dark';
 
-export interface AppState extends ProAccessSlice {
+export interface AppState extends ProAccessSlice, UiSlice {
   showSyncStatusBar: boolean;
   setShowSyncStatusBar: (visible: boolean) => void;
   themeMode: ThemeMode;
@@ -440,6 +441,7 @@ export const useAppStore = create<AppState>()(
       setShowSyncStatusBar: visible => set({ showSyncStatusBar: visible }),
       themeMode: 'system' as ThemeMode,
       setThemeMode: mode => set({ themeMode: mode }),
+      ...createUiSlice(set),
       hasCompletedOnboarding: false,
       setOnboardingComplete: complete =>
         set({ hasCompletedOnboarding: complete }),
@@ -777,6 +779,10 @@ function persistedAppState(state: AppState) {
   return {
     showSyncStatusBar: state.showSyncStatusBar,
     themeMode: state.themeMode,
+    textSize: state.textSize,
+    backgroundDots: state.backgroundDots,
+    animations: state.animations,
+    touchAnimations: state.touchAnimations,
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     modelSetupLeft: state.modelSetupLeft,

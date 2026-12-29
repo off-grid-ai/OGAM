@@ -39,7 +39,9 @@ function isOn(element: { props: Record<string, unknown> }): boolean {
 }
 
 async function chatFromHome(current: AnalyticsApp, prompt: string, reply: string): Promise<void> {
-  current.rtl.fireEvent.press(current.view.getByTestId('home-tab'));
+  // Out of Settings > Analytics, back to the tabs.
+  current.rtl.fireEvent.press(current.view.getAllByLabelText('Back')[0]);
+  current.rtl.fireEvent.press(await current.view.findByTestId('home-tab'));
   current.rtl.fireEvent.press(await current.view.findByTestId('new-chat-button'));
   await current.view.findByTestId('chat-input');
   await sendMessage(current, prompt, reply);

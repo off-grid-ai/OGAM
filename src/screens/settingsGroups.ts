@@ -21,6 +21,7 @@ export interface SettingsGroup {
   title: string;
   /** What is inside, in one line. */
   desc: string;
+  /** The pages it opens. Empty when the group shows its settings itself. */
   rows: SettingsRow[];
 }
 
@@ -33,13 +34,14 @@ export function settingsGroups(sync: SyncRow): SettingsGroup[] {
       id: 'general',
       icon: 'settings',
       title: msg('General'),
-      desc: t('Appearance, language and features'),
+      desc: t('Language and features'),
       rows: [
         // The language in use, in its own name: "Deutsch".
         { icon: 'globe', title: msg('Language'), desc: activeLocale().name, screen: 'Language', testID: 'open-language' },
         { icon: 'star', title: msg('Features'), desc: t("Star what you use, switch off what you don't"), screen: 'FeaturesSettings', testID: 'open-features-settings' },
       ],
     },
+    { id: 'ui', icon: 'layout', title: msg('UI'), desc: t('Appearance, text size and animations'), rows: [] },
     {
       id: 'models',
       icon: 'sliders',
@@ -80,5 +82,7 @@ export function settingsGroups(sync: SyncRow): SettingsGroup[] {
         { icon: 'smartphone', title: msg('Device information'), desc: t('Hardware and compatibility'), screen: 'DeviceInfo' },
       ],
     },
+    { id: 'community', icon: 'users', title: msg('Community'), desc: t('Get help, share ideas, rate the app'), rows: [] },
+    { id: 'analytics', icon: 'bar-chart-2', title: msg('Analytics'), desc: t('Stats, crash reports and problems'), rows: [] },
   ];
 }

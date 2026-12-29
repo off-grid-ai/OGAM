@@ -5,7 +5,7 @@ import { OnboardingGuideScreen } from '../screens/OnboardingPicks/OnboardingGuid
 import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Easing, Text, View, StyleSheet } from 'react-native';
+import { Easing, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useSharedValue,
@@ -65,6 +65,8 @@ import { ChatRouteScreen, ChatsTabScreen } from './wideChat';
 import { useWideLayout } from '../hooks/useWideLayout';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { textSizedStyles } from '../theme/textSize';
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -126,21 +128,26 @@ const TAB_FADE = {
   config: { duration: 80, easing: Easing.out(Easing.quad) },
 };
 
-const mainTabsStyles = StyleSheet.create({
+const useMainTabsStyles = textSizedStyles({
   container: { flex: 1 },
   label: { ...TYPOGRAPHY.captionSmall, fontWeight: '500', textAlign: 'center' },
 });
 
 /** A tab's name. Six share the width, and a long one ("Einstellungen", "Configurações") gets smaller instead of losing its end. */
-const TabLabel = ({ color, children }: { color: string; children: string }) => (
+const TabLabel = ({ color, children }: { color: string; children: string }) => {
+  const mainTabsStyles = useMainTabsStyles();
+  return (
   <Text style={[mainTabsStyles.label, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{children}</Text>
 );
+};
 
 /** On an iPad or a DeX window the tabs become a rail down the left edge. 88 cut "Projects" and "Settings" on a Pixel 9 Pro Fold. */
 const RAIL_WIDTH = 96;
 
 // Main Tab Navigator
 const MainTabs: React.FC = () => {
+  const mainTabsStyles = useMainTabsStyles();
+  const still = useReducedMotion();
   const { colors, shadows } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 20);
@@ -155,7 +162,7 @@ const MainTabs: React.FC = () => {
         backBehavior="history"
         screenOptions={({ route }) => ({
           headerShown: false,
-          animation: 'fade',
+          animation: still ? 'none' : 'fade',
           // The stock fade is 150 ms linear, on top of the screen's own render: tabs felt slow.
           // A short ease-out fade still never pops, but the new tab is there almost at once.
           transitionSpec: TAB_FADE,
@@ -247,6 +254,7 @@ const MainTabs: React.FC = () => {
 };
 
 export const AppNavigator: React.FC = () => {
+  const still = useReducedMotion();
   const { colors } = useTheme();
   const { wide } = useWideLayout();
   const hasCompletedOnboarding = useAppStore((s) => s.hasCompletedOnboarding);
@@ -271,7 +279,7 @@ export const AppNavigator: React.FC = () => {
           headerShown: false,
           // A pushed screen fills the window on a tablet or DeX too: no centred phone column, no blank bands.
           contentStyle: { backgroundColor: colors.background },
-          animation: 'slide_from_right',
+          animation: still ? 'none' : 'slide_from_right',
           gestureEnabled: true,
           fullScreenGestureEnabled: true,
           gestureDirection: 'horizontal',
@@ -285,13 +293,13 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen name="AdvancedSetup" component={AdvancedSetupScreen} />
         <RootStack.Screen name="Main" component={MainTabs} />
         {/* Wide: the chats list stays put beside the chat, so the chat fades in rather than sliding over it. */}
-        <RootStack.Screen name="Chat" component={ChatRouteScreen} options={wide ? { animation: 'fade' } : undefined} />
+        <RootStack.Screen name="Chat" component={ChatRouteScreen} options={wide ? { animation: still ? 'none' : 'fade' } : undefined} />
         <RootStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
         <RootStack.Screen name="ProjectChats" component={ProjectChatsScreen} />
         <RootStack.Screen
           name="ProjectEdit"
           component={ProjectEditScreen}
-          options={{ presentation: 'modal', animation: 'slide_from_bottom', gestureDirection: 'vertical' }}
+          options={{ presentation: 'modal', animation: still ? 'none' : 'slide_from_bottom', gestureDirection: 'vertical' }}
         />
         <RootStack.Screen name="KnowledgeBase" component={KnowledgeBaseScreen} />
         <RootStack.Screen name="DocumentPreview" component={DocumentPreviewScreen} />
@@ -308,7 +316,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen
           name="ProDetail"
           component={ProDetailScreen}
-          options={{ headerShown: false, animation: 'slide_from_bottom' }}
+          options={{ headerShown: false, animation: still ? 'none' : 'slide_from_bottom' }}
         />
         <RootStack.Screen
           name="About"
@@ -325,7 +333,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen
           name="DownloadManager"
           component={DownloadManagerScreen}
-          options={{ presentation: 'modal', animation: 'slide_from_bottom', gestureDirection: 'vertical' }}
+          options={{ presentation: 'modal', animation: still ? 'none' : 'slide_from_bottom', gestureDirection: 'vertical' }}
         />
         {/* A stack screen, not a modal: its Videos, Animate and player screens push on top of it full screen. */}
         <RootStack.Screen name="Gallery" component={GalleryScreen} />
@@ -333,7 +341,7 @@ export const AppNavigator: React.FC = () => {
         <RootStack.Screen
           name="GalleryImage"
           component={GalleryImageScreen}
-          options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }}
+          options={{ animation: still ? 'none' : 'fade', contentStyle: { backgroundColor: '#000' } }}
         />
         <RootStack.Screen name="GalleryVideo" component={GalleryVideoScreen} />
         {registeredScreens.map(s => (

@@ -4,7 +4,6 @@ import { Text, View } from 'react-native';
 import { TouchableOpacity } from '../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { AnimatedEntry } from '../components/AnimatedEntry';
-import { SectionLabel } from '../components/SectionLabel';
 import { DebugLogsScreen } from '../components/DebugLogsScreen';
 import { useAppStore } from '../stores/appStore';
 import { setAnalyticsConsent } from '../services/analytics/analytics';
@@ -41,7 +40,7 @@ export const SettingsAnalyticsSection: React.FC<SettingsAnalyticsSectionProps> =
       </View>
       <View style={styles.navItemContent}>
         <Text style={styles.navItemTitle} importantForAccessibility="no" accessibilityElementsHidden>{label}</Text>
-        <Text style={styles.navItemDesc} numberOfLines={1}>{desc}</Text>
+        <Text style={styles.navItemDesc} numberOfLines={2}>{desc}</Text>
       </View>
       <AppSwitch
         accessibilityLabel={label}
@@ -52,8 +51,7 @@ export const SettingsAnalyticsSection: React.FC<SettingsAnalyticsSectionProps> =
   );
 
   return (
-    <AnimatedEntry index={10} staggerMs={40} trigger={focusTrigger}>
-      <SectionLabel title="Analytics" />
+    <AnimatedEntry index={0} staggerMs={40} trigger={focusTrigger}>
       <View style={styles.navSection} testID="settings-analytics">
         {toggle('Anonymous stats', 'Counts, never your words. Off by default.', 'bar-chart-2', usage, next => {
           setAnalyticsConsent({ usage: next }, 'settings').catch(ignore);

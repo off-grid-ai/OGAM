@@ -5,6 +5,7 @@ import Markdown, { MarkdownIt } from '@ronradtke/react-native-markdown-display';
 import { preprocessChatMarkdown, safeChatExternalUrl } from '@offgrid/sync';
 import { plainMath } from '../utils/visibleMessages';
 import { useTheme } from '../theme';
+import { scaleTextStyles, useTextSize } from '../theme/textSize';
 import { Pressable } from './Touchable';
 import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
@@ -136,9 +137,10 @@ interface MarkdownTextProps {
 
 export function MarkdownText({ children, dimmed, compact, onAppLink }: MarkdownTextProps) {
   const { colors } = useTheme();
+  const textSize = useTextSize();
   const markdownStyles = useMemo(
-    () => createMarkdownStyles(colors, dimmed, compact),
-    [colors, compact, dimmed],
+    () => scaleTextStyles(createMarkdownStyles(colors, dimmed, compact), textSize),
+    [colors, compact, dimmed, textSize],
   );
 
   const handleLinkPress = useCallback((url: string) => {

@@ -718,6 +718,8 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedReaction: jest.fn(),
     useAnimatedProps: jest.fn((fn: any) => fn()),
     useReducedMotion: jest.fn(() => false),
+    ReducedMotionConfig: () => null,
+    ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
     css: {
       keyframes: (frames: unknown) => frames,
       create: (styles: unknown) => styles,

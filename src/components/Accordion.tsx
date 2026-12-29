@@ -5,12 +5,12 @@ import Animated, {
   FadeIn,
   FadeOut,
   LinearTransition,
-  useReducedMotion,
 } from 'react-native-reanimated';
 import Icon from 'react-native-vector-icons/Feather';
 import { SPACING, TYPOGRAPHY, RADIUS, TRACKING } from '../constants';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 interface AccordionProps {
   /** Rendered as an uppercase label whisper, so pass it in sentence case. */

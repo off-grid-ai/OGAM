@@ -63,11 +63,11 @@ describe('developer tooling release gate (rendered, real App)', () => {
     const { view, rtl } = await bootReturningUser(false);
 
     // BEFORE the Settings tap: the user is on Home, the Settings screen is not yet shown.
-    expect(view.queryByText('Report a problem')).toBeNull();
+    expect(view.queryByTestId('settings-open-analytics')).toBeNull();
     expect(view.queryByTestId('dev-sync-strip')).toBeNull();
 
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
-    await rtl.waitFor(() => expect(view.getByText('Report a problem')).toBeTruthy());
+    await view.findByTestId('settings-open-analytics');
 
     expect(view.queryByTestId('seed-demo-data')).toBeNull();
     expect(view.queryByText('Load demo data')).toBeNull();
@@ -82,12 +82,12 @@ describe('developer tooling release gate (rendered, real App)', () => {
   it('a developer build starts with the sync strip off, and its switch in Settings turns it on and off', async () => {
     const { view, rtl } = await bootReturningUser(true);
 
-    expect(view.queryByText('Report a problem')).toBeNull();
+    expect(view.queryByTestId('settings-open-analytics')).toBeNull();
     // Off by default in dev builds too: it is a debugging aid, switched on when wanted.
     expect(view.queryByTestId('dev-sync-strip')).toBeNull();
 
     rtl.fireEvent.press(view.getByTestId('settings-tab'));
-    await rtl.waitFor(() => expect(view.getByText('Report a problem')).toBeTruthy());
+    await view.findByTestId('settings-open-analytics');
 
     expect(view.getByTestId('seed-demo-data')).toBeTruthy();
     expect(view.getByText('Load demo data')).toBeTruthy();
@@ -260,7 +260,7 @@ describe('Load demo data in a developer build (rendered, real App)', () => {
     expect(titleColour('Pilot email draft ready')).toBe(getTheme('light').colors.text);
     back();
     rtl.fireEvent.press(await view.findByTestId('settings-tab'));
-    rtl.fireEvent.press(await view.findByTestId('settings-open-general'));
+    rtl.fireEvent.press(await view.findByTestId('settings-open-ui'));
     rtl.fireEvent.press(await view.findByTestId('theme-option-dark'));
     back();
     rtl.fireEvent.press(await view.findByTestId('projects-tab'));

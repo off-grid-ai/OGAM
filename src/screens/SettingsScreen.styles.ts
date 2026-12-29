@@ -28,7 +28,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1,
     minWidth: 0,
   },
-  // Wide: the four groups two by two, in the same gaps as the columns below.
+  // Wide: the groups two by two, in the same gaps as the columns below.
   groupGrid: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: SPACING.xl },
   groupCell: { flexGrow: 1, flexBasis: '40%' as const },
   content: {
@@ -42,9 +42,8 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   themeSelector: {
     flexDirection: 'row' as const,
     gap: SPACING.xxs,
+    // Its right edge is the switches' edge in the rows below.
     marginVertical: -8,
-    // The last glyph lands on the chevron column of the rows below (its 44 pt frame centres it 14 pt in).
-    marginRight: -14, // balance-ok: 44pt touch frame pulled back
   },
   // 44 pt choices (they were 34 x 30): each is a target on its own.
   themeSelectorOption: {

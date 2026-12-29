@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import { LoadingDots } from '../LoadingDots';
 import { SPACING, TYPOGRAPHY } from '../../constants';
 import { remoteServerManager } from '../../services/remoteServerManager';
 import { useTheme } from '../../theme';
+import { textSizedStyles } from '../../theme/textSize';
 
 /**
  * The trailing control of a remote model row while that model loads on the server. Loading has no
@@ -12,6 +13,7 @@ import { useTheme } from '../../theme';
  * selection stays as it was.
  */
 export const ModelSwitchStop: React.FC<{ testID?: string; onStop?: () => void }> = ({ testID, onStop }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
   return (
     <View style={styles.row}>
@@ -30,7 +32,7 @@ export const ModelSwitchStop: React.FC<{ testID?: string; onStop?: () => void }>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   label: { ...TYPOGRAPHY.label },
 });

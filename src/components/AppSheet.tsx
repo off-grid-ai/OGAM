@@ -25,6 +25,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../theme';
 import { createStyles } from './AppSheet.styles';
 import { sheetHidden, sheetShown } from '../services/analytics/interactions';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 // Read at use, never once at load: iPad Split View, Stage Manager and DeX windows resize while the app runs.
 const windowHeight = (): number => Dimensions.get('window').height;
@@ -239,6 +240,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
 
   const levelTokens = elevationTokens[elevation];
 
+  const still = useReducedMotion();
   // Animate in — use timing (not spring) so the .start() callback fires at a
   // guaranteed time. A spring only calls its callback when displacement <
   // restDisplacementThreshold (0.001px); from windowHeight() that can take
@@ -251,20 +253,20 @@ export const AppSheet: React.FC<AppSheetProps> = ({
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 320,
+        duration: still ? 0 : 320,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(backdropOpacity, {
         toValue: Platform.OS === 'ios' ? 0.6 : 0.7,
-        duration: 250,
+        duration: still ? 0 : 250,
         useNativeDriver: true,
       }),
     ]).start(() => {
       backdropEnabled.current = true;
       if (mounted.current) slideLanded();
     });
-  }, [translateY, backdropOpacity, slideStarted, slideLanded]);
+  }, [translateY, backdropOpacity, slideStarted, slideLanded, still]);
 
   // Animate out then callback
   const animateOut = useCallback(
@@ -277,17 +279,17 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       Animated.parallel([
         Animated.timing(translateY, {
           toValue: windowHeight(),
-          duration: 200,
+          duration: still ? 0 : 200,
           useNativeDriver: true,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 0,
-          duration: 200,
+          duration: still ? 0 : 200,
           useNativeDriver: true,
         }),
       ]).start(() => cb?.());
     },
-    [translateY, backdropOpacity],
+    [translateY, backdropOpacity, still],
   );
 
   // Track whether we should animate on next onShow

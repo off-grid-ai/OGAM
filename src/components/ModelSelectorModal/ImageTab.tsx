@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { guessStyle } from '../../services/huggingFaceModelBrowser';
 import { TouchableOpacity } from '../Touchable';
 import { LoadingDots } from '../LoadingDots';
@@ -14,6 +14,7 @@ import { imageModelFitsPhone } from '../../services/imageModelMemory';
 import { createAllStyles } from './styles';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 export interface ImageTabProps {
   downloadedImageModels: ONNXImageModel[];
   remoteVisionModels: Array<{
@@ -50,6 +51,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
   onSelectRemoteVisionModel,
   onBrowseModels,
 }) => {
+  const localStyles = useLocalStyles();
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
   const hasRemoteSelection = !!activeRemoteImageModelId && !!activeRemoteImageServerId;
@@ -198,7 +200,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
   );
 };
 
-const localStyles = StyleSheet.create({
+const useLocalStyles = textSizedStyles({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',

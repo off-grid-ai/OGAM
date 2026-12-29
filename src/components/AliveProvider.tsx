@@ -6,13 +6,13 @@ import Animated, {
   withDelay,
   useAnimatedReaction,
   useAnimatedRef,
-  useReducedMotion,
   useScrollOffset,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { ALIVE } from '../constants';
+import { useStillTouch } from '../hooks/useReducedMotion';
 
 /**
  * The alive layer's conductor, as desktop's orchestra (ui-library sourced/alive/orchestra.ts): every
@@ -79,7 +79,7 @@ export function aliveTouchCancelled(signals: AliveSignals) {
 }
 
 export const AliveProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const reducedMotion = useReducedMotion();
+  const still = useStillTouch();
   const touchX = useSharedValue(-1000);
   const touchY = useSharedValue(-1000);
   const touch = useSharedValue(0);
@@ -100,7 +100,7 @@ export const AliveProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       Gesture.Manual()
         .onTouchesDown(event => {
           const finger = event.allTouches[0];
-          if (finger) aliveTouchDown(signals, finger.absoluteX, finger.absoluteY, reducedMotion);
+          if (finger) aliveTouchDown(signals, finger.absoluteX, finger.absoluteY, still);
         })
         .onTouchesMove(event => {
           const finger = event.allTouches[0];
@@ -117,7 +117,7 @@ export const AliveProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           aliveTouchCancelled(signals);
           manager.fail();
         }),
-    [signals, reducedMotion],
+    [signals, still],
   );
 
   // Android's field holds still (LivingField), so nothing listens to touches there.

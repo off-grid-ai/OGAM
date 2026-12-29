@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
+import { textSizedStyles } from '../theme/textSize';
 
 interface NumericStepperProps {
   value: number;
@@ -14,6 +15,12 @@ interface NumericStepperProps {
   onChange: (value: number) => void;
   formatValue?: (value: number) => string;
   testID?: string;
+  /** What a screen reader calls each part. */
+  labels?: { decrease: string; increase: string; reset?: string };
+  /** Tapping the number goes back to its default. */
+  onReset?: () => void;
+  /** Sits at the end of a settings row, not on a line of its own. */
+  inRow?: boolean;
 }
 
 export const NumericStepper: React.FC<NumericStepperProps> = ({
@@ -25,7 +32,11 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   onChange,
   formatValue,
   testID,
+  labels,
+  onReset,
+  inRow = false,
 }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
 
   const round = (v: number) => Math.round(v / step) * step;
@@ -44,11 +55,19 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   const canDecrement = value > min;
   const canIncrement = value < max;
 
+  const number = (
+    <Text testID={testID ? `${testID}-value` : undefined} style={[styles.value, inRow && styles.valueInRow, { color: colors.primary, borderColor: colors.border, backgroundColor: colors.surfaceLight }]}>
+      {display}
+    </Text>
+  );
+
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, inRow && styles.inRow]}>
       <TouchableOpacity
         testID={testID ? `${testID}-decrement` : undefined}
         onPress={decrement}
+        accessibilityRole="button"
+        accessibilityLabel={labels?.decrease}
         disabled={!canDecrement}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={[styles.button, { borderColor: colors.border, backgroundColor: colors.surface }, !canDecrement && styles.buttonDisabled]}
@@ -56,13 +75,17 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
         <Icon name="minus" size={14} color={canDecrement ? colors.text : colors.textMuted} />
       </TouchableOpacity>
 
-      <Text testID={testID ? `${testID}-value` : undefined} style={[styles.value, { color: colors.primary, borderColor: colors.border, backgroundColor: colors.surfaceLight }]}>
-        {display}
-      </Text>
+      {onReset ? (
+        <TouchableOpacity onPress={onReset} testID={testID ? `${testID}-reset` : undefined} accessibilityRole="button" accessibilityLabel={labels?.reset} accessibilityValue={{ text: display }}>
+          {number}
+        </TouchableOpacity>
+      ) : number}
 
       <TouchableOpacity
         testID={testID ? `${testID}-increment` : undefined}
         onPress={increment}
+        accessibilityRole="button"
+        accessibilityLabel={labels?.increase}
         disabled={!canIncrement}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={[styles.button, { borderColor: colors.border, backgroundColor: colors.surface }, !canIncrement && styles.buttonDisabled]}
@@ -73,7 +96,7 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -81,6 +104,8 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     marginTop: SPACING.sm,
   },
+  inRow: { marginTop: 0, marginLeft: SPACING.sm },
+  valueInRow: { minWidth: 56 },
   button: {
     width: 32,
     height: 32,

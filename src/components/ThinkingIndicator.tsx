@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { useTheme } from '../theme';
 import { LoadingDots } from './LoadingDots';
 
 import { SPACING, TYPOGRAPHY } from '../constants';
+import { textSizedStyles } from '../theme/textSize';
 interface ThinkingIndicatorProps {
   text?: string;
   textStyle?: any;
@@ -14,6 +15,7 @@ export const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({
   text,
   textStyle
 }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
 
   return (
@@ -24,7 +26,7 @@ export const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   thinkingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
