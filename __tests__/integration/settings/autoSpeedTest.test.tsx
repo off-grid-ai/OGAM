@@ -170,7 +170,7 @@ type Fate = 'right' | 'wrong' | 'crashes' | 'hangs';
 const deviceOf = (options: { devices: string[] }) => (options.devices[0].startsWith('HTP') ? 'htp' : 'opencl');
 function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
   const tried: string[] = [];
-  let letGo: (answer: string) => void = () => undefined;
+  let letGo: ((answer: string) => void) | undefined;
   require('react-native').NativeModules.ChipProbeModule = {
     run: (options: { devices: string[]; prompts: string[] }) => {
       const id = deviceOf(options);
@@ -184,7 +184,7 @@ function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
       });
       return Promise.resolve(JSON.stringify({ tokensPerSecond: 40, readTokensPerSecond: 400, chip: id, steps }));
     },
-    stop: () => letGo('{"error":"stopped"}'),
+    stop: () => letGo?.('{"error":"stopped"}'),
   };
   return tried;
 }
