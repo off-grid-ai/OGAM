@@ -151,6 +151,14 @@ describe('speed details — LiteRT', () => {
     expect(answer.generationMeta.decodeTokensPerSecond).toBeGreaterThan(0);
   });
 
+  it('marks a reply the person left the app during as stopped early, and only that one', async () => {
+    d = await liteRTOn('gpu');
+    const left = await liteRTReply(d, ['The train', ' left'], { endedEarly: true });
+    expect(left?.content).toBe('The train left');
+    expect(left?.generationMeta?.endedEarly).toBe(true);
+    expect((await liteRTReply(d, ['Hello']))?.generationMeta?.endedEarly).toBeUndefined();
+  });
+
   it('marks an NPU turn as accelerated', async () => {
     d = await liteRTOn('npu');
 
@@ -239,6 +247,19 @@ describe('getting ready for a reply', () => {
     expect(d.boundary.llama!.calls.completion).toHaveLength(0);
     expect(d.generationService.getState().isGenerating).toBe(false);
     expect(d.useChatStore.getState().streamingForConversationId).toBeNull();
+  });
+
+  it('stops a warm-up reply that never ends, so the first message is not held behind it', async () => {
+    d = await launchGeneration({ engine: 'litert', load: false });
+    d.useAppStore.getState().updateSettings({ liteRTBackend: 'gpu' });
+    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'gpu', maxNumTokens: 4096 });
+    d.boundary.litert.scriptHang();
+    const loading = d.activeModelService.loadTextModel('m');
+    await until(() => nativeSends(d) === 1, 'the warm-up send');
+    for (let i = 0; i < 40; i++) d.boundary.litertEvents.emit('litert_token', 'again ');
+    await loading; // native never says the warm-up is complete
+    expect(d.boundary.litert.module.stopGeneration).toHaveBeenCalledTimes(1);
+    expect((await liteRTReply(d, ['Hello']))?.content).toBe('Hello');
   });
 
   it('clears the reply state when the native conversation reset fails', async () => {

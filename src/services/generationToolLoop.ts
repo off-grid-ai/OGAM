@@ -1605,7 +1605,7 @@ function routedForChat(conversationId: string, extSchemas: any[], routed: string
  * usable → keep built-in only (do NOT dump all MCP tools). A thrown error (genuine
  * failure) still falls back to everything so a real request is never stranded.
  *
- * LiteRT (Android) routes via its native session; llama routes ONLY on iOS (Metal
+ * LiteRT routes via its native session; llama routes ONLY on iOS (Metal
  * makes the extra prefill cheap — on Android llama it caused high TTFT). Remote
  * models keep the full set. Routing never enters chat/context.
  */

@@ -17,7 +17,7 @@ import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
 import { createAllStyles } from './styles';
 import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget';
 import { useResidentRows } from '../models/useResidentRows';
-import { predictGgufCapabilities } from '../../utils/ggufCapabilities';
+import { predictModelCapabilities } from '../../utils/ggufCapabilities';
 import { LoadingDots } from '../LoadingDots';
 import { textRowState } from './rowState';
 import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
@@ -102,8 +102,8 @@ export const TextTab: React.FC<TextTabProps> = ({
   const activeLocalModel = downloadedModels.find(
     m => m.filePath === currentModelPath,
   );
-  const activeLocalCapabilities = activeLocalModel?.engine === 'llama'
-    ? predictGgufCapabilities(activeLocalModel) : null;
+  const activeLocalCapabilities = activeLocalModel
+    ? predictModelCapabilities(activeLocalModel) : null;
 
   // Find active remote model info
   const activeRemoteModelInfo = useMemo(() => {
@@ -235,7 +235,7 @@ export const TextTab: React.FC<TextTabProps> = ({
               isAnyLoading,
             });
             const isLoadingThis = loadingModelId === model.id;
-            const predictedCapabilities = model.engine === 'llama' ? predictGgufCapabilities(model) : null;
+            const predictedCapabilities = predictModelCapabilities(model);
             let trailing: React.ReactNode = null;
             if (isLoadingThis) {
               trailing = <LoadingDots color={colors.primary} testID="model-row-loading" />;
@@ -254,7 +254,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                 style={GROUPED_CARD_ROW}
                 testID={`text-model-row-${model.id}`}
                 model={{ id: model.id, name: model.name, author: model.author || 'On device',
-                  modelType: predictedCapabilities?.vision ? 'vision' : 'text' }}
+                  modelType: predictedCapabilities.vision ? 'vision' : 'text' }}
                 downloadedModel={model}
                 capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
                 facts={[`${estimatedRamMB[model.id] != null

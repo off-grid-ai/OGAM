@@ -84,6 +84,18 @@ async function openModelsOn(totalGB: number, npu?: { model: string; support: Rec
 }
 
 describe('curated LiteRT E4B download — device-aware memory warning (rendered)', () => {
+  it('an iPhone lists models by name, not a card named after an engine', async () => {
+    installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 6 * GB } });
+    serveHfModelApi({ repos: {} });
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
+    await rtl.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(utils.queryByText('Gemma 4 LiteRT')).toBeNull();
+  });
+
   it('HIGH-RAM device (12GB): tapping Download on E4B shows NO warning sheet — it just proceeds', async () => {
     // E4B 3.4GB < 12 * 0.70 = 8.4GB → compatible
     const { rtl, utils, boundary } = await openModelsOn(12);
@@ -181,5 +193,44 @@ describe('the LiteRT page on a Pixel with an NPU', () => {
     const { rtl, utils } = await openModelsOn(16, { model: 'Some Phone', support: { supported: false, vendor: 'google-tensor', soc: 'Tensor G6', tensorGeneration: 6, reason: 'npu_driver_too_old', driver: '0.17.0' } });
     await rtl.waitFor(() => expect(utils.getByText(/NPU driver is too old \(0\.17\.0, needs 0\.18\)/)).toBeTruthy());
     expect(utils.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+  }, 30000);
+});
+
+// A person who taps Gemma 4 E4B looks for every build of it there, not under a second card named after an engine.
+describe('the LiteRT build on the model\'s own page', () => {
+  async function openE4B(totalGB: number, withEngine = true) {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB } });
+    if (!withEngine) delete require('react-native').NativeModules.LiteRTModule;
+    const repo = 'unsloth/gemma-4-E4B-it-GGUF';
+    serveHfModelApi({ repos: { [repo]: [{ path: 'gemma-4-E4B-it-Q4_K_M.gguf', size: 4_977_171_584 }, { path: 'gemma-4-E4B-it-UD-IQ2_M.gguf', size: 3_200_000_000 }, { path: 'mmproj-F16.gguf', size: 990_372_672 }] } });
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), 'gemma-4-E4B'); });
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
+    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 E4B')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 E4B')); });
+    await rtl.waitFor(() => expect(utils.getByText('gemma-4-E4B-it-Q4_K_M')).toBeTruthy());
+    return { rtl, utils, boundary };
+  }
+
+  it('is listed with the other sizes and downloads from its own repo', async () => {
+    const { rtl, utils, boundary } = await openE4B(12);
+    expect(utils.getByText('gemma-4-E4B-it')).toBeTruthy();
+    expect(utils.getByText(/Faster · LiteRT/)).toBeTruthy();
+    // It is the smaller download too (the other comes with a picture file), so a bigger one is not called "Smaller"; it stays under All files.
+    expect(utils.queryByText(/Smaller/)).toBeNull();
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('all-files-toggle')); });
+    expect(utils.getByText('gemma-4-E4B-it-UD-IQ2_M')).toBeTruthy();
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
+    await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('litert-community/gemma-4-E4B-it-litert-lm') })));
+  }, 30000);
+
+  it('is left out when the app does not carry the engine', async () => {
+    const { utils } = await openE4B(12, false);
+    expect(utils.queryByText('gemma-4-E4B-it')).toBeNull();
   }, 30000);
 });

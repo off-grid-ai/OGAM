@@ -36,4 +36,22 @@ describe('LiteRT memory refusal', () => {
     expect(view.queryByText('Load Anyway')).not.toBeNull();
     expect(renderedThread(view).filter(line => line.startsWith('assistant:'))).toEqual([]);
   }, 45000);
+
+  // iPhone 17 Pro Max, 30 Dec 2026: Gemma 4 E4B was refused at "about 7.5 GB" with 4.5 GB to spare. It peaks at 1.5 GB.
+  it('answers on an iPhone, where the weights stay in the file, instead of refusing', async () => {
+    const h = await setupChatScreen({
+      navigation: 'real',
+      engine: 'litert',
+      platform: 'ios',
+      modelFileSizeBytes: 3659530240,
+      ram: { platform: 'ios', totalBytes: 11.4 * GB, availBytes: 3.8 * GB },
+      deferInitialLoad: true,
+    });
+    h.render();
+    const view = h.view!;
+    h.boundary.litert.scriptTurn({ content: 'Paris.' });
+    await h.tapSend('What is the capital of France?');
+    await h.rtl.waitFor(() => expect(renderedThread(view).some(line => line.includes('Paris.'))).toBe(true), { timeout: 20000 });
+    expect(view.queryByText('Insufficient Memory')).toBeNull();
+  }, 45000);
 });

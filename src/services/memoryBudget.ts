@@ -153,7 +153,7 @@ export function fileExceedsBudget(sizeBytes: number, ramGB: number, budget: FitB
 
 /** The fit budget for a GGUF chat model on this phone: an iPhone maps its weights, Android copies
  *  them (shared rule). With the phone's RAM, an Android budget shrinks with the loader's share below
- *  12 GB. Other models (image, speech, LiteRT) are not mapped: they keep PHONE_FIT_BUDGET. */
+ *  12 GB. Other models (image, speech, LiteRT on Android) are not mapped: they keep PHONE_FIT_BUDGET. */
 export function textModelBudget(ramGB?: number): FitBudget {
   return phoneFitBudget(Platform.OS === 'ios' ? 'ios' : 'android', ramGB);
 }

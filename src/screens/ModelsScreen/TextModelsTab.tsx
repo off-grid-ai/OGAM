@@ -28,6 +28,7 @@ import { searchNames } from './useTextModels';
 import { useDownloadStore, isActiveStatus, isQueuedStatus } from '../../stores/downloadStore';
 import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
+import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { makeModelKey } from '../../utils/modelKey';
 import { modelSupportsNpuGpu, isAccelerableQuant } from '../../utils/acceleration';
 import { aggregateActiveDownloads } from '../../utils/downloadAggregate';
@@ -39,7 +40,8 @@ import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRT
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { liteRTFileMeta, liteRTRecommendedModel, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
 import { modelManager } from '../../services';
-import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
+import { isLiteRTAvailable } from '../../services/engines';
+import { liteRtBaseKey, liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
 import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
@@ -128,6 +130,21 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
   const liteRtPhone = useLiteRtPhone();
+  // The same model built for the phone's other chat engine, offered on the model's own page: that is where a person
+  // who picked the model looks for it. It belongs to our LiteRT parent, so one copy is one download everywhere.
+  const twin = useMemo(() => {
+    if (selectedModel.id === LITERT_PARENT_ID || !isLiteRTAvailable()) return null;
+    const parent = liteRTRecommendedModel(liteRTEntries);
+    for (const file of parent.files) {
+      const entry = getCuratedLiteRTEntry(file.name);
+      if (entry && liteRtBaseKey(entry.displayName) === liteRtBaseKey(selectedModel.name)
+        && liteRtFileRunsHere(file.name, liteRtPhone) && !fileExceedsBudget(file.size, ramGB, textModelBudget(ramGB))) {
+        return { entry, file, model: { ...parent, name: entry.displayName } };
+      }
+    }
+    return null;
+  }, [selectedModel, liteRTEntries, liteRtPhone, ramGB]);
+  const modelOf = (file: ModelFile): ModelInfo => (file === twin?.file ? twin.model : selectedModel);
   // A build for THIS phone's NPU is listed.
   const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
   const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
@@ -153,12 +170,13 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const storeDownloads = useDownloadStore(state => state.downloads);
 
   const getFileCardState = (item: ModelFile) => {
-    const modelKey = makeModelKey(selectedModel.id, item.name);
+    const modelId = modelOf(item).id;
+    const modelKey = makeModelKey(modelId, item.name);
     const entry = storeDownloads[modelKey];
-    const downloaded = isModelDownloaded(selectedModel.id, item.name);
-    const downloadedModel = getDownloadedModel(selectedModel.id, item.name);
+    const downloaded = isModelDownloaded(modelId, item.name);
+    const downloadedModel = getDownloadedModel(modelId, item.name);
     const needsVisionRepair = checkNeedsVisionRepair(downloadedModel, item);
-    const repairingVision = isRepairingVisionModel(`${selectedModel.id}/${item.name}`);
+    const repairingVision = isRepairingVisionModel(`${modelId}/${item.name}`);
     let progress = entry
       ? {
         progress: entry.progress,
@@ -175,7 +193,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     }
     const canCancel   = !!entry && (isActiveStatus(entry.status) || entry.status === 'paused');
     const hasFailed   = entry?.status === 'failed';
-    const errorMessage = hasFailed ? (entry?.errorMessage ?? 'Download failed') : undefined;
+    const errorMessage = hasFailed ? (entry?.errorMessage || getUserFacingDownloadMessage(undefined, entry?.errorCode)) : undefined;
     return { downloadKey: modelKey, progress, downloaded, downloadedModel, needsVisionRepair, repairingVision, canCancel, hasFailed, errorMessage };
   };
 
@@ -197,18 +215,22 @@ const ModelDetailView: React.FC<DetailProps> = ({
       return rank(a) === preferred.length ? a.size - b.size : b.size - a.size;
     });
   // Three sizes in words; the raw file list sits behind "All files".
-  const choices = sizeChoices(runnableFiles);
-  const sizeLabelOf = (file: ModelFile) => (showAllFiles ? undefined : choices.find(c => c.file === file)?.label);
+  // LiteRT wrote E4B 1.6x as fast as the recommended GGUF (iPhone 17 Pro Max, 30 Dec 2026). When it is also the smaller
+  // file, a "Smaller" GGUF gives up quality for nothing, so that one waits under "All files" unless it is on the phone.
+  const choices = sizeChoices(runnableFiles).filter(c =>
+    !(twin && c.label === 'Smaller' && downloadBytes(c.file) >= downloadBytes(twin.file) && !isModelDownloaded(selectedModel.id, c.file.name)));
+  const sizeLabelOf = (file: ModelFile) => file === twin?.file ? 'Faster · LiteRT' : (showAllFiles ? undefined : choices.find(c => c.file === file)?.label);
 
   const renderFileItem = ({ item, index }: { item: ModelFile; index: number }) => {
     const s = getFileCardState(item);
+    const isTwin = item === twin?.file;
     const proceedDownload = () => {
-      handleDownload(selectedModel, item);
+      handleDownload(modelOf(item), item);
     };
     const onDownload = buildFileDownloadHandler({ s, fileName: item.name, sizeBytes: item.size, ramGB, proceedDownload, setAlertState });
-    const liteRTMeta = liteRTMetaByFile[item.name];
+    const liteRTMeta = isTwin ? undefined : liteRTMetaByFile[item.name];
     // A split model is named once, without its part number.
-    const displayName = liteRTMeta?.displayName ?? splitGgufModelName(item.name).replace('.gguf', '');
+    const displayName = liteRTMeta?.displayName ?? splitGgufModelName(item.name).replace(/\.(gguf|litertlm)$/, '');
     const recommended = liteRTMeta ? { pillLabel: 'Recommended', highlightText: liteRTMeta.highlight } : undefined;
     const storeEntry = storeDownloads[s.downloadKey];
     // Retry routes through the single owner (modelDownloadService → textProvider): Android resumes the
@@ -227,11 +249,12 @@ const ModelDetailView: React.FC<DetailProps> = ({
     return <ModelCard
         model={{ id: selectedModel.id, name: displayName, author: selectedModel.author, credibility: selectedModel.credibility }}
         file={item} downloadedModel={s.downloadedModel} isDownloaded={s.downloaded}
-        capabilities={item.name.toLowerCase().endsWith('.gguf') ? {
+        capabilities={isTwin || item.name.toLowerCase().endsWith('.gguf') ? {
           ...predictGgufCapabilities({ id: selectedModel.id, name: selectedModel.name, fileName: item.name }),
-          vision: !!item.mmProjFile,
+          vision: isTwin ? twin.entry.liteRTVision : !!item.mmProjFile,
           predicted: true,
-          ...modelSpeedBadges(selectedModel),
+          // The speed badges are facts about the GGUF.
+          ...(isTwin ? {} : modelSpeedBadges(selectedModel)),
         } : undefined}
         isDownloading={!!s.progress && !s.hasFailed && s.progress.status !== 'paused' && !isQueuedStatus(s.progress.status)}
         isQueued={isQueuedStatus(s.progress?.status ?? 'completed')}
@@ -248,7 +271,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         sizeLabel={sizeLabelOf(item)}
         facts={modelFitTier(downloadBytes(item), ramGB, textModelBudget(ramGB)) === 'tight' ? [fitLabel('tight')] : undefined}
         onDownload={onDownload}
-        onDelete={s.downloaded ? () => handleDeleteModel(`${selectedModel.id}/${item.name}`) : undefined}
+        onDelete={s.downloaded ? () => handleDeleteModel(`${modelOf(item).id}/${item.name}`) : undefined}
         onRepairVision={s.needsVisionRepair && !s.progress && !s.repairingVision ? () => handleRepairMmProj(selectedModel, item) : undefined}
         onCancel={s.canCancel ? () => handleCancelDownload(s.downloadKey) : undefined}
         onPause={storeEntry?.downloadId && s.progress?.status === 'running' ? () => {
@@ -263,7 +286,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         } : undefined}
         compact
         recommended={recommended}
-        supportsAcceleration={isAccelerableQuant(item.quantization) || !!liteRTMeta}
+        supportsAcceleration={isAccelerableQuant(item.quantization) || isTwin || !!liteRTMeta}
         failedState={failedState}
       />;
   };
@@ -317,7 +340,10 @@ const ModelDetailView: React.FC<DetailProps> = ({
     </View>
   );
 
-  const shownFiles = showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file);
+  const shownFiles = [
+    ...(twin ? [twin.file] : []),
+    ...(showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file)),
+  ];
   const noFiles = filesUnreachable ? (
     <Card style={styles.emptyCard}>
       <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
@@ -469,7 +495,8 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
   // A search lists our card first when it names the card or a build in it, as it does every other curated model.
   const liteRTNamed = !hasSearched || (!hasActiveFilters && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
-  const liteRTRow = !onboarding && Platform.OS === 'android' && liteRTFits && liteRTNamed ? [liteRTModel] : [];
+  // An iPhone lists each build on its model's own page, so the card named after the engine is for people who search for it.
+  const liteRTRow = !onboarding && isLiteRTAvailable() && (Platform.OS === 'android' || hasSearched) && liteRTFits && liteRTNamed ? [liteRTModel] : [];
   const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
