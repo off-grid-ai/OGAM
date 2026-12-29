@@ -167,6 +167,28 @@ describe('speed details — LiteRT', () => {
     expect((await liteRTReply(d, ['Hello']))?.generationMeta?.truncated).toBeUndefined();
   });
 
+  it('goes by the reason the engine gives when it gives one, not by the count', async () => {
+    d = await liteRTOn('gpu');
+    expect((await liteRTReply(d, ['Cut'], { finishReason: 'max_tokens', contextTokens: 0 }))?.generationMeta?.truncated).toBe(true);
+    expect((await liteRTReply(d, ['Done'], { finishReason: 'stop', contextTokens: 4095 }))?.generationMeta?.truncated).toBeUndefined();
+  });
+
+  it('a reply you stop is not marked cut off because the one before it was', async () => {
+    d = await liteRTOn('gpu');
+    expect((await liteRTReply(d, ['Cut'], { contextTokens: 4096 }))?.generationMeta?.truncated).toBe(true);
+    d.boundary.litert.scriptHang();
+    const before = nativeSends(d);
+    const reply = d.generationService.generateResponse(d.conversationId, d.ask('again'));
+    await until(() => nativeSends(d) === before + 1, 'the native send');
+    d.boundary.litertEvents.emit('litert_token', 'Half');
+    await tick(60);
+    await d.generationService.stopGeneration();
+    d.boundary.litertEvents.emit('litert_complete', '');
+    await reply;
+    expect(d.answers().at(-1)?.content).toBe('Half');
+    expect(d.answers().at(-1)?.generationMeta?.truncated).toBeUndefined();
+  });
+
   it('marks an NPU turn as accelerated', async () => {
     d = await liteRTOn('npu');
 

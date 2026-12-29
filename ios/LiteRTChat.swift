@@ -256,10 +256,10 @@ actor LiteRTChat {
         continue
       }
       var thought = false
-      var ranOut = false
+      var finish: String?
       do {
         for try await piece in conversation.sendMessageStream(message) {
-          if piece.finishReason == "max_tokens" { ranOut = true }
+          if let reason = piece.finishReason { finish = reason }
           if let words = piece.channels["thought"], !words.isEmpty {
             thought = true
             emit(.thinking, words)
@@ -287,8 +287,8 @@ actor LiteRTChat {
         return emit(.complete, #"{"endedEarly":true}"#)
       }
       // A reply cut short proves nothing: wrong files are what make one run on.
-      if !said.isEmpty, !ranOut { proveCache() }
-      return emit(.complete, speed(of: conversation))
+      if !said.isEmpty, finish != "max_tokens" { proveCache() }
+      return emit(.complete, speed(of: conversation, finish: finish))
     }
   }
 
@@ -305,9 +305,12 @@ actor LiteRTChat {
     _ = await reply?.result
   }
 
-  private func speed(of conversation: Conversation) -> String {
-    guard let info = try? conversation.getBenchmarkInfo() else { return "" }
+  private func speed(of conversation: Conversation, finish: String?) -> String {
+    guard let info = try? conversation.getBenchmarkInfo() else {
+      return finish == "max_tokens" ? #"{"finishReason":"max_tokens"}"# : ""
+    }
     let facts: [String: Any] = [
+      "finishReason": finish ?? "",
       "ttft": info.timeToFirstTokenInSecond,
       "decodeTokensPerSecond": info.lastDecodeTokensPerSecond,
       "prefillTokensPerSecond": info.lastPrefillTokensPerSecond,

@@ -493,10 +493,12 @@ class LiteRTService {
         // The engine's own speeds (LiteRT-LM getBenchmarkInfo), when it measured them.
         let native: Record<string, number> = {};
         let endedEarly = false;
+        let finishReason: string | undefined;
         if (benchmarkJson) {
           try {
             native = JSON.parse(benchmarkJson) as Record<string, number>;
             endedEarly = 'endedEarly' in native;
+            finishReason = (native as { finishReason?: unknown }).finishReason as string | undefined;
             nativePrefillCount = native.prefillTokenCount ?? 0;
             nativeDecodeCount = native.decodeTokenCount ?? jsDecodeTokenCount;
           } catch { /* use JS fallback counts */ }
@@ -530,8 +532,9 @@ class LiteRTService {
           maxNumTokens: this.configuredMaxTokens,
           initTimeSeconds: 0,
           ...(endedEarly ? { endedEarly } : {}),
-          // The engine stops without a word when its context is full; its own count says so.
-          ...(native.contextTokens >= this.configuredMaxTokens - CONTEXT_FULL_SLACK_TOKENS ? { truncated: true } : {}),
+          // iOS says why it stopped. Android stops without a word when its context is full; its own count says so.
+          ...((finishReason ? finishReason === 'max_tokens' : native.contextTokens >= this.configuredMaxTokens - CONTEXT_FULL_SLACK_TOKENS)
+            ? { truncated: true } : {}),
         };
 
         callbacks.onComplete(this.currentContent, this.currentReasoning, wallClockStats);

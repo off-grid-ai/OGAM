@@ -378,6 +378,8 @@ async function runLiteRTResponseImpl(
   const chatStore = useChatStore.getState();
   let firstTokenReceived = false;
   let jsTtftSeconds: number | undefined;
+  // The last reply's figures and cut-off mark are not this one's, should it be stopped before its own arrive.
+  svc.liteRTBenchmarkStats = undefined;
 
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
   if (!lastUser) {
