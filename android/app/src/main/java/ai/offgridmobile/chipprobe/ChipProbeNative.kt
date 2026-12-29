@@ -6,7 +6,7 @@ internal object ChipProbeNative {
 
     @Suppress("LongParameterList")
     external fun run(
-        core: String, model: String, devices: Array<String>, prompts: Array<String>,
+        core: String, model: String, devices: Array<out String>, prompts: Array<out String>,
         freshReads: Int, top: Int, contextSize: Int, batch: Int, microBatch: Int, threads: Int, useMmap: Boolean,
     ): String
 }
