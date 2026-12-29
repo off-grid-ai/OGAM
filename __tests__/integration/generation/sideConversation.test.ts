@@ -1,6 +1,6 @@
 /**
- * On the NPU, the next-message suggestion runs beside the chat without losing the chat's conversation.
- * On LiteRT's GPU and CPU the chat's conversation is rebuilt on its next turn, as before.
+ * On the Pixel 11's NPU, the next-message suggestion runs beside the chat without losing the chat's conversation.
+ * On the Pixel 10's NPU, and on LiteRT's GPU and CPU, the chat's conversation is rebuilt on its next turn, as before.
  *
  * Real: liteRTService, engines.standaloneRaw. Faked: the native module, which here keeps conversations
  * as LiteRTModule.kt does: one in use, one parked, and a message fails when there is none in use.
@@ -41,17 +41,28 @@ async function chatTurn(text: string): Promise<string> {
   return lite().generateRaw(text, undefined, {});
 }
 
-async function start(backend: 'npu' | 'gpu' | 'cpu'): Promise<void> {
+const PHONES = {
+  'Pixel 11 NPU': { backend: 'npu', soc: 'Tensor G6', file: 'gemma-4-E2B-it_Google_Tensor_G6' },
+  'Pixel 10 NPU': { backend: 'npu', soc: 'Tensor G5', file: 'gemma-4-E2B-it_Google_Tensor_G5' },
+  GPU: { backend: 'gpu', soc: null, file: 'gemma-4-E2B-it' },
+  CPU: { backend: 'cpu', soc: null, file: 'gemma-4-E2B-it' },
+} as const;
+let modelId: string;
+
+async function start(phone: keyof typeof PHONES): Promise<void> {
+  const { backend, soc, file } = PHONES[phone];
+  modelId = file;
   current = null; parked = null; releaseSide = undefined;
-  device = await launchGeneration({ engine: 'litert', load: false });
+  device = await launchGeneration({ engine: 'litert', load: false, extraModels: [{ id: file, name: file, engine: 'litert' }] });
   native();
+  device.boundary.litert.module.getNpuSupport = jest.fn(async () => ({ supported: soc !== null, soc, reason: null }));
   device.boundary.litert.module.loadModel.mockResolvedValue({ backend, maxNumTokens: 4096 });
   opened = 0;
-  await device.activeModelService.loadTextModel(device.modelId);
+  await device.activeModelService.loadTextModel(modelId);
 }
 
 beforeEach(async () => {
-  await start('npu');
+  await start('Pixel 11 NPU');
   device.boundary.litert.scriptTurn({ content: 'ok' });
   await chatTurn('first');
   opened = 0;
@@ -94,7 +105,7 @@ it('the model unloaded during a suggestion: the next turn opens a new conversati
   await lite().unloadModel();
   releaseSide();
   await side;
-  await device.activeModelService.loadTextModel(device.modelId);
+  await device.activeModelService.loadTextModel(modelId);
   await expect(chatTurn('second')).resolves.toBe('ok');
   expect(current?.sent).toContain('second');
 });
@@ -107,7 +118,7 @@ it('the model switched during a suggestion: the new model\'s chat keeps its conv
   });
   while (!releaseSide) await new Promise(resolve => setImmediate(resolve));
   await lite().unloadModel();
-  await device.activeModelService.loadTextModel(device.modelId);
+  await device.activeModelService.loadTextModel(modelId);
   releaseSide();
   await side;
   await expect(chatTurn('second')).resolves.toBe('ok');
@@ -122,13 +133,13 @@ it('the model unloaded while a suggestion is being written: the next message is 
   }).catch(() => 'stopped');
   while (!current?.sent.includes('suggest')) await new Promise(resolve => setImmediate(resolve));
   await lite().unloadModel();
-  await device.activeModelService.loadTextModel(device.modelId);
+  await device.activeModelService.loadTextModel(modelId);
   await expect(chatTurn('second')).resolves.toBe('ok');
   await side;
 }, 8000);
 
-it.each(['gpu', 'cpu'] as const)('on the %s a suggestion opens no second conversation, and the chat is rebuilt as before', async backend => {
-  await start(backend);
+it.each(['Pixel 10 NPU', 'GPU', 'CPU'] as const)('on the %s a suggestion opens no second conversation, and the chat is rebuilt as before', async phone => {
+  await start(phone);
   device.boundary.litert.scriptTurn({ content: 'ok' });
   await chatTurn('first');
   opened = 0;
@@ -141,4 +152,10 @@ it.each(['gpu', 'cpu'] as const)('on the %s a suggestion opens no second convers
   expect(device.boundary.litert.module.useSideConversation).not.toHaveBeenCalled();
   expect(opened).toBe(2); // the suggestion's, then the chat's again
   expect(current).toEqual({ system: 'You are helpful.', sent: ['second'] });
+});
+
+it.each([['Pixel 11 NPU', []], ['Pixel 10 NPU', ['Hi']]] as const)('a load on the %s sends these warm-up turns: %j', async (phone, turns) => {
+  await start(phone);
+  expect(lite().getActiveBackend()).toBe('npu');
+  expect(device.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(turns);
 });

@@ -152,7 +152,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
       }
     }
 
-    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the NPU.
+    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the Pixel 11's NPU.
     if (actualBackend === 'gpu' || actualBackend === 'npu') {
       await liteRTService.warmup();
     }

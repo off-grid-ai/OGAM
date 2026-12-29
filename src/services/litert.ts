@@ -385,7 +385,7 @@ class LiteRTService {
     if (!this.isAvailable() || !this.loaded) return;
     // The NPU runs graphs compiled ahead of time: there is no shader cache to prime, and the
     // throwaway turn only delays the first real reply.
-    if (this.activeBackend === 'npu') {
+    if (this.onProvenNpu()) {
       logger.log(TAG, 'warmup — skipped on npu');
       return;
     }
@@ -723,15 +723,22 @@ class LiteRTService {
   }
 
   /**
+   * The Pixel 11's NPU (Tensor G6), where two open conversations ran 15 turns with no loss or crash. The
+   * Pixel 10's, and LiteRT's GPU and CPU, have not run that yet, and a crash in a driver closes the app.
+   */
+  private onProvenNpu(): boolean {
+    return this.activeBackend === 'npu' && liteRtNpuSocOf(this.loadedModelPath ?? '') === 'tensorg6';
+  }
+
+  /**
    * Run a side call (the next-message suggestion) in a conversation of its own. Native parks the
    * chat's prefilled conversation and hands it back after, so the chat's next turn does not
-   * prefill its system prompt, tools and history again. On the NPU only: two open conversations are
-   * not yet proven on LiteRT's GPU and CPU, so there, and without native support, the chat's
-   * conversation is rebuilt on its next turn, as before.
+   * prefill its system prompt, tools and history again. Elsewhere than on a proven NPU, and without
+   * native support, the chat's conversation is rebuilt on its next turn, as before.
    */
   async runSide<T>(run: () => Promise<T>): Promise<T> {
     const sideConversation = LiteRTModule?.useSideConversation as ((on: boolean) => Promise<boolean>) | undefined;
-    if (!sideConversation || this.activeBackend !== 'npu') {
+    if (!sideConversation || !this.onProvenNpu()) {
       try { return await run(); } finally { this.invalidateConversation(); }
     }
     const kept = {

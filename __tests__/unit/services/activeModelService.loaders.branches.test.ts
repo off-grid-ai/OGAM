@@ -118,9 +118,8 @@ describe('LiteRT — backends', () => {
     expect(d.activeModelService.getLoadedModelIds().textModelId).toBe('l2');
   });
 
-  // The warm-up fills the GPU's shader cache. An NPU model is compiled ahead of time, so there it would
-  // only hold up the first reply.
-  it.each([['gpu', ['Hi']], ['npu', []], ['cpu', []]] as const)('a load on the %s sends these warm-up turns: %j', async (backend, turns) => {
+  // The Pixel 11's NPU skips it: see sideConversation.test.ts.
+  it.each([['gpu', ['Hi']], ['npu', ['Hi']], ['cpu', []]] as const)('a load on the %s sends these warm-up turns: %j', async (backend, turns) => {
     d = await launchGeneration({ engine: 'litert', load: false });
     d.useAppStore.getState().updateSettings({ liteRTBackend: backend });
     d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend, maxNumTokens: 4096 });
