@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { dirtyHeadroomMB } from '@offgrid/models';
 import { hardwareService } from './hardware';
+import { pictureFreeMemoryMB } from './pictureFreeMemory';
 
 /**
  * An MNN picture's memory when the graphics chip draws it, as a multiple of its files: 3,729 MB for 1,255 MB
@@ -17,5 +18,5 @@ export async function gpuHasRoomFor(model: { size: number }): Promise<boolean> {
   await hardwareService.refreshMemoryInfo();
   const needMB = (model.size * MNN_GPU_RAM_MULTIPLIER) / (1024 * 1024);
   const keepFreeMB = dirtyHeadroomMB(hardwareService.getTotalMemoryGB() * 1024, 'balanced', Platform.OS);
-  return hardwareService.getAvailableMemoryGB() * 1024 - keepFreeMB >= needMB;
+  return pictureFreeMemoryMB() - keepFreeMB >= needMB;
 }

@@ -61,6 +61,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "auto-setup-download",
   "auto-setup-extras",
   "auto-setup-find-computer",
+  "auto-setup-image-row",
   "auto-setup-quick-start",
   "auto-setup-retry",
   "auto-setup-screen",
