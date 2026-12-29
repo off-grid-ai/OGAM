@@ -357,8 +357,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     onTranscript: voiceHandlers.onTranscript,
     onAudioAttachment: voiceHandlers.onAudioAttachment,
     onAutoSend: voiceHandlers.onAutoSend,
-  });  // The mic takes Stop's place when a reply ends; a late Stop tap must not start recording.
-  const { start: startRecordingAfterStop, resting: micResting } = useStopTapGuard(isGenerating, startRecording);
+  });
+  const canSend = (message.trim().length > 0 || attachments.length > 0) && !disabled;
+  // While recording the mic stays, whatever is typed: it is the only way to stop.
+  const sendShown = canSend && !isRecording;
+  // The mic takes Stop's or Send's place; a late tap meant for either must not start recording.
+  const { start: startRecordingGuarded, resting: micResting } = useStopTapGuard(isGenerating, startRecording, sendShown);
 
   const voiceProcessingState = deriveVoiceProcessingState({
     isRecording,
@@ -384,8 +388,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     triggerHaptic('impactLight');
     updateAppSettings({ thinkingEnabled: !thinkingEnabled });
   };
-
-  const canSend = (message.trim().length > 0 || attachments.length > 0) && !disabled;
 
   /** `sendNow` (long-press while a reply runs): the reply stops and this message goes at once. */
   const handleSend = (sendNow = false) => {
@@ -673,7 +675,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         isModelLoading={isModelLoading}
         isTranscribing={isTranscribing}
         error={error}
-        onStartRecording={startRecordingAfterStop}
+        onStartRecording={startRecordingGuarded}
         onStopRecording={stopRecording}
         onCancelRecording={cancelRecording}
         onStop={onStop}
@@ -715,8 +717,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }
 
   // Pro-only inline Chat↔Audio toggle (empty slot in free builds → null).
-  // While recording the mic stays, whatever is typed: it is the only way to stop.
-  const actionButton = canSend && !isRecording ? (
+  const actionButton = sendShown ? (
     <TouchableOpacity
       testID="send-button"
       accessibilityRole="button"
@@ -747,7 +748,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       asSendButton
       error={error}
       disabled={disabled || micResting}
-      onStartRecording={startRecordingAfterStop}
+      onStartRecording={startRecordingGuarded}
       onStopRecording={stopRecording}
       onCancelRecording={cancelRecording}
       onInteractionModeChange={setVoiceInteractionMode}
