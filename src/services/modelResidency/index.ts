@@ -53,6 +53,8 @@ class ModelResidencyManager {
   private readonly residents = new Map<string, RegisteredResident>();
   private readonly residentRegistrations = new Map<string, symbol>();
   private budgetOverrideMB: number | null = null;
+  /** When a model last let go of its memory: the system may still be handing it back. */
+  private lastFreedAt = 0;
   /**
    * Current load policy (single owner). The View (settings screen) dispatches an
    * intent via setLoadPolicy; the manager - not a reactive store snapshot - is the
@@ -275,6 +277,7 @@ class ModelResidencyManager {
   /** Forget a capability-owned resident after that capability has released its native engine. */
   unregister(key: string, registration: symbol): boolean {
     if (this.residentRegistrations.get(key) !== registration) return false;
+    this.lastFreedAt = Date.now();
     return this.residentRegistrations.delete(key) && this.residents.delete(key);
   }
 
@@ -316,7 +319,9 @@ class ModelResidencyManager {
     const headroomMB = () => Math.round(hardwareService.getAvailableMemoryGB() * 1024);
     const others = this.planningResidents().filter(r => r.key !== spec.key);
     const evictable = others.filter(r => !r.pinned);
-    const atBestMB = headroomMB() + evictable.reduce((sum, r) => sum + r.sizeMB, 0);
+    const creditMB = evictable.reduce((sum, r) => sum + r.sizeMB, 0);
+    await this.waitForFreedMemory(() => runsAloneFits(headroomMB() + creditMB, spec.sizeMB));
+    const atBestMB = headroomMB() + creditMB;
     if (!runsAloneFits(atBestMB, spec.sizeMB)) {
       logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${spec.sizeMB} atBestMB=${atBestMB} pinned=[${others.filter(r => r.pinned).map(r => r.key).join(',')}] fits=false`);
       // The number that was compared: the free memory now reads lower while a chat model is still loaded.
@@ -324,7 +329,7 @@ class ModelResidencyManager {
     }
     const { evicted, failed } = await this.unloadEach(evictable);
     if (failed) return { evicted, fits: false, budgetMB: headroomMB() - RUNS_ALONE_MARGIN_MB };
-    await this.waitForFreedMemory(evicted, () => runsAloneFits(headroomMB(), spec.sizeMB));
+    await this.waitForFreedMemory(() => runsAloneFits(headroomMB(), spec.sizeMB));
     const afterMB = headroomMB();
     const fits = runsAloneFits(afterMB, spec.sizeMB);
     logger.log(`[MEM-SM] makeRoomFor ${spec.key} alone sizeMB=${Math.round(spec.sizeMB)} headroomAfterUnloadMB=${afterMB} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);
@@ -343,6 +348,7 @@ class ModelResidencyManager {
       try {
         await reg.unload();
         this.residents.delete(victim.key);
+        this.lastFreedAt = Date.now();
         evicted.push(victim.key);
       } catch (err) {
         logger.log(`[ModelResidency] unload ${victim.key} failed:`, err);
@@ -354,11 +360,13 @@ class ModelResidencyManager {
 
   /**
    * The system hands an unloaded model's memory back a little later: a clip was refused at 4918 MB just
-   * after the unload, on a phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026).
+   * after the unload, on a phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026). The same goes
+   * for a model that has just finished: a clip iOS stopped was refused at 2.6 GB when it went on by
+   * itself, and ran when the person tapped Retry moments later (same iPhone, 29 Dec 2026).
    */
-  private async waitForFreedMemory(evicted: string[], fits: () => boolean): Promise<void> {
+  private async waitForFreedMemory(fits: () => boolean): Promise<void> {
     await hardwareService.refreshMemoryInfo().catch(() => {});
-    const lateBy = Date.now() + (evicted.length > 0 ? FREED_MEMORY_WAIT_MS : 0);
+    const lateBy = this.lastFreedAt + FREED_MEMORY_WAIT_MS;
     while (Date.now() < lateBy && !fits()) {
       await new Promise<void>(resolve => setTimeout(resolve, FREED_MEMORY_POLL_MS));
       await hardwareService.refreshMemoryInfo().catch(() => {});
@@ -375,7 +383,7 @@ class ModelResidencyManager {
   ): Promise<{ evicted: string[]; fits: boolean; budgetMB: number }> {
     const { evicted, failed } = await this.unloadEach(victims);
     if (failed) return { evicted, fits: false, budgetMB: this.budgetForSpec(spec) };
-    await this.waitForFreedMemory(evicted, () => spec.sizeMB <= this.budgetForSpec(spec));
+    await this.waitForFreedMemory(() => spec.sizeMB <= this.budgetForSpec(spec));
     const budgetMB = this.budgetForSpec(spec);
     const fits = spec.sizeMB <= budgetMB;
     logger.log(`[MEM-SM] makeRoomFor ${spec.key} near miss sizeMB=${Math.round(spec.sizeMB)} budgetAfterUnloadMB=${Math.round(budgetMB)} evicted=[${evicted.join(',')}] fits=${fits}`);
@@ -568,6 +576,7 @@ class ModelResidencyManager {
     this.residents.clear();
     this.residentRegistrations.clear();
     this.budgetOverrideMB = null;
+    this.lastFreedAt = 0;
     this.opChain = Promise.resolve();
     this.sessionOverrides.clear();
   }

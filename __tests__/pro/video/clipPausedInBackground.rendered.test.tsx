@@ -111,15 +111,19 @@ it('a clip goes on when the person is back before the engine has finished stoppi
   await rtl.act(async () => boundary.emitAppStateChange('active'));
   expect(engine.generations).toHaveLength(1);
   engine.hold();
+  // The stopped clip's memory comes back a moment after its engine has ended (iPhone 17 Pro Max).
+  boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 2.6 * GB });
   await rtl.act(async () => engine.finishStopping());
+  await rtl.act(async () => new Promise(resolve => setTimeout(resolve, 600)));
+  boundary.setRam({ platform: 'ios', totalBytes: 12 * GB, availBytes: 5.9 * GB });
 
   // No further app change comes, and the clip goes on from its step all the same.
-  expect(await view.findByTestId('video-restarted-after-background', {}, { timeout: 10_000 })).toHaveTextContent(/It went on from step 1/);
+  await rtl.waitFor(() => expect(view.getByTestId('video-restarted-after-background')).toHaveTextContent(/It went on from step 1/), { timeout: 10_000 });
   await rtl.act(async () => engine.release());
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   expect(engine.generations).toHaveLength(2);
   expect(engine.generations[1].resume).toBe(true);
-  expect(view.queryByText(/Generation Error|failed|Clip paused/i)).toBeNull();
+  expect(view.queryByText(/Generation Error|failed|Clip paused|Not enough memory/i)).toBeNull();
 }, 90_000);
 
 const savedStep = (boundary: AnalyticsApp['boundary']) =>
