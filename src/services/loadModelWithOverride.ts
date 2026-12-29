@@ -62,6 +62,8 @@ export interface LoadWithOverrideDeps {
   onChooseModel?: () => void;
   /** The smaller model to offer when memory refuses the load (read when it refuses). */
   smaller?: () => { label: string; onPress: () => void } | undefined;
+  /** The sheet for a file that will not open (services/brokenModel), or null when that is not why. */
+  broken?: (error: unknown) => AlertState | null;
 }
 
 /**
@@ -93,7 +95,7 @@ export async function loadModelWithOverride(
         return;
       }
       noteTurnNotGood();
-      deps.setAlertState(showAlert('Error', `Failed to load model: ${errorMessage(error)}`));
+      deps.setAlertState(deps.broken?.(error) ?? showAlert('Error', `Failed to load model: ${errorMessage(error)}`));
       deps.onError?.(error instanceof Error ? error : new Error(errorMessage(error)));
     } finally {
       deps.onAttemptEnd?.();

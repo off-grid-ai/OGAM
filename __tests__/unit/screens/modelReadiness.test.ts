@@ -260,7 +260,7 @@ describe('ensureReadyOrAlert', () => {
     expect(await ensureReadyOrAlert(deps as any, 'test')).toBe(false);
     const visible = alerts.filter(a => a.visible);
     expect(visible).toHaveLength(1);
-    expect(visible[0].title).toBe('Error');
-    expect(visible[0].message).toMatch(/^Failed to load model: /);
+    // The harness's model is of a kind llama.cpp cannot run: the sheet leads to another one.
+    expect(visible[0].buttons?.map((b: { text: string }) => b.text)).toEqual(['Choose another model', 'Cancel']);
   });
 });

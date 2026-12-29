@@ -12,6 +12,7 @@ import logger from '../../utils/logger';
 import { ModelReadyOutcome, reasonFromLoadError } from './modelReadiness';
 import { isOverridableMemoryError } from '../../services/modelLoadErrors';
 import { loadModelWithOverride, memoryRefusalAlert } from '../../services/loadModelWithOverride';
+import { brokenModelAlert } from '../../services/brokenModel';
 import { smallerModelAction } from '../../services/smallerModelOffer';
 import { noteTurnNotGood } from '../../utils/sharePrompt';
 import { loadedWithOldSettings } from './pendingSettings';
@@ -148,6 +149,7 @@ function loadChosenSmallerModel(
       deps.setShowModelSelector(true);
     },
     smaller: () => smallerOffer(deps, modelId, onLoaded),
+    broken: error => brokenOffer(deps, model, error),
   }).catch(e => logger.error('[ModelLoad] smaller model load failed:', e));
 }
 
@@ -165,6 +167,21 @@ function smallerOffer(
       action.onPress();
     },
   };
+}
+
+/** The sheet for a model whose file will not open: a fresh copy, or another model. */
+function brokenOffer(
+  deps: Pick<SmallerModelDeps, 'setAlertState' | 'setShowModelSelector'>,
+  model: DownloadedModel | null,
+  error: unknown,
+): AlertState | null {
+  return brokenModelAlert(error, model, {
+    setAlertState: deps.setAlertState,
+    onChooseModel: () => {
+      deps.setAlertState(hideAlert());
+      deps.setShowModelSelector(true);
+    },
+  });
 }
 
 export async function initiateModelLoad(
@@ -238,7 +255,7 @@ export async function initiateModelLoad(
         return { ok: false, reason: 'insufficient-memory', detail, alerted: true };
       }
       noteTurnNotGood();
-      deps.setAlertState(showAlert('Error', `Failed to load model: ${detail}`));
+      deps.setAlertState(brokenOffer(deps, activeModel, error) ?? showAlert('Error', `Failed to load model: ${detail}`));
     }
     return { ok: false, reason: reasonFromLoadError(error), detail, alerted: !alreadyLoading };
   } finally {
@@ -299,6 +316,7 @@ export async function ensureTextModelForChatFn(deps: {
       },
       // Or take the smaller model in one tap: it loads, then the waiting turn goes.
       smaller: () => smallerOffer(deps, modelId, deps.resumePendingMessage),
+      broken: error => brokenOffer(deps, model, error),
     },
   );
   retrying = true;

@@ -1,0 +1,77 @@
+import { AlertState, hideAlert, showAlert } from '../utils/alertState';
+import logger from '../utils/logger';
+import { useAppStore } from '../stores';
+import type { DownloadedModel } from '../types';
+import { huggingFaceService } from './huggingface';
+import { modelManager } from './modelManager';
+import { reasonFromLoadError } from './modelFailureReasons';
+import { startModelDownload } from './startModelDownload';
+
+/** Codes (utils/modelLoadCause) of a whole file of a kind this engine cannot run: a fresh copy fails the same. */
+const WRONG_KIND = new Set(['model_unsupported', 'not_a_chat_model']);
+
+/** The Hugging Face repo a model came from, or null for a file the person brought themselves. */
+function repoOf(model: DownloadedModel): string | null {
+  if (model.engine !== 'llama') return null;
+  if (model.origin) return model.origin.repoId;
+  const suffix = `/${model.fileName}`;
+  const repo = model.id.endsWith(suffix) ? model.id.slice(0, -suffix.length) : '';
+  return /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null;
+}
+
+/**
+ * Replaces a model's files with a fresh copy, as one download row. The old files go only once the repo
+ * answers with the same file, so with no connection nothing is lost.
+ */
+async function downloadModelAgain(model: DownloadedModel, repoId: string, onError: (error: Error) => void): Promise<void> {
+  const file = (await huggingFaceService.getModelFiles(repoId)).find(f => f.name.split('/').pop() === model.fileName);
+  if (!file) throw new Error('This model is no longer published. Choose another model.');
+  // The file may already be gone; the new download registers the model again either way.
+  await modelManager.deleteModel(model.id).catch(err => logger.log('[BrokenModel] nothing to delete', err));
+  useAppStore.getState().removeDownloadedModel(model.id);
+  await startModelDownload(repoId, file, { autoSelectIfEmpty: true, onError });
+}
+
+/**
+ * The sheet for a chat model that would not load because of its file, with the next step on it: a fresh
+ * copy of a damaged one, another model for a kind this engine cannot run. Null when the file is not why.
+ *
+ * It used to say only "Failed to load model" with the engine's own words. On 0.0.136, 37 people on iPhone
+ * had a model whose file was not whole (a download picked up after a restart) and no way out but to work
+ * out that it must be deleted first (Dec 2026).
+ */
+export function brokenModelAlert(
+  error: unknown,
+  model: DownloadedModel | null | undefined,
+  ui: { setAlertState: (alert: AlertState) => void; onChooseModel?: () => void },
+): AlertState | null {
+  const code = (error as { code?: string } | null)?.code ?? '';
+  const wrongKind = WRONG_KIND.has(code);
+  // Only a file known to be damaged or gone is worth gigabytes again; an engine that would not start is not.
+  const needsCopy = code === 'model_file_damaged' || reasonFromLoadError(error) === 'not-downloaded';
+  if (!model || (!wrongKind && !needsCopy)) return null;
+  const close = () => ui.setAlertState(hideAlert());
+  const choose = ui.onChooseModel ? [{ text: 'Choose another model', onPress: ui.onChooseModel }] : [];
+  const cancel = { text: 'Cancel', style: 'cancel' as const, onPress: close };
+  const repoId = wrongKind ? null : repoOf(model);
+  if (!repoId) {
+    return showAlert(
+      "This model can't run here",
+      `The app can't open ${model.name}. Choose another model to carry on.`,
+      [...choose.map(button => ({ ...button, style: 'primary' as const })), cancel],
+    );
+  }
+  const failed = (err: unknown) => {
+    logger.error('[BrokenModel] download again failed:', err);
+    ui.setAlertState(showAlert("Couldn't download it again", err instanceof Error ? err.message : 'Check your connection, then try again.'));
+  };
+  return showAlert(
+    "This model won't open",
+    `${model.name} needs a fresh copy. Download it again and carry on. Your chats stay.`,
+    [
+      { text: 'Download again', style: 'primary', onPress: () => { close(); downloadModelAgain(model, repoId, failed).catch(failed); } },
+      ...choose,
+      cancel,
+    ],
+  );
+}

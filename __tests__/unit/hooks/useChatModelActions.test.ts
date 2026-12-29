@@ -151,7 +151,7 @@ describe('initiateModelLoad', () => {
     expect(s.loading.at(-1)).toBe(false);
   });
 
-  it('a native load failure shows "Error" and reports load-threw', async () => {
+  it('a model this engine cannot run says so, with the way to another one', async () => {
     await phone({ load: false });
     d.boundary.llama!.scriptInitFailure(true);
     const { s, deps } = screen();
@@ -159,7 +159,7 @@ describe('initiateModelLoad', () => {
     const outcome = await actions.initiateModelLoad(deps, false);
 
     expect(outcome).toEqual(expect.objectContaining({ ok: false, alerted: true, detail: expect.stringContaining('unsupported architecture') }));
-    expect(s.alert).toEqual(expect.objectContaining({ title: 'Error', message: expect.stringContaining('Failed to load model') }));
+    expect(s.alert.buttons.map((b: { text: string }) => b.text)).toEqual(['Choose another model', 'Cancel']);
     expect(d.llmService.isModelLoaded()).toBe(false);
   });
 
