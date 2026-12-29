@@ -37,6 +37,7 @@ import {
   promptBreakdown,
   repeatedToolCallDecision,
   repeatedToolCallFinalAnswerInstruction,
+  offeredToolDecision,
   toolArgumentsDecision,
   toolCallKey,
   toolLimitFinalAnswerInstruction,
@@ -370,8 +371,11 @@ function getLastUserQuery(messages: Message[]): string {
       return messages[i].content.trim();
   return '';
 }
+const schemaNames = (schemas: readonly any[]): string[] =>
+  schemas.map(schema => schema?.function?.name).filter(Boolean);
 /**
- * The single defensive seam every tool execution funnels through. A tool that THROWS
+ * The single defensive seam every tool execution funnels through. A tool that is not switched on is
+ * refused here, whatever the model names: a switched-off web search must never go online. A tool that THROWS
  * (e.g. an MCP server that's down or disconnected) must NOT crash the turn; an empty
  * result must NOT be mistaken for success. We normalize EVERY outcome to a typed
  * ToolResult via the toolResult contract, so both the JS loop and the LiteRT native
@@ -386,14 +390,19 @@ async function executeToolCallSafely(
   if (ASSISTANT_TOOL_NAMES.has(tc.name) && !assistantEnabled) {
     return toolErrorResult(tc, new Error('Assistant is off for this turn.'), Date.now());
   }
-  const builtInOwnsCall = getToolsAsOpenAISchema(enabledBuiltInToolIds).some(
-    schema => schema.function.name === tc.name,
-  );
-  const exts = getToolExtensions();
-  const ext = builtInOwnsCall
-    ? undefined
-    : exts.find(e => e.canHandle(tc.name));
   const start = Date.now();
+  const exts = getToolExtensions();
+  const builtInOn = schemaNames(getToolsAsOpenAISchema(enabledBuiltInToolIds));
+  // Every tool that is on, not only the ones routed to the model for this message. An extension knows
+  // the names of its switched-off tools too, so what it offers decides, not what it can handle.
+  const on = [...builtInOn, ...exts.flatMap(e => schemaNames(e.getOpenAISchemas?.() ?? []))].filter(
+    name => assistantEnabled || !ASSISTANT_TOOL_NAMES.has(name),
+  );
+  const offered = offeredToolDecision(tc.name, on);
+  if (offered.action === 'refuse') {
+    return { ...toolErrorResult(tc, new Error(offered.message), start), errorCategory: 'not-found' };
+  }
+  const ext = builtInOn.includes(tc.name) ? undefined : exts.find(e => e.canHandle(tc.name));
   try {
     const raw = ext ? await ext.execute(tc) : await executeToolCall(tc);
     return normalizeToolResult(tc, raw);

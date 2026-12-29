@@ -486,12 +486,10 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
 
       const tools = renderAside(React.createElement(ToolsScreen, {}));
       const row = tools.getByTestId(`tool-picker-row-${toolId}`);
-      // The RN Switch toggles via onValueChange (not press) — locate it in the row and flip it.
-      rtl.fireEvent(
-        rtl.within(row).UNSAFE_getByType(Switch),
-        'valueChange',
-        value,
-      );
+      // The RN Switch toggles via onValueChange (not press) — locate it in the row and flip it, unless it
+      // already shows what the test wants: web search starts on, and one more flip turns it off.
+      const toolSwitch = rtl.within(row).UNSAFE_getByType(Switch);
+      if (toolSwitch.props.value !== value) rtl.fireEvent(toolSwitch, 'valueChange', value);
       tools.unmount();
     },
 
