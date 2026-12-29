@@ -184,6 +184,23 @@ describe('startBundledModel', () => {
     expect(isActive(downloads().downloads[KEY]?.status)).toBe(true);
   });
 
+  it.each([true, false])('half a projector leaves the model ready to chat, and only the projector is fetched (Wi-Fi: %s)', async wifi => {
+    landPacks();
+    device.fs.seedFile('/data/assetpacks/chat_mmproj/assets/mmproj-LFM3-VL-2B-F16.gguf', MMPROJ / 2);
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), onFreeNetwork: async () => wifi };
+    await svc.startBundledModel(play);
+    await flush();
+    await device.settle();
+
+    const app = stores().useAppStore.getState();
+    expect(app.activeModelId).toBe(KEY);
+    const model = app.downloadedModels.find(m => m.id === KEY) as unknown as Record<string, unknown>;
+    expect(model.mmProjPath).toBeUndefined();
+    // The model's Repair button knows a projector is missing.
+    expect(model.mmProjFileName).toContain('mmproj');
+    expect(device.nativeRows().map(row => row.fileName)).toEqual(wifi ? [expect.stringContaining('mmproj')] : []);
+  });
+
   it('keeps the chat model you already chose', async () => {
     stores().useAppStore.setState({ activeModelId: 'other/model.gguf' });
     landPacks();

@@ -226,13 +226,22 @@ async function adopt(port: BundledModelPort, paths: Record<string, string>): Pro
   const dir = modelManager.getModelsDirectory();
   const { weights, mmproj, modelId } = BUNDLED_MODEL;
   const weightsPath = await bringInto(port, dir, `${paths[weights.pack]}/${weights.name}`, weights.name, weights.sizeBytes);
-  const mmProjPath = await bringInto(port, dir, `${paths[mmproj.pack]}/${mmproj.name}`, LOCAL_MMPROJ, mmproj.sizeBytes);
+  // Without its projector the model still chats: it is not worth fetching 1.1 GB of weights again.
+  const mmProjPath = await bringInto(port, dir, `${paths[mmproj.pack]}/${mmproj.name}`, LOCAL_MMPROJ, mmproj.sizeBytes)
+    .catch(err => { logger.error('[BundledModel] the projector could not be taken in', err); return undefined; });
   const model: DownloadedModel = await buildDownloadedModel({
     modelId, file: bundledModelFile(), resolvedLocalPath: weightsPath, mmProjPath,
+    expectedMmProjFileName: mmProjPath ? undefined : mmproj.name,
   });
   await persistDownloadedModel(model, dir);
   useAppStore.getState().addDownloadedModel(model);
   selectArrivedChatModel(model);
   await letGoOfPacks(port);
   logger.log(`[BundledModel] ${modelId} arrived with the app`);
+  if (!mmProjPath) fetchProjector(port).catch(err => logger.error('[BundledModel] projector download failed', err));
+}
+
+/** On Wi-Fi the missing projector comes by itself; on mobile data the model's own Repair button fetches it. */
+async function fetchProjector(port: BundledModelPort): Promise<void> {
+  if (await port.onFreeNetwork().catch(() => false)) await modelManager.repairMmProj(BUNDLED_MODEL.modelId, bundledModelFile());
 }
