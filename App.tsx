@@ -39,6 +39,7 @@ import { registerToolExtension } from './src/services/tools/extensions';
 import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
 import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
+import { continueSttDownloads } from './src/services/sttDownloadRecovery';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
 import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
@@ -299,6 +300,10 @@ function App() {
         logger.error('[App] Failed to hydrate download store during startup:', error);
       });
       await reattachTextDownloadRecovery();
+      // Speech downloads Android kept going. Not awaited: it follows them until they land.
+      continueSttDownloads().catch((error) => {
+        logger.error('[App] Failed to continue speech downloads during startup:', error);
+      });
 
       // Register the core download providers so the unified service is reactive for
       // any screen (registration only subscribes — no writes). NOTE: do NOT call

@@ -27,6 +27,7 @@ import { modelRef } from './analytics/values';
 import { fileName } from './analytics/scrub';
 import { QwenAsrEngine } from './qwenAsrEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
+import type { BackgroundDownloadInfo } from '../types';
 import { isSystemRecognizer, RecognitionError, SystemRecognizer } from './systemRecognizer';
 
 // Re-export the model catalog + transcription normalizer (moved to whisperModels.ts
@@ -174,8 +175,9 @@ class WhisperService {
   async downloadModel(
     modelId: string,
     onProgress?: (progress: number) => void,
+    underWay?: BackgroundDownloadInfo[],
   ): Promise<string> {
-    return this.modelDownloads.downloadModel(modelId, onProgress);
+    return this.modelDownloads.downloadModel(modelId, onProgress, underWay);
   }
   /** List every downloaded ggml whisper model on disk (for the Download Manager). */
   async listDownloadedModels(): Promise<
