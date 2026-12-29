@@ -4,9 +4,9 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withDelay,
-  useReducedMotion,
 } from 'react-native-reanimated';
 import { type ViewStyle } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 export interface AnimatedEntryProps {
   index?: number;

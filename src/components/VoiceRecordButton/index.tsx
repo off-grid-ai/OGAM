@@ -40,6 +40,7 @@ import {
   type VoiceRecordCallbacks,
   type VoiceRecordInteractionMode,
 } from './voiceRecordGesture';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export type { VoiceRecordInteractionMode } from './voiceRecordGesture';
 
@@ -200,6 +201,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   }
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const still = useReducedMotion();
   const cancelOffsetX = useRef(new Animated.Value(0)).current;
   const isDraggingToCancel = useRef(false);
   const recordingRef = useRef(isRecording);
@@ -214,7 +216,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
   const rippleOpacity = useSharedValue(0);
 
   useEffect(() => {
-    if (isRecording) {
+    if (isRecording && !still) {
       rippleScale.value = 1;
       rippleOpacity.value = 0.4;
       rippleScale.value = withRepeat(
@@ -233,7 +235,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRecording]);
+  }, [isRecording, still]);
 
   const rippleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: rippleScale.value }],
@@ -281,6 +283,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
       // Jump the mic noticeably bigger the instant it's pressed (like WhatsApp), so it's obvious the
       // hold registered, then breathe gently around that enlarged size while recording.
       pulseAnim.setValue(RECORDING_SCALE.rest);
+      if (still) return;
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -299,7 +302,7 @@ export const VoiceRecordButton: React.FC<VoiceRecordButtonProps> = ({
       return () => pulse.stop();
     }
     pulseAnim.setValue(1);
-  }, [isRecording, pulseAnim]);
+  }, [isRecording, pulseAnim, still]);
 
   const panResponder = useRef(
     buildVoiceRecordGesture({

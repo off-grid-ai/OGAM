@@ -10,7 +10,6 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
-  useReducedMotion,
 } from 'react-native-reanimated';
 import Icon from 'react-native-vector-icons/Feather';
 import VideoPlayer, { type VideoPlayerRef } from 'react-native-video-player';
@@ -27,6 +26,7 @@ import logger from '../../../utils/logger';
 import { resolveDocumentPath } from '../../../utils/resolveDocumentPath';
 import { useAppStore } from '../../../stores';
 import { ReportMediaSheet } from '../../ReportMediaSheet';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 interface FadeInImageProps {
   uri: string;
@@ -80,6 +80,8 @@ export function FadeInImage({ uri, imageStyle, testID, wrapperTestID, onPress, a
 
 /** The same card as the other chat bubbles: surface, radius and the small shadow, in both themes. */
 const createVideoAttachmentStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
+  error: { ...TYPOGRAPHY.bodySmall, color: colors.error },
+  duration: { ...TYPOGRAPHY.meta, color: colors.textSecondary, flexShrink: 0 },
   container: {
     width: '100%' as const,
     gap: SPACING.xs,
@@ -215,10 +217,10 @@ function VideoAttachment({ attachment }: { attachment: MediaAttachment }) {
           seekBarProgress: { backgroundColor: colors.primary },
           seekBarKnob: { backgroundColor: colors.primary, width: SPACING.sm, height: SPACING.sm, marginHorizontal: -SPACING.xs, marginVertical: 0 },
           seekBarBackground: { backgroundColor: colors.border },
-          durationText: { ...TYPOGRAPHY.meta, color: colors.textSecondary, flexShrink: 0 },
+          durationText: videoAttachmentStyles.duration,
         }}
       />
-      {error && <Text accessibilityRole="alert" style={{ ...TYPOGRAPHY.bodySmall, color: colors.error }}>{error}</Text>}
+      {error && <Text accessibilityRole="alert" style={videoAttachmentStyles.error}>{error}</Text>}
       {generated ? (
         <ReportMediaSheet
           visible={reportOpen}

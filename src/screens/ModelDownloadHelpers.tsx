@@ -12,6 +12,7 @@ import { TYPOGRAPHY, SPACING, FONTS, OFF_GRID_DESKTOP_URL, RADIUS } from '../con
 import { RemoteModel, RemoteServer } from '../types';
 export { fetchModelFiles } from '../services/modelCatalogFiles';
 import { withUtm } from '../utils/utm';
+import { useTextSizedStyles } from '../theme/textSize';
 
 // ---------------------------------------------------------------------------
 // Model file fetching
@@ -32,7 +33,7 @@ export const ServerCard: React.FC<{
   const serverType = server.endpoint.includes(':11434') ? 'Ollama'
     : server.endpoint.includes(':1234') ? 'LM Studio'
     : 'AI Server';
-  const styles = serverCardStyles(colors);
+  const styles = useTextSizedStyles(serverCardStyles(colors));
 
   return (
     <Card style={styles.serverCard} testID={`discovered-server-${server.id}`}>
@@ -77,7 +78,7 @@ export const NetworkSection: React.FC<{
   onAddManually: () => void;
   colors: ThemeColors;
 }> = ({ servers, discoveredModels, connectingServerId, connectedServerId, isCheckingNetwork, isScanning, onConnectServer, onScanNetwork, onAddManually, colors }) => {
-  const styles = networkSectionStyles(colors);
+  const styles = useTextSizedStyles(networkSectionStyles(colors));
   const hasServers = servers.length > 0;
   const busy = isCheckingNetwork || isScanning;
 

@@ -1,9 +1,10 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import Animated, { css, useReducedMotion } from 'react-native-reanimated';
+import Animated, { css } from 'react-native-reanimated';
 import { useTheme } from '../theme';
 
 import { SPACING } from '../constants';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 const WAVE_MS = 1050;
 
 const wave = css.keyframes({

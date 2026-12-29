@@ -73,6 +73,8 @@ import { AppUpdateSheet } from './src/components/AppUpdateSheet';
 import { ChoiceSheetHost } from './src/components/ChoiceSheet';
 
 import { SPACING, TYPOGRAPHY } from './src/constants';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
+import { useReducedMotion } from './src/hooks/useReducedMotion';
 LogBox.ignoreAllLogs(); // Suppress all logs
 
 let stopStartupProbe: (() => void) | null = null;
@@ -170,6 +172,7 @@ function App() {
   // The app language, set before any screen renders. A change remounts the screens under its key (the
   // React Compiler memoizes JSX, so a redraw alone would keep the old text) and reopens the same route.
   const language = useAppLanguage();
+  const still = useReducedMotion();
   const navigationState = useRef<NavigationState | undefined>(undefined);
   useEffect(() => () => {
     stopStartupProbe?.();
@@ -540,6 +543,8 @@ function App() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
+        {/* Settings > UI > Animations reaches every Reanimated animation from here. */}
+        <ReducedMotionConfig mode={still ? ReduceMotion.Always : ReduceMotion.Never} />
         {/* The alive layer hears every touch and scroll on the UI thread so the living field answers. */}
         <AliveProvider>
         <SystemBars style={isDark ? 'light' : 'dark'} />

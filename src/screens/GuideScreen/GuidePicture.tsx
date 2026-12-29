@@ -5,12 +5,12 @@
  */
 import React from 'react';
 import { Image, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import Video, { ResizeMode, ViewType } from 'react-native-video';
 import { useTheme, useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { cardSurface } from '../../theme/surface';
 import type { GuideMedia } from './guideTopics';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export const GuidePicture: React.FC<{ media: GuideMedia; label: string; height: number }> = ({
   media,

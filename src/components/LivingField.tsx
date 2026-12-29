@@ -5,7 +5,6 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -14,6 +13,8 @@ import { useTheme } from '../theme';
 import { ALIVE, LIVING_FIELD } from '../constants';
 import { useAlive, type AliveSignals } from './AliveProvider';
 import { useIsFocused } from '@react-navigation/native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useAppStore } from '../stores/appStore';
 
 const GLOW_SIZE = 560;
 /** Text never sits on the dots: the lattice is clear behind the status bar and a screen's header,
@@ -63,6 +64,7 @@ export const LivingField: React.FC<{
   const { colors, isDark } = useTheme();
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const dots = useAppStore(state => state.backgroundDots);
   const appActive = useAppActive();
   const motionAlive = useAlive();
   const still = STILL_FIELD || reducedMotion;
@@ -130,7 +132,7 @@ export const LivingField: React.FC<{
         <Image source={images.glow} fadeDuration={0} style={[styles.light, styles.stillGlow, { left: -0.66 * width, top: -0.07 * height, width: GLOW_SIZE, height: GLOW_SIZE }]} />
         <Image source={images.echo} fadeDuration={0} style={[styles.light, styles.stillEcho, { left: 0.41 * width, top: 0.6 * height, width: ECHO_SIZE, height: ECHO_SIZE }]} />
         {/* Clear behind the status bar and header, as the drawn field's fade. */}
-        <Image source={images.dots} fadeDuration={0} resizeMode="repeat" style={[styles.stillDots, { top: HEADER_CLEAR + HEADER_FADE / 2, width, height: height - HEADER_CLEAR }]} />
+        {dots ? <Image source={images.dots} fadeDuration={0} resizeMode="repeat" style={[styles.stillDots, { top: HEADER_CLEAR + HEADER_FADE / 2, width, height: height - HEADER_CLEAR }]} /> : null}
       </View>
     );
   }
@@ -142,6 +144,7 @@ export const LivingField: React.FC<{
       <Animated.View renderToHardwareTextureAndroid style={[styles.light, { left: 0.41 * width, top: 0.6 * height }, still ? styles.stillEcho : breath.echo, still ? null : { animationPlayState: playState }]}>
         <Light id="field-echo" size={ECHO_SIZE} color={colors.primaryDark} stops={[0.13, 0]} />
       </Animated.View>
+      {dots ? (
       <Animated.View style={[styles.lattice, { height: latticeHeight }, still ? styles.stillLattice : breath.lattice, still ? null : { animationPlayState: playState }]}>
        <Animated.View style={driftStyle}>
         <Svg width={width} height={latticeHeight}>
@@ -161,6 +164,7 @@ export const LivingField: React.FC<{
         </Svg>
        </Animated.View>
       </Animated.View>
+      ) : null}
       {still ? null : (
       <>
       <Animated.View renderToHardwareTextureAndroid style={[styles.touch, { width: ALIVE.lightRadius * 2, height: ALIVE.lightRadius * 2 }, lightStyle]}>

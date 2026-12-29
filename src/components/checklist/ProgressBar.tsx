@@ -4,6 +4,7 @@ import type { ChecklistTheme } from './types';
 import { useProgressAnimation } from './animations';
 
 import { SPACING } from '../../constants';
+import { useTextSize } from '../../theme/textSize';
 interface ProgressBarProps {
   completed: number;
   total: number;
@@ -13,6 +14,7 @@ interface ProgressBarProps {
 export function ProgressBar({ completed, total, theme }: ProgressBarProps) {
   const progress = total > 0 ? completed / total : 0;
   const animatedProgress = useProgressAnimation(progress);
+  const textSize = useTextSize();
 
   const widthInterpolation = animatedProgress.interpolate({
     inputRange: [0, 1],
@@ -49,7 +51,7 @@ export function ProgressBar({ completed, total, theme }: ProgressBarProps) {
             styles.text,
             {
               color: theme.progressTextColor,
-              fontSize: theme.progressTextFontSize,
+              fontSize: (theme.progressTextFontSize * textSize) / 100,
             },
           ]}
         >
