@@ -5,6 +5,7 @@ import Slider from '@react-native-community/slider';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../theme';
 import { TYPOGRAPHY, SPACING, FONTS, RADIUS } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 
 interface SliderSettingProps {
   label: string;
@@ -88,6 +89,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
   onReset,
   resetLabel = 'Use automatic value',
 }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
   const dp = decimals ?? (step < 1 ? 2 : 0);
 
@@ -229,7 +231,7 @@ export const SliderSetting: React.FC<SliderSettingProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = textSizedStyles({
   group: {
     marginBottom: SPACING.lg,
   },

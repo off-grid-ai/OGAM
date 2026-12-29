@@ -16,12 +16,13 @@ import { triggerHaptic } from '../../utils/haptics';
 import { TYPOGRAPHY, SPACING } from '../../constants';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { QuickBadge, type QuickBadgeTone } from './QuickBadge';
+import { textSizedStyles } from '../../theme/textSize';
 
 const TOOL_WARNING_COLOR = '#F59E0B';
 
 // ─── Shared Styles ──────────────────────────────────────────────────────────
 
-export const sheetRowStyles = StyleSheet.create({
+export const useSheetRowStyles = textSizedStyles({
   rows: { paddingBottom: SPACING.xl },
   // Every row the same 44 pt, so the menu reads as one column of controls.
   row: {
@@ -106,6 +107,7 @@ export const QuickSettingsSheet: React.FC<QuickSettingsSheetProps> = ({
   mcpToolCount = 0,
   onMcpPress,
 }) => {
+  const sheetRowStyles = useSheetRowStyles();
   const { colors } = useTheme();
   const imagesOn = useFeatureOn('images');
   const videoOn = useFeatureOn('video');

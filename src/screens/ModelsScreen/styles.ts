@@ -73,7 +73,7 @@ const createBaseStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   deviceBannerText: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary, flex: 1 },
   deviceBannerWarning: { color: colors.error, marginTop: SPACING.xxs },
   emptyCard: { alignItems: 'center' as const, padding: SPACING.xxl },
-  emptyText: { color: colors.textSecondary, textAlign: 'center' as const },
+  emptyText: { ...TYPOGRAPHY.body, color: colors.textSecondary, textAlign: 'center' as const },
 });
 
 const createFilterStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({

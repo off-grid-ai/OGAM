@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -20,6 +20,7 @@ import { textRowState } from './rowState';
 import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
+import { textSizedStyles } from '../../theme/textSize';
 export interface TextTabProps {
   downloadedModels: DownloadedModel[];
   remoteModels: Array<{
@@ -58,6 +59,7 @@ export const TextTab: React.FC<TextTabProps> = ({
   onAddServer,
   onBrowseModels,
 }) => {
+  const localStyles = useLocalStyles();
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
   // RAM label uses the SAME backend-aware overhead owner (textOverheadMultiplier) that
@@ -286,7 +288,7 @@ export const TextTab: React.FC<TextTabProps> = ({
   );
 };
 
-const localStyles = StyleSheet.create({
+const useLocalStyles = textSizedStyles({
   emptyActions: {
     flexDirection: 'row',
     gap: SPACING.md,
