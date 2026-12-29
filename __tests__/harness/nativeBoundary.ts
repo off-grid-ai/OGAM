@@ -542,6 +542,9 @@ function makeLlamaFake(
           reasoning_content?: string;
         }) => void,
       ) => {
+        // The question a LiteRT build and its GGUF twin are both asked; not a chat turn either.
+        if (/^The secret word is Lisbon\..*The secret word is$/.test(String((params as { prompt?: unknown })?.prompt)))
+          return { text: ' Lisbon. In the morning', timings: { prompt_per_second: 100 } };
         // The fixed text "Use fastest settings" reads for its scores; not a chat turn, so it takes no scripted reply.
         const asked = params as { prompt?: unknown; n_probs?: number; post_sampling_probs?: boolean };
         const fixedLength = /^fixed text to (\d+)$/.exec(String(asked?.prompt))?.[1];
