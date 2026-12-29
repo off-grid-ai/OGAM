@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
   retry: {
     alignSelf: 'flex-end',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: SPACING.sm,
     marginRight: SPACING.lg,
   },
