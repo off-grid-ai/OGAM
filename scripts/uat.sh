@@ -357,6 +357,15 @@ IPA_DST="$ROOT_DIR/OffgridMobile-${BETA_VERSION}.ipa"
 cp android/app/build/outputs/apk/release/app-release.apk "$APK_DST"; GH_ARGS+=("$APK_DST")
 cp android/app/build/outputs/bundle/release/app-release.aab "$AAB_DST"; GH_ARGS+=("$AAB_DST")
 cp build/OffgridMobile.ipa "$IPA_DST"; GH_ARGS+=("$IPA_DST")
+# Google signs Play's copy with its own key, so the APK below cannot install over it, and a tester who
+# uninstalls to get round that loses their chats. Say so before the first heading, on GitHub and in Slack.
+ANDROID_COPIES="## Android: which copy to install
+- **You got the app from GitHub or our website:** install the APK from this release. Your chats and models stay.
+- **You got the app from Google Play:** the APK can't install over it, because Google signs its own copy. Get this beta through Google Play testing. Ask us on Slack and we'll add you.
+- **Please don't uninstall to get around it.** That deletes the chats and models on your phone.
+"
+LEAD=$(sed '/^#/,$d' "$NOTES_FILE"); REST=$(sed -n '/^#/,$p' "$NOTES_FILE")
+printf '%s\n\n%s\n%s\n' "$LEAD" "$ANDROID_COPIES" "$REST" > "$NOTES_FILE"
 # Carry the tested build id into the prerelease body too (redundant with the annotated tag),
 # so `gh release view "$TAG"` is a second recovery path if the local tag object is missing.
 printf '\n\n%s\n' "$BUILD_LINE" >> "$NOTES_FILE"

@@ -6,7 +6,8 @@
  * N is one past the last `v<version>-beta.<N>` tag, the store build number is a timestamp, and the
  * shared commit is ../shared's HEAD. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
  * writes the notes where UAT_NOTES_OUT says, and pushes, commits and tags nothing. A later stage
- * without the plan's values refuses to run. The notes leave out a commit that touches only tests, CI, docs or
+ * without the plan's values refuses to run. The GitHub release says which Android copy to install, since our APK
+ * cannot install over Google Play's. The notes leave out a commit that touches only tests, CI, docs or
  * the release scripts: a tester cannot see it. A push hook's GIT_DIR never reaches the sandbox's git, so the
  * repo being pushed is never touched.
  *
@@ -108,6 +109,42 @@ it('--plan names the next beta, writes the notes and outputs, and changes nothin
   expect(git(mobile, 'rev-parse', 'HEAD')).toBe(before.head);
   expect(git(remote, 'tag', '-l')).toBe(before.tags);
   expect(git(mobile, 'status', '--porcelain')).toBe('');
+});
+
+it('the GitHub release says which Android copy to install, after the lead line and before the changes', () => {
+  const { base, mobile } = sandbox();
+  const write = (name: string, text: string, mode = 0o644) => {
+    fs.mkdirSync(path.dirname(name), { recursive: true });
+    fs.writeFileSync(name, text, { mode });
+  };
+  write(path.join(mobile, 'scripts/lib/version.js'), fs.readFileSync(path.join(path.dirname(UAT), 'lib/version.js'), 'utf8'));
+  write(path.join(mobile, 'android/app/build.gradle'), 'versionCode 1\nversionName "0.0.119"\n');
+  write(path.join(mobile, 'ios/OffgridMobile.xcodeproj/project.pbxproj'), 'CURRENT_PROJECT_VERSION = 1;\nMARKETING_VERSION = 0.0.119;\n');
+  write(path.join(mobile, '.gitignore'), 'build/\n*.apk\n*.aab\n*.ipa\n');
+  git(mobile, 'add', '-A');
+  git(mobile, 'commit', '-q', '-m', 'app files');
+  git(mobile, 'push', '-q', 'origin', 'main');
+  for (const built of ['android/app/build/outputs/apk/release/app-release.apk', 'android/app/build/outputs/bundle/release/app-release.aab', 'build/OffgridMobile.ipa']) {
+    write(path.join(mobile, built), 'built');
+  }
+  // GitHub is the network boundary: this gh keeps the notes it is given.
+  const published = path.join(base, 'published.md');
+  write(path.join(base, 'bin/gh'), `#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = --notes-file ] && cp "$2" "${published}"; shift; done\n`, 0o755);
+  write(path.join(base, 'notes.md'), '[Watch](https://example.com/film.mp4)\n\n## Chat\n- Faster\n');
+
+  const result = run(mobile, ['--finalize'], {
+    PATH: `${path.join(base, 'bin')}:${PATH}`,
+    UAT_VERSION: '0.0.120', UAT_BETA_N: '4', UAT_BUILD_NUMBER: '1800000000', UAT_NOTES: path.join(base, 'notes.md'),
+    UAT_SHARED_SHA: git(path.join(base, 'shared'), 'rev-parse', 'HEAD').trim(),
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
+  });
+  expect(result.stderr + result.stdout).toContain('shipped');
+  const notes = fs.readFileSync(published, 'utf8');
+  const at = (text: string) => { expect(notes).toContain(text); return notes.indexOf(text); };
+  expect(at('[Watch]')).toBeLessThan(at('## Android: which copy to install'));
+  expect(at("can't install over it")).toBeLessThan(at('## Chat'));
+  expect(notes).toContain("Please don't uninstall");
+  expect(at('- Faster')).toBeLessThan(at('Build: 1800000000'));
 });
 
 it('the notes leave out commits a tester cannot see', () => {
