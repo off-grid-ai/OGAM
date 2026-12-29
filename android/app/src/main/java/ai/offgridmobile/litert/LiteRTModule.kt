@@ -8,6 +8,7 @@ import android.os.Debug
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import ai.offgridmobile.SafePromise
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -119,7 +120,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             effective < MIN_TOKEN_FLOOR && effective < requested
 
         /** Sub-directory of the app cache where LiteRT-LM keeps its compiled programs. */
-        const val ENGINE_CACHE_DIR_NAME = "litert-cache"
+        const val ENGINE_CACHE_DIR_NAME = "litert-cache-f32"
+        /** Programs compiled for 16-bit maths, which must never serve 32-bit. */
+        const val OLD_ENGINE_CACHE_DIR_NAME = "litert-cache"
 
         /**
          * Directory where LiteRT-LM stores compiled GPU programs between loads. Without
@@ -131,6 +134,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
          */
         fun resolveEngineCacheDir(baseDir: File?): String? {
             if (baseDir == null) return null
+            File(baseDir, OLD_ENGINE_CACHE_DIR_NAME).deleteRecursively()
             val dir = File(baseDir, ENGINE_CACHE_DIR_NAME)
             if (!dir.isDirectory && !dir.mkdirs()) return null
             return if (dir.canWrite()) dir.absolutePath else null
@@ -269,6 +273,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 // GPU/NPU delegate in litert-lm, and CPU keeps it off the GPU path
                 // that vision/decoder use.
                 audioBackend = if (audioEnabled) Backend.CPU() else null,
+                // The GPU's own default, 16-bit, loses digits once a chat passes about 2,000 tokens
+                // (google-ai-edge/LiteRT-LM#4001, and Gemma 4 E4B by hand on an iPhone).
+                activationDataType = if (backend is Backend.GPU) ActivationDataType.FLOAT32 else null,
             )
             eng = Engine(cfg)
             // A broken TPU runtime aborts the process (SIGABRT) rather than throwing. Mark the

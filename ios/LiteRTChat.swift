@@ -96,7 +96,10 @@ actor LiteRTChat {
       modelPath: path, backend: chip,
       visionBackend: vision ? chip : nil,
       audioBackend: audio ? .cpu() : nil,  // the audio encoder has no GPU version
-      maxNumTokens: maxTokens, cacheDir: cache?.directory.path)
+      maxNumTokens: maxTokens, cacheDir: cache?.directory.path,
+      // The GPU's own default, 16-bit, loses digits: Gemma 4 E4B copied 4837291650 as 48721650
+      // (google-ai-edge/LiteRT-LM#2814, #4001).
+      activationDataType: chip.rawValue == "cpu" ? nil : .float32)
     let mine = generation
     while true {
       await ScreenLeaves.shared.waitForReturn()
