@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { useAppStore } from '../stores';
 import { setImageParameterOverride } from '@offgrid/models';
 import { hasOwnImageParameters, mobileImageParameterDefaults, mobileImageSizeLimit, resolveMobileImageParameters } from '../services/imageParameterPolicy';
+import { DEFAULT_IMAGE_STEPS } from '../utils/imageGenAdvice';
 import { localDreamGeneratorService } from '../services/localDreamGenerator';
 import { loadPhoneFacts, phoneFacts } from '../services/ogaiEngine';
 
@@ -66,7 +67,7 @@ export function useImageParameterSettings() {
     applyDefaults: () => {
       if (perModel) {
         const { [model.id]: _cleared, ...rest } = settings.imageParameterOverrides ?? {};
-        updateSettings({ imageParameterOverrides: rest, ...(ownSize ? {} : { imageWidth: defaults.size, imageHeight: defaults.size }) });
+        updateSettings({ imageParameterOverrides: rest, ...(ownSize ? {} : { imageSteps: DEFAULT_IMAGE_STEPS, imageGuidanceScale: defaults.guidanceScale, imageWidth: defaults.size, imageHeight: defaults.size }) });
         return;
       }
       updateSettings({

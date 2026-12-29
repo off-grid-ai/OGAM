@@ -33,13 +33,14 @@ describe('shared image parameter policy at the Mobile generation boundary', () =
     ['hyperspirev5_npu_min', 'Hyper Spire V5 (NPU non-flagship)', 'qnn'],
     ['sd-turbo', 'SD Turbo', 'mnn'],
     ['sd-turbo', 'SD Turbo', 'coreml'],
-  ])('a few-step model on a native engine is never raised to the family default: %s on %s %s', (id, name, backend) => {
-    const own = standardImageModelDefaults(name);
-    expect(own.defaultSteps).toBeLessThanOrEqual(10);
-    for (const imageSteps of [28, 50]) {
+  ])('a few-step model on a native engine draws as it always did until its new numbers are looked at: %s on %s %s', (id, name, backend) => {
+    // 28 is the new family default, which nobody picked; 50 is the old one.
+    for (const imageSteps of [28, 50, undefined]) {
       expect(resolveMobileImageParameters({ id, name, backend }, { imageSteps, imageGuidanceScale: 7.5, imageWidth: 384 }))
-        .toEqual({ steps: own.defaultSteps, guidanceScale: own.defaultCfg, size: 384 });
+        .toEqual({ steps: 50, guidanceScale: 7.5, size: 384 });
     }
+    // A number the person picked for every model still counts.
+    expect(resolveMobileImageParameters({ id, name, backend }, { imageSteps: 20, imageGuidanceScale: 5 })).toMatchObject({ steps: 20, guidanceScale: 5 });
     // The person's own number for this model still wins.
     expect(resolveMobileImageParameters({ id, name, backend }, { imageSteps: 28, imageParameterOverrides: { [id]: { steps: 6 } } }).steps).toBe(6);
   });
