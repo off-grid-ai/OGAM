@@ -17,8 +17,6 @@ import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { createStyles } from './SettingsScreen.styles';
 import { SettingsNavRow } from './SettingsNavRow';
 import { settingsGroups } from './settingsGroups';
-import { SettingsCommunitySections } from './SettingsCommunitySections';
-import { SettingsAnalyticsSection } from './SettingsAnalyticsSection';
 import { AnimatedEntry } from '../components/AnimatedEntry';
 import { MadeWithLove } from '../components/MadeWithLove';
 import { DebugLogsScreen } from '../components/DebugLogsScreen';
@@ -26,17 +24,14 @@ import { useSettingsSections } from '../components/settings/sectionRegistry';
 import { ProUpsellBanner } from '../components/settings/ProUpsellBanner';
 import { useFocusTrigger } from '../hooks/useFocusTrigger';
 import { useTheme, useThemedStyles } from '../theme';
-import RNFS from 'react-native-fs';
-import { useAppStore, useRemoteServerStore } from '../stores';
-import { hardwareService } from '../services';
+import { useAppStore } from '../stores';
 import { RootStackParamList, MainTabParamList } from '../navigation/types';
 import { useHasRegisteredScreen } from '../navigation/screenRegistry';
 import { clearProForTesting } from '../services/proLicenseService';
 import { useProStatusLabel } from '../hooks/useProStatusLabel';
 import { useOpenSync } from '../hooks/useOpenSync';
-import { appBuildLabel, appVersion } from '../utils/appVersion';
+import { appVersion } from '../utils/appVersion';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { contactSupport } from '../utils/support';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
 import { ScreenField } from '../components/LivingField';
 import { useGetPro } from '../hooks/useGetPro';
@@ -82,7 +77,6 @@ export const SettingsScreen: React.FC = () => {
   const setShowSyncStatusBar = useAppStore(s => s.setShowSyncStatusBar);
   const [showDebugLogs, setShowDebugLogs] = useState(false);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
-  const deviceInfo = useAppStore(s => s.deviceInfo);
   // Hidden once the user dismisses it, or once Pro is active (the upsell makes no
   // sense to a paid user). hasRegisteredPro only flips true after RC verification
   // (activateProByEmail / revalidatePro), so this also covers "paid and verified".
@@ -94,37 +88,6 @@ export const SettingsScreen: React.FC = () => {
   useEffect(() => {
     completeChecklistStep('exploredSettings');
   }, [completeChecklistStep]);
-
-  const handleSendFeedback = async () => {
-    const { downloadedModels, activeModelId } = useAppStore.getState();
-    const { activeServerId } = useRemoteServerStore.getState();
-
-    const fsInfo = await RNFS.getFSInfo();
-
-    const ramGB = hardwareService.getTotalMemoryGB().toFixed(1);
-    const tier = hardwareService.getDeviceTier();
-    const freeGB = (fsInfo.freeSpace / (1024 * 1024 * 1024)).toFixed(1);
-    const activeModel = downloadedModels.find(m => m.id === activeModelId);
-    const modelLine = activeModel ? activeModel.fileName : 'None';
-    const remoteServer = activeServerId ? 'Yes' : 'No';
-    const deviceLine = deviceInfo
-      ? `Device: ${deviceInfo.deviceModel} (${deviceInfo.systemName} ${deviceInfo.systemVersion})`
-      : 'Device: Unknown';
-
-    const details =
-      `Off Grid AI v${appVersion()}\n` +
-      `App: ${appBuildLabel()}\n` +
-      `${deviceLine}\n` +
-      `RAM: ${ramGB} GB · Tier: ${tier}\n` +
-      `Model: ${modelLine}\n` +
-      `Free storage: ${freeGB} GB\n` +
-      `Remote server: ${remoteServer}`;
-    await contactSupport({
-      subject: `[Feedback] Off Grid AI v${appVersion()}`,
-      intro: 'Hi,\n\n[Describe your feedback or issue here]',
-      details,
-    });
-  };
 
   // DEV-only: flip the Pro auto-unlock. Disabling also clears the cached license
   // so the build behaves like a fresh free install. We flip the store flags
@@ -185,7 +148,7 @@ export const SettingsScreen: React.FC = () => {
           onEnterKey={() => navigation.navigate('ProDetail', { unlock: true })}
         />
 
-        {/* Four groups, each its own page; two by two on a wide window. */}
+        {/* The groups, each its own page; two by two on a wide window. */}
         <View style={wide ? styles.groupGrid : undefined}>
           {groups.map((group, index) => (
             <View key={group.id} style={wide ? styles.groupCell : undefined}>
@@ -201,27 +164,13 @@ export const SettingsScreen: React.FC = () => {
               />
             </View>
           ))}
+          {/* An odd last card keeps its column instead of stretching across both. */}
+          {wide && groups.length % 2 === 1 ? <View style={styles.groupCell} /> : null}
         </View>
 
         {/* Wide (iPad, DeX): the rest in two columns that fill the window; a phone keeps the one list. */}
         <View style={wide ? styles.wideColumns : undefined}>
         <View style={wide ? styles.wideColumn : undefined}>
-        <SettingsCommunitySections
-          focusTrigger={focusTrigger}
-          styles={styles}
-          colors={colors}
-          onSendFeedback={handleSendFeedback}
-        />
-        </View>
-        <View style={wide ? styles.wideColumn : undefined}>
-        {/* Analytics: opt-in consent, what is shared, Report a problem */}
-        <SettingsAnalyticsSection
-          focusTrigger={focusTrigger}
-          styles={styles}
-          colors={colors}
-          onWhatWeShare={() => navigation.navigate('AnalyticsInfo')}
-        />
-
         {/* Pro and About */}
         <AnimatedEntry index={9} staggerMs={40} trigger={focusTrigger}>
           <View style={styles.navSection}>
@@ -260,7 +209,8 @@ export const SettingsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </AnimatedEntry>
-
+        </View>
+        <View style={wide ? styles.wideColumn : undefined}>
         {/* Pro feature sections registered at runtime by @offgrid/pro */}
         {settingsSections.map((Section, i) => (
           <Section key={Section.displayName ?? String(i)} />

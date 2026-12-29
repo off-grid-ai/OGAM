@@ -151,5 +151,6 @@ export async function openSettings(app: AnalyticsApp): Promise<void> {
   const back = view.queryAllByLabelText('Back');
   if (back.length > 0) rtl.fireEvent.press(back[0]);
   rtl.fireEvent.press(await view.findByTestId('settings-tab'));
+  rtl.fireEvent.press(await view.findByTestId('settings-open-analytics'));
   await view.findByTestId('settings-analytics');
 }

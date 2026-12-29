@@ -481,9 +481,11 @@ describe('an install upgraded from v0.0.119', () => {
 
     // ── Settings → Analytics: both switches off. v0.0.119 never asked, so nothing is shared.
     fireEvent.press(await waitFor(() => view.getByTestId('settings-tab'), WAIT));
+    fireEvent.press(view.getByTestId('settings-open-analytics'));
     await view.findByTestId('settings-analytics', {}, WAIT);
     expect(view.getByLabelText('Anonymous stats').props.value).toBe(false);
     expect(view.getByLabelText('Crash reports').props.value).toBe(false);
+    back();
 
     // ── Settings → Model Settings → Image tab: the custom Image Steps value is kept.
     fireEvent.press(view.getByTestId('settings-open-models'));

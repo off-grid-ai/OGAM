@@ -44,11 +44,15 @@ const SETTINGS_ROUTES = [
 
 const renderSettings = () =>
   render(
-    withNavigatorRoutes(<><SettingsScreen /><ChoiceSheetHost /></>, {
-      destinations: SETTINGS_ROUTES,
-      screens: { SettingsGroup: SettingsGroupScreen },
-      parentDestinations: ['Onboarding'],
-    }),
+    // The choice sheet sits above every screen, as in App.tsx.
+    <>
+      {withNavigatorRoutes(<SettingsScreen />, {
+        destinations: SETTINGS_ROUTES,
+        screens: { SettingsGroup: SettingsGroupScreen },
+        parentDestinations: ['Onboarding'],
+      })}
+      <ChoiceSheetHost />
+    </>,
   );
 
 describe('SettingsScreen', () => {
@@ -131,18 +135,19 @@ describe('SettingsScreen', () => {
     expect(getByText('Privacy & storage')).toBeTruthy();
   });
 
-  it('General picks the appearance in place', async () => {
+  it('UI picks the appearance in place', async () => {
     const { getByText, findByTestId } = renderSettings();
-    fireEvent.press(getByText('General'));
+    fireEvent.press(getByText('UI'));
     fireEvent.press(await findByTestId('theme-option-dark'));
     expect(await findByTestId('theme-option-dark')).toBeSelected();
     expect(useAppStore.getState().themeMode).toBe('dark');
     fireEvent.press(await findByTestId('theme-option-system'));
   });
 
-  it('renders the Analytics section with both consent toggles off by default', () => {
-    const { getByText, getByLabelText } = renderSettings();
-    expect(getByText('Analytics')).toBeTruthy();
+  it('Analytics opens with both consent toggles off by default', async () => {
+    const { getByText, getByLabelText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Analytics'));
+    await findByTestId('settings-analytics');
     expect(Boolean(getByLabelText('Anonymous stats').props.on ?? getByLabelText('Anonymous stats').props.value)).toBe(false);
     expect(Boolean(getByLabelText('Crash reports').props.on ?? getByLabelText('Crash reports').props.value)).toBe(false);
     expect(getByText('What we share')).toBeTruthy();
@@ -155,28 +160,30 @@ describe('SettingsScreen', () => {
     expect(getByText(/Version/)).toBeTruthy();
   });
 
-  it('renders the Community group with the Follow-on-X and Join-Slack items', () => {
-    const { getByText, getByTestId, getByRole } = renderSettings();
-    expect(getByRole('header', { name: 'Community' })).toBeTruthy();
-    expect(getByText('Follow @alichherawalla on X')).toBeTruthy();
+  it('Community opens with the Follow-on-X and Join-Slack items', async () => {
+    const { getByText, getByTestId, findByText } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    expect(await findByText('Follow @alichherawalla on X')).toBeTruthy();
     // The two affordances are present and tappable.
     expect(getByTestId('follow-on-x')).toBeTruthy();
     expect(getByTestId('join-slack')).toBeTruthy();
   });
 
-  it('opens the X profile URL when Follow-on-X is tapped', () => {
+  it('opens the X profile URL when Follow-on-X is tapped', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    const { getByTestId } = renderSettings();
-    fireEvent.press(getByTestId('follow-on-x'));
+    const { getByText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByTestId('follow-on-x'));
     // Terminal artifact of a link tap: the OS is handed the exact X profile URL (the shared constant).
     expect(openURL).toHaveBeenCalledWith(FOLLOW_X_URL);
     openURL.mockRestore();
   });
 
-  it('opens the Slack invite URL when Join-Slack is tapped', () => {
+  it('opens the Slack invite URL when Join-Slack is tapped', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
-    const { getByTestId } = renderSettings();
-    fireEvent.press(getByTestId('join-slack'));
+    const { getByText, findByTestId } = renderSettings();
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByTestId('join-slack'));
     expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
     openURL.mockRestore();
   });
@@ -188,7 +195,8 @@ describe('SettingsScreen', () => {
     });
     const { getByText, findByText } = renderSettings();
 
-    fireEvent.press(getByText('Send feedback'));
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByText('Send feedback'));
     fireEvent.press(await findByText('Join our Slack'));
 
     await waitFor(() => {
@@ -203,7 +211,8 @@ describe('SettingsScreen', () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
     const { getByText, findByText } = renderSettings();
 
-    fireEvent.press(getByText('Send feedback'));
+    fireEvent.press(getByText('Community'));
+    fireEvent.press(await findByText('Send feedback'));
     fireEvent.press(await findByText('Email us'));
 
     await waitFor(() => {

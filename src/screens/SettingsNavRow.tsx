@@ -36,8 +36,8 @@ export const SettingsNavRow: React.FC<SettingsNavRowProps> = ({ item, index, foc
     </View>
     <View style={styles.navItemContent}>
       <Text style={styles.navItemTitle}>{item.title}</Text>
-      {/* One line, so every row in the list keeps one height (design philosophy: rhythm). */}
-      <Text style={styles.navItemDesc} numberOfLines={1}>{item.desc}</Text>
+      {/* One line at the normal size; larger text, or a longer language, may take a second instead of being cut. */}
+      <Text style={styles.navItemDesc} numberOfLines={2}>{item.desc}</Text>
     </View>
     <Icon name="chevron-right" size={16} color={colors.textMuted} />
   </AnimatedListItem>
