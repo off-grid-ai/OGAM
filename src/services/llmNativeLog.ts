@@ -11,6 +11,7 @@
  */
 import { toggleNativeLog, addNativeLogListener } from 'llama.rn';
 import logger from '../utils/logger';
+import { ALLOCATION_FAILURE, loadCauseCode } from '../utils/modelLoadCause';
 
 const RING_SIZE = 40;
 
@@ -76,23 +77,23 @@ export function resetNativeLogCapture(): void {
   recent.length = 0;
 }
 
-/** What llama.cpp says when it could not get the memory it asked for. Any other refusal is the file. */
-const ALLOCATION_FAILURE = /failed to allocate|out of memory|\bOOM\b|cannot allocate|unable to allocate|alloc(ation)? fail/i;
-
 /**
  * The error for a model neither GPU nor CPU could open, typed by its cause so the app does not guess from
  * the wording: a real allocation failure is out of memory; anything else means the file is damaged or of a
- * kind this engine cannot read.
+ * kind this engine cannot read. `code` says which, for the numbers (utils/modelLoadCause).
  */
-export function loadFailure(contextLength: number, detail: string): Error & { loadFailure: 'out-of-memory' | 'unloadable-file' } {
+export function loadFailure(contextLength: number, detail: string): Error & { loadFailure: 'out-of-memory' | 'unloadable-file'; code: string } {
+  const code = loadCauseCode(detail);
   // The first line tells the person the cause; the rest is the engine's detail, for the log and support.
   const technical = `Failed to load model at selected context ${contextLength}.\n\n${detail}`;
   if (ALLOCATION_FAILURE.test(detail)) {
     return Object.assign(new Error(`Not enough memory to load this model.\n\n${technical}`), {
       loadFailure: 'out-of-memory' as const,
+      code,
     });
   }
   return Object.assign(new Error(`This model file can't be loaded (damaged or unsupported).\n\n${technical}`), {
     loadFailure: 'unloadable-file' as const,
+    code,
   });
 }

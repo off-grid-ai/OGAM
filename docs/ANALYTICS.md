@@ -40,6 +40,9 @@ Off Grid AI Mobile (OGAM) and Off Grid AI Desktop (OGAD) send anonymous stats (c
 - `engine`: `llama.cpp`, `mlx`, `litert`, `executorch`, `coreml`, `onnx`, `whisper`, `sd.cpp`, `remote`.
 - `backend`: `cpu`, `gpu`, `npu`, `remote`.
 - `error_code`: a fixed code from our own error classes, never a raw message.
+  - A model that would not load says why (`src/utils/modelLoadCause.ts`): `model_file_damaged`, `model_unsupported`, `not_a_chat_model`, `out_of_memory`, `engine_start_failed`, or `model_load_unexplained`.
+  - A failed reply says `context_full`, `engine_run_failed`, `engine_busy` or `no_model_loaded` in place of a bare `error`.
+  - A first model Play stopped delivering says `pack_network`, `pack_storage`, `pack_refused`, `pack_canceled` or `pack_failed` (Android, from Play's own code).
 - Durations in milliseconds, rounded. Rates rounded to one decimal.
 
 ## Events
