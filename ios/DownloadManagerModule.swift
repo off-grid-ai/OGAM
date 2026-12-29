@@ -102,11 +102,13 @@ class DownloadManagerModule: RCTEventEmitter {
     let multiFileDestDir: String?
     let isMultiFile: Bool
     let fileTasks: [PersistedFileTask]
+    /// It ended only because the app was closed. Kept, so closing the app again before the restart does not lose it.
+    var closedWithApp: Bool?
 
     enum CodingKeys: String, CodingKey {
       case downloadId, fileName, modelId, totalBytes, bytesDownloaded, status,
            startedAt, modelKey, modelType, combinedTotalBytes, metadataJson,
-           taskIdentifier, localUri, multiFileDestDir, isMultiFile, fileTasks
+           taskIdentifier, localUri, multiFileDestDir, isMultiFile, fileTasks, closedWithApp
     }
 
     init(
@@ -157,6 +159,7 @@ class DownloadManagerModule: RCTEventEmitter {
       // Decode with defaults so old persisted state (pre-v3) deserialises without crashing
       modelKey = try container.decodeIfPresent(String.self, forKey: .modelKey)
       modelType = (try container.decodeIfPresent(String.self, forKey: .modelType)) ?? "text"
+      closedWithApp = try container.decodeIfPresent(Bool.self, forKey: .closedWithApp)
       combinedTotalBytes = (try container.decodeIfPresent(Int64.self, forKey: .combinedTotalBytes)) ?? 0
       metadataJson = try container.decodeIfPresent(String.self, forKey: .metadataJson)
       taskIdentifier = try container.decodeIfPresent(Int.self, forKey: .taskIdentifier)
@@ -571,7 +574,7 @@ class DownloadManagerModule: RCTEventEmitter {
     return String(data: data, encoding: .utf8)
   }
 
-  private func decodeTaskDescription(_ raw: String?) -> TaskDescription? {
+  fileprivate func decodeTaskDescription(_ raw: String?) -> TaskDescription? {
     guard let raw, let data = raw.data(using: .utf8) else { return nil }
     return try? JSONDecoder().decode(TaskDescription.self, from: data)
   }
@@ -588,7 +591,7 @@ class DownloadManagerModule: RCTEventEmitter {
         completed: fileTask.completed
       )
     }
-    return PersistedDownloadInfo(
+    var saved = PersistedDownloadInfo(
       downloadId: info.downloadId,
       fileName: info.fileName,
       modelId: info.modelId,
@@ -606,6 +609,8 @@ class DownloadManagerModule: RCTEventEmitter {
       isMultiFile: info.isMultiFile,
       fileTasks: persistedFileTasks
     )
+    saved.closedWithApp = closedWithApp.contains(info.downloadId)
+    return saved
   }
 
   private func fromPersisted(_ persisted: PersistedDownloadInfo) -> DownloadInfo {
@@ -675,6 +680,7 @@ class DownloadManagerModule: RCTEventEmitter {
         var maxId: Int64 = 0
         for item in payload {
           restored[item.downloadId] = fromPersisted(item)
+          if item.closedWithApp == true { closedWithApp.insert(item.downloadId) }
           if let numericId = Int64(item.downloadId), numericId > maxId { maxId = numericId }
         }
         downloads = restored
@@ -875,17 +881,16 @@ extension DownloadManagerModule {
     }
   }
 
-  /// The one stopped download this file can be: the same size to the byte, and it arrived after that
-  /// download began. Two that fit is not an answer.
+  /// The name a whole file waits under until it is saved. It carries its download's id, as two models can be the same size.
+  static func stagedName(for downloadId: String?) -> String { "\(stagedPrefix)\(downloadId ?? "none")_\(UUID().uuidString).tmp" }
+
+  /// The stopped download this file was named for, when the file is whole.
   private func downloadWaiting(for file: URL) -> String? {
-    guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
-          let size = (attributes[.size] as? NSNumber)?.int64Value, size > 0,
-          let arrived = attributes[.modificationDate] as? Date else { return nil }
-    let fits = downloads.values.filter {
-      !$0.isMultiFile && $0.status == "failed" && $0.totalBytes == size
-        && $0.startedAt <= arrived.timeIntervalSince1970 * 1000
-    }
-    return fits.count == 1 ? fits.first?.downloadId : nil
+    let id = file.lastPathComponent.dropFirst(DownloadManagerModule.stagedPrefix.count).prefix { $0 != "_" }
+    guard let info = downloads[String(id)], !info.isMultiFile, info.status == "failed",
+          let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value,
+          size > 0, size == info.totalBytes else { return nil }
+    return info.downloadId
   }
 }
 
@@ -1807,7 +1812,8 @@ class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate {
     // a temp copy would be reaped and the completed bytes lost. See completedStagingDirectory().
     let fileManager = FileManager.default
     let stagingDir = DownloadManagerModule.completedStagingDirectory()
-    let safeTmp = "\(stagingDir)/dl_task_\(downloadTask.taskIdentifier)_\(UUID().uuidString).tmp"
+    let downloadId = module?.decodeTaskDescription(downloadTask.taskDescription)?.downloadId
+    let safeTmp = "\(stagingDir)/\(DownloadManagerModule.stagedName(for: downloadId))"
     let safeURL = URL(fileURLWithPath: safeTmp)
 
     do {

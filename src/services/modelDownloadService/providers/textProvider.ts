@@ -65,8 +65,11 @@ function weightsUrl(entry: DownloadEntry): string {
 async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
-  const mmProjFile = entry.mmProjFileName && entry.mmProjFileSize && meta?.mmProjDownloadUrl
-    ? { name: entry.mmProjFileName, size: entry.mmProjFileSize, downloadUrl: meta.mmProjDownloadUrl }
+  // After a relaunch the row has these only in the details saved with the download.
+  const mmProjName = entry.mmProjFileName ?? meta?.mmProjFileName;
+  const mmProjSize = entry.mmProjFileSize ?? meta?.mmProjFileSize;
+  const mmProjFile = mmProjName && mmProjSize && meta?.mmProjDownloadUrl
+    ? { name: mmProjName, size: mmProjSize, downloadUrl: meta.mmProjDownloadUrl }
     : undefined;
   const file = {
     name: entry.fileName, quantization: entry.quantization,
@@ -79,7 +82,17 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
   // stuck behind the 3-download cap looked like retry did nothing). No-op if the store entry lost its
   // downloadId; the re-issue below still restores it.
   if (entry.downloadId) useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
-  const info = await modelManager.downloadModelBackground(entry.modelId, file);
+  let info;
+  try {
+    info = await modelManager.downloadModelBackground(entry.modelId, file);
+  } catch (error) {
+    // Refused before it began (no space): the row says so instead of waiting for a start that never comes.
+    const row = useDownloadStore.getState().downloads[entry.modelKey];
+    if (row?.downloadId === entry.downloadId && row.status === 'pending' && !(error as { cancelled?: boolean }).cancelled) {
+      useDownloadStore.getState().setStatus(entry.downloadId, 'failed', failureDetails(error as Error));
+    }
+    throw error;
+  }
   reattach(info.downloadId, chooseOnArrival);
 }
 

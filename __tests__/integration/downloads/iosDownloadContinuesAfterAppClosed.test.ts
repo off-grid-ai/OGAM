@@ -35,3 +35,22 @@ it('a download that failed for another reason waits for Retry', async () => {
   await launch();
   expect(starts()).toEqual([]);
 });
+
+it('a model that sees pictures gets its picture file too', async () => {
+  stopped({ reasonCode: 'app_closed', combinedTotalBytes: 3 * GB, metadataJson: JSON.stringify({
+    mmProjFileName: 'model-Q4_K_M-mmproj.gguf', mmProjFileSize: 1 * GB,
+    mmProjDownloadUrl: 'https://huggingface.co/author/model/resolve/main/mmproj-F16.gguf',
+  }) });
+  await launch();
+  expect(starts()).toEqual(expect.arrayContaining([
+    expect.stringContaining('mmproj-F16.gguf'), expect.stringContaining('model-Q4_K_M.gguf'),
+  ]));
+});
+
+it('says it failed when the phone refuses to start it again', async () => {
+  stopped({ reasonCode: 'app_closed' });
+  device.boundary.download!.module.startDownload.mockRejectedValue(new Error('No space left on device'));
+  await launch();
+  const { useDownloadStore } = require('../../../src/stores/downloadStore');
+  expect(Object.values(useDownloadStore.getState().downloads)).toEqual([expect.objectContaining({ status: 'failed' })]);
+});
