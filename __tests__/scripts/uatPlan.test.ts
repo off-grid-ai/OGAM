@@ -6,7 +6,8 @@
  * N is one past the last `v<version>-beta.<N>` tag, the store build number is a timestamp, and the
  * shared commit is ../shared's HEAD. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
  * writes the notes where UAT_NOTES_OUT says, and pushes, commits and tags nothing. A later stage
- * without the plan's values refuses to run. A push hook's GIT_DIR never reaches the sandbox's git, so the
+ * without the plan's values refuses to run. The notes leave out a commit that touches only tests, CI, docs or
+ * the release scripts: a tester cannot see it. A push hook's GIT_DIR never reaches the sandbox's git, so the
  * repo being pushed is never touched.
  *
  * The real script runs in a sandbox: throwaway git remotes stand in for GitHub (the network boundary).
@@ -107,6 +108,30 @@ it('--plan names the next beta, writes the notes and outputs, and changes nothin
   expect(git(mobile, 'rev-parse', 'HEAD')).toBe(before.head);
   expect(git(remote, 'tag', '-l')).toBe(before.tags);
   expect(git(mobile, 'status', '--porcelain')).toBe('');
+});
+
+it('the notes leave out commits a tester cannot see', () => {
+  const { base, mobile } = sandbox();
+  const commit = (subject: string, ...files: string[]) => {
+    for (const name of files) {
+      fs.mkdirSync(path.dirname(path.join(mobile, name)), { recursive: true });
+      fs.writeFileSync(path.join(mobile, name), subject);
+    }
+    git(mobile, 'add', '-A');
+    git(mobile, 'commit', '-q', '-m', subject);
+  };
+  commit('The fake engine answers again', '__tests__/unit/a.test.ts');
+  commit('An Android test waits', 'android/app/src/test/java/ATest.kt', 'ios/OffgridMobileTests/ATests.swift');
+  commit('CI counts the layout job', '.github/workflows/ci.yml', 'scripts/release.sh');
+  commit('README links the engine', 'README.md', 'docs/a.md');
+  commit('Pictures save to Photos', 'src/save.ts', '__tests__/unit/save.test.ts');
+  commit('Clips stop within a second', 'scripts/video/stop.patch');
+  git(mobile, 'push', '-q', 'origin', 'main');
+
+  const notes = path.join(base, 'notes.md');
+  expect(run(mobile, ['--plan', '--android'], { UAT_NOTES_OUT: notes }).status).toBe(0);
+  const lines = fs.readFileSync(notes, 'utf8').split('\n').filter(line => line.startsWith('- '));
+  expect(lines.map(line => line.replace(/ \([0-9a-f]+\)$/, ''))).toEqual(['- Clips stop within a second', '- Pictures save to Photos']);
 });
 
 it('a stage after the plan refuses to run without the plan’s values', () => {
