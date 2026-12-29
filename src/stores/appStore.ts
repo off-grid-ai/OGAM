@@ -345,6 +345,9 @@ export interface AppState extends ProAccessSlice, UiSlice {
   }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
+  /** An update moved this person's saved 50 picture steps to 28, and they have not been told yet (PictureStepsCard). */
+  pictureStepsNoteDue: boolean;
+  setPictureStepsNoteShown: () => void;
   /** The person opened this phone's settings from the "finish with the screen off" line, so it is not shown again. */
   screenOffHintDone: boolean;
   setScreenOffHintDone: () => void;
@@ -751,6 +754,8 @@ export const useAppStore = create<AppState>()(
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
+      pictureStepsNoteDue: false,
+      setPictureStepsNoteShown: () => set({ pictureStepsNoteDue: false }),
       screenOffHintDone: false,
       setScreenOffHintDone: () => set({ screenOffHintDone: true }),
       setToolCountHintDismissed: () => set({ toolCountHintDismissed: true }),
@@ -808,6 +813,7 @@ function persistedAppState(state: AppState) {
     textGenerationCount: state.textGenerationCount,
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
+    pictureStepsNoteDue: state.pictureStepsNoteDue,
     screenOffHintDone: state.screenOffHintDone,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
     measuredChips: state.measuredChips,

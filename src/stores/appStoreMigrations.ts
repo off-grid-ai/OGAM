@@ -115,6 +115,7 @@ export function migratePersistedState<TState>(
   const saved = persistedState?.settings;
   if (saved && !saved.imageStepsMoved && saved.imageSteps === OLD_DEFAULT_IMAGE_STEPS) {
     merged.settings.imageSteps = defaultSettings.imageSteps;
+    merged.pictureStepsNoteDue = true;
   }
   delete merged.downloadProgress;
   delete merged.activeBackgroundDownloads;

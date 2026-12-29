@@ -17,6 +17,7 @@ import {
   ThinkingIndicator,
   ModelFailureCard,
   ImageGenAdviceCard,
+  PictureStepsCard,
   MtpAdviceCard,
   RequiredThinkingAdviceCard,
   VisionRepairAdviceCard,
@@ -528,6 +529,10 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
       {/* GPU-path (no-NPU) image tips — shown in chat (not buried in settings) so a user
           hitting slow/garbled generations sees the fix. Self-hides at good settings. */}
       <ImageGenAdviceCard />
+      <PictureStepsCard
+        makingPictures={composerMode === 'force' || chat.isGeneratingImage}
+        onChange={() => tabNav.navigate('ModelSettings', { tab: 'image' })}
+      />
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard
