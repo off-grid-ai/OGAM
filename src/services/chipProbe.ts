@@ -6,15 +6,10 @@ import { AGREEMENT_READS, AGREEMENT_TOP_WORDS, type TokenScore } from '@offgrid/
  * in and nothing in the app can catch that; there it ends the try, and the app stays open.
  */
 export interface ChipTry {
-  modelPath: string;
-  devices: readonly string[];
+  /** What a chat loads the model with on this chip (engineLoadParams), handed over whole. */
+  params: Record<string, unknown>;
   /** The same texts the CPU read (readFixedText). */
   prompts: readonly string[];
-  contextSize: number;
-  batch: number;
-  microBatch: number;
-  threads: number;
-  useMmap: boolean;
 }
 
 export type ChipTryResult =
@@ -41,8 +36,9 @@ export async function tryChipApart(ask: ChipTry, limitMs: number, signal?: Abort
   const timer = setTimeout(stop, limitMs);
   signal?.addEventListener('abort', stop);
   try {
-    const { modelPath, ...rest } = ask;
-    const said = JSON.parse(await probe.run({ ...rest, model: modelPath, freshReads: AGREEMENT_READS.length, top: AGREEMENT_TOP_WORDS }));
+    const said = JSON.parse(await probe.run({
+      params: JSON.stringify(ask.params), prompts: ask.prompts, freshReads: AGREEMENT_READS.length, top: AGREEMENT_TOP_WORDS,
+    }));
     if (said.crashed) return { crashed: true };
     if (!Array.isArray(said.steps)) return { error: String(said.error ?? 'no answer') };
     return { ...said, steps: said.steps.map((step: [number, number][]) => step.map(([id, prob]) => ({ id, prob }))) };

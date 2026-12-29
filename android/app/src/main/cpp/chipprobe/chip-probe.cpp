@@ -22,6 +22,7 @@
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "llama.h"
+#include "nlohmann/json.hpp"
 #include "rn-gpu-policy.h"
 
 namespace {
@@ -100,20 +101,30 @@ ggml_threadpool * best_cores(int n_threads) {
     return ENGINE(ggml_threadpool_new)(&pool);
 }
 
+/** A cache type by its name ("f16", "q8_0"), as llama.rn takes it. */
+ggml_type type_named(const std::string & name) {
+    for (int i = 0; i < GGML_TYPE_COUNT; i++) {
+        const char * known = ENGINE(ggml_type_name)(static_cast<ggml_type>(i));
+        if (known != nullptr && name == known) return static_cast<ggml_type>(i);
+    }
+    throw std::runtime_error("the engine has no cache type " + name);
+}
+
+/** What to read. How to load the model is not decided here: that is `load`, the same object a chat hands llama.rn. */
 struct Settings {
-    std::vector<std::string> devices;
     std::vector<std::string> prompts;
-    int fresh_reads, top, n_ctx, n_batch, n_ubatch, n_threads;
-    bool use_mmap;
+    int fresh_reads, top;
 };
 
-std::string run(const std::string & core, const std::string & model_path, const Settings & s) {
+std::string run(const std::string & core, const nlohmann::json & load, const Settings & s) {
+    const auto wanted = load.at("devices").get<std::vector<std::string>>();
+    const int n_ctx = load.at("n_ctx"), n_batch = load.at("n_batch"), n_threads = load.at("n_threads");
     g_core = dlopen(core.c_str(), RTLD_NOW | RTLD_GLOBAL);
     if (g_core == nullptr) throw std::runtime_error(dlerror());
     ENGINE(llama_backend_init)();
 
     std::vector<ggml_backend_dev_t> devices;
-    for (const auto & name : s.devices) {
+    for (const auto & name : wanted) {
         ggml_backend_dev_t device = ENGINE(ggml_backend_dev_by_name)(name.c_str());
         if (device == nullptr) throw std::runtime_error("the engine lists no " + name);
         // As llama.rn does: listed as a device, the CPU would get part of the model's layers, in its slowest form.
@@ -125,9 +136,10 @@ std::string run(const std::string & core, const std::string & model_path, const 
 
     llama_model_params mp = ENGINE(llama_model_default_params)();
     mp.devices = devices.data();
-    mp.n_gpu_layers = 99;
-    mp.load_mode = s.use_mmap ? LLAMA_LOAD_MODE_MMAP : LLAMA_LOAD_MODE_NONE;
-    llama_model * model = ENGINE(llama_model_load_from_file)(model_path.c_str(), mp);
+    mp.n_gpu_layers = load.at("n_gpu_layers");
+    mp.use_extra_bufts = !load.value("no_extra_bufts", false);
+    mp.load_mode = load.at("use_mmap").get<bool>() ? LLAMA_LOAD_MODE_MMAP : LLAMA_LOAD_MODE_NONE;
+    llama_model * model = ENGINE(llama_model_load_from_file)(load.at("model").get<std::string>().c_str(), mp);
     if (model == nullptr) throw std::runtime_error("the model did not load on this chip");
 
     // The engine moves these models off the chip itself (rn-gpu-policy.h), so they would never run there.
@@ -135,8 +147,8 @@ std::string run(const std::string & core, const std::string & model_path, const 
         char arch[64] = "";
         ENGINE(llama_model_meta_val_str)(model, "general.architecture", arch, sizeof(arch));
         std::string refusal;
-        if (s.devices[0].rfind("GPUOpenCL", 0) == 0) refusal = rnllama::opencl_hybrid_refusal(chip.c_str(), arch);
-        if (s.devices[0].rfind("HTP", 0) == 0) {
+        if (wanted[0].rfind("GPUOpenCL", 0) == 0) refusal = rnllama::opencl_hybrid_refusal(chip.c_str(), arch);
+        if (wanted[0].rfind("HTP", 0) == 0) {
             auto mode = reinterpret_cast<const char * (*)()>(dlsym(g_core, "ggml_backend_hexagon_hmx_mode"));
             auto fixed = reinterpret_cast<bool (*)()>(dlsym(g_core, "ggml_backend_hexagon_hvx_q8_scale_f32"));
             refusal = rnllama::npu_hybrid_refusal(arch, rnllama::npu_hmx_off(mode ? mode() : nullptr), fixed && fixed());
@@ -145,14 +157,15 @@ std::string run(const std::string & core, const std::string & model_path, const 
     }
 
     llama_context_params cp = ENGINE(llama_context_default_params)();
-    cp.n_ctx = s.n_ctx;
-    cp.n_batch = s.n_batch;
-    cp.n_ubatch = s.n_ubatch;
-    cp.n_threads = s.n_threads;
-    cp.n_threads_batch = s.n_threads;
-    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
-    cp.type_k = GGML_TYPE_F16;
-    cp.type_v = GGML_TYPE_F16;
+    cp.n_ctx = n_ctx;
+    cp.n_batch = n_batch;
+    cp.n_ubatch = load.at("n_ubatch");
+    cp.n_threads = n_threads;
+    cp.n_threads_batch = n_threads;
+    const std::string flash = load.at("flash_attn_type");
+    cp.flash_attn_type = flash == "off" ? LLAMA_FLASH_ATTN_TYPE_DISABLED : flash == "on" ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_AUTO;
+    cp.type_k = type_named(load.value("cache_type_k", "f16"));
+    cp.type_v = type_named(load.value("cache_type_v", "f16"));
     llama_context * ctx = ENGINE(llama_init_from_model)(model, cp);
     if (ctx == nullptr) throw std::runtime_error("the chip has no room for the chat memory");
 
@@ -164,7 +177,7 @@ std::string run(const std::string & core, const std::string & model_path, const 
     auto scores = ENGINE(llama_get_logits_ith);
     llama_memory_t memory = ENGINE(llama_get_memory)(ctx);
 
-    ggml_threadpool * pool = best_cores(s.n_threads);
+    ggml_threadpool * pool = best_cores(n_threads);
     if (pool != nullptr) ENGINE(llama_attach_threadpool)(ctx, pool, nullptr);
 
     // One run before the clock starts, as every model load does: the first one sets the chip up.
@@ -180,7 +193,7 @@ std::string run(const std::string & core, const std::string & model_path, const 
         const std::string & prompt = s.prompts[i];
         std::vector<llama_token> tokens(prompt.size() + 8);
         const int n = tokenize(vocab, prompt.c_str(), static_cast<int>(prompt.size()), tokens.data(), static_cast<int>(tokens.size()), true, true);
-        if (n <= 0 || n >= s.n_ctx) throw std::runtime_error("the text does not fit");
+        if (n <= 0 || n >= n_ctx) throw std::runtime_error("the text does not fit");
         tokens.resize(n);
         // What is already held stays, as when a chat goes on; a fresh read starts from nothing.
         size_t keep = 0;
@@ -190,8 +203,8 @@ std::string run(const std::string & core, const std::string & model_path, const 
             keep = 0;
         }
         const auto start = Clock::now();
-        for (size_t at = keep; at < tokens.size(); at += s.n_batch) {
-            const int count = static_cast<int>(std::min(tokens.size() - at, static_cast<size_t>(s.n_batch)));
+        for (size_t at = keep; at < tokens.size(); at += n_batch) {
+            const int count = static_cast<int>(std::min(tokens.size() - at, static_cast<size_t>(n_batch)));
             if (decode(ctx, one(tokens.data() + at, count)) != 0) throw std::runtime_error("the chip stopped while reading");
         }
         const float * logits = scores(ctx, -1);
@@ -221,11 +234,10 @@ std::string run(const std::string & core, const std::string & model_path, const 
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_ai_offgridmobile_chipprobe_ChipProbeNative_run(
-    JNIEnv * env, jobject, jstring core, jstring model, jobjectArray devices, jobjectArray prompts,
-    jint fresh_reads, jint top, jint n_ctx, jint n_batch, jint n_ubatch, jint n_threads, jboolean use_mmap) {
+    JNIEnv * env, jobject, jstring core, jstring params, jobjectArray prompts, jint fresh_reads, jint top) {
     try {
-        const Settings settings{texts_of(env, devices), texts_of(env, prompts), fresh_reads, top, n_ctx, n_batch, n_ubatch, n_threads, use_mmap == JNI_TRUE};
-        return env->NewStringUTF(run(text_of(env, core), text_of(env, model), settings).c_str());
+        const Settings settings{texts_of(env, prompts), fresh_reads, top};
+        return env->NewStringUTF(run(text_of(env, core), nlohmann::json::parse(text_of(env, params)), settings).c_str());
     } catch (const std::exception & error) {
         return env->NewStringUTF(("{\"error\":" + quoted(error.what()) + "}").c_str());
     }

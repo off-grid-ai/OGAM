@@ -114,6 +114,6 @@ target_link_options(offgrid_tensor PRIVATE "-Wl,-z,max-page-size=16384")
 # picked for this phone at run time, so it links none and needs only the headers.
 set(LLAMA_RN "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../node_modules/llama.rn")
 add_library(offgrid_chipprobe SHARED chipprobe/chip-probe.cpp)
-target_include_directories(offgrid_chipprobe PRIVATE "${LLAMA_RN}/vendor/llama.cpp/include" "${LLAMA_RN}/vendor/llama.cpp/ggml/include" "${LLAMA_RN}/cpp")
+target_include_directories(offgrid_chipprobe PRIVATE "${LLAMA_RN}/vendor/llama.cpp/vendor" "${LLAMA_RN}/vendor/llama.cpp/include" "${LLAMA_RN}/vendor/llama.cpp/ggml/include" "${LLAMA_RN}/cpp")
 target_link_libraries(offgrid_chipprobe PRIVATE dl)
 target_link_options(offgrid_chipprobe PRIVATE "-Wl,-z,max-page-size=16384")

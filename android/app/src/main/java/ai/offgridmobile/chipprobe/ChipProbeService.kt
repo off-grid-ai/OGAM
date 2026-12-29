@@ -52,16 +52,10 @@ class ChipProbeService : Service() {
         ask.getString("adspPath")?.let { Os.setenv("ADSP_LIBRARY_PATH", it, true) }
         return ChipProbeNative.run(
             core = ask.getString("core").orEmpty(),
-            model = ask.getString("model").orEmpty(),
-            devices = ask.getStringArray("devices").orEmpty(),
+            params = ask.getString("params").orEmpty(),
             prompts = ask.getStringArray("prompts").orEmpty(),
             freshReads = ask.getInt("freshReads"),
             top = ask.getInt("top"),
-            contextSize = ask.getInt("contextSize"),
-            batch = ask.getInt("batch"),
-            microBatch = ask.getInt("microBatch"),
-            threads = ask.getInt("threads"),
-            useMmap = ask.getBoolean("useMmap"),
         )
     }
 

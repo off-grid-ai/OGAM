@@ -40,11 +40,10 @@ class ChipProbeModule(private val context: ReactApplicationContext) : ReactConte
         val ask = Bundle().apply {
             putString("core", coreFile(core))
             putString("adspPath", android.system.Os.getenv("ADSP_LIBRARY_PATH"))
-            putString("model", options.getString("model"))
-            putStringArray("devices", strings(options.getArray("devices")))
+            putString("params", options.getString("params"))
             putStringArray("prompts", strings(options.getArray("prompts")))
-            for (name in listOf("freshReads", "top", "contextSize", "batch", "microBatch", "threads")) putInt(name, options.getInt(name))
-            putBoolean("useMmap", options.getBoolean("useMmap"))
+            putInt("freshReads", options.getInt("freshReads"))
+            putInt("top", options.getInt("top"))
         }
         main.post {
             current?.end("""{"error":"another try started"}""")

@@ -167,13 +167,17 @@ it('the model row says it is being tested, then which chip is fastest, on a line
  * process. A right chip gives the scores the fake engine gives the CPU, a little rounded.
  */
 type Fate = 'right' | 'wrong' | 'crashes' | 'hangs';
-const deviceOf = (options: { devices: string[] }) => (options.devices[0].startsWith('HTP') ? 'htp' : 'opencl');
+type Load = Record<string, unknown> & { devices: string[] };
+const deviceOf = (load: Load) => (load.devices[0].startsWith('HTP') ? 'htp' : 'opencl');
 function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
   const tried: string[] = [];
+  const loads: Load[] = [];
   let letGo: ((answer: string) => void) | undefined;
   require('react-native').NativeModules.ChipProbeModule = {
-    run: (options: { devices: string[]; prompts: string[] }) => {
-      const id = deviceOf(options);
+    run: (options: { params: string; prompts: string[] }) => {
+      const load: Load = JSON.parse(options.params);
+      loads.push(load);
+      const id = deviceOf(load);
       tried.push(id);
       const fate = fates[id];
       if (fate === 'crashes') return Promise.resolve('{"crashed":true}');
@@ -186,14 +190,14 @@ function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
     },
     stop: () => letGo?.('{"error":"stopped"}'),
   };
-  return tried;
+  return { tried, loads };
 }
 
 describe('chips are tried in a process of their own', () => {
   it('a chip that crashes there leaves the app running; the next one is tried, and chat stays off the first', async () => {
     const h = await phone();
     h.boundary.llama!.scriptBench({ cpu: 9 });
-    const tried = processOfItsOwn({ htp: 'crashes', opencl: 'right' });
+    const { tried } = processOfItsOwn({ htp: 'crashes', opencl: 'right' });
     start();
     await finished(h);
     expect(tried).toEqual(['htp', 'opencl']);
@@ -203,6 +207,26 @@ describe('chips are tried in a process of their own', () => {
     const { filePath } = h.useAppStore.getState().downloadedModels[0];
     expect(await crashedOnAccelerator('htp', filePath)).toBe(true);
     expect(await crashedOnAccelerator('opencl', filePath)).toBe(false);
+  });
+
+  // Measured one way and served another, the Nord 5's NPU read 95 words a second in the test and 350 in a chat (29 Dec 2026).
+  it.each([['htp', { htp: 'right' }], ['opencl', { htp: 'crashes', opencl: 'right' }]] as const)('%s is tried with exactly what a chat then loads the model with', async (id, fates) => {
+    const h = await phone();
+    h.boundary.llama!.scriptBench({ cpu: 9 });
+    const { loads } = processOfItsOwn(fates);
+    h.render();
+    start();
+    await finished(h);
+    expect(chip(h)).toBe(id);
+    h.boundary.llama!.scriptCompletion({ text: 'Blue whales.' });
+    await h.tapSend('Name a big animal');
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(/Blue whales/)).not.toBeNull(), { timeout: 8000 });
+    const chat = h.boundary.llama!.calls.initLlama.at(-1)!;
+    // The test's chat is shorter, and a GPU's part size follows the length.
+    const { n_ctx: _length, n_ubatch: _part, ...asInChat } = loads.at(-1)!;
+    expect(chat).toEqual(expect.objectContaining(asInChat));
+    // Only the room for remembered chats is a chat's own: the engine itself never sees it.
+    expect(Object.keys(chat).filter(key => !(key in loads.at(-1)!))).toEqual(['state_cache_budget_mb']);
   });
 
   it('a chip that computes something else is refused and saved as wrong', async () => {
@@ -218,7 +242,7 @@ describe('chips are tried in a process of their own', () => {
   it('a message ends a chip that hangs', async () => {
     const h = await phone();
     h.boundary.llama!.scriptBench({ cpu: 9 });
-    const tried = processOfItsOwn({ htp: 'hangs' });
+    const { tried } = processOfItsOwn({ htp: 'hangs' });
     h.render();
     start();
     await h.rtl.waitFor(() => expect(tried).toEqual(['htp']), { timeout: 8000 });
@@ -234,7 +258,7 @@ describe('chips are tried in a process of their own', () => {
   it.each([['crashes', 'cpu'], ['right', 'opencl']] as const)('a GPU whose driver is known to crash is tried there: it %s, chat runs on the %s', async (fate, ends) => {
     const h = await phone(adreno642);
     h.boundary.llama!.scriptBench({ cpu: 9 });
-    const tried = processOfItsOwn({ opencl: fate });
+    const { tried } = processOfItsOwn({ opencl: fate });
     start();
     await finished(h);
     expect(tried).toEqual(['opencl']);

@@ -239,6 +239,16 @@ async function tryGpuInit(promise: Promise<LlamaContext>, nGpuLayers: number, is
 }
 
 /** Try the selected accelerator, a supported GPU fallback, then CPU. */
+const isOnHtp = (params: object): boolean =>
+  HTP_ENABLED && !!(params as { devices?: string[] }).devices?.some(device => device.startsWith('HTP'));
+
+/** The settings the engine loads a model with. A chat, the speed test and its separate process (chipProbe) all load
+ *  with these, so what was measured is what a chat gets. */
+export async function engineLoadParams(params: object, contextLength: number, nGpuLayers: number): Promise<Record<string, unknown>> {
+  const devices = isOnHtp(params) && nGpuLayers > 0 ? {} : await hardwareService.loadDevices(nGpuLayers);
+  return { ...params, ...devices, n_ctx: contextLength, n_gpu_layers: nGpuLayers };
+}
+
 export async function initContextWithFallback(
   params: object,
   contextLength: number,
@@ -246,7 +256,7 @@ export async function initContextWithFallback(
   fallbackGpuLayers: number = 0,
 ): Promise<ContextInitResult> {
   const modelPath = (params as any).model || 'unknown';
-  const isHtp = HTP_ENABLED && Array.isArray((params as any).devices) && (params as any).devices.some((d: string) => d.startsWith('HTP'));
+  const isHtp = isOnHtp(params);
   // Capture llama.cpp's own log so a load failure surfaces its REAL reason
   // (missing tensor / unknown architecture / wrong size) instead of rnllama's
   // opaque "Failed to load model". Reset the buffer for this attempt.
@@ -257,7 +267,7 @@ export async function initContextWithFallback(
   let gpuAttemptFailed = false;
   try {
     logger.log(`[LLM] Attempt 1/2: ${isHtp ? 'HTP' : 'GPU'} init (ctx=${contextLength}, gpu_layers=${nGpuLayers})`);
-    const gpuInitPromise = initLlama({ ...params, ...(isHtp && nGpuLayers > 0 ? {} : await hardwareService.loadDevices(nGpuLayers)), n_ctx: contextLength, n_gpu_layers: nGpuLayers } as any);
+    const gpuInitPromise = initLlama(await engineLoadParams(params, contextLength, nGpuLayers) as any);
     const context = await tryGpuInit(gpuInitPromise, nGpuLayers, isHtp);
     if (nGpuLayers > 0 && chipMissing(context, isHtp)) {
       // The chip asked for was not there, so llama.rn resolved the list to its CPU entry. The context
@@ -282,7 +292,7 @@ export async function initContextWithFallback(
       delete gpuParams.cache_type_v;
       try {
         logger.warn('[LLM] NPU initialization failed; trying the supported GPU backend');
-        const context = await tryGpuInit(initLlama({ ...gpuParams, ...await hardwareService.loadDevices(fallbackGpuLayers), n_ctx: contextLength, n_gpu_layers: fallbackGpuLayers } as any), fallbackGpuLayers);
+        const context = await tryGpuInit(initLlama(await engineLoadParams(gpuParams, contextLength, fallbackGpuLayers) as any), fallbackGpuLayers);
         return { context, gpuAttemptFailed: false, actualLength: contextLength, attemptedGpuLayers: fallbackGpuLayers };
       } catch (fallbackError) {
         logger.warn('[LLM] GPU fallback failed:', fallbackError);

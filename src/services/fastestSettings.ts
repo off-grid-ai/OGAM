@@ -24,7 +24,7 @@ import { appBuildLabel } from '../utils/appVersion';
 import { chipsMeasuredFor } from '../utils/measuredChips';
 import type { DownloadedModel, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
-import { buildModelParams, HTP_DEVICES } from './llmHelpers';
+import { buildModelParams, engineLoadParams, HTP_DEVICES } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
 import { readFixedText } from './chipCheck';
 import { canTryChipsApart, tryChipApart } from './chipProbe';
@@ -85,20 +85,19 @@ function withDeadline<T>(promise: Promise<T>, ms: number, signal?: AbortSignal):
 type ChipResult = BackendBenchResult & { steps?: TokenScore[][]; prompts?: string[] };
 
 /** Load the model on one backend, measure its speed, take its scores for the fixed text, release it. No speed on any failure. */
-async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<ChipResult> {
-  const failed: BackendBenchResult = { backend, tokensPerSecond: null };
+/** What a chat would load this model with on this chip, in the test's shorter context. */
+async function chipLoadParams(modelPath: string, backend: MobileBackend, fileType: number | null): Promise<Record<string, unknown>> {
   const { baseParams } = buildModelParams(
     modelPath,
     { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: BENCH_CONTEXT },
     { fileType },
   );
-  const params = {
-    ...baseParams,
-    n_ctx: BENCH_CONTEXT,
-    n_gpu_layers: backend === 'cpu' ? 0 : 99,
-    ...await hardwareService.loadDevices(backend === 'cpu' ? 0 : 99),
-    ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
-  };
+  return engineLoadParams({ ...baseParams, ...(backend === 'htp' ? { devices: [...HTP_DEVICES] } : {}) }, BENCH_CONTEXT, backend === 'cpu' ? 0 : 99);
+}
+
+async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<ChipResult> {
+  const failed: BackendBenchResult = { backend, tokensPerSecond: null };
+  const params = await chipLoadParams(modelPath, backend, fileType);
   const deadline = Date.now() + remainingMs;
   const contextPromise = initLlama(params as Parameters<typeof initLlama>[0]);
   let context: LlamaContext | null = null;
@@ -145,17 +144,7 @@ async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promi
 
 /** The same try in a process of its own, reading what the CPU read: whatever the chip's driver does, the app stays open. */
 async function benchApart(modelPath: string, backend: MobileBackend, fileType: number | null, prompts: string[], signal?: AbortSignal): Promise<ChipResult> {
-  const { baseParams } = buildModelParams(
-    modelPath,
-    { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: BENCH_CONTEXT },
-    { fileType },
-  );
-  const { n_batch, n_ubatch, n_threads, use_mmap } = baseParams as { n_batch: number; n_ubatch: number; n_threads: number; use_mmap: boolean };
-  const gpu = (await hardwareService.loadDevices(99)).devices ?? [];
-  const result = await tryChipApart({
-    modelPath, prompts, devices: backend === 'htp' ? HTP_DEVICES : gpu, contextSize: BENCH_CONTEXT,
-    batch: n_batch, microBatch: n_ubatch, threads: n_threads, useMmap: use_mmap,
-  }, CHIP_BUDGET_MS, signal);
+  const result = await tryChipApart({ params: await chipLoadParams(modelPath, backend, fileType), prompts }, CHIP_BUDGET_MS, signal);
   if ('steps' in result) return { backend, tokensPerSecond: result.tokensPerSecond, readTokensPerSecond: result.readTokensPerSecond, steps: result.steps };
   if ('crashed' in result) {
     logger.warn(`[SPEED] ${backend} crashed while it was tried; the app stayed open`);

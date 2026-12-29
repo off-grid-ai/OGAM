@@ -4,9 +4,7 @@ package ai.offgridmobile.chipprobe
 internal object ChipProbeNative {
     init { System.loadLibrary("offgrid_chipprobe") }
 
-    @Suppress("LongParameterList")
     external fun run(
-        core: String, model: String, devices: Array<out String>, prompts: Array<out String>,
-        freshReads: Int, top: Int, contextSize: Int, batch: Int, microBatch: Int, threads: Int, useMmap: Boolean,
+        core: String, params: String, prompts: Array<out String>, freshReads: Int, top: Int,
     ): String
 }
