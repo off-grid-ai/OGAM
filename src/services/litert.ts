@@ -642,6 +642,8 @@ class LiteRTService {
       return await this.generateRaw(userText, undefined, {});
     } finally {
       this.invalidateConversation();
+      // Choosing tools is not the reply: its figures and cut-off mark must not show on the reply that follows.
+      this.clearLastBenchmarkStats();
     }
   }
 

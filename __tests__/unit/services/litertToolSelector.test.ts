@@ -39,6 +39,12 @@ describe('selectRelevantTools', () => {
     expect(await select('weather then add', tools)).toEqual(['web_search', 'calculator']);
   });
 
+  it('leaves no figures behind, so a routing pass that was cut off does not mark the reply', async () => {
+    routerSays('none');
+    await select('hello', tools);
+    expect(require('../../../src/services/litert').liteRTService.getLastBenchmarkStats()).toBeUndefined();
+  });
+
   it('returns [] (no tool needed) when the model says "none"', async () => {
     routerSays('none');
     expect(await select('hello', tools)).toEqual([]);
