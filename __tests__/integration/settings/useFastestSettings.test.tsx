@@ -93,7 +93,7 @@ describe('Use fastest settings', () => {
     // The batch it set is a text control, on the Text tab › Advanced.
     h.rtl.fireEvent.press(screen.getByTestId('model-settings-tab-text'));
     h.rtl.fireEvent.press(screen.getByTestId('text-advanced-toggle'));
-    expect(String(screen.getByTestId('batch-size-stepper-value').props.children)).toBe('Auto (512)');
+    expect(String(screen.getByTestId('batch-size-stepper-value').props.children)).toBe('Auto (128)');
     // Each was really measured, on its own load; the first one that was right and faster ended the run.
     expect(h.boundary.llama!.calls.bench.map(b => b.backend)).toEqual(['cpu', 'htp']);
     // The measured answer is remembered on this device.

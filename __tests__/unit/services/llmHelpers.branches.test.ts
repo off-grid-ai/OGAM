@@ -10,7 +10,7 @@ import { INFERENCE_BACKENDS } from '../../../src/types';
 
 describe('buildModelParams — batch and MTP draft length', () => {
   it('sends OGAI-E only what the person chose, so its own chip table decides the rest', () => {
-    const left = buildModelParams({ nThreads: 0, nBatch: 0, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.HTP }).load;
+    const left = buildModelParams({ nThreads: 0, nBatch: 0, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.OPENCL }).load;
     expect(left).not.toHaveProperty('threads');
     expect(left).not.toHaveProperty('map_weights');
     expect(left).not.toHaveProperty('prompt_cache_mib');
@@ -20,10 +20,15 @@ describe('buildModelParams — batch and MTP draft length', () => {
     expect(buildModelParams({ nBatch: 256, flashAttn: false }).load).toMatchObject({ batch: 256, flash_attention: false });
   });
 
+  it('loads the NPU as every release has: batch 128 unless chosen, and never flash attention', () => {
+    const npu = (nBatch: number) => buildModelParams({ nBatch, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.HTP });
+    expect(npu(0)).toMatchObject({ nBatch: 128, load: { batch: 128, flash_attention: false } });
+    expect(npu(256)).toMatchObject({ nBatch: 256, load: { batch: 256, flash_attention: false } });
+  });
+
   it('auto batch is the one OGAI-E gives the chip; a chosen batch wins', () => {
-    expect(buildModelParams({ nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.HTP }).nBatch).toBe(512);
     expect(buildModelParams({ nBatch: 0, inferenceBackend: INFERENCE_BACKENDS.CPU }).nBatch).toBe(512);
-    expect(buildModelParams({ nBatch: 256, inferenceBackend: INFERENCE_BACKENDS.HTP }).nBatch).toBe(256);
+    expect(buildModelParams({ nBatch: 256, inferenceBackend: INFERENCE_BACKENDS.CPU }).nBatch).toBe(256);
   });
 
   it('MTP passes the draft length (default 3) and a downloaded head as the draft model', () => {

@@ -23,9 +23,12 @@ function chipOf(backend: string | undefined): LlamaChip {
   if (backend === INFERENCE_BACKENDS.CPU) return 'cpu';
   return Platform.OS === 'ios' ? 'metal' : 'cpu';
 }
-/** nBatch 0 is "auto": what OGAI-E gives the chip. */
+/** How this app has always loaded chat on a Snapdragon NPU. OGAI-E's own values are for the newest chips. */
+const NPU_BATCH = 128;
+/** nBatch 0 is "auto": what OGAI-E gives the chip, except on the NPU. */
 export function batchForBackend(nBatch: number | undefined, backend: string | undefined): number {
-  return nBatch || LLAMA_DEVICE_ROWS[chipOf(backend)].batch;
+  const chip = chipOf(backend);
+  return nBatch || (chip === 'hexagon' ? NPU_BATCH : LLAMA_DEVICE_ROWS[chip].batch);
 }
 export interface ModelLoadParams {
   /** The same settings as OGAI-E takes them. */
@@ -77,15 +80,17 @@ export function buildModelParams(
   const nGpuLayers = gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
   const chosenCache = settings.cacheType || (settings.flashAttn === false ? 'f16' : undefined);
   const cacheType = effectiveCacheType(backend, chosenCache);
+  const onNpu = chipOf(backend) === 'hexagon';
   const draftTokens = settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS;
   return {
     load: {
       context: ctxLen,
-      // Only what the person chose: OGAI-E works out the rest for this phone, and keeps a chip off what it can't take.
+      // What the person chose, and the NPU's own values. OGAI-E works out the rest for this phone, and keeps a chip off
+      // what it can't take.
       ...(settings.nThreads ? { threads: settings.nThreads } : {}),
-      ...(settings.nBatch ? { batch: settings.nBatch } : {}),
+      ...(settings.nBatch || onNpu ? { batch: nBatch } : {}),
       ...(chosenCache ? { kv_cache: chosenCache as LoadSettings['kv_cache'] } : {}),
-      ...(settings.flashAttn === false ? { flash_attention: false } : {}),
+      ...(settings.flashAttn === false || onNpu ? { flash_attention: false } : {}),
       ...(load.memoryLimitMb ? { memory_limit_mib: load.memoryLimitMb } : {}),
       ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
       ...(load.speculative
