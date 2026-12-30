@@ -9,10 +9,6 @@ const APP = path.resolve(__dirname, '../../..');
 
 // What still has to move. A file leaves this list when its engine runs through the SDK's run(); nothing may join it.
 const STILL_RUNS_AN_ENGINE = [
-  // Chat
-  'src/services/builtInEngine.ts',
-  'src/services/enginePacks/index.ts',
-  'src/services/enginePacks/running.ts',
   // Search on the NPU
   'src/services/onnxSearch.ts',
   // Speech to text
@@ -39,7 +35,7 @@ const STILL_RUNS_AN_ENGINE = [
 const ENGINE_PACKAGE =
   /(?:from|require\(|import\()\s*['"](?:@ogai\/llama\.rn|llama\.rn|whisper\.rn|react-native-executorch[\w-]*|onnxruntime[\w-]*|react-native-tts|@react-native-voice\/voice|@ogai\/react-native\/|@ogai\/router)[^'"]*['"]/;
 const ENGINE_MODULE =
-  /\b(?:LiteRTModule|OgaiLiteRt|MLXModule|OnnxModule|OgaiProbe|EngineHost|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|WhisperCoreML\w*)\b|NativeModules\??\.EnginePack\b/;
+  /\b(?:LiteRTModule|OgaiLiteRt|MLXModule|OnnxModule|OgaiProbe|OgaiEnginePack|EngineHost|EnginePack|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|WhisperCoreML\w*)\b/;
 
 function sources(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
