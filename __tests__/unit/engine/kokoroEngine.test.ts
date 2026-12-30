@@ -1,314 +1,231 @@
-/** Kokoro public engine contract. Only the device resource cache and native bridge are faked. */
-import { KokoroEngine, type KokoroBridgeHandle } from '../../../pro/audio/engine/tts/engines/kokoro/KokoroEngine';
-
+/**
+ * The Kokoro voice, from the voice screens' side: what counts as downloaded, what a failed or doubled download leaves
+ * behind, changing the voice, and speech whose model has left memory.
+ *
+ * Real: the engine and OGAI-E's SDK. Faked, because they are the phone (harness/speechDevice): ExecuTorch's file cache,
+ * its speech runtime and the audio output.
+ */
+import { installNativeBoundary } from '../../harness/nativeBoundary';
 import { installKokoroResourceBoundary } from '../../harness/kokoroResourceBoundary';
+import { installAudioOutput, installSpeechRuntime, type AudioOutput, type SpeechRuntime } from '../../harness/speechDevice';
+
+type Engine = InstanceType<typeof import('../../../pro/audio/engine/tts/engines/kokoro/KokoroEngine').KokoroEngine>;
 
 let cache: ReturnType<typeof installKokoroResourceBoundary>;
-const KOKORO_FILES = ['duration_predictor.pte', 'synthesizer.pte', 'af_heart.bin', 'tagger.pt', 'lexicon.json', 'phonemizer.pte'];
-const allOnDisk = () => KOKORO_FILES.map(f => `/docs/react-native-executorch/${f}`);
-const spoken: Array<{ text: string; speed: number }> = [];
-const noopHandle: KokoroBridgeHandle = {
-  speak: async (text, speed) => { spoken.push({ text, speed }); },
-  stop: () => {}, pause: () => {}, resume: () => {}, setSpeed: () => {}, setKeepAlive: () => {},
+let runtime: SpeechRuntime;
+let output: AudioOutput;
+let engine: Engine;
+
+const newEngine = (): Engine =>
+  new (require('../../../pro/audio/engine/tts/engines/kokoro/KokoroEngine').KokoroEngine)();
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise<void>(resolve => setImmediate(resolve));
+};
+const status = async () => (await engine.checkAssetStatus())[0];
+/** The error events the voice screens would show. */
+const errors = () => {
+  const seen: string[] = [];
+  engine.on('error', ({ code, message }) => seen.push(`${code}: ${message}`));
+  return seen;
 };
 
-describe('KokoroEngine install status', () => {
-  beforeEach(() => {
-    cache = installKokoroResourceBoundary();
-    spoken.length = 0;
-  });
+beforeEach(() => {
+  installNativeBoundary({ fs: true });
+  cache = installKokoroResourceBoundary();
+  output = installAudioOutput();
+  runtime = installSpeechRuntime({ silent: true });
+  engine = newEngine();
+});
 
-  it('REGRESSION: a benign "already downloading" collision does not leave the voice stuck at downloading (F23)', async () => {
-    // Two overlapping downloadAssets() for the same shared sources: executorch throws
-    // "already downloading" on the losing one. That fetch drives progress on ITS own
-    // instance, not this one, so returning early here would strand this instance at
-    // phase 'downloading' forever (the stuck Voice-row bug). We settle off our own
-    // genuine-completion state — never stuck 'downloading'. This instance never
-    // recorded a completion, so it settles to idle (the concurrent path / persisted
-    // flag establishes completion for the shared cache).
-    const engine = new KokoroEngine();
-    cache.failFetch(new Error('Resource is already downloading'));
-
-    await engine.downloadAssets(); // must not throw
-
-    expect(engine.getPhase()).not.toBe('downloading');
-    expect(engine.getPhase()).toBe('idle');
+describe('what counts as downloaded', () => {
+  it('nothing, on a new phone', async () => {
+    expect(await status()).toMatchObject({ status: 'not-downloaded', progress: 0 });
     expect(engine.isFullyDownloaded()).toBe(false);
   });
 
-  it('REGRESSION: a fresh downloadAssets() discards a stale hydrated flag; a benign collision then settles to not-downloaded (F23)', async () => {
-    // A fresh downloadAssets() is an authoritative (re)download intent, so the stale
-    // hydrated completion is reset up front — it must NOT let the fresh download
-    // short-circuit (the deleted-files-but-latched-flag bug: DM showed "downloaded" the
-    // instant a re-download began). With completion reset and no runtime ready, a benign
-    // "already downloading" collision can't confirm the concurrent fetch finished, so we
-    // settle to idle / not-downloaded rather than resurrecting the stale flag.
-    const engine = new KokoroEngine();
-    engine.hydrateDownloaded(true); // stale/latched persisted completion
-    cache.failFetch(new Error('already downloading'));
-
+  it('a finished download, also after the voice leaves memory', async () => {
     await engine.downloadAssets();
-
-    expect(engine.getPhase()).toBe('idle');
-    expect(engine.isFullyDownloaded()).toBe(false); // stale flag was discarded, not honored
-  });
-
-  it('REGRESSION: a live runtime that is ready short-circuits downloadAssets() and stays downloaded (F23)', async () => {
-    // The ONE legitimate short-circuit: the model is verifiably ready THIS session
-    // (bridge mounted + phase 'ready'), so the assets are present-and-usable and no
-    // fetch is needed. This is present-and-usable proof, not a stale persisted flag.
-    const engine = new KokoroEngine();
-    engine._setBridge({} as never, 'af_heart' as never); // ready + bridge mounted this session
-    expect(engine.getPhase()).toBe('ready');
-
-    cache.failFetch(new Error('A ready runtime must not start a transfer'));
-    await engine.downloadAssets();
-
-    expect(cache.files.size).toBe(0); // A ready runtime does not start a transfer.
-    expect(engine.isFullyDownloaded()).toBe(true);
-    expect(engine.getOverallDownloadProgress()).toBe(1);
-  });
-
-  it('reports not-downloaded when nothing has loaded or downloaded', async () => {
-    const engine = new KokoroEngine();
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('not-downloaded');
-    expect(state.progress).toBe(0);
-    expect(engine.isFullyDownloaded()).toBe(false);
-  });
-
-  it('REGRESSION: an incomplete final asset set reads NOT downloaded', async () => {
-    // Only five of six required files reached the completed directory.
-    allOnDisk().slice(0, -1).forEach(path => cache.files.add(path));
-    const engine = new KokoroEngine(); // …but no fetch finished this session
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('not-downloaded');
-    expect(engine.isFullyDownloaded()).toBe(false);
-  });
-
-  it('reports downloaded once the persisted flag is hydrated (cold start / no bridge)', async () => {
-    const engine = new KokoroEngine();
-    cache.seedVoice();
-    engine.hydrateDownloaded(true); // the store seeds the cross-restart flag
-
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloaded');
-    expect(state.progress).toBe(1);
-    expect(engine.getPhase()).toBe('idle');
-    expect(engine.isFullyDownloaded()).toBe(true);
-    expect(engine.getOverallDownloadProgress()).toBe(0); // raw live progress, NOT forced to 1
-  });
-
-  it('REGRESSION: a live download reports downloading even when ALL files are already on disk', async () => {
-    // Even if a previous copy is present, a live transfer must take priority.
-    allOnDisk().forEach(path => cache.files.add(path)); // every basename present
-    const engine = new KokoroEngine();
-    engine._setDownloadProgress(0.03); // → phase 'downloading', progress 3%
-    expect(engine.getPhase()).toBe('downloading');
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloading');
-    expect(engine.isFullyDownloaded()).toBe(false);
-    // getOverallDownloadProgress returns the RAW byte-stream fraction, never 1 from a scan.
-    expect(engine.getOverallDownloadProgress()).toBeCloseTo(0.03);
-    expect(state.progress).toBeCloseTo(0.03);
-  });
-
-  it('REGRESSION: mid-download progress is the raw fraction, not forced to 1 by disk presence', async () => {
-    // getOverallDownloadProgress() must reflect the actual byte stream. Returning
-    // isFullyDownloaded()?1:progress polluted progress with the disk scan and fed the
-    // DM a premature "completed" — that path is gone.
-    allOnDisk().forEach(path => cache.files.add(path));
-    const engine = new KokoroEngine();
-    engine._setDownloadProgress(0.61); // Voice panel shows 61%
-    expect(engine.getOverallDownloadProgress()).toBeCloseTo(0.61);
-    expect(engine.isFullyDownloaded()).toBe(false);
-  });
-
-  it('REGRESSION: stays downloaded after the bridge unmounts (engine switch)', async () => {
-    const engine = new KokoroEngine();
-
-    // 1. Model genuinely finishes downloading (fetch resolves → genuine completion),
-    //    then the bridge mounts and the engine becomes ready.
-    await engine.downloadAssets();
-    engine._setBridge(noopHandle, 'af_heart');
-    expect(engine.getPhase()).toBe('ready');
-    let [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloaded');
-
-    // 2. User switches engine → Kokoro bridge unmounts. Phase drops to idle.
-    engine._setBridge(null, 'af_heart');
-    expect(engine.getPhase()).toBe('idle');
-
-    // Must remain 'downloaded' — the genuine-completion signal persists across the
-    // unmount; it is NOT tied to the transient runtime phase.
-    [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloaded');
-    expect(state.progress).toBe(1);
-  });
-
-  it('stays downloaded across a voice switch that resets progress to 0', async () => {
-    const engine = new KokoroEngine();
-    cache.seedVoice();
-    engine.hydrateDownloaded(true);
-    await engine.checkAssetStatus();
-
-    // Voice change path resets in-memory progress to show a loader.
-    engine._setDownloadProgress(0);
-
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloaded'); // genuine-completion flag still set
-  });
-
-  it('does not regress to not-downloaded if the fetcher throws during a status probe', async () => {
-    const engine = new KokoroEngine();
-    await engine.downloadAssets(); // genuine completion this session
-    cache.failReads(new Error('fetcher unavailable'));
-
-    const [state] = await engine.checkAssetStatus();
-    // A read error does not prove a completed file was removed.
-    expect(state.status).toBe('downloaded');
-  });
-
-  it('downloadAssets records genuine completion once the fetch resolves', async () => {
-    allOnDisk().forEach(path => cache.files.add(path)); // leftover partials present
-    const engine = new KokoroEngine();
-    // Presence alone is not completeness — a fresh intent still fetches.
-    expect(engine.isFullyDownloaded()).toBe(false);
-
-    await engine.downloadAssets();
-
-    expect([...cache.files].some(path => path.includes('example.test_'))).toBe(true); // The transfer wrote final files.
-    expect(engine.isFullyDownloaded()).toBe(true);
-    expect(engine.getOverallDownloadProgress()).toBe(1);
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('downloaded');
-  });
-
-  it('speak() asks the bridge to re-mount when the model was freed, then streams', async () => {
-    const engine = new KokoroEngine();
-    engine._setMountRequester(() => engine._setBridge(noopHandle, 'af_heart'));
-
-    await engine.speak('hello');
-
-    expect(spoken).toEqual([{ text: 'hello', speed: 1 }]);
-    expect(engine.getPhase()).toBe('ready');
-  });
-
-  it('speak() resolves when the bridge attaches asynchronously after the request', async () => {
-    const engine = new KokoroEngine();
-    engine._setMountRequester(() => {
-      setTimeout(() => engine._setBridge(noopHandle, 'af_heart'), 50);
-    });
-
-    await engine.speak('async hello');
-    expect(spoken).toEqual([{ text: 'async hello', speed: 1 }]);
-  });
-
-  it('speak() rejects when no bridge can mount (unsupported device)', async () => {
-    const engine = new KokoroEngine();
-    await expect(engine.speak('nope')).rejects.toThrow(/bridge not mounted/i);
-  });
-
-  it('initialize() remounts the bridge after a residency eviction (manual replay fix)', async () => {
-    const engine = new KokoroEngine();
-    engine._setMountRequester(() => engine._setBridge(noopHandle, 'af_heart'));
-    expect(engine.getPhase()).toBe('idle');
-
+    expect(await status()).toMatchObject({ status: 'downloaded', progress: 1 });
     await engine.initialize();
-
-    expect(engine.getPhase()).toBe('ready');
-  });
-
-  it('initialize() is a no-op when the bridge is already attached (ready)', async () => {
-    const engine = new KokoroEngine();
-    const requester = () => engine._setBridge(noopHandle, 'af_heart');
-    engine._setMountRequester(requester);
-    await engine.initialize(); // first mount
-    engine._setMountRequester(() => { throw new Error('Runtime is already mounted'); });
-
-    await engine.initialize(); // already ready → must not re-request a mount
-    expect(engine.getPhase()).toBe('ready');
-  });
-
-  it('initialize() rejects when no bridge can mount (unsupported device)', async () => {
-    const engine = new KokoroEngine();
-    await expect(engine.initialize()).rejects.toThrow(/bridge not mounted/i);
-  });
-
-  it('release() asks the bridge to unmount so the executorch model is actually freed', async () => {
-    const engine = new KokoroEngine();
-    let mounted = true;
-    const unmount = () => { mounted = false; };
-    engine._setUnmountRequester(unmount);
-    engine._setBridge(noopHandle, 'af_heart');
-    expect(engine.getPhase()).toBe('ready');
     await engine.release();
-    expect(mounted).toBe(false);
     expect(engine.getPhase()).toBe('idle');
+    expect(await status()).toMatchObject({ status: 'downloaded' });
   });
 
-  it('deleteAssets clears completion and removes resources from disk', async () => {
-    const engine = new KokoroEngine();
+  it('a voice downloaded before this version, from the same files, with no new download', async () => {
     cache.seedVoice();
+    cache.failFetch(new Error('offline'));
+    // The app opens: the saved flag, then the files.
     engine.hydrateDownloaded(true);
-    await engine.checkAssetStatus();
-    expect(engine.isFullyDownloaded()).toBe(true);
+    expect(await status()).toMatchObject({ status: 'downloaded' });
+    await engine.initialize();
+    expect(engine.getPhase()).toBe('ready');
+    expect(runtime.loaded()).toEqual(['af_heart']);
+  });
 
+  it('files that are here, even when nothing was saved about them', async () => {
+    cache.seedVoice();
+    await engine.initialize();
+    expect(engine.getPhase()).toBe('ready');
+  });
+
+  it('not the saved flag alone, when the files are gone', async () => {
+    engine.hydrateDownloaded(true);
+    expect(await status()).toMatchObject({ status: 'not-downloaded', progress: 0 });
+  });
+
+  it('the saved flag, when the folder cannot be read', async () => {
+    engine.hydrateDownloaded(true);
+    cache.failReads(new Error('no access'));
+    expect(await status()).toMatchObject({ status: 'downloaded' });
+  });
+
+  it('not a download that is still running, whatever is on disk, and its progress is the real one', async () => {
+    await engine.downloadAssets();
+    const finish = cache.holdNext(0.42);
+    const download = engine.downloadAssets();
+    await settle();
+    expect(await status()).toMatchObject({ status: 'downloading', progress: 0.42 });
+    expect(engine.isFullyDownloaded()).toBe(false);
+    finish();
+    await download;
+    expect(await status()).toMatchObject({ status: 'downloaded', progress: 1 });
+  });
+
+  it('nothing, once it is deleted', async () => {
+    await engine.downloadAssets();
+    await engine.initialize();
     await engine.deleteAssets();
+    expect(runtime.loaded()).toEqual([]);
+    expect(await status()).toMatchObject({ status: 'not-downloaded', progress: 0 });
+  });
+});
+
+describe('a download that fails', () => {
+  it('says why, stays not downloaded, and works on the next try', async () => {
+    const seen = errors();
+    cache.failFetch(new Error('offline'));
+    await expect(engine.downloadAssets()).rejects.toThrow('offline');
+    expect(engine.getPhase()).toBe('error');
+    expect(seen).toEqual([expect.stringMatching(/^KOKORO_DOWNLOAD: .*offline/)]);
+    expect(engine.isFullyDownloaded()).toBe(false);
+
+    cache.failFetch();
+    await engine.downloadAssets();
+    expect(engine.getPhase()).toBe('idle');
+    expect(engine.isFullyDownloaded()).toBe(true);
+  });
+
+  it('never starts from loading: a voice that is not here is the person\'s to download', async () => {
+    await expect(engine.initialize()).rejects.toThrow(/Download the Kokoro voice first/);
     expect(cache.files.size).toBe(0);
+  });
+});
 
-    // Genuine-completion cleared → not-downloaded without a manual re-check.
-    expect(engine.isFullyDownloaded()).toBe(false);
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).toBe('not-downloaded');
+describe('changing the voice', () => {
+  beforeEach(async () => {
+    await engine.downloadAssets();
+    await engine.initialize();
   });
 
-  it('REGRESSION: deleteAssets removes the FULL active-voice set, not just the core .pte', async () => {
-    // The bug: deleteAssets deleted only the two core .pte files, leaving the
-    // voice embedding/tagger/lexicon on disk, so the model kept reading downloaded.
-    // Delete must target the same set download uses.
-    const engine = new KokoroEngine();
-    cache.seedVoice();
-    engine.hydrateDownloaded(true);
-    await engine.checkAssetStatus();
-
-    await engine.deleteAssets();
-
-    for (const f of KOKORO_FILES) {
-      expect([...cache.files].some(path => path.endsWith(f))).toBe(false);
-    }
+  it('downloads what the new voice needs, loads it, and speaks with it', async () => {
+    const changed = jest.fn();
+    engine.on('voiceChanged', changed);
+    await engine.setVoice('am_michael');
+    expect(engine.getActiveVoice()?.id).toBe('am_michael');
+    expect(changed).toHaveBeenCalledWith('am_michael');
+    expect(runtime.loaded()).toEqual(['am_michael']);
+    await engine.speak('Hello.');
+    expect(runtime.spoken).toEqual([{ voice: 'am_michael', text: 'Hello.' }]);
   });
 
-  it('REGRESSION: delete reads not-downloaded even if the executorch cache lags and leaves files behind', async () => {
-    const engine = new KokoroEngine();
-    cache.seedVoice();
-    engine.hydrateDownloaded(true);
-    await engine.checkAssetStatus();
-    expect(engine.isFullyDownloaded()).toBe(true);
-
-    // Interrupted transfer files remain in the temporary cache after deleting final files.
-    allOnDisk().forEach(path => cache.files.add(path.replace('/docs/react-native-executorch', '/caches')));
-    await engine.deleteAssets();
-
-    expect([...cache.files].filter(path => path.startsWith('/caches/'))).toHaveLength(KOKORO_FILES.length);
-    expect(engine.isFullyDownloaded()).toBe(false);
-    const [state] = await engine.checkAssetStatus();
-    expect(state.status).not.toBe('downloaded');
+  it('keeps the last working voice when that fails', async () => {
+    const changed = jest.fn();
+    engine.on('voiceChanged', changed);
+    cache.failFetch(new Error('offline'));
+    await expect(engine.setVoice('am_santa')).rejects.toThrow('offline');
+    expect(engine.getActiveVoice()?.id).toBe('af_heart');
+    expect(changed).not.toHaveBeenCalled();
+    cache.failFetch();
+    await engine.speak('Hello.');
+    expect(runtime.spoken).toEqual([{ voice: 'af_heart', text: 'Hello.' }]);
   });
 
-  it('delete resets progress so stale in-session progress cannot re-report downloaded', async () => {
-    // After a delete, deleteAssets resets _downloadProgress to 0 and clears the
-    // completion flag, so a leftover progress value can't keep the Voice panel
-    // showing "downloaded".
-    const engine = new KokoroEngine();
-    engine._setDownloadProgress(1);
-    cache.seedVoice();
-    engine.hydrateDownloaded(true);
-    expect(engine.isFullyDownloaded()).toBe(true);
-
-    await engine.deleteAssets();
-
-    expect(engine.getOverallDownloadProgress()).toBe(0);
-    expect(engine.isFullyDownloaded()).toBe(false);
+  it('refuses a voice nobody has', async () => {
+    await expect(engine.setVoice('not_a_voice')).rejects.toThrow(/unknown kokoro voice/i);
+    expect(engine.getActiveVoice()?.id).toBe('af_heart');
   });
+});
+
+describe('speech', () => {
+  beforeEach(() => engine.downloadAssets());
+
+  it('loads the voice again when it had left to make room', async () => {
+    await engine.initialize();
+    await engine.release();
+    expect(runtime.loaded()).toEqual([]);
+    await engine.speak('Still here.');
+    expect(runtime.spoken).toEqual([{ voice: 'af_heart', text: 'Still here.' }]);
+    expect(engine.getPhase()).toBe('ready');
+  });
+
+  it('does not start once it was stopped while the voice loaded', async () => {
+    runtime.holdLoad();
+    const speaking = engine.speak('Too late.');
+    await settle();
+    engine.stop();
+    runtime.finishLoad();
+    await speaking;
+    expect(runtime.spoken).toEqual([]);
+  });
+
+  it('says what went wrong, and is ready for the next reply', async () => {
+    const seen = errors();
+    runtime.reply(new Error('model gave up'));
+    await expect(engine.speak('Hello.')).rejects.toThrow(/model gave up/);
+    expect(seen).toEqual([expect.stringMatching(/^VOICE_SPEAK: .*model gave up/)]);
+    await engine.speak('Again.');
+    expect(runtime.spoken.at(-1)).toEqual({ voice: 'af_heart', text: 'Again.' });
+  });
+
+  it('pauses, goes on and changes speed on the sound that is playing', async () => {
+    runtime.reply({ seconds: 2 });
+    const speaking = engine.speak('One long sentence.');
+    await settle();
+    const [sound] = output.sounding();
+    engine.pause();
+    expect(engine.getPhase()).toBe('paused');
+    output.play(5);
+    expect(sound.played).toBe(0);
+    engine.resume();
+    engine.setSpeed(2);
+    await settle();
+    expect(engine.getPhase()).toBe('processing');
+    output.play(1);
+    await speaking;
+    expect(engine.getPhase()).toBe('ready');
+  });
+
+  it('gives a film or another device the samples, and plays nothing', async () => {
+    runtime.reply({ seconds: 0.5 });
+    const { samples, sampleRate } = await engine.synthesizeSamples('For the film.');
+    expect(samples.length / sampleRate).toBeCloseTo(0.5);
+    expect(output.sources).toEqual([]);
+  });
+
+  it('does not save speech to a file', async () => {
+    await expect(engine.generateAndSave('a', 'b', 'c')).rejects.toThrow(/does not save/);
+  });
+});
+
+it.each([
+  ['android', 25, false],
+  ['android', 26, true],
+  ['ios', '16.7', false],
+  ['ios', '17.0', true],
+])('on %s %s: offered is %s', (os, version, offered) => {
+  const { Platform } = require('react-native');
+  Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+  Object.defineProperty(Platform, 'Version', { value: version, configurable: true });
+  expect(engine.isSupported()).toBe(offered);
 });

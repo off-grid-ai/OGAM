@@ -19,13 +19,11 @@ const proDependentTestPaths = [
   '/__tests__/integration/audio/',
   '__tests__/unit/audioProgressCaption.test.ts',
   '__tests__/unit/mcp/McpToolExtension.test.ts',
-  '__tests__/unit/services/ttsService.test.ts',
   '__tests__/unit/stores/ttsStore.test.ts',
   '__tests__/integration/stores/tts.test.ts',
   '__tests__/rntl/components/ChatInputModeToggle.test.tsx',
   '__tests__/rntl/components/PlaybackControls.test.tsx',
   '__tests__/rntl/components/VoiceModelsPanel.test.tsx',
-  '__tests__/rntl/components/KokoroTTSBridge.test.tsx',
   '__tests__/rntl/components/McpAddServerSheet.test.tsx',
   '__tests__/rntl/components/McpServersScreen.test.tsx',
   '__tests__/unit/tools/mcpPresets.test.ts',
@@ -61,8 +59,12 @@ module.exports = {
   moduleNameMapper: {
     '^@ogai/react-native$': ogaiSource('react-native'),
     '^@ogai/router$': ogaiSource('router'),
-    // 'llama.rn' is the name the speech engines still ask for.
     '^(@ogai/)?llama\\.rn$': '<rootDir>/node_modules/@ogai/llama.rn',
+    // The speech engines come with OGAI-E's SDK, which asks for them from its own checkout.
+    '^whisper\\.rn$': '<rootDir>/node_modules/whisper.rn',
+    '^whisper\\.rn/realtime-transcription/(.*)$': '<rootDir>/node_modules/whisper.rn/src/realtime-transcription/$1',
+    '^react-native-executorch/legacy$': '<rootDir>/node_modules/react-native-executorch/lib/module/legacy/src/index.js',
+    '^react-native-executorch-bare-resource-fetcher$': '<rootDir>/node_modules/react-native-executorch-bare-resource-fetcher',
     '^react-native$': '<rootDir>/node_modules/react-native',
     // Mirrors metro.config.js: @offgrid/i18n's JSX runtime lives in the shared repo, which has no React,
     // so its `react/jsx-runtime` must be this app's React.

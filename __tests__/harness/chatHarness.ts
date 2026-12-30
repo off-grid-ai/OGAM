@@ -861,29 +861,21 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
      * the mode-switch gesture runs for real. Requires pro:true + whisper:true. Waits for the audio-mode
      * record button to render. Reused by every voice/TTS flow test.
      */
-    async enterVoiceMode() {
+    async enterVoiceMode({ voiceFits = true } = {}) {
       const view = this.view!;
 
       const { useTTSStore } = require('@offgrid/pro/audio/ttsStore');
       const engineId = useTTSStore.getState().settings.engineId;
-      // BOUNDARY: the persisted artifact a completed voice-model download leaves — drives shouldLoad in the
-      // REAL KokoroTTSBridge. Set via the real store action (like the LLM's @local_llm/downloaded_models
+      // BOUNDARY: what a completed voice-model download leaves — its files, and the saved flag that says the voice
+      // is here. The flag is set via the real store action (like the LLM's @local_llm/downloaded_models
       // record). NOT a phase/isReady poke: readiness below is EMERGENT from the real engine + executorch fake.
+      require('./kokoroResourceBoundary').installKokoroResourceBoundary().seedVoice();
       await useTTSStore.getState().updateSettings({
         modelDownloaded: {
           ...(useTTSStore.getState().settings.modelDownloaded ?? {}),
           [engineId]: true,
         },
       });
-      // The real EngineBridge (mounted in render()) now mounts KokoroTTSBridge → the executorch fake reports
-      // isReady → KokoroEngine._setBridge → phase 'ready'. Wait for that emergent readiness (the same signal
-      // the real Voice toggle gates on) — never set by the test.
-      await rtl.waitFor(
-        () => {
-          expect(useTTSStore.getState().isReady).toBe(true);
-        },
-        { timeout: 4000 },
-      );
       // GESTURE: open the chat-input quick-settings popover and tap the Voice row (the alternate real entry
       // to voice mode, per the header dropdown). initializeEngine + interfaceMode='audio' run for real.
       rtl.fireEvent.press(
@@ -895,6 +887,9 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       await rtl.waitFor(
         () => {
           expect(view.getByTestId('voice-record-button-audio')).toBeTruthy();
+          // OGAI-E loaded the voice over the executorch fake: the test never sets this. A phone with no room for
+          // it loads it when a reply is spoken.
+          if (voiceFits) expect(useTTSStore.getState().isReady).toBe(true);
         },
         { timeout: 4000 },
       );
@@ -941,8 +936,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       rtl.fireEvent.press(await rtl.waitFor(btn)); // tap: stop & send → transcribeFile → onTranscript → send
     },
 
-    /** Mount the real ChatScreen (plus the real app.root slot when pro is active, so the TTS EngineBridge
-     *  mounts and the voice engine can load over the executorch fake — the same slot App.tsx renders). */
+    /** Mount the real ChatScreen (plus the real app.root slot when pro is active, the same slot App.tsx renders). */
     /** Wrap an element rendered on its own so it has real navigation (see inNavigator above). */
     inNavigator,
     /** Render a section on its own, with real navigation; unmounting it makes the app the screen again. */

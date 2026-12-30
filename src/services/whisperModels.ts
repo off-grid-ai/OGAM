@@ -74,32 +74,5 @@ export function transcriptionResidentSizeMB(modelId: string): number {
   return withRemoteCatalog('transcription', WHISPER_MODELS).find(model => model.id === modelId)?.size ?? 200;
 }
 
-/**
- * Normalize a raw Whisper transcription: strip the non-speech markers Whisper
- * emits for silence/noise — [BLANK_AUDIO], [ Silence ], [MUSIC], (inaudible),
- * (speaking foreign language), *Crowd noise*, etc. — fold a sentence Whisper loops on
- * ("I'm out of here. I'm out of here.") into one, and return '' when nothing but markers
- * (or punctuation) remains. Without this, a silent/too-short clip returned the
- * literal "[BLANK_AUDIO]" token, which then got SENT as the message text instead
- * of being treated as "couldn't hear that". The single place this rule lives, so
- * every path (file + realtime) treats no-speech identically.
- */
-export function cleanTranscription(raw: string): string {
-  if (!raw) return '';
-  const stripped = raw
-    .replace(/\[[^\]]*\]/g, ' ') // [BLANK_AUDIO], [ Silence ], [MUSIC]
-    .replace(/\([^)]*\)/g, ' ')  // (silence), (speaking foreign language)
-    .replace(/\*[^*\n]{1,40}\*/g, ' ') // *Crowd noise*, *music*
-    .replace(/([^.!?\n]{3,}[.!?])(?:\s+\1)+/g, '$1') // the same sentence, looped back to back
-    .split(/\r?\n/)
-    .map(line => line.replace(/[^\S\r\n]+/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n')
-    .trim();
-  // Only markers / punctuation left → no real speech.
-  // Unicode letters/numbers are speech too. The old Latin-only check discarded
-  // valid Hindi, Japanese, Korean, Arabic, and other non-Latin transcripts as
-  // if they were silence.
-  if (!/[\p{L}\p{N}]/u.test(stripped)) return '';
-  return stripped;
-}
+/** What was said, without the marks a speech model writes for silence and noise. The rule is OGAI-E's. */
+export { cleanTranscript as cleanTranscription } from '@ogai/react-native';

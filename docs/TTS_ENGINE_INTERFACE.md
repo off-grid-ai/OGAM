@@ -9,23 +9,19 @@ The interface is designed as the first concrete implementation of a broader **On
 ## Architecture
 
 ```
-src/engine/
+pro/audio/engine/
   types.ts                 # OnDeviceEngine base + TTSEngine interface
   OnDeviceEngineEmitter.ts # Zero-dep typed event emitter
   EngineRegistry.ts        # Generic registry (TTS, STT, Vision, LLM)
   index.ts                 # Barrel + singleton ttsRegistry
 
-  tts/engines/
-    kokoro/                # Kokoro TTS via react-native-executorch
-      KokoroEngine.ts      # TTSEngine implementation
-      KokoroTTSBridge.tsx  # React component bridge (wraps useTextToSpeech hook)
-      voices.ts            # 8 voice definitions
-    outetts/               # OuteTTS 0.3 via llama.rn
-      OuteTTSEngine.ts     # TTSEngine implementation
-      models.ts            # GGUF asset definitions
-    qwen3/                 # Qwen3-TTS 0.6B (stub)
-      Qwen3TTSEngine.ts    # Asset management ready, inference TODO
-      models.ts            # Talker + predictor + codec asset definitions
+  tts/
+    OgaiVoiceEngine.ts     # What every voice shares: load, speak, stream, stop, over OGAI-E's SDK
+    VoicePlayer.ts         # Plays the samples: queue, pause, speed
+    engines/
+      kokoro/              # Kokoro: its files and voices
+      outetts/             # OuteTTS 0.3: its files and speaker
+      system/              # The phone's own voice
 ```
 
 ## How It Works
@@ -38,7 +34,7 @@ register → getEngine → setActiveEngine → initialize → speak/stop/pause �
 
 1. **Registration** — engines register factories at import time in `engine/index.ts`
 2. **Activation** — `ttsRegistry.setActiveEngine('kokoro')` creates the instance and releases the previous engine
-3. **Initialization** — imperative engines (OuteTTS) load models via `initialize()`. Hook-based engines (Kokoro) initialize when the bridge component mounts.
+3. **Initialization** — `initialize()` loads the voice with OGAI-E's `load({ type: 'tts', … })`
 4. **Usage** — `engine.speak(text, options)` is the universal entry point
 5. **Teardown** — `engine.release()` frees models; `engine.destroy()` also deletes downloaded files
 
@@ -47,8 +43,7 @@ register → getEngine → setActiveEngine → initialize → speak/stop/pause �
 Every engine emits typed events. The store subscribes once and syncs state:
 
 - `phaseChange` — idle/downloading/loading/ready/processing/paused/error
-- `audioChunk` — streaming PCM data (Kokoro)
-- `audioComplete` — full audio buffer (OuteTTS)
+- `audioChunk` — the samples, as OGAI-E's `run({ type: 'tts', … })` makes them
 - `downloadProgress` — per-asset download progress
 - `amplitudeChange` — RMS amplitude for waveform visualization
 - `voiceChanged` — active voice updated
@@ -68,40 +63,27 @@ speak: async (text, messageId) => {
 
 No engine-specific branching. The store exposes derived booleans (`isReady`, `isSpeaking`, `isPaused`) computed from the engine's phase for backward compatibility with UI components.
 
-### React Bridge Pattern
-
-Some engines (Kokoro) depend on React hooks. These engines return a React component from `getBridgeComponent()`. The `<EngineBridge />` component (mounted in `App.tsx`) renders it:
-
-```
-App.tsx → <EngineBridge /> → engine.getBridgeComponent() → <KokoroTTSBridge />
-```
-
-The bridge mounts the hook, then pushes an imperative handle into the engine instance. Fully imperative engines (OuteTTS, Qwen3) return `null` — no bridge needed.
-
 ## Registered Engines
 
 | Engine | ID | Size | Streaming | Voice Cloning | Status |
 |--------|-----|------|-----------|---------------|--------|
 | Kokoro TTS | `kokoro` | 82 MB | Yes | No | Production |
 | OuteTTS 0.3 | `outetts` | 530 MB | No | Yes | Production |
-| Qwen3-TTS 0.6B | `qwen3-tts` | ~650 MB | No | Yes | Stub (not registered) |
+| Phone voice | `system` | 0 | Yes | No | Production |
 
 ## Adding a New Engine
 
-1. Create `src/engine/tts/engines/<name>/` with:
+1. Teach OGAI-E's SDK the voice first: no engine library goes in the app. Then create `pro/audio/engine/tts/engines/<name>/` with:
    - `models.ts` — `ModelAsset[]` definitions (URLs, sizes, filenames)
-   - `<Name>Engine.ts` — class extending `OnDeviceEngineEmitter<TTSEngineEvents>` implementing `TTSEngine`
+   - `<Name>Engine.ts` — class extending `OgaiVoiceEngine`
    - `index.ts` — barrel exports
 
 2. Implement the interface:
    - `getRequiredAssets()` — what to download
-   - `initialize()` — load models into memory
-   - `speak()` — text in, audio out
    - `getVoices()` / `setVoice()` — voice management
-   - `stop()` / `pause()` / `resume()` — playback control
-   - `getBridgeComponent()` — return `null` for imperative engines
+   Loading, speech, stop, pause and speed come from `OgaiVoiceEngine`.
 
-3. Register in `src/engine/index.ts`:
+3. Register in `pro/audio/engine/index.ts`:
    ```typescript
    import { MyEngine } from './tts/engines/myengine';
    ttsRegistry.register('myengine', () => new MyEngine());
@@ -115,13 +97,13 @@ The `OnDeviceEngine` base interface generalizes beyond TTS:
 
 ```
 OnDeviceEngine<TEvents>        # lifecycle, assets, events, capabilities
-  ├── TTSEngine                # text → audio (Kokoro, OuteTTS, Qwen3)
+  ├── TTSEngine                # text → audio (Kokoro, OuteTTS, the phone's own)
   ├── STTEngine (future)       # audio → text (whisper.rn)
   ├── VisionEngine (future)    # image → structured (CoreML)
   └── LLMEngine (future)       # text → text (llama.rn)
 ```
 
-Each modality shares: lifecycle management, model asset download/delete, typed event system, capability declaration, platform checks, and the React bridge pattern.
+Each modality shares: lifecycle management, model asset download/delete, typed event system, capability declaration and platform checks.
 
 The `EngineRegistry<T>` is generic — `new EngineRegistry<STTEngine>()` works identically.
 
@@ -150,5 +132,4 @@ The store handles migration from the pre-engine-interface format automatically v
 - `src/engine/types.ts` — all interfaces
 - `src/engine/index.ts` — registry + engine registration
 - `src/stores/ttsStore.ts` — store (delegates to active engine)
-- `src/components/EngineBridge.tsx` — renders bridge for hook-based engines
 - `src/screens/TTSSettingsScreen/index.tsx` — engine picker UI

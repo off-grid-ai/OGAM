@@ -315,7 +315,6 @@ OffgridMobile/
 │   │   ├── huggingFaceModelBrowser.ts  # Image model browsing
 │   │   ├── coreMLModelBrowser.ts       # iOS Core ML model discovery from Apple HF repos
 │   │   ├── whisperService.ts           # Whisper model download/load/transcribe
-│   │   ├── voiceService.ts             # Native voice input bridge
 │   │   ├── authService.ts              # Passphrase hash + keychain
 │   │   ├── hardware.ts                 # Device info, RAM, recommendations
 │   │   ├── backgroundDownloadService.ts # DownloadManager bridge (Android + iOS)
@@ -334,7 +333,6 @@ OffgridMobile/
 │   ├── hooks/
 │   │   ├── useAppState.ts              # AppState foreground/background tracking
 │   │   ├── useFocusTrigger.ts          # Screen focus trigger hook
-│   │   ├── useVoiceRecording.ts        # Voice recording state machine
 │   │   └── useWhisperTranscription.ts  # Whisper transcription hook
 │   │
 │   ├── types/
@@ -375,8 +373,6 @@ OffgridMobile/
 │           └── PDFExtractorPackage.kt   # Package registration
 │
 ├── ios/                                 # iOS native code
-│   ├── CoreMLDiffusionModule.swift      # Core ML image generation (root level)
-│   ├── CoreMLDiffusionModule.m          # ObjC bridge (root level)
 │   ├── DownloadManagerModule.swift      # iOS download manager (root level)
 │   ├── DownloadManagerModule.m          # ObjC bridge (root level)
 │   ├── PDFExtractorModule.swift         # Native PDF text extraction (root level)
@@ -384,8 +380,6 @@ OffgridMobile/
 │   └── OffgridMobile/
 │       ├── AppDelegate.swift            # Application delegate
 │       ├── OffgridMobile-Bridging-Header.h # Swift/ObjC bridging header
-│       ├── CoreMLDiffusion/
-│       │   └── CoreMLDiffusionModule.m  # ObjC bridge (subdirectory)
 │       ├── Download/
 │       │   └── DownloadManagerModule.m  # ObjC bridge (subdirectory)
 │       └── PDFExtractor/
@@ -1019,24 +1013,6 @@ Android system DownloadManager integration with foreground service support.
 
 ### iOS Native Modules
 
-#### CoreMLDiffusionModule (`ios/.../CoreMLDiffusion/CoreMLDiffusionModule.swift`)
-
-Stable Diffusion image generation via Apple's `ml-stable-diffusion` Core ML pipeline.
-
-**Architecture:**
-- In-process `StableDiffusionPipeline` (no subprocess)
-- Core ML auto-dispatches across CPU, GPU (Metal), and ANE (Apple Neural Engine)
-- DPM-Solver multistep scheduler for faster convergence
-- `reduceMemory` mode for iPhones with limited RAM
-
-**Key native methods:**
-- `loadModel(params)`, `unloadModel()`, `isModelLoaded()`
-- `generateImage(params)` — with step-by-step progress callbacks
-- `cancelGeneration()` — boolean flag checked between steps
-- `isNpuSupported()` — always true (Core ML uses ANE automatically)
-
-**Model format:** `.mlmodelc` compiled Core ML models from Apple's HuggingFace repos.
-
 #### DownloadManagerModule (`ios/.../Download/DownloadManagerModule.swift`)
 
 iOS background download manager using `URLSession` with background configuration.
@@ -1596,7 +1572,7 @@ Auto-selection: If QNN model downloaded and device supports QNN → use QNN. Oth
 2. Check Whisper model availability:
    - Not downloaded → prompt to download (navigate to Voice Settings)
    - Downloaded but not loaded → load model
-3. Start recording → `voiceService.startRecording()`
+3. Start recording → `whisperService.startRealtimeTranscription()`
 4. UI shows: recording indicator, duration timer, waveform visualization
 5. User releases / taps stop → recording ends
 6. Audio sent to `whisperService.transcribeRealtime()`:
@@ -1934,7 +1910,6 @@ User message
 | `services/coreMLModelBrowser.test.ts` | Model discovery, caching, errors |
 | `services/huggingFaceModelBrowser.test.ts` | Image model browsing |
 | `services/whisperService.test.ts` | Transcription, permissions |
-| `services/voiceService.test.ts` | Voice input bridge |
 | `services/documentService.test.ts` | File types, reading, preview |
 | `services/pdfExtractor.test.ts` | PDF text extraction |
 | `services/huggingface.test.ts` | HuggingFace API client |
@@ -1945,7 +1920,6 @@ User message
 | `hooks/useChatGenerationActions.test.ts` | Chat generation actions |
 | `hooks/useChatModelActions.test.ts` | Chat model actions |
 | `hooks/useNotifRationale.test.ts` | Notification rationale |
-| `hooks/useVoiceRecording.test.ts` | Voice recording state machine |
 | `hooks/useWhisperTranscription.test.ts` | Whisper transcription |
 | `onboarding/checklistComponents.test.tsx` | Checklist ProgressBar, animations |
 | `onboarding/onboardingFlows.test.ts` | Onboarding flow logic |

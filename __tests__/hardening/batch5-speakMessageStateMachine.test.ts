@@ -3,7 +3,7 @@
  * the TTS store's speak action → ttsPlayback.speakMessage → the active engine).
  *
  * Everything that is ours runs for real: the store, the playback machine, the registry's Kokoro
- * engine and its executorch bridge (mounted by EngineBridge), and the residency manager. Only the
+ * engine, OGAI-E's SDK under it, and the residency manager. Only the
  * device is faked (harness/speechDevice): the executorch speech runtime, the audio output, the
  * resource cache and RAM. Each case asserts what reached the runtime, what is sounding on the
  * output, and the store state the UI renders.
@@ -47,11 +47,11 @@ describe('speakMessage — preparing-tap guard (stop-only-while-preparing seam)'
 
     // Once the model is loaded, only the first message is spoken.
     await app.rtl.act(async () => { app.runtime.finishLoad(); });
-    await app.rtl.waitFor(() => expect(app.said()).toEqual(['first message']));
+    await app.rtl.waitFor(() => expect(app.said()).toEqual(['first message.']));
     await app.play(1);
     await app.rtl.act(async () => { await first; });
     expect(app.store().playbackStatus).toBe('idle');
-    expect(app.said()).toEqual(['first message']);
+    expect(app.said()).toEqual(['first message.']);
   });
 });
 
@@ -65,10 +65,9 @@ describe('speakMessage — supersede: stop the other message before starting', (
 
     let next!: Promise<void>;
     await app.rtl.act(async () => { next = app.store().speak('new text', 'm-new'); });
-    await app.rtl.waitFor(() => expect(app.said()).toEqual(['old text', 'new text']));
+    await app.rtl.waitFor(() => expect(app.said()).toEqual(['old text.', 'new text.']));
 
-    // The old stream was stopped at the runtime and its audio cut before the new one sounded.
-    expect(app.runtime.stops).toBeGreaterThanOrEqual(1);
+    // The old audio was cut before the new one sounded.
     expect(oldSource.stopped || oldSource.context.state === 'closed').toBe(true);
     await app.rtl.waitFor(() => expect(app.output.sounding()).toHaveLength(1));
     expect(app.output.sounding()[0]).not.toBe(oldSource);
@@ -107,7 +106,7 @@ describe('speakMessage — synthesis failure', () => {
       await expect(app.store().speak('hello', 'm1')).resolves.toBeUndefined(); // never rethrows to the UI
     });
 
-    expect(app.said()).toEqual(['hello']);
+    expect(app.said()).toEqual(['hello.']);
     expect(app.store().error).toMatch(/synthesis blew up/i);
     expect(app.store().playbackStatus).toBe('idle');
     expect(app.store().currentMessageId).toBeNull();

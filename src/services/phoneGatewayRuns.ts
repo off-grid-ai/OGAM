@@ -226,7 +226,7 @@ const stt: Runner = {
     if (!id) return { missing: t('This phone has no transcription model. Download one in Models.') };
     const runtime = isQwenAsrModelId(id) ? 'llama.cpp' : 'whisper.cpp';
     const loaded = transcriberReady(id);
-    const device = (loaded && whisperService.getEncoderDevice()) || (Platform.OS === 'ios' ? 'metal' : 'cpu');
+    const device = (loaded && whisperService.getDevice()) || (Platform.OS === 'ios' ? 'metal' : 'cpu');
     return { id, name: id, loaded, place: { runtime, device } };
   },
   run: async (body, { name, place, moved, created }) => {
@@ -253,8 +253,8 @@ const stt: Runner = {
       const language = input.value.language ?? useWhisperStore.getState().transcriptionLanguage;
       const text = await whisperService.transcribeFile(wav, { language });
       const [notice] = notices;
-      // The encoder's chip is known only once the model is loaded: the Neural Engine route, or Metal.
-      const device = whisperService.getEncoderDevice() ?? place.device;
+      // The chip is known only once the model is loaded.
+      const device = whisperService.getDevice() ?? place.device;
       const ranOn = notice
         ? gatewayRanOn({ runtime: 'whisper.cpp', device }, [...moved, { ...place, reason: notice }])
         : gatewayRanOn({ ...place, device }, moved);

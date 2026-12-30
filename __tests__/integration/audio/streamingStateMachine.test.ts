@@ -4,12 +4,12 @@
  * These pin the coordinator's behaviour by asserting the [TTS-SM] event sequence it emits for each
  * scenario — the same trace we read on-device — together with what reached the speech runtime and
  * the store state. Covers: the happy path drains to idle; a transient runtime error is tolerated; a
- * HUNG runtime times out (no permanent wedge) and two failures release the engine for a fresh
- * remount; the budget-aware warm-up; a stop always reclaims the drain lock; a user stop mid-stream
+ * HUNG runtime times out (no permanent wedge) and two failures release the engine, and the next
+ * speak loads it afresh; the budget-aware warm-up; a stop always reclaims the drain lock; a user stop mid-stream
  * suppresses the rest of the turn.
  *
- * Ours runs for real: the coordinator, the store, the playback machine, the Kokoro engine and its
- * bridge, the residency manager and the hardware service. Faked (harness/speechDevice): the
+ * Ours runs for real: the coordinator, the store, the playback machine, the Kokoro engine, OGAI-E's
+ * SDK under it, the residency manager and the hardware service. Faked (harness/speechDevice): the
  * executorch speech runtime, the audio output and its clock, the resource cache and RAM.
  */
 import { GB } from '../../harness/nativeBoundary';
@@ -75,7 +75,7 @@ describe('streaming state machine — happy path', () => {
     expect(names()).toContain('finishStreaming: flush tail + hand off');
     expect(names()).toContain('stream drain DONE → ended');
     expect(names().indexOf('status → idle (ended)')).toBeGreaterThan(names().indexOf('stream drain DONE → ended'));
-    expect(app.said()).toEqual(['One.', 'Two.', 'Three']);
+    expect(app.said()).toEqual(['One.', 'Two.', 'Three.']);
     expect(app.streaming.isStreamingSpeechActive()).toBe(false);
     expect(app.store().playbackStatus).toBe('idle');
   });
@@ -90,9 +90,9 @@ describe('streaming state machine — engine errors never wedge', () => {
     await app.play(1);
 
     expect(names()).toContain('stream segment FAILED');
-    expect(names()).not.toContain('stream drain ABORT: engine wedged → release for fresh remount');
+    expect(names()).not.toContain('stream drain ABORT: engine wedged → release, the next speak loads it');
     expect(names()).toContain('stream drain DONE → ended'); // recovered, finished
-    expect(app.said()).toEqual(['Alpha.', 'Bravo']);
+    expect(app.said()).toEqual(['Alpha.', 'Bravo.']);
     expect(app.store().playbackStatus).toBe('idle');
     expect(app.streaming.isStreamingSpeechActive()).toBe(false);
   });
@@ -106,11 +106,12 @@ describe('streaming state machine — engine errors never wedge', () => {
     await feed('One. Two. Three. ');
     // Both segment watchdogs fire → 2 failures → abort + release.
     await app.rtl.waitFor(() =>
-      expect(names()).toContain('stream drain ABORT: engine wedged → release for fresh remount'));
+      expect(names()).toContain('stream drain ABORT: engine wedged → release, the next speak loads it'));
     expect(names()).toContain('stream segment FAILED');
 
     // Released: the runtime is unloaded and the engine reads cold.
-    await app.rtl.waitFor(() => expect(app.runtime.loaded()).toEqual([]));
+    // OGAI-E gives the stuck voice two seconds to stop first.
+    await app.rtl.waitFor(() => expect(app.runtime.loaded()).toEqual([]), { timeout: 6000 });
     expect(app.store().isReady).toBe(false);
     expect(app.streaming.isStreamingSpeechActive()).toBe(false);
     expect(app.said()).toEqual(['One.']); // the queued sentences never reached the wedged runtime
@@ -186,7 +187,7 @@ describe('streaming state machine — stop always reclaims the lock', () => {
     events = [];
     await feed('Fresh.');
     expect(names()[0]).toBe('stream ENGAGE (engine warm)');
-    expect(app.said()).toEqual(['Stuck.', 'Fresh.']);
+    await app.rtl.waitFor(() => expect(app.said()).toEqual(['Stuck.', 'Fresh.']), { timeout: 6000 });
   });
 });
 
@@ -208,7 +209,7 @@ describe('streaming state machine — user stops mid-stream', () => {
     await wait(80);
 
     expect(names()).toContain('stopStreamingSpeechForTurn (user stop — suppress rest of turn)');
-    expect(names()).not.toContain('stream drain ABORT: engine wedged → release for fresh remount');
+    expect(names()).not.toContain('stream drain ABORT: engine wedged → release, the next speak loads it');
     expect(app.runtime.loaded()).toEqual(['af_heart']); // not released
     expect(app.store().isReady).toBe(true);
     expect(app.store().playbackStatus).toBe('idle');

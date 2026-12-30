@@ -4,15 +4,14 @@
  * The existing suite (__tests__/unit/engine/outeTTSEngine.test.ts) only covers
  * the download path. This file drives the REAL engine state machine for the
  * uncovered surface: initialize/release/destroy lifecycle + phase transitions,
- * speak() (generate → audioComplete → playback, session-abort, long replies,
- * not-loaded, error), generateAndSave (save + not-loaded + error), stop/pause/
+ * speak() (generate → playback, session-abort, long replies, missing files, error), generateAndSave (save + not-loaded + error), stop/pause/
  * resume phase logic, voices, overall-progress, deleteAssets, and the audio
  * cache convenience methods.
  *
  * MOCK BOUNDARY: only the native mockRuntime (llama.rn context + vocoder), the
  * native audio-api playback node, and the RNFS filesystem are stubbed — as dumb
  * recorders that let us drive/observe. The engine's own state machine, event
- * emitter, chunking/waveform math and error handling all run for real.
+ * emitter, waveform math and error handling, and OGAI-E's SDK under it, all run for real.
  */
 
 // ── Native llama.rn mockRuntime — a dumb, controllable context stub ─────────────
@@ -83,12 +82,13 @@ function mockMakeContext(): MockCtx {
 }
 
 jest.mock('llama.rn', () => ({
+  getBackendDevicesInfo: jest.fn(async () => []),
   initLlama: jest.fn(() =>
     mockRuntime.initLlamaImpl ? Promise.resolve(mockRuntime.initLlamaImpl()) : Promise.resolve(mockMakeContext()),
   ),
 }));
 
-// ── Native audio playback node — fires onEnded synchronously on start() ─────
+// ── Native audio playback node — fires onEnded soon after start() ──────────
 const mockAudioApi = {
   closed: 0,
   lastSpeed: undefined as number | undefined,
@@ -108,9 +108,8 @@ jest.mock('react-native-audio-api', () => ({
         start: jest.fn(() => {
           if (mockAudioApi.startThrows) throw new Error('start boom');
           mockAudioApi.lastSpeed = (src.playbackRate as { value: number }).value;
-          if (mockAudioApi.fireEnded && typeof src.onEnded === 'function') {
-            (src.onEnded as () => void)();
-          }
+          // It ends later, as sound does, never inside start().
+          if (mockAudioApi.fireEnded) setImmediate(() => (src.onEnded as () => void)());
         }),
       };
       return src;
@@ -134,12 +133,13 @@ import {
   OUTETTS_BACKBONE,
   OUTETTS_VOCODER,
   OUTETTS_ASSETS,
-  OUTETTS_SAMPLE_RATE,
 } from '@offgrid/pro/audio/engine/tts/engines/outetts/models';
 import type { EnginePhase } from '@offgrid/pro/audio/engine/types';
+import { unload } from '@ogai/react-native';
 import RNFS from 'react-native-fs';
 import { defaultNativeFileSystemBoundary } from '../../../harness/nativeFileSystem';
 
+const OUTETTS_SAMPLE_RATE = 24000;
 const backbonePath = `${defaultNativeFileSystemBoundary.DocumentDirectoryPath}/tts-models/${OUTETTS_BACKBONE.filename}`;
 const vocoderPath = `${defaultNativeFileSystemBoundary.DocumentDirectoryPath}/tts-models/${OUTETTS_VOCODER.filename}`;
 
@@ -148,6 +148,9 @@ function putModelsOnDisk() {
   defaultNativeFileSystemBoundary.seedFile(backbonePath, OUTETTS_BACKBONE.sizeBytes);
   defaultNativeFileSystemBoundary.seedFile(vocoderPath, OUTETTS_VOCODER.sizeBytes);
 }
+
+// OGAI-E keeps one voice loaded for the whole app: each test starts without one.
+afterEach(() => unload('tts'));
 
 beforeEach(() => {
   defaultNativeFileSystemBoundary.reset();
@@ -164,9 +167,9 @@ beforeEach(() => {
   mockAudioApi.fireEnded = true;
 });
 
-// Flush a handful of microtask turns so awaited native-boundary promises settle.
-async function flushMicrotasks() {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+// Let what waits on the native boundary go on.
+async function settle() {
+  for (let i = 0; i < 5; i++) await new Promise<void>(resolve => setImmediate(resolve));
 }
 
 // Track phase transitions on a fresh engine.
@@ -181,9 +184,8 @@ describe('OuteTTSEngine — static shape', () => {
     const e = new OuteTTSEngine();
     expect(e.id).toBe('outetts');
     expect(e.isSupported()).toBe(true);
-    expect(e.capabilities.voiceCloning).toBe(true);
+    expect(e.capabilities.voiceCloning).toBe(false);
     expect(e.capabilities.streaming).toBe(false);
-    expect(e.getBridgeComponent()).toBeNull();
     expect(e.getRequiredAssets()).toEqual(OUTETTS_ASSETS);
     expect(e.getPhase()).toBe('idle');
   });
@@ -254,21 +256,21 @@ describe('OuteTTSEngine — initialize lifecycle', () => {
     const errors: Array<{ code: string; recoverable: boolean }> = [];
     e.on('error', (err) => errors.push(err));
 
-    await expect(e.initialize()).rejects.toThrow(/vocoder/i);
+    await expect(e.initialize()).rejects.toThrow(/second file did not load/);
     expect(phases).toContain('error');
     expect(e.getPhase()).toBe('error');
-    expect(errors[0].code).toBe('OUTETTS_LOAD');
+    expect(errors[0].code).toBe('VOICE_LOAD');
     expect(errors[0].recoverable).toBe(true);
   });
 
-  it('surfaces a non-Error rejection with the fallback message', async () => {
+  it('says what the runtime said when it refuses the model', async () => {
     putModelsOnDisk();
     mockRuntime.initLlamaImpl = () => { throw 'raw string failure'; };
     const e = new OuteTTSEngine();
     const errors: Array<{ message: string }> = [];
     e.on('error', (err) => errors.push(err));
-    await expect(e.initialize()).rejects.toBe('raw string failure');
-    expect(errors[0].message).toBe('Failed to load OuteTTS');
+    await expect(e.initialize()).rejects.toThrow('raw string failure');
+    expect(errors[0].message).toContain('raw string failure');
   });
 });
 
@@ -283,8 +285,10 @@ describe('OuteTTSEngine — release / destroy', () => {
     expect(ctx.released).toBe(true);
     expect(mockAudioApi.closed).toBeGreaterThanOrEqual(0);
     expect(e.getPhase()).toBe('idle');
-    // After release the models are gone: speak must reject.
-    await expect(e.speak('hi')).rejects.toThrow(/not loaded/i);
+    // Asked to speak again, it loads again.
+    await e.speak('hi');
+    expect(mockRuntime.lastContext).not.toBe(ctx);
+    expect(e.getPhase()).toBe('ready');
   });
 
   it('release is safe with nothing loaded', async () => {
@@ -313,25 +317,24 @@ describe('OuteTTSEngine — speak', () => {
     return e;
   }
 
-  it('rejects when models are not loaded', async () => {
+  it('rejects when its files are not on the phone', async () => {
     const e = new OuteTTSEngine();
-    await expect(e.speak('hello')).rejects.toThrow(/not loaded/i);
+    await expect(e.speak('hello')).rejects.toThrow('Download the voice first.');
+    expect(e.getPhase()).toBe('error');
   });
 
-  it('generates audio, emits audioComplete, plays back, and returns to ready', async () => {
+  it('makes the audio, plays it at the chosen speed, and returns to ready', async () => {
     const e = await readyEngine();
-    const completes: Array<{ samples: Float32Array; sampleRate: number; durationSeconds: number; waveformData: number[] }> = [];
-    e.on('audioComplete', (a) => completes.push(a));
+    const heard: Array<{ samples: Float32Array; sampleRate: number }> = [];
+    e.on('audioChunk', piece => { if (!piece.isFinal) heard.push(piece); });
     const phases: EnginePhase[] = [];
     e.on('phaseChange', (p) => phases.push(p));
 
     await e.speak('hello world', { speed: 1.5 });
 
-    expect(completes).toHaveLength(1);
-    expect(completes[0].samples.length).toBe(mockRuntime.pcm.length);
-    expect(completes[0].sampleRate).toBe(OUTETTS_SAMPLE_RATE);
-    expect(completes[0].durationSeconds).toBeCloseTo(mockRuntime.pcm.length / OUTETTS_SAMPLE_RATE);
-    expect(completes[0].waveformData).toHaveLength(200);
+    expect(heard).toHaveLength(1);
+    expect(heard[0].samples.length).toBe(mockRuntime.pcm.length);
+    expect(heard[0].sampleRate).toBe(OUTETTS_SAMPLE_RATE);
     expect(mockAudioApi.lastSpeed).toBe(1.5); // speed propagated to the playback node
     expect(phases).toEqual(expect.arrayContaining(['processing', 'ready']));
     expect(e.getPhase()).toBe('ready');
@@ -355,7 +358,7 @@ describe('OuteTTSEngine — speak', () => {
   it('reads a long reply to its end, in passes the model can make', async () => {
     const e = await readyEngine();
     const heard = jest.fn();
-    e.on('audioComplete', heard);
+    e.on('audioChunk', piece => { if (!piece.isFinal) heard(); });
     const long = Array.from({ length: 12 }, (_, i) => `This is sentence number ${i + 1} of a long reply that goes on.`).join(' ');
     await e.speak(long);
     const passes = mockRuntime.lastContext!.getFormattedAudioCompletion.mock.calls
@@ -366,7 +369,7 @@ describe('OuteTTSEngine — speak', () => {
     expect(e.getPhase()).toBe('ready');
   });
 
-  it('does NOT play or emit audioComplete when a newer speak() supersedes the first', async () => {
+  it('plays nothing of the first when a newer speak() supersedes the first', async () => {
     const e = await readyEngine();
     let releaseGen: () => void = () => {};
     // Make the FIRST completion hang until we let it resolve, so a second
@@ -375,7 +378,7 @@ describe('OuteTTSEngine — speak', () => {
       () => new Promise((resolve) => { releaseGen = () => resolve({ audio_tokens: [1] }); }),
     );
     const completes: unknown[] = [];
-    e.on('audioComplete', (a) => completes.push(a));
+    e.on('audioChunk', piece => { if (!piece.isFinal) completes.push(piece); });
 
     const first = e.speak('first');
     // The second takes over at once, and waits for the model: the runtime makes one thing at a time.
@@ -391,15 +394,11 @@ describe('OuteTTSEngine — speak', () => {
   it('makes a queued sentence while the one before it plays, and plays it after', async () => {
     mockAudioApi.fireEnded = false;
     const e = await readyEngine();
-    const completes: unknown[] = [];
-    e.on('audioComplete', (a) => completes.push(a));
-
     const first = e.speak('first', { enqueue: true });
     const second = e.speak('second', { enqueue: true });
     for (let i = 0; i < 10; i++) await new Promise<void>(resolve => setImmediate(resolve));
 
     expect(mockRuntime.lastContext!.completion).toHaveBeenCalledTimes(2); // both made
-    expect(completes).toHaveLength(1); // one heard
     expect(e.getPhase()).toBe('processing');
     e.stop();
     expect(e.getPhase()).toBe('ready');
@@ -414,7 +413,7 @@ describe('OuteTTSEngine — speak', () => {
     e.on('error', (err) => errors.push(err));
 
     await expect(e.speak('boom')).rejects.toThrow('decode fail');
-    expect(errors[0].code).toBe('OUTETTS_SPEAK');
+    expect(errors[0].code).toBe('VOICE_SPEAK');
     expect(e.getPhase()).toBe('ready'); // finally restores ready
   });
 
@@ -433,16 +432,13 @@ describe('OuteTTSEngine — generateAndSave', () => {
     return e;
   }
 
-  it('rejects when models are not loaded', async () => {
+  it('rejects when its files are not on the phone', async () => {
     const e = new OuteTTSEngine();
-    await expect(e.generateAndSave('t', 'conv', 'msg')).rejects.toThrow(/not loaded/i);
+    await expect(e.generateAndSave('t', 'conv', 'msg')).rejects.toThrow('Download the voice first.');
   });
 
   it('writes a base64 PCM file and returns duration + waveform', async () => {
     const e = await readyEngine();
-    const completes: unknown[] = [];
-    e.on('audioComplete', (a) => completes.push(a));
-
     const result = await e.generateAndSave('hello', 'conv1', 'msgA');
 
     const expectedPath = `${defaultNativeFileSystemBoundary.DocumentDirectoryPath}/audio-cache/conv1/msgA.pcm`;
@@ -454,7 +450,6 @@ describe('OuteTTSEngine — generateAndSave', () => {
     );
     expect(write?.[2]).toBe('base64');
     expect(write?.[1].length).toBeGreaterThan(0);
-    expect(completes).toHaveLength(1); // audioComplete still fires
   });
 
   it('surfaces a generation error to the caller', async () => {
@@ -480,11 +475,11 @@ describe('OuteTTSEngine — stop / pause / resume phase logic', () => {
     let finish: (v: unknown) => void = () => {};
     ctx.completion = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
     const speaking = e.speak('hello').catch(() => {});
-    await flushMicrotasks();
+    await settle();
     expect(ctx.completion).toHaveBeenCalled();
 
     expect(() => e.stop()).not.toThrow();
-    await flushMicrotasks();
+    await settle();
     expect(ctx.stopCompletion).toHaveBeenCalledTimes(1);
 
     finish({ audio_tokens: [] });
@@ -516,7 +511,7 @@ describe('OuteTTSEngine — stop / pause / resume phase logic', () => {
       () => new Promise((resolve) => { resolveGuide = resolve; }),
     );
     const speaking = e.speak('hold');
-    await flushMicrotasks();
+    await settle();
     expect(e.getPhase()).toBe('processing');
 
     e.pause();
@@ -529,17 +524,17 @@ describe('OuteTTSEngine — stop / pause / resume phase logic', () => {
     expect(e.getPhase()).toBe('ready');
   });
 
-  it('stop() during generation aborts playback (no audioComplete) and restores ready', async () => {
+  it('stop() during generation aborts playback (nothing heard) and restores ready', async () => {
     const e = await readyEngine();
     let resolveGuide: (v: { prompt: string; grammar: string }) => void = () => {};
     mockRuntime.lastContext!.getFormattedAudioCompletion.mockImplementationOnce(
       () => new Promise((resolve) => { resolveGuide = resolve; }),
     );
     const completes: unknown[] = [];
-    e.on('audioComplete', (a) => completes.push(a));
+    e.on('audioChunk', piece => { if (!piece.isFinal) completes.push(piece); });
 
     const speaking = e.speak('interrupted');
-    await flushMicrotasks();
+    await settle();
     expect(e.getPhase()).toBe('processing');
 
     e.stop(); // clears _isSpeakingFlag while generation is in-flight

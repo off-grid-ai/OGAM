@@ -5,14 +5,14 @@
  * non-speakable messages, and that the image-generation state machine drives it on the transition
  * to 'done'.
  *
- * Real: turnSpeech, the TTS store, the Kokoro engine and its executorch bridge (mounted as the app
- * mounts it), streamingSpeech, the chat store, imageGenerationService, activeModelService and the
+ * Real: turnSpeech, the TTS store, the Kokoro engine, OGAI-E's SDK, streamingSpeech, the chat store, imageGenerationService, activeModelService and the
  * residency manager. Faked, because they are the phone: ExecuTorch's resource fetcher and its
- * useTextToSpeech hook (which records what it is asked to say), llama.rn, the image-generation native
+ * speech runtime (which records what it is asked to say), llama.rn, the image-generation native
  * module, the disk and RAM (harness/generationDevice).
  */
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
 import { requireRTL } from '../../harness/nativeBoundary';
+import type { SpeechRuntime } from '../../harness/speechDevice';
 import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 
 type TurnSpeechModule = typeof import('../../../pro/audio/turnSpeech');
@@ -23,19 +23,14 @@ let device: GenerationDevice;
 let turnSpeech: TurnSpeechModule;
 let streaming: StreamingModule;
 let useTTSStore: TtsStoreModule['useTTSStore'];
-let spoken: string[];
-let unmountBridge: () => void;
+let runtime: SpeechRuntime;
+/** Everything the voice was asked to say, in order. */
+const spoken = () => runtime.spoken.map(({ text }) => text);
 
 beforeEach(async () => {
   device = await launchGeneration({ engine: 'llama' });
   require('../../harness/kokoroResourceBoundary').installKokoroResourceBoundary().seedVoice();
-  spoken = [];
-  // A bridge mounted with preventLoad holds no model (not ready), as executorch's hook does.
-  require('react-native-executorch/legacy').useTextToSpeech = (_config: unknown, opts?: { preventLoad?: boolean }) => ({
-    isReady: !opts?.preventLoad, downloadProgress: opts?.preventLoad ? 0 : 1, error: null,
-    stream: async ({ text }: { text: string }) => { spoken.push(text); },
-    streamStop: () => {},
-  });
+  runtime = require('../../harness/speechDevice').installSpeechRuntime({ silent: true });
   ({ useTTSStore } = require('../../../pro/audio/ttsStore') as TtsStoreModule);
   turnSpeech = require('../../../pro/audio/turnSpeech');
   streaming = require('../../../pro/audio/streamingSpeech');
@@ -43,17 +38,11 @@ beforeEach(async () => {
   await useTTSStore.getState().setEngine('kokoro');
   await useTTSStore.getState().downloadModels();
   useTTSStore.getState().updateSettings({ interfaceMode: 'audio', enabled: true });
-  const rtl = requireRTL();
-  const React = require('react');
-  // The app root mounts the active engine's executorch bridge through EngineBridge.
-  const { EngineBridge } = require('../../../pro/audio/ui/EngineBridge');
-  ({ unmount: unmountBridge } = rtl.render(React.createElement(EngineBridge)));
 });
 
 afterEach(async () => {
   useTTSStore.getState().stop();
   streaming.resetStreamingSpeech();
-  unmountBridge();
 });
 
 const lastMessage = () => device.thread().at(-1)!;
@@ -66,7 +55,7 @@ function reply(content: string, extra: Record<string, unknown> = {}) {
 
 async function untilSpoken(count: number) {
   const rtl = requireRTL();
-  await rtl.waitFor(() => expect(spoken.length).toBeGreaterThanOrEqual(count));
+  await rtl.waitFor(() => expect(spoken().length).toBeGreaterThanOrEqual(count));
 }
 
 describe('speakCompletedTurn', () => {
@@ -79,7 +68,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
 
     await untilSpoken(1);
-    expect(spoken).toEqual(['Here is your horse.']);
+    expect(spoken()).toEqual(['Here is your horse.']);
     expect(lastMessage()).toEqual(expect.objectContaining({ id: message.id, isAudioModeMessage: true }));
   });
 
@@ -90,7 +79,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
     expect(lastMessage().isAudioModeMessage).toBeUndefined();
   });
 
@@ -104,7 +93,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
 
     await untilSpoken(2);
-    expect(spoken).toEqual(['Here is your horse.', 'It is brown']);
+    expect(spoken()).toEqual(['Here is your horse.', 'It is brown.']);
   });
 
   it('bails on a non-speakable last message (system info)', async () => {
@@ -113,7 +102,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
   });
 
   it('ends the turn when spoken replies are off, so the mic answers the next tap', async () => {
@@ -127,7 +116,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
 
     expect(voiceSession.current().state).toBe('stopped');
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
   });
 
   it('marks a reply that arrived whole as ready, so the send does not hand the floor back mid-speech', async () => {
@@ -149,7 +138,7 @@ describe('speakCompletedTurn', () => {
     turnSpeech.speakCompletedTurn(device.conversationId);
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
   });
 });
 
@@ -181,10 +170,10 @@ describe('initTurnSpeech (image generation → speak)', () => {
     expect(result.role).toBe('assistant');
     await untilSpoken(1);
     expect(result.content).toBe('Generated image for: "a horse"');
-    expect(spoken).toEqual([expect.stringContaining('Generated image for:')]);
+    expect(spoken()).toEqual([expect.stringContaining('Generated image for:')]);
     // Staying in done does not speak it again.
     await new Promise(resolve => setTimeout(resolve, 50));
-    expect(spoken).toHaveLength(1);
+    expect(spoken()).toHaveLength(1);
     stop();
   });
 });

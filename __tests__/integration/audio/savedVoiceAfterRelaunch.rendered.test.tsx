@@ -13,45 +13,16 @@
  *
  * Fakes only at the device boundary: the LiteRT engine, the RAM sensor, the filesystem, and the
  * executorch TTS runtime. What the runtime was loaded with and asked to speak is AUDIO content with no
- * rendered surface, so this test reads it off the native useTextToSpeech leaf (the sanctioned audio
- * exception): each load records the voice file it was configured with, each stream the text it spoke.
+ * rendered surface, so this test reads it off the native speech runtime (the sanctioned audio exception): it
+ * records the voice it was loaded with and each text it spoke.
  */
 import { bootVoiceAppOnce, launchVoiceApp } from '../../harness/proHarness';
+import { installSpeechRuntime, type SpeechRuntime } from '../../harness/speechDevice';
 
 jest.unmock('@react-navigation/native');
 // Each test boots the whole app twice; on a busy machine the first one runs past the 10 s default.
 jest.setTimeout(30000);
 beforeAll(bootVoiceAppOnce, 180_000);
-
-interface TtsRuntimeRecord {
-  /** Voice file each live (preventLoad=false) runtime load was configured with, e.g. "am_michael". */
-  loads: string[];
-  /** Each synthesis request: the voice the runtime was loaded with and the text it was asked to speak. */
-  spoken: Array<{ voice: string; text: string }>;
-}
-
-/**
- * Record what reaches the executorch TTS runtime. Same device-shaped answer as the jest.setup stub
- * (ready, fully downloaded, a stream that resolves), plus a record of what it was given. It decides
- * nothing.
- */
-function recordTtsRuntime(): TtsRuntimeRecord {
-  const record: TtsRuntimeRecord = { loads: [], spoken: [] };
-  const executorch = require('react-native-executorch/legacy');
-  executorch.useTextToSpeech =
-    (config: { voiceSource?: string }, opts?: { preventLoad?: boolean }) => {
-      const voice = /\/([^/]+)\.[^/.]+$/.exec(String(config.voiceSource))?.[1] ?? String(config.voiceSource);
-      if (!opts?.preventLoad && record.loads[record.loads.length - 1] !== voice) record.loads.push(voice);
-      return {
-        isReady: !opts?.preventLoad,
-        downloadProgress: opts?.preventLoad ? 0 : 1,
-        error: null,
-        stream: async ({ text }: { text: string }) => { record.spoken.push({ voice, text }); },
-        streamStop: () => {},
-      };
-    };
-  return record;
-}
 
 describe('the saved voice survives a relaunch', () => {
   it('speaks with the voice picked before the relaunch and shows it selected in the picker', async () => {
@@ -80,10 +51,10 @@ describe('the saved voice survives a relaunch', () => {
     }
 
     // ── Relaunch: fresh module graph, same persisted storage, back into the same chat ───────────
-    let runtime!: TtsRuntimeRecord;
+    let runtime!: SpeechRuntime;
     const next = await launchVoiceApp({
       files: first.cache.files, preserveStorage: true, delayedStorage: true,
-      configureRuntime: () => { runtime = recordTtsRuntime(); },
+      configureRuntime: () => { runtime = installSpeechRuntime({ silent: true }); },
     });
     const { rtl, view } = next;
     rtl.fireEvent.press(await view.findByText('what is the capital of France?'));
@@ -101,7 +72,7 @@ describe('the saved voice survives a relaunch', () => {
     await rtl.waitFor(() => expect(runtime.spoken.length).toBeGreaterThan(0), { timeout: 8000 });
     expect(runtime.spoken[0].text).toContain('The capital of France is Paris.');
     expect(runtime.spoken.map(s => s.voice)).toEqual(runtime.spoken.map(() => 'am_michael'));
-    expect(runtime.loads).toEqual(['am_michael']);
+    expect(runtime.loaded()).toEqual(['am_michael']);
 
     // The picker shows the saved voice as the selected one.
     await rtl.waitFor(() => expect(view.queryByTestId('action-menu')).toBeNull());

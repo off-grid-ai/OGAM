@@ -2,15 +2,15 @@
  * speechDevice — the device under the app's speech stack, for tests that run the REAL Kokoro engine.
  *
  * Everything that is ours runs for real: the TTS store, the playback machine, the streaming-speech
- * coordinator, the file player, the engine registry, the Kokoro engine and its executorch bridge
- * (mounted by the real EngineBridge), the residency manager and the hardware service.
+ * coordinator, the file player, the engine registry, the Kokoro engine, OGAI-E's SDK under it, the
+ * residency manager and the hardware service.
  *
  * Faked, at the device edge only:
  *  - `react-native-audio-api`: the audio output. Each AudioContext keeps its own clock, which moves
  *    only when the test plays time (`output.play(seconds)`) and only while the context is running.
  *    A buffer source ends (fires onEnded) once its audio has played out. Saved files decode to the
  *    duration the test put on the device (`output.files`).
- *  - `react-native-executorch`'s `useTextToSpeech`: the speech runtime. It records each synthesis
+ *  - `react-native-executorch`'s `TextToSpeechModule`: the speech runtime. It records each synthesis
  *    request, and by default answers with one chunk of audio. The test can make the next request
  *    hang (a wedged runtime) or fail, and can hold a model load or fail it.
  *  - ExecuTorch's resource cache (installKokoroResourceBoundary) and RAM (installNativeBoundary).
@@ -145,7 +145,7 @@ export function installAudioOutput(): AudioOutput {
   return output;
 }
 
-// ── Speech runtime (react-native-executorch useTextToSpeech) ─────────────────────────────────────
+// ── Speech runtime (react-native-executorch TextToSpeechModule) ──────────────────────────────────
 
 /** How the runtime answers one synthesis request. */
 export type SpeechReply =
@@ -163,80 +163,67 @@ export interface SpeechRuntime {
   spoken: Array<{ voice: string; text: string }>;
   /** How many times the app told the runtime to stop streaming. */
   stops: number;
-  /** Voices the runtime is loaded with right now (one per mounted hook that is not preventLoad). */
+  /** Voices the runtime is loaded with right now. */
   loaded(): string[];
   /** Queue how the next requests are answered (default: one second of audio each). */
   reply(...replies: SpeechReply[]): void;
-  /** Model loads stay in progress (not ready) until `finishLoad()`. */
+  /** Model loads stay in progress until `finishLoad()`. */
   holdLoad(): void;
   finishLoad(): void;
-  /** Model loads report this runtime error instead of becoming ready. */
+  /** Model loads fail with this runtime error. */
   failLoad(message: string): void;
 }
 
-/** Replace the executorch speech hook with a recording runtime. Call after installNativeBoundary. */
-export function installSpeechRuntime(): SpeechRuntime {
+/**
+ * Replace the executorch speech module with a recording runtime. Call after installNativeBoundary. A silent one makes no
+ * audio, so a text has been heard as soon as it is made: for tests about what is said, not how it plays.
+ */
+export function installSpeechRuntime({ silent = false } = {}): SpeechRuntime {
   const replies: SpeechReply[] = [];
-  const mounted = new Map<symbol, string>();
-  const rerenders = new Set<() => void>();
-  let loadHeld = false;
+  const loaded = new Map<symbol, string>();
+  let loadGate: Promise<void> = Promise.resolve();
+  let openGate: () => void = () => {};
   let loadError: string | null = null;
   const runtime: SpeechRuntime = {
     spoken: [],
     stops: 0,
-    loaded: () => [...mounted.values()],
+    loaded: () => [...loaded.values()],
     reply: (...next) => { replies.push(...next); },
-    holdLoad: () => { loadHeld = true; },
-    finishLoad: () => {
-      loadHeld = false;
-      rerenders.forEach(rerender => rerender());
-    },
+    holdLoad: () => { loadGate = new Promise(resolve => { openGate = resolve; }); },
+    finishLoad: () => openGate(),
     failLoad: (message: string) => {
       loadError = message;
-      rerenders.forEach(rerender => rerender());
+      openGate();
     },
   };
 
-  const executorch = require('react-native-executorch/legacy');
-  function useTextToSpeech(config: { voiceSource?: string }, opts?: { preventLoad?: boolean }) {
-    const React = require('react');
-    const voice = /\/([^/]+)\.[^/.]+$/.exec(String(config.voiceSource))?.[1] ?? String(config.voiceSource);
-    const [, setTick] = React.useState(0);
-    const [id] = React.useState(() => Symbol(voice));
-    const preventLoad = !!opts?.preventLoad;
-    const ready = !preventLoad && !loadHeld && !loadError;
-    React.useEffect(() => {
-      const rerender = () => setTick((n: number) => n + 1);
-      rerenders.add(rerender);
-      return () => { rerenders.delete(rerender); };
-    }, []);
-    React.useEffect(() => {
-      if (ready) mounted.set(id, voice);
-      return () => { mounted.delete(id); };
-    }, [ready, id, voice]);
-    const error = preventLoad ? null : loadError;
-    return React.useMemo(() => ({
-      isReady: ready,
-      downloadProgress: ready ? 1 : 0,
-      error,
-      stream: async ({ text, onNext, onEnd }: {
-        text: string;
-        onNext: (chunk: Float32Array) => Promise<void> | void;
-        onEnd?: () => Promise<void> | void;
-      }) => {
-        runtime.spoken.push({ voice, text });
-        const answer = replies.shift() ?? { seconds: 1 };
-        if (answer === 'hang') return new Promise<void>(() => {});
-        if (answer instanceof Error) throw answer;
-        if ('after' in answer) await answer.after;
-        // executorch hands over the next chunk only once the previous onNext settled.
-        await onNext(new Float32Array(Math.round(answer.seconds * SAMPLE_RATE)));
-        await onEnd?.();
-      },
-      streamStop: () => { runtime.stops += 1; },
-    }), [ready, error, voice]);
-  }
-  executorch.useTextToSpeech = useTextToSpeech;
+  require('react-native-executorch/legacy').TextToSpeechModule = {
+    async fromModelName(config: { voiceSource?: string }) {
+      const voice = /\/([^/]+)\.[^/.]+$/.exec(String(config.voiceSource))?.[1] ?? String(config.voiceSource);
+      await loadGate;
+      if (loadError) throw new Error(loadError);
+      const id = Symbol(voice);
+      loaded.set(id, voice);
+      let text = '';
+      return {
+        streamInsert(more: string) { text += more; },
+        async *stream() {
+          runtime.spoken.push({ voice, text });
+          text = '';
+          const answer = replies.shift() ?? (silent ? null : { seconds: 1 });
+          if (!answer) return;
+          if (answer === 'hang') await new Promise<void>(() => {});
+          else if (answer instanceof Error) throw answer;
+          else {
+            if ('after' in answer) await answer.after;
+            yield new Float32Array(Math.round(answer.seconds * SAMPLE_RATE));
+          }
+        },
+        streamStop() { runtime.stops += 1; },
+        delete() { loaded.delete(id); },
+      };
+    },
+  };
   return runtime;
 }
 
@@ -255,7 +242,7 @@ export interface SpeechLaunchOptions {
   preserveStorage?: boolean;
 }
 
-/** Start the speech stack on a fresh module graph, with the engine's bridge mounted by EngineBridge. */
+/** Start the speech stack on a fresh module graph. */
 export async function launchSpeech(options: SpeechLaunchOptions = {}) {
   const boundary: NativeBoundary = installNativeBoundary({
     ram: options.ram ?? { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
@@ -266,10 +253,8 @@ export async function launchSpeech(options: SpeechLaunchOptions = {}) {
   const storage = require('@react-native-async-storage/async-storage');
   if (!options.preserveStorage) await storage.removeItem('tts-store');
 
-  const React = require('react');
   const rtl = requireRTL();
   const { useTTSStore } = require('@offgrid/pro/audio/ttsStore') as typeof import('@offgrid/pro/audio/ttsStore');
-  const { EngineBridge } = require('@offgrid/pro/audio/ui/EngineBridge') as typeof import('@offgrid/pro/audio/ui/EngineBridge');
   const { ttsRegistry } = require('@offgrid/pro/audio/engine') as typeof import('@offgrid/pro/audio/engine');
   const streaming = require('@offgrid/pro/audio/streamingSpeech') as typeof import('@offgrid/pro/audio/streamingSpeech');
   const { modelResidencyManager } = require('@offgrid/core/services/modelResidency') as
@@ -283,7 +268,6 @@ export async function launchSpeech(options: SpeechLaunchOptions = {}) {
   if (selectEngine) await rtl.act(async () => { await store().setEngine('kokoro'); });
   if (download) await rtl.act(async () => { await store().downloadModels(); });
 
-  const view = rtl.render(React.createElement(EngineBridge));
   if (download) await rtl.waitFor(() => expect(store().isReady).toBe(true));
 
   /** Let pending promise callbacks and React updates run. */
@@ -293,11 +277,7 @@ export async function launchSpeech(options: SpeechLaunchOptions = {}) {
     });
   };
 
-  /**
-   * Run an app action that may mount the engine's bridge while it is pending (a model load waits for
-   * the bridge to attach). Awaiting it inside one act() would hold React's updates until the act
-   * ends, so the bridge could never mount; instead the app renders while the action runs.
-   */
+  /** Run an app action while the app goes on rendering: a model load can wait for something the test does later. */
   async function run<T>(task: () => Promise<T>): Promise<T> {
     let outcome: { ok: true; value: T } | { ok: false; error: unknown } | undefined;
     await rtl.act(async () => {
@@ -316,7 +296,6 @@ export async function launchSpeech(options: SpeechLaunchOptions = {}) {
     output,
     runtime,
     rtl,
-    view,
     store,
     useTTSStore,
     streaming,
@@ -332,7 +311,6 @@ export async function launchSpeech(options: SpeechLaunchOptions = {}) {
     said: () => runtime.spoken.map(request => request.text),
     async close() {
       await rtl.act(async () => { store().stop(); });
-      view.unmount();
     },
   };
 }

@@ -11,19 +11,6 @@ const APP = path.resolve(__dirname, '../../..');
 const STILL_RUNS_AN_ENGINE = [
   // Search on the NPU
   'src/services/onnxSearch.ts',
-  // Speech to text
-  'src/services/qwenAsrEngine.ts',
-  'src/services/recorderAudioStream.ts',
-  'src/services/voiceService.ts',
-  'src/services/whisperService.ts',
-  // Voice
-  'pro/audio/engine/tts/engines/kokoro/KokoroEngine.ts',
-  'pro/audio/engine/tts/engines/kokoro/KokoroTTSBridge.tsx',
-  'pro/audio/engine/tts/engines/kokoro/voices.ts',
-  'pro/audio/engine/tts/engines/outetts/OuteTTSEngine.ts',
-  'pro/audio/services/ttsService.ts',
-  'pro/audio/ui/EngineBridge.tsx',
-  'src/services/systemSpeech.ts',
   // Pictures and video
   'pro/video/videoGenerator.ts',
   'src/services/contentSafety/imageSafety.ts',
