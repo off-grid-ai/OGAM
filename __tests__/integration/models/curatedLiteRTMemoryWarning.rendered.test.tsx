@@ -77,8 +77,8 @@ async function openModelsOn(totalGB: number, npu?: { model: string; support: Rec
   const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
 
   // The curated LiteRT parent recommended card → its detail view.
-  await rtl.waitFor(() => expect(utils.getByText('Gemma 4 LiteRT')).toBeTruthy());
-  await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 LiteRT')); });
+  await rtl.waitFor(() => expect(utils.getByText('Gemma 4 for phones')).toBeTruthy());
+  await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 for phones')); });
   await rtl.waitFor(() => expect(utils.getByTestId('model-detail-screen')).toBeTruthy());
   return { rtl, utils, boundary };
 }
@@ -93,8 +93,8 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
     const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
     await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
     await rtl.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 LiteRT')).toBeTruthy());
-    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 LiteRT')); });
+    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 for phones')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 for phones')); });
     await rtl.waitFor(() => expect(utils.getByTestId('model-detail-screen')).toBeTruthy());
     expect(utils.getByText('Gemma 4 E4B')).toBeTruthy();
     expect(utils.getByText('Gemma 4 E2B')).toBeTruthy();
@@ -137,7 +137,7 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
     await rtl.act(async () => { await new Promise(r => setTimeout(r, 50)); });
 
     // Same screen and same curated files as the 12GB case; only the RAM changed, and the card is gone.
-    expect(utils.queryByText('Gemma 4 LiteRT')).toBeNull();
+    expect(utils.queryByText('Gemma 4 for phones')).toBeNull();
     expect(utils.queryByText('No compatible files found for this model.')).toBeNull();
     expect(boundary.download!.active()).toHaveLength(0);
   });
@@ -164,17 +164,17 @@ describe('searching for the LiteRT card', () => {
 
   it('lists it first, above other people\'s uploads', async () => {
     const utils = await search(12, 'gemma 4 litert');
-    const names = utils.getAllByText(/Gemma 4 LiteRT/).map((n: any) => [n.props.children].flat().join(''));
-    expect(names[0]).toBe('Gemma 4 LiteRT');
+    const names = utils.getAllByText(/Gemma 4 (for phones|LiteRT)/).map((n: any) => [n.props.children].flat().join(''));
+    expect(names[0]).toBe('Gemma 4 for phones');
     expect(names).toHaveLength(2);
   }, 30000);
 
   it('leaves it out of a search for something else', async () => {
-    expect((await search(12, 'qwen')).queryByText('Gemma 4 LiteRT')).toBeNull();
+    expect((await search(12, 'qwen')).queryByText('Gemma 4 for phones')).toBeNull();
   }, 30000);
 
   it('leaves it out on a phone it does not fit', async () => {
-    expect((await search(4, 'gemma 4 litert')).queryByText('Gemma 4 LiteRT')).toBeNull();
+    expect((await search(4, 'gemma 4 litert')).queryByText('Gemma 4 for phones')).toBeNull();
   }, 30000);
 });
 

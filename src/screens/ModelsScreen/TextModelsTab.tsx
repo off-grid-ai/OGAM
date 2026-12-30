@@ -578,7 +578,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   // A search lists our card first when it names the card or a build in it, as it does every other curated model.
   // Filtering by LiteRT names it too; any other filter is about models it is not.
   const onlyLiteRT = filterState.engine === 'litert' && !hasNonSortFilters({ ...filterState, engine: 'all' });
-  const liteRTNamed = !hasSearched || ((!hasActiveFilters || onlyLiteRT) && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
+  const liteRTNamed = !hasSearched || ((!hasActiveFilters || onlyLiteRT) && searchNames(searchQuery, [liteRTModel.name, 'Gemma 4 LiteRT', liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
   // Both phones list it: on an iPhone the builds are also on each model's own page, but nobody looks for an engine there.
   const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
   const found = hasSearched ? filteredResults : moreModels;

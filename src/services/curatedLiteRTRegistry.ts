@@ -199,7 +199,7 @@ export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] =
 // list, the display map above, and the download flow all pick it up automatically.
 export const liteRTRecommendedModel = (entries: readonly CuratedLiteRTEntry[]): ModelInfo => ({
   id: LITERT_PARENT_ID,
-  name: 'Gemma 4 LiteRT',
+  name: 'Gemma 4 for phones',
   author: 'google',
   description: "Google's own models, tuned for phones.",
   downloads: 0, likes: 0, tags: ['litert'], lastModified: '',

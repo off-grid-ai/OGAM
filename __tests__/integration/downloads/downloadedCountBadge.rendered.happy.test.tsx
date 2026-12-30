@@ -97,7 +97,7 @@ describe('T012 (rendered) — ModelsScreen reflects N downloaded models', () => 
 
     const view = render(React.createElement(ModelsScreen, {}));
     await waitFor(() => {
-      expect(view.getByText('Gemma 4 LiteRT')).toBeTruthy();
+      expect(view.getByText('Gemma 4 for phones')).toBeTruthy();
       expect(view.getByTestId('model-card-0-downloaded')).toBeTruthy();
     }, { timeout: 4000 });
   });
