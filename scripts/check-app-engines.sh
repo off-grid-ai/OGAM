@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Opens the finished apps and stops the release when an engine is missing from one. OGAI-E holds the check and what
+# each engine leaves in an app; this names the engines Off Grid AI Mobile ships. One not made for a platform is skipped.
+#   scripts/check-app-engines.sh app.apk app.aab OffgridMobile.ipa
+set -euo pipefail
+NEEDS=(
+  stable-diffusion.cpp # pictures and clips
+  local-dream          # pictures (Android)
+  core-ml-pictures     # pictures (iPhone)
+)
+cd "$(dirname "$0")/.."
+exec node node_modules/@ogai/react-native/scripts/check-app-engines.mjs "$@" --needs "$(IFS=,; echo "${NEEDS[*]}")"

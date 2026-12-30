@@ -122,6 +122,9 @@ jobs:
           mv $RUNNER_TEMP/export/OffgridMobile.ipa \
              $RUNNER_TEMP/export/OffgridMobile-v${{ env.VERSION }}.ipa
 
+      - name: Every engine is in the finished app
+        run: bash scripts/check-app-engines.sh "$RUNNER_TEMP/export/OffgridMobile-v${{ env.VERSION }}.ipa"
+
       - name: Upload IPA to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

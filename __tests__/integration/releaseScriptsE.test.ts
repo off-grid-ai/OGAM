@@ -30,7 +30,7 @@ function repository(name: string): string {
   git(cwd, 'config', 'user.name', 'Release fixture');
   git(cwd, 'config', 'user.email', 'release@example.test');
   git(cwd, 'remote', 'add', 'origin', origin);
-  save(cwd, '.gitignore', 'build/\n');
+  save(cwd, '.gitignore', 'build/\nnode_modules/\n');
   git(cwd, 'push', '-u', 'origin', 'main');
   return cwd;
 }
@@ -72,10 +72,19 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
   mkdirSync(join(mobile, 'fastlane'));
   mkdirSync(join(mobile, 'ios/OffgridMobile.xcodeproj'), { recursive: true });
-  for (const name of ['promote.sh', 'uat.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
+  for (const name of ['promote.sh', 'uat.sh', 'check-app-engines.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
     cpSync(join(source, 'scripts', name), join(mobile, 'scripts', name));
   }
   writeFileSync(join(mobile, 'fastlane/Fastfile'), '# Native build boundary\n');
+  // OGAI-E's check opens the finished app; the fixture's apps are one line of text, naming what they lost.
+  const engineCheck = join(mobile, 'node_modules/@ogai/react-native/scripts/check-app-engines.mjs');
+  mkdirSync(join(engineCheck, '..'), { recursive: true });
+  writeFileSync(engineCheck, `import { readFileSync } from 'node:fs';
+const at = process.argv.indexOf('--needs');
+for (const file of process.argv.slice(2, at)) {
+  const lost = process.argv[at + 1].split(',').filter(id => readFileSync(file, 'utf8').includes('without ' + id));
+  if (lost.length) { console.log('STOP: ' + lost); process.exit(1); }
+}`);
   // Every beta release carries the APK, the AAB and the IPA, so a release is cut from a run of both
   // platforms. Gradle is the Android build boundary: it writes the APK the build reports.
   mkdirSync(join(mobile, 'android/app'), { recursive: true });
@@ -92,6 +101,25 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it.each([
+  { app: 'Android', lost: 'stable-diffusion.cpp', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'Android', lost: 'local-dream', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'iPhone', lost: 'stable-diffusion.cpp', file: '../bin/bundle', from: 'echo ipa >' },
+  { app: 'iPhone', lost: 'core-ml-pictures', file: '../bin/bundle', from: 'echo ipa >' },
+])('a beta whose $app app lost $lost stops before anything is uploaded or tagged', ({ app, lost, file, from }) => {
+  const build = join(mobile, file);
+  writeFileSync(build, readFileSync(build, 'utf8').replace(from, `echo app without ${lost} >`));
+  if (file === 'android/gradlew') {
+    git(mobile, 'commit', '-qam', 'A build that loses an engine');
+    git(mobile, 'push');
+  }
+  markLive();
+  const result = run('uat', []);
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain(`An engine is missing from the ${app} app`);
+  expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.2-beta.1')).toBe('');
+});
 
 it('M2: publishes the tested tag when main is ahead, without changing main', () => {
   const beta = git(mobile, 'rev-parse', 'HEAD');

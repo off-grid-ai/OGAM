@@ -79,6 +79,11 @@ APPLE_TEAM_ID = ENV["APPLE_TEAM_ID"] || "84V6KCAC49"
 # pre-built key JSON at APP_STORE_CONNECT_API_KEY_PATH for local convenience. Returns a key
 # hash to pass as `api_key:`, or nil when only the JSON-path form is available.
 # The .p8 secret may be stored raw (PEM) or base64 - auto-detect so either works.
+# No store gets an app that lost an engine: scripts/check-app-engines.sh opens the built file and lists them.
+def check_app_engines(file)
+  sh("bash", File.join(REPO_ROOT, "scripts/check-app-engines.sh"), File.expand_path(file, REPO_ROOT))
+end
+
 def asc_api_key
   if ENV["ASC_KEY_ID"] && ENV["ASC_ISSUER_ID"] && ENV["ASC_API_KEY_P8"] &&
      !ENV["ASC_KEY_ID"].empty? && !ENV["ASC_ISSUER_ID"].empty? && !ENV["ASC_API_KEY_P8"].empty?
@@ -243,6 +248,7 @@ platform :android do
     require_env("PLAY_STORE_JSON_KEY_PATH")
     aab = File.join(REPO_ROOT, "android/app/build/outputs/bundle/release/app-release.aab")
     UI.user_error!("AAB not found at #{aab} - build it first (fastlane android build).") unless File.exist?(aab)
+    check_app_engines(aab)
     # Release notes: scripts/uat.sh writes the changelog to UAT_CHANGELOG_PATH (one file per
     # build). Supply picks up a per-versionCode changelog from the metadata dir, so drop it
     # there keyed by the versionCode we just built.
@@ -293,6 +299,7 @@ platform :android do
   lane :release do
     require_env("PLAY_STORE_JSON_KEY_PATH")
     gradle(task: "bundle", build_type: "Release", project_dir: "android/", properties: PLAY_BUILD)
+    check_app_engines("android/app/build/outputs/bundle/release/app-release.aab")
     upload_to_play_store(
       track: "production",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",
@@ -516,6 +523,7 @@ platform :ios do
     names = testflight_external_groups
     ipa = File.join(REPO_ROOT, "build/OffgridMobile.ipa")
     UI.user_error!("IPA not found at #{ipa} - build it first (fastlane ios build).") unless File.exist?(ipa)
+    check_app_engines(ipa)
     auth = asc_auth_kwargs
     Spaceship::ConnectAPI.token = auth[:api_key] ? Spaceship::ConnectAPI::Token.from(hash: auth[:api_key]) : Spaceship::ConnectAPI::Token.from_json_file(auth[:api_key_path])
     app = Spaceship::ConnectAPI::App.find(CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier))
@@ -576,6 +584,7 @@ platform :ios do
     auth = asc_auth_kwargs
     setup_signing
     build_ios_ipa
+    check_app_engines("build/OffgridMobile.ipa")
     upload_to_app_store(
       **auth,
       ipa: "build/OffgridMobile.ipa",

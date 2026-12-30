@@ -145,6 +145,9 @@ jobs:
           ./gradlew assembleRelease -PmodelInApk
           mv app/build/outputs/apk/release/app-release.apk release-out/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk
 
+      - name: Every engine is in the finished apps
+        run: bash scripts/check-app-engines.sh "$GITHUB_WORKSPACE"/android/release-out/*.apk "$GITHUB_WORKSPACE"/android/release-out/*.aab
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

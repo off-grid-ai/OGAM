@@ -293,10 +293,12 @@ if stage all build && [ "$DO_ANDROID" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
   SIGNER="$("$APKSIGNER" verify --print-certs "$APK_SRC" 2>/dev/null | grep -m1 'certificate DN' || true)"
   [ -n "$SIGNER" ] || error "Could not read the APK's signer with $APKSIGNER"
   case "$SIGNER" in *"Android Debug"*) error "The APK is signed with the debug key: set OFFGRID_UPLOAD_STORE_FILE and its passwords (the release key), then build again";; esac
+  bash scripts/check-app-engines.sh "$APK_SRC" "$AAB_SRC" || error "An engine is missing from the Android app (see above)"
 fi
 if stage all build && [ "$DO_IOS" = 1 ] && [ "$RESUME_IOS" = 0 ]; then
   info "iOS → building signed IPA…"; bundle exec fastlane ios build
   [ -f build/OffgridMobile.ipa ] || error "IPA not found at build/OffgridMobile.ipa"
+  bash scripts/check-app-engines.sh build/OffgridMobile.ipa || error "An engine is missing from the iPhone app (see above)"
 fi
 
 if stage build; then info "Built; the upload waits for every platform's build (--upload-only)."; exit 0; fi
