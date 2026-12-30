@@ -23,7 +23,9 @@ function setup() {
   const { sha256 } = require('js-sha256');
   const { RECOMMENDED_EMBEDDING_MODELS } = require('../../../src/services/huggingFaceModelBrowser');
   const store = require('../../../src/services/documents/store');
-  const [english, multilingual] = RECOMMENDED_EMBEDDING_MODELS as { id: string; name: string; size: number; downloadUrl: string }[];
+  const models = RECOMMENDED_EMBEDDING_MODELS as { id: string; name: string; size: number; downloadUrl: string }[];
+  const english = models[0];
+  const multilingual = models.find(model => /multilingual/i.test(model.name))!;
   /** Put a model's file on the phone at the path and size the app checks. */
   const onPhone = async (model: { id: string; size: number }) => {
     const path = `${fs.DocumentDirectoryPath}/embedding-${sha256(model.id)}.gguf`;
