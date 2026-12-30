@@ -150,6 +150,20 @@ describe('moving on from the quick starter', () => {
     expect(view.queryByTestId('smarter-get')).toBeNull();
   });
 
+  it('Use my computer opens the desktop app download page, or the computer when one is paired', async () => {
+    const { h, view } = await starterChat();
+    const { Linking } = require('react-native');
+    const opened = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await ask(h, 'hello', 'Hi there.');
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-computer')));
+    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/getoffgridai\.co\/desktop/));
+    opened.mockClear();
+    const { useRemoteServerStore } = require('../../../src/stores');
+    await h.rtl.act(async () => { useRemoteServerStore.getState().addServer({ name: 'My Mac', endpoint: 'http://10.0.0.2:7878', providerType: 'openai-compatible', modelManagement: 'offgrid-desktop-v1' }); });
+    h.rtl.fireEvent.press(view.getByTestId('smarter-computer'));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
   it('on a phone with room for small models only, says so and puts their computer first', async () => {
     const { h, view } = await starterChat({ ram: { platform: 'android', totalBytes: 6 * GB, availBytes: 4 * GB } });
     await ask(h, 'hello', 'Hi there.');

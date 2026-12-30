@@ -49,6 +49,7 @@ import { proGateShown } from '../../services/analytics/analytics';
 import { toolsForTurn, useHasSearchableKnowledge } from '../../services/documents/searchableKnowledge';
 import { scrollToContentEnd } from './scrollToContentEnd';
 import { useGetPro } from '../../hooks/useGetPro';
+import { useOtherProduct } from '../../hooks/useOtherProduct';
 
 export type ChatMessageAreaProps = {
   assistantSelected: boolean;
@@ -252,6 +253,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     [chat.displayMessages, interfaceMode],
   );
   const tabNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  // Download the desktop app, or open the computer already paired (the shared rule).
+  const desktopApp = useOtherProduct('smarter-model')('desktop');
   // The chat cannot answer: no model, or the computer it ran on is asleep. Said above the field.
   const textReadiness = useTextModelReadiness();
   const composerDisabled = !chat.hasActiveModel && !chat.arrivingTextModel;
@@ -529,7 +532,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           reason={stepUp.reason}
           onSwitch={stepUp.onSwitch}
           onClose={stepUp.onClose}
-          onUseComputer={() => tabNav.navigate('RemoteServers')}
+          onUseComputer={desktopApp.onPress}
         />
       )}
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
