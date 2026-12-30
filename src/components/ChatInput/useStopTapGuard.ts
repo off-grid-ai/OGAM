@@ -15,17 +15,21 @@ export const SEND_TAP_GRACE_MS = 600;
  *
  * A reply's end comes from the generation session (it owns when a turn ends) as well as from what this
  * composer saw: the composer can remount as a reply ends, and a remount forgot the moment Stop left.
+ *
+ * A reply that starts at once puts Stop, not the mic, in Send's place: `sendJustLeft` lets Stop ignore
+ * the second of a double tap, which used to end the reply it had just asked for.
  */
 export function useStopTapGuard<A extends unknown[]>(
   isGenerating: boolean | undefined,
   start: (...args: A) => unknown,
   sendShown = false,
   now: () => number = Date.now,
-): { start: (...args: A) => void; resting: boolean } {
+): { start: (...args: A) => void; resting: boolean; sendJustLeft: () => boolean } {
   const stopLeftAt = useRef(-Infinity);
   const sendLeftAt = useRef(-Infinity);
   const wasGenerating = useRef(!!isGenerating);
   const sendWasShown = useRef(sendShown);
+  const sendJustLeft = useCallback(() => now() - sendLeftAt.current < SEND_TAP_GRACE_MS, [now]);
   const restLeft = useCallback(() => {
     const replyEndedAt = Math.max(generationSession.lastEndedAt() ?? -Infinity, stopLeftAt.current);
     return Math.max(replyEndedAt + STOP_TAP_GRACE_MS, sendLeftAt.current + SEND_TAP_GRACE_MS) - now();
@@ -54,5 +58,5 @@ export function useStopTapGuard<A extends unknown[]>(
     },
     [start, restLeft],
   );
-  return { start: guarded, resting };
+  return { start: guarded, resting, sendJustLeft };
 }

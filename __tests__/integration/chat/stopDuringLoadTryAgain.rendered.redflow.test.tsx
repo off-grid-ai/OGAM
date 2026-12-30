@@ -5,6 +5,7 @@
  * Real ChatScreen, real send, real model load held open in its load window, real Stop button.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 jest.unmock('@react-navigation/native');
 
@@ -30,6 +31,7 @@ describe('Stop during a model load', () => {
     await h.rtl.waitFor(() => {
       expect(h.view!.queryByText(/Loading Test Model/)).not.toBeNull();
     });
+    await pastDoubleTap();
     await h.rtl.act(async () => { pressByWalkingUp(h.view!.getByTestId('stop-button')); });
     h.boundary.llama!.releaseMultimodalHold();
 

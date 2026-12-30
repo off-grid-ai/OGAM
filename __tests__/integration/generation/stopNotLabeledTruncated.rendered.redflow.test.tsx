@@ -11,6 +11,7 @@
  * Generation details are ON (as on the device) so the per-message meta + the truncation warning render.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -31,6 +32,7 @@ describe('stop is not labeled "cut off at the token limit" (rendered) — device
     await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
 
     // Real gesture: STOP. The fake resolves the completion interrupted:true (device wire shape).
+    await pastDoubleTap();
     await rtl.act(async () => { rtl.fireEvent.press(view.getByTestId('stop-button')); });
     await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).toBeNull(); }, { timeout: 4000 });
     await h.settle(100);

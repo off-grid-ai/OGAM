@@ -25,6 +25,7 @@ import {
   type RoutedStreamHandle,
 } from '../../harness/routedStreamServer';
 import { createDownloadedModel } from '../../utils/factories';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 jest.unmock('@react-navigation/native');
 jest.mock('react-native-keychain', () =>
@@ -203,6 +204,7 @@ describe('a chat with a photo on an Ollama server', () => {
     expect(chat.sent).toHaveLength(0);
 
     // The user presses Stop while the request is still being prepared, then the photo read finishes.
+    await pastDoubleTap();
     rtl.fireEvent.press(stop);
     photoRead.release();
 
