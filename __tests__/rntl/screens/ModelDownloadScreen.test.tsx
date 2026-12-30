@@ -192,23 +192,26 @@ describe('Advanced Setup', () => {
       const { rtl, view, device } = setup;
       const card = await rtl.waitFor(() => view.getByLabelText('Download Qwen 3.5 0.8B'));
       await rtl.act(async () => { rtl.fireEvent.press(card); });
-      await rtl.waitFor(() => expect(device.nativeRows()).toHaveLength(1));
-      return device.nativeRows()[0];
+      // One tap fetches the model and the file it sees photos with.
+      await rtl.waitFor(() => expect(device.nativeRows()).toHaveLength(2));
+      const main = device.nativeRows().find(row => row.fileName === QWEN_08B_FILE)!;
+      const photos = device.nativeRows().find(row => row.fileName !== QWEN_08B_FILE)!;
+      return { main, photos };
     }
 
     it('hands the Q4_K_M file to the downloader, then marks the model downloaded without an alert', async () => {
       const setup = await mountLoaded();
       const { rtl, view, device } = setup;
 
-      const row = await startQwenDownload(setup);
-      expect(row.fileName).toBe(QWEN_08B_FILE);
+      const { main, photos } = await startQwenDownload(setup);
+      expect(photos.fileName).toMatch(/mmproj/);
       await rtl.waitFor(() => expect(view.queryByLabelText('Download Qwen 3.5 0.8B')).toBeNull());
 
-      await rtl.act(async () => { await device.finishDownload(row.downloadId, 4 * GB); });
+      await rtl.act(async () => { await device.finishDownload(photos.downloadId, photos.totalBytes); await device.finishDownload(main.downloadId, main.totalBytes); });
 
-      // The downloaded model is picked for chats, so its row says In use where the phone icon would sit.
+      // The downloaded model is picked for chats, so its own card offers the chat.
       await rtl.waitFor(() =>
-        expect(rtl.within(view.getByTestId('model-card-0')).getByTestId('model-in-use')).toHaveTextContent('In use'),
+        expect(rtl.within(view.getByTestId('pick-fast')).getByLabelText('Chat now')).toBeTruthy(),
       );
       expect(await device.fs.module.exists(`${device.modelsDir}/${QWEN_08B_FILE}`)).toBe(true);
       // Success is the tick on the card, not a sheet.
@@ -219,8 +222,8 @@ describe('Advanced Setup', () => {
       const setup = await mountLoaded();
       const { rtl, view, device } = setup;
 
-      const row = await startQwenDownload(setup);
-      await rtl.act(async () => { await device.failDownload(row.downloadId, 'Not enough storage on the phone'); });
+      const { main } = await startQwenDownload(setup);
+      await rtl.act(async () => { await device.failDownload(main.downloadId, 'Not enough storage on the phone'); });
 
       await rtl.waitFor(() => expect(view.getByText('Download Failed')).toBeTruthy());
       expect(view.getByText(/Not enough storage on the phone/)).toBeTruthy();
