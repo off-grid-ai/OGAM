@@ -278,19 +278,24 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
   // Fast, Balanced and Best by the shared rule. Multilingual models only: they work for everyone.
   // Re-read when the device reading lands, so picks are never worked out for the fallback RAM.
   const deviceRam = useAppStore(state => state.deviceInfo?.totalMemory);
-  const speechPicks = useMemo(
-    () => picksAmong(multiModels, model => ({ id: model.id, sizeBytes: model.size * 1e6 }), hardwareService.getTotalMemoryGB()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [deviceRam, multiModels],
-  );
   // Qwen3-ASR, where this platform runs it and the phone memory guard admits it.
   const asrModel = useMemo(
     () => (isQwenAsrOffered(hardwareService.getTotalMemoryGB()) ? qwenAsrCardFor(QWEN_ASR_MODEL_ID) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deviceRam],
   );
-  // A pick is shown once, in the row above; the list leaves out that exact model.
-  const pickedIds = new Set(speechPicks.map(({ item }) => item.id));
+  const speechPicks = useMemo(
+    () => picksAmong(asrModel ? [...multiModels, asrModel] : multiModels, model => ({ id: model.id, sizeBytes: model.size * 1e6, publicScore: model.publicScore }), hardwareService.getTotalMemoryGB()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deviceRam, multiModels, asrModel],
+  );
+  // A pick is shown once, in the row above, until it is on the phone or on its way: its card then holds pause,
+  // cancel and delete.
+  const onlyOffered = (id: string): boolean => {
+    const state = downloadStateFor(id);
+    return !presentModelIds.includes(id) && !state?.downloading && !state?.queued && !state?.paused;
+  };
+  const pickedIds = new Set(speechPicks.map(({ item }) => item.id).filter(onlyOffered));
   const speechPickState = (id: string): PickState => {
     if (presentModelIds.includes(id)) {
       return downloadedModelId === id ? { kind: 'active' } : { kind: 'use', onUse: () => handleSelect(id) };
@@ -415,7 +420,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
         {multiModels.map((m, i) => (pickedIds.has(m.id) ? null : renderWhisperCard(m, englishModels.length + i)))}
       </ModelGrid>
 
-      {asrModel ? (
+      {asrModel && !pickedIds.has(asrModel.id) ? (
         <>
           <Text style={styles.sectionLabel}>Multilingual - 30 languages</Text>
           <ModelGrid style={styles.group}>

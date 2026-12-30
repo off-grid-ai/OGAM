@@ -28,12 +28,12 @@ describe('Model choice on the phone', () => {
     const screen = render(React.createElement(ModelsScreen));
 
     await waitFor(() => {
-      // MiniCPM5 2B is now a pick on this phone (afdb05f, ddaa6c1), shown above the cards.
-      const qwen = within(screen.getByLabelText('Qwen 3.5 2B'));
-      expect(qwen.getByText('Qwen 3.5 2B')).toBeTruthy();
+      // Two models outside this phone's picks, which are tiles above the cards.
+      const qwen = within(screen.getByLabelText('Qwen 3.5 0.8B'));
+      expect(qwen.getByText('Qwen 3.5 0.8B')).toBeTruthy();
       const { HELPER_WORDS } = require('@offgrid/models');
-      expect(qwen.getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
-      expect(qwen.getByText(new RegExp(HELPER_WORDS.everyday.name))).toBeTruthy();
+      expect(qwen.getByText(HELPER_WORDS.quick.goodForWithPhotos)).toBeTruthy();
+      expect(qwen.getByText(new RegExp(HELPER_WORDS.quick.name))).toBeTruthy();
 
       const gemma = within(screen.getByLabelText('Gemma 4 E2B'));
       expect(gemma.getByText('Gemma 4 E2B')).toBeTruthy();

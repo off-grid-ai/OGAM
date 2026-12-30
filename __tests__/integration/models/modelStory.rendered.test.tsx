@@ -50,6 +50,8 @@ describe("A model's page in plain words", () => {
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
     const models = render(React.createElement(ModelsScreen));
     fireEvent.changeText(await waitFor(() => models.getByTestId('search-input')), '2B');
+    // The search has taken over the list: the picks above it are gone.
+    await waitFor(() => expect(models.queryByTestId('device-picks')).toBeNull(), { timeout: 4000 });
     fireEvent.press(await waitFor(() => within(models.getByTestId('models-list')).getByText(name), { timeout: 4000 }));
     const story = await waitFor(() => models.getByTestId('model-story'));
     return { models, story: within(story), fireEvent, waitFor };
@@ -57,13 +59,13 @@ describe("A model's page in plain words", () => {
 
   it('says how much a model helps, and what each way of running it gets you', async () => {
     const { models, story, fireEvent, waitFor } = await openModel('Qwen 3.5 2B');
-    const { HELPER_WORDS } = require('@offgrid/models');
-    expect(story.getByText(HELPER_WORDS.everyday.name)).toBeTruthy();
-    expect(story.getByText(HELPER_WORDS.everyday.expect)).toBeTruthy();
+    const { goodForLine, HELPER_WORDS } = require('@offgrid/models');
+    expect(story.getByText(goodForLine(HELPER_WORDS.everyday, true))).toBeTruthy();
+    expect(story.getByText(HELPER_WORDS.everyday.limit)).toBeTruthy();
     // The smaller one says so. Nobody timed this phone, so nothing claims to be the fastest.
     const llama = await waitFor(() => models.getByTestId('engine-option-llama'));
     await waitFor(() => expect(models.getByTestId('engine-option-litert')).toBeTruthy());
-    expect(llama.props.accessibilityLabel).toContain('Takes less space');
+    expect(llama.props.accessibilityLabel).toContain('Smaller download');
     expect(models.queryByText(/Fastest/)).toBeNull();
     // One download to start with; the other sizes are one tap away.
     expect(models.getAllByTestId(/^file-card-\d+$/)).toHaveLength(1);
@@ -79,7 +81,7 @@ describe("A model's page in plain words", () => {
   it('makes no promise about a model we have not tried', async () => {
     const { story } = await openModel('Brand New 2B');
     const { HELPER_WORDS } = require('@offgrid/models');
-    for (const words of Object.values(HELPER_WORDS) as { name: string }[]) expect(story.queryByText(words.name)).toBeNull();
+    for (const words of Object.values(HELPER_WORDS) as { limit: string }[]) expect(story.queryByText(words.limit)).toBeNull();
     expect(story.queryByText(/Good for|smarter one/)).toBeNull();
   });
 

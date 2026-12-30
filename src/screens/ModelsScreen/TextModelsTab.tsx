@@ -259,10 +259,11 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const isFirstLook = (file: ModelFile) => file === recommendedSize || isHere(file);
   const leads = groups.map(({ engine: of, choices, rest }) => {
     const lead = choices.find(choice => choice.word === 'Recommended')?.item;
-    return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length };
+    return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length,
+      ...(lead ? { readsPhotos: !!(lead.mmProjFile || lead.liteRTVision) } : {}) };
   });
   // The one the page opens on leads the list, and stays there while the person looks at the others.
-  const stickers = engineStickers(leads, { recommended: recommendedEngine, fastest })
+  const stickers = engineStickers(leads, { fastest })
     .map(sticker => ({ ...sticker, bytes: leads.find(lead => lead.engine === sticker.engine)?.bytes }))
     .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening));
   const titleOf = (file: ModelFile) =>
@@ -344,7 +345,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
   const intro = (
     <View style={styles.detailIntro}>
-      <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
+      <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
         smarter={best && standing === 'smarter-one-runs' ? { name: best.name, goodAnswers: givesGoodAnswers(best.id), onOpen: () => onOpenModel(best) } : undefined} />
       {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
@@ -392,11 +393,15 @@ const ModelDetailView: React.FC<DetailProps> = ({
         keyExtractor={item => item.name}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={emptyList}
-        ListFooterComponent={!isLoadingFiles && group && sizes.some(file => !isFirstLook(file)) ? (
-          <TouchableOpacity style={styles.allSizes} onPress={() => setShowAllSizes(v => !v)} testID="all-files-toggle" accessibilityRole="button">
-            <Text style={styles.allSizesText}>{showAllSizes ? 'Fewer versions' : 'More versions'}</Text>
-          </TouchableOpacity>
-        ) : null}
+        ListFooterComponent={isLoadingFiles ? null : <>
+          {group && sizes.some(file => !isFirstLook(file)) && (
+            <TouchableOpacity style={styles.allSizes} onPress={() => setShowAllSizes(v => !v)} testID="all-files-toggle" accessibilityRole="button">
+              <Text style={styles.allSizesText}>{showAllSizes ? 'Fewer versions' : 'More versions'}</Text>
+            </TouchableOpacity>
+          )}
+          {/* Who published it: kept for those who look, away from the choice itself. */}
+          {!!source && <Text style={styles.modelSource}>{source}</Text>}
+        </>}
       />
       {/* The Models screen shows this view's alerts; a second CustomAlert here opened every alert twice. */}
     </View>

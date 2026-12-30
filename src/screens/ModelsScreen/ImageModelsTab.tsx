@@ -221,7 +221,7 @@ const ImageModelsScrollContent: React.FC<ScrollContentProps> = ({
           <TouchableOpacity style={styles.recHint} onPress={() => setShowRecHint(false)} activeOpacity={0.7}>
             <Icon name="info" size={11} color={colors.textMuted} />
             <Text style={styles.recHintText}>
-              Showing the best fits for this phone. Tap{' '}★{' '}to see all.
+              Showing models that fit this phone. Tap{' '}★{' '}to see all.
             </Text>
           </TouchableOpacity>
         )}

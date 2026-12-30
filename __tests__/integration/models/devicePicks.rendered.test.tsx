@@ -73,19 +73,18 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     const { render, fireEvent, waitFor, within, act } = requireRTL();
     await clearStorage();
     const { CATALOG } = require('@offgrid/models');
-    const fastEntry = CATALOG.find((e: { name: string }) => e.name === 'LFM2.5 8B A1B');
+    const fastEntry = CATALOG.find((e: { name: string }) => e.name === 'Qwen 3.5 2B');
     const primary = fastEntry.files.find((f: { role?: string }) => f.role === 'primary');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
 
     const models = render(React.createElement(ModelsScreen));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
     expect(within(models.getByTestId('device-picks')).getByText('For this phone')).toBeTruthy();
-    // Ranked by the catalog's quality score alone among models that run well here, whoever made
-    // them (afdb05f), on Android's budget (ddaa6c1); replaced models (Qwen3-VL, the Qwen 3.8
-    // distills) are never picked.
-    expect(within(models.getByTestId('pick-fast')).getByText('LFM2.5 8B A1B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 4B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-best')).getByText('MiniCPM5 2B')).toBeTruthy();
+    // Ranked by the public test score among models that run well here, whoever made them. This engine
+    // does not say its build, so models that need a newer one are left out; replaced ones always are.
+    expect(within(models.getByTestId('pick-fast')).getByText('Qwen 3.5 2B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('MiniCPM5 2B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('Qwen 3.5 4B')).toBeTruthy();
     expect(models.queryByText('Qwen3-VL 2B')).toBeNull();
     // A model that is not picked stays in the list below, not in the picks.
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 0.8B')).toBeNull();
@@ -96,12 +95,12 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     // BEFORE: nothing downloading, the Fast pick offers a download and no "Chat now".
     expect(boundary.download!.active()).toHaveLength(0);
     expect(models.queryByTestId('pick-fast-next')).toBeNull();
-    expect(models.getByTestId('pick-fast-download').props.accessibilityLabel).toBe('Download LFM2.5 8B A1B');
+    expect(models.getByTestId('pick-fast-download').props.accessibilityLabel).toBe('Download Qwen 3.5 2B');
 
     // Tapping the tile itself opens that model's page, where its sizes are; back returns to the picks.
     fireEvent.press(models.getByTestId('pick-balanced-open'));
     await waitFor(() => expect(models.getByTestId('model-detail-screen')).toBeTruthy());
-    expect(models.getByText('Qwen 3.5 4B')).toBeTruthy();
+    expect(models.getByText('MiniCPM5 2B')).toBeTruthy();
     fireEvent.press(models.getByLabelText('Back'));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
@@ -173,7 +172,7 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 2B')).toBeTruthy();
     expect(within(models.getByTestId('pick-best')).getByText('MiniCPM5 2B')).toBeTruthy();
     // None of the 12 GB phone's larger picks is offered to this phone.
-    expect(within(models.getByTestId('device-picks')).queryByText('LFM2.5 8B A1B')).toBeNull();
+    expect(within(models.getByTestId('device-picks')).queryByText('K2 Horizon 7B')).toBeNull();
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 4B')).toBeNull();
   });
 
@@ -242,7 +241,7 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(models.queryByText(/\(Core ML\)/)).toBeNull();
   });
 
-  it('Speech: a 12 GB phone gets Tiny, Small and Large v3', async () => {
+  it('Speech: the two with a public score lead, and the quick one fills the last place', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
     restoreFetch = installHuggingFace();
     const React = require('react');
@@ -256,17 +255,17 @@ describe('Fast, Balanced and Best on the Models screen', () => {
 
     await waitFor(() => expect(models.getByTestId('speech-picks')).toBeTruthy());
     expect(within(models.getByTestId('pick-fast')).getByText('Tiny')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Small')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('Large v3 Turbo')).toBeTruthy();
     expect(within(models.getByTestId('pick-best')).getByText('Large v3')).toBeTruthy();
     expect(models.getByTestId('pick-fast-download')).toBeTruthy();
-    // The list below leaves out exactly the picked models: the multilingual Tiny, Small and Large v3
-    // are not repeated, while the English-only Tiny and Small (different models, named English) and
-    // the multilingual Medium stay.
+    // The list below leaves out exactly the picked models: the multilingual Tiny, Large v3 Turbo and
+    // Large v3 are not repeated, while the English-only Tiny (a different model, named English), Small and Medium stay.
     expect(models.getAllByText('Tiny')).toHaveLength(1);
     expect(models.getAllByText('Tiny English')).toHaveLength(1);
     expect(models.getAllByText('Small')).toHaveLength(1);
     expect(models.getAllByText('Small English')).toHaveLength(1);
     expect(models.getAllByText('Large v3')).toHaveLength(1);
+    expect(models.getAllByText('Large v3 Turbo')).toHaveLength(1);
     expect(models.getAllByText('Medium')).toHaveLength(1);
     expect(models.getAllByText('Medium English')).toHaveLength(1);
     expect(models.queryByText('Fast, 99 languages')).toBeNull();
@@ -349,9 +348,8 @@ describe('Text search answers from the catalog first', () => {
 
     const gemma = await waitFor(() => models.getByLabelText('Gemma 4 E4B'));
     expect(within(gemma).getByText(/Faster replies/)).toBeTruthy();
-    // MiniCPM5 2B is now one of this phone's picks (afdb05f), so the card without an MTP head is Qwen 3.5 4B's.
-    const qwen = models.getByLabelText('Qwen 3.5 4B');
-    expect(within(qwen).queryByText(/Faster replies/)).toBeNull();
+    const plain = models.getByLabelText('MiniCPM5 2B');
+    expect(within(plain).queryByText(/Faster replies/)).toBeNull();
   });
 });
 

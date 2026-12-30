@@ -22,9 +22,9 @@ describe('selected Whisper model identity', () => {
     const { whisperService } = require('../../../src/services/whisperService');
     const modelTab = h.renderAside(React.createElement(TranscriptionModelsTab));
 
-    // Large v3 Turbo is catalogue index 8. Download it through the real model-card action.
+    // Large v3 Turbo is one of this phone's picks. Download it through the real pick.
     await h.rtl.act(async () => {
-      h.rtl.fireEvent.press(modelTab.getByTestId('transcription-model-card-8-download'));
+      h.rtl.fireEvent.press(modelTab.getByLabelText('Download Large v3 Turbo'));
       await Promise.resolve();
     });
     await h.rtl.waitFor(() => { expect(h.boundary.download!.active()).toHaveLength(1); });

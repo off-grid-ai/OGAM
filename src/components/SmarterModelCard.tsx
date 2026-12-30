@@ -40,7 +40,7 @@ function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; 
     const room = t('Smarter models need more memory than this phone has. You can run one on your computer and chat with it from here.');
     return { icon, title, line: step.kind === 'get' ? `${wrong} ${room} ${t('Or get {0}, a small step up.', step.name)}` : `${wrong} ${room}` };
   }
-  return { icon, title, line: `${wrong} ${t('{0} does much better. It’s a big download, {1}.', step.name, formatBytes(step.sizeBytes))}` };
+  return { icon, title, line: `${wrong} ${t('{0} does much better. It’s a big download, {1}.', step.name, formatBytes(step.sizeBytes).replace(' ', '\u00a0'))}` };
 }
 
 /**

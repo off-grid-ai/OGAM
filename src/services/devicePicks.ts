@@ -1,4 +1,7 @@
-import { CATALOG, cleanModelName, fitTier, givesGoodAnswers, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type FitTier, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, cleanModelName, fitTier, givesGoodAnswers, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitTier, type ModelEntry, type PickCandidate,
+  pickMediaForDevice,
+  type DevicePicks,
+} from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
@@ -101,16 +104,18 @@ export function phoneFit(id: string, ramGB: number, catalog: readonly ModelEntry
   return fitTier((download.file.size + (download.file.mmProjFile?.size ?? 0)) / 1e9, ramGB, textModelBudget(ramGB));
 }
 
-/** Fast, Balanced and Best among any kind of model (chat, image, speech) by the shared rule with the
- *  phone budget, in that order; empty slots are left out. */
+/** Best, Balanced and Fast among image or transcription models: the public test of that kind sets the order
+ *  (shared rule), with the phone budget. The highest score comes first; empty slots are left out. */
 export function picksAmong<T>(
   items: readonly T[],
   describe: (item: T) => PickCandidate,
   ramGB: number,
-  budget: FitBudget = PHONE_FIT_BUDGET,
 ): { slot: PickSlot; item: T }[] {
+  return inSlots(items, describe, pickMediaForDevice(items.map(describe), ramGB, PHONE_FIT_BUDGET, 'runsWell')).reverse();
+}
+
+function inSlots<T>(items: readonly T[], describe: (item: T) => PickCandidate, picks: DevicePicks): { slot: PickSlot; item: T }[] {
   const byId = new Map(items.map(item => [describe(item).id, item]));
-  const picks = pickModelsForDevice(items.map(describe), ramGB, budget, 'runsWell', engineLlamaBuild() ?? 0);
   return (['fast', 'balanced', 'best'] as const).flatMap(slot => {
     const item = picks[slot] ? byId.get(picks[slot]!) : undefined;
     return item ? [{ slot, item }] : [];
@@ -146,13 +151,14 @@ export function starterPick(ramGB: number, catalog: readonly ModelEntry[] = phon
 }
 
 function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): DevicePick[] {
-  // The catalog's own facts drive the choice: quality ranks, active parameters set the speed, and
-  // replaced, research-only or too-new models are never picked. Picks come from makers people know.
-  return picksAmong(downloads, d => ({
+  // The catalog's own facts drive the choice: the public score ranks, active parameters set the speed, and
+  // replaced or too-new models are never picked.
+  const describe = (d: (typeof downloads)[number]): PickCandidate => ({
     id: d.model.id,
     sizeBytes: d.sizeBytes,
     params: d.model.paramCount,
     org: d.entry.org,
+    publicScore: d.entry.publicScore,
     quality: d.entry.quality,
     activeParams: d.entry.activeParams,
     supersededBy: d.entry.supersededBy,
@@ -160,7 +166,9 @@ function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): D
     sourceModelId: d.entry.sourceModelId,
     nonCommercial: d.entry.nonCommercial,
     minLlamaBuild: d.entry.minLlamaBuild,
-  }), ramGB, textModelBudget(ramGB))
+  });
+  const picks = pickModelsForDevice(downloads.map(describe), ramGB, textModelBudget(ramGB), 'runsWell', engineLlamaBuild() ?? 0);
+  return inSlots(downloads, describe, picks)
     .map(({ slot, item }) => ({ slot, ...item }));
 }
 
@@ -224,9 +232,9 @@ const readsPhotos = (model: DownloadedModel): boolean =>
 
 /**
  * The smarter chat model to offer in place of `current`, always one that reads photos, so one step up serves both a
- * better answer and a photo. One already on the phone comes first. Otherwise one whose answers hold together (about
- * 4B and up): the smartest under STEP_UP_MAX_BYTES, or the smallest of them. Only when the phone runs none of those,
- * the smartest it does run. Null when the phone runs nothing smarter, or
+ * better answer and a photo. It has to give good answers (about 4B and up): one already on the phone first, else the
+ * smartest under STEP_UP_MAX_BYTES, or the smallest of them. Only when the phone runs none of those, the smartest it
+ * does run, again one already here first. Null when the phone runs nothing smarter, or
  * when `current` is a model we can't speak for: then we don't know what is better.
  */
 export function smarterChatModel(
@@ -242,13 +250,15 @@ export function smarterChatModel(
     .filter(model => model.id !== current.id && readsPhotos(model)
       && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model)
       && isLoadableOnDevice(model.fileSize / 1e9, ramGB, textModelBudget(ramGB)))
-    .map(model => ({ model, smarts: downloadedModelStory(model).smarts ?? 0 }))
-    .filter(item => item.smarts > smarts)
-    .sort((a, b) => b.smarts - a.smarts)[0];
-  if (onPhone) return { kind: 'use', model: onPhone.model };
+    .map(model => ({ model, ...downloadedModelStory(model) }))
+    .filter(item => (item.smarts ?? 0) > smarts)
+    .sort((a, b) => (b.smarts ?? 0) - (a.smarts ?? 0))[0];
+  const use = onPhone ? { kind: 'use' as const, model: onPhone.model } : null;
+  if (use && onPhone.level !== 'quick' && onPhone.level !== 'everyday') return use;
   const picks = devicePicks(ramGB, catalog.filter(entry => entry.kind === 'vision' && (modelSmarts(entry.id) ?? 0) > smarts))
     .sort((a, b) => (modelSmarts(b.model.id) ?? 0) - (modelSmarts(a.model.id) ?? 0));
   const good = picks.filter(item => givesGoodAnswers(item.model.id));
+  if (use && good.length === 0) return use;
   const pick = good.find(item => item.sizeBytes <= STEP_UP_MAX_BYTES) ?? [...good].sort((a, b) => a.sizeBytes - b.sizeBytes)[0] ?? picks[0];
   return pick ? { kind: 'download', pick } : null;
 }

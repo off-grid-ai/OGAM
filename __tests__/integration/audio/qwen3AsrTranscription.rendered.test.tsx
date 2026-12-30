@@ -59,10 +59,10 @@ describe('Qwen3-ASR on the Transcription tab', () => {
 
     const screen = render(withNavigator(React.createElement(TranscriptionModelsTab, { showRemoteModels: false })));
     expect(screen.getByText('Qwen3-ASR 0.6B')).toBeTruthy();
-    expect(screen.getByTestId(`${CARD}-download`)).toBeTruthy();
+    // The best public score of the ones this phone runs: it leads the picks.
     expect(screen.queryByTestId(`${CARD}-delete`)).toBeNull();
 
-    fireEvent.press(screen.getByTestId(`${CARD}-download`));
+    fireEvent.press(screen.getByTestId('pick-best-download'));
 
     // The projector comes first, then the weights; each finishes on disk where the app reads it.
     const docs = boundary.fs!.DocumentDirectoryPath;

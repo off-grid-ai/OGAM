@@ -91,13 +91,13 @@ describe('Speech model cards keep their place', () => {
     fireEvent.press(models.getByTestId('transcription-models-tab'));
     await waitFor(() => expect(models.getByTestId('speech-picks')).toBeTruthy());
 
-    // The 12 GB phone's picks are the multilingual Tiny, Small and Large v3; the list leaves them out.
+    // The 12 GB phone's picks are the multilingual Tiny, Large v3 Turbo and Large v3; the list leaves them out.
     expect(within(models.getByTestId('pick-fast')).getByText('Tiny')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Small')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('Large v3 Turbo')).toBeTruthy();
     expect(within(models.getByTestId('pick-best')).getByText('Large v3')).toBeTruthy();
 
     // Each card's number is its place in the speech catalog: English 0-3, multilingual 4-9. The picked
-    // multilingual Tiny (4), Small (6) and Large v3 (9) are not in the list, and the cards around them
+    // multilingual Tiny (4), Large v3 Turbo (8) and Large v3 (9) are not in the list, and the cards around them
     // keep their own numbers.
     const expected = [
       'transcription-model-card-0: Tiny English',
@@ -105,8 +105,8 @@ describe('Speech model cards keep their place', () => {
       'transcription-model-card-2: Small English',
       'transcription-model-card-3: Medium English',
       'transcription-model-card-5: Base',
+      'transcription-model-card-6: Small',
       'transcription-model-card-7: Medium',
-      'transcription-model-card-8: Large v3 Turbo',
     ];
     expect(speechCards(models.toJSON())).toEqual(expected);
     const medium = () => models.getByTestId('transcription-model-card-7');
@@ -163,6 +163,6 @@ describe('Speech model cards keep their place', () => {
     expect(within(medium()).getByText('Near human-level, 99 languages, ~2 GB RAM')).toBeTruthy();
     // The cards on either side still offer their own download.
     expect(models.getByTestId('transcription-model-card-5-download')).toBeTruthy();
-    expect(models.getByTestId('transcription-model-card-8-download')).toBeTruthy();
+    expect(models.getByTestId('transcription-model-card-6-download')).toBeTruthy();
   });
 });

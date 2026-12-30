@@ -77,7 +77,7 @@ describe('moving on from the quick starter', () => {
   it('offers a smarter model after the first answer, says how big it is, and downloads it at once', async () => {
     const { h, view } = await starterChat();
     await ask(h, 'hello', 'Hi there.');
-    await h.rtl.waitFor(() => expect(line(view)).toMatch(/Qwen 3\.5 4B .*\d GB/));
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/Qwen 3\.5 4B [^]*\d\sGB/));
     expect(view.getByTestId('smarter-computer')).toBeTruthy();
     await takeOffer(h);
     await h.rtl.waitFor(() => expect(line(view)).toMatch(/% done/));

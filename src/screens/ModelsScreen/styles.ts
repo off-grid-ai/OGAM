@@ -185,6 +185,7 @@ const createTextModelsStyles = (colors: ThemeColors, _shadows: ThemeShadows) => 
   sizesTitle: { ...TYPOGRAPHY.h3, color: colors.text },
   allSizes: { minHeight: 44, justifyContent: 'center' as const, paddingHorizontal: SPACING.md, marginBottom: SPACING.lg },
   allSizesText: { ...TYPOGRAPHY.body, color: colors.textSecondary },
+  modelSource: { ...TYPOGRAPHY.meta, color: colors.textMuted, textAlign: 'center' as const, marginHorizontal: SPACING.xl, marginTop: SPACING.md },
   // The same kicker as "For this phone" above it: one section-label style on the tab.
   recommendedTitle: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, letterSpacing: TRACKING.label, color: colors.textMuted, marginBottom: SPACING.sm },
 });

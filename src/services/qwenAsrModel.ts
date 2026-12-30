@@ -73,6 +73,7 @@ export function qwenAsrCardFor(modelId: string | null | undefined): MobileWhispe
     lang: 'multi',
     url: files.primary.url,
     description: entry.description ?? '',
+    publicScore: entry.publicScore,
   };
 }
 

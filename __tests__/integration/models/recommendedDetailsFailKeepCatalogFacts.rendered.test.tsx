@@ -46,8 +46,8 @@ describe('recommended model details fail to load', () => {
     const { render, waitFor, within, act, fireEvent } = requireRTL();
     await launchReadsDevice();
     const { CATALOG } = require('@offgrid/models');
-    // A model outside this phone's picks (MiniCPM5 2B is a pick since afdb05f).
-    const listed: CatalogEntry = CATALOG.find((e: CatalogEntry) => e.name === 'Qwen 3.5 2B');
+    // A model outside this phone's picks (those are tiles above the list).
+    const listed: CatalogEntry = CATALOG.find((e: CatalogEntry) => e.name === 'Gemma 4 E2B');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
 
     const models = render(React.createElement(ModelsScreen));

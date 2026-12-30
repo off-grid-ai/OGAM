@@ -179,6 +179,7 @@
       "Qwen3.8-27B-UD-IQ1_M.gguf",
       "Qwen3.8-27B-UD-IQ1_S.gguf",
       "Qwen3.8-27B-UD-IQ2_S.gguf",
+      "Qwen3.8-27B-UD-IQ2_XS.gguf",
       "Qwen3.8-27B-UD-IQ2_XXS.gguf",
       "Qwen3.8-27B-UD-IQ3_S.gguf",
       "Qwen3.8-27B-UD-IQ3_XXS.gguf",
@@ -429,6 +430,51 @@
       },
       "mmproj": {
         "name": "mmproj-Muse-Glimmer-30B-BF16.gguf",
+        "status": 206,
+        "magic": "GGUF"
+      }
+    }
+  },
+  "unsloth/Qwen3.6-35B-A3B-GGUF": {
+    "exists": true,
+    "ggufFiles": [
+      "BF16/Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf",
+      "BF16/Qwen3.6-35B-A3B-BF16-00002-of-00002.gguf",
+      "Qwen3.6-35B-A3B-MXFP4_MOE.gguf",
+      "Qwen3.6-35B-A3B-Q8_0.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ1_M.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ2_M.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ3_S.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ4_NL.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ4_NL_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+      "Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-Q3_K_M.gguf",
+      "Qwen3.6-35B-A3B-UD-Q3_K_S.gguf",
+      "Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+      "Qwen3.6-35B-A3B-UD-Q4_K_S.gguf",
+      "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-Q5_K_M.gguf",
+      "Qwen3.6-35B-A3B-UD-Q5_K_S.gguf",
+      "Qwen3.6-35B-A3B-UD-Q5_K_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-Q6_K.gguf",
+      "Qwen3.6-35B-A3B-UD-Q6_K_XL.gguf",
+      "Qwen3.6-35B-A3B-UD-Q8_K_XL.gguf",
+      "mmproj-BF16.gguf",
+      "mmproj-F16.gguf",
+      "mmproj-F32.gguf"
+    ],
+    "probe": {
+      "model": {
+        "name": "Qwen3.6-35B-A3B-Q8_0.gguf",
+        "status": 206,
+        "magic": "GGUF"
+      },
+      "mmproj": {
+        "name": "mmproj-F16.gguf",
         "status": 206,
         "magic": "GGUF"
       }
@@ -998,6 +1044,7 @@
     "ggufFiles": [
       "LFM3-VL-2B-BF16.gguf",
       "LFM3-VL-2B-F16.gguf",
+      "LFM3-VL-2B-NVFP4.gguf",
       "LFM3-VL-2B-Q4_K_M.gguf",
       "LFM3-VL-2B-Q5_K_M.gguf",
       "LFM3-VL-2B-Q6_K.gguf",
@@ -1009,12 +1056,12 @@
     ],
     "probe": {
       "model": {
-        "name": "LFM3-VL-2B-QAD-Q4_0.gguf",
+        "name": "LFM3-VL-2B-F16.gguf",
         "status": 206,
         "magic": "GGUF"
       },
       "mmproj": {
-        "name": "mmproj-LFM3-VL-2B-F16.gguf",
+        "name": "mmproj-LFM3-VL-2B-BF16.gguf",
         "status": 206,
         "magic": "GGUF"
       }

@@ -6,9 +6,12 @@
 - An entry adds a model, or replaces the bundled one with the same key.
 - Nothing here removes a bundled model. Leave a section empty to change nothing.
 - `models` is the pool each phone picks Fast, Balanced and Best from, by its own memory. Give each
-  entry `quality`, `params`, file `sizeBytes`, and an `org` from the known makers (Qwen, google,
-  meta, mistralai, microsoft, deepseek-ai, openai); otherwise it is never picked. Same
-  shape as desktop's entries (`ModelEntry` in `@offgrid/models`). Catalog search uses it too.
+  entry `publicScore`, `quality`, `params` and file `sizeBytes`; otherwise it is never picked. `publicScore` is its score on the Artificial Analysis Progress Index
+  (artificialanalysis.ai/evaluations/artificial-analysis-progress-index), read from the page, never estimated. It alone
+  sets the order, and a chat model without one is never picked. `quality` ranks picks in apps released before it.
+  Other kinds use their own public test: image, video and voice, the Artificial Analysis arena vote; transcription, 100
+  minus the average word error rate on the Open ASR Leaderboard. There, a model without a score only fills an empty slot.
+  Same shape as desktop's entries (`ModelEntry` in `@offgrid/models`). Catalog search uses it too.
 - `text` is the recommended list below the picks.
 - Keys: `models`, `text` and `transcription` by `id`, `coreml` by `repo` + `variant`, `litert` by `fileName`.
 - Bump `updatedAt` on every edit. Keep `schemaVersion` at 1.
@@ -30,6 +33,7 @@ One example entry per section:
         "description": "Fast reasoning with vision",
         "params": 4,
         "quant": "Q4_K_M",
+        "publicScore": 231,
         "quality": 30,
         "files": [
           {

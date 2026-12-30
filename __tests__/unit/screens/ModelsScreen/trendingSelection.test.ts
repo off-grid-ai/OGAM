@@ -38,7 +38,8 @@ describe('curated models offered by what loads on the phone', () => {
     // Measured on a 12 GB iPhone 17 Pro Max: a 9B Q4_K_M and Gemma 4 E4B load (mapped weights).
     expect(offered).toContain('unsloth/Qwen3.5-9B-GGUF');
     expect(offered).toContain('unsloth/gemma-4-E4B-it-GGUF');
-    expect(offered).toContain('LiquidAI/LFM2.5-8B-A1B-GGUF');
+    // LFM3 replaced it, so it is no longer offered.
+    expect(offered).not.toContain('LiquidAI/LFM2.5-8B-A1B-GGUF');
     // The iPhone loads up to 0.70 of its RAM (ddaa6c1): Gemma 4 12B, 7.3 GB with its projector,
     // loads; Gemma 4 26B A4B is past it.
     expect(offered).toContain('unsloth/gemma-4-12b-it-GGUF');

@@ -95,10 +95,10 @@ describe('TranscriptionModelsTab', () => {
 
     expect(rtl.within(view.getByTestId('transcription-model-card-0')).getByText('Tiny English')).toBeTruthy();
     expect(rtl.within(view.getByTestId('pick-fast')).getByText('Tiny')).toBeTruthy();
-    expect(rtl.within(view.getByTestId('pick-balanced')).getByText('Small')).toBeTruthy();
+    expect(rtl.within(view.getByTestId('pick-balanced')).getByText('Large v3 Turbo')).toBeTruthy();
     expect(rtl.within(view.getByTestId('pick-best')).getByText('Large v3')).toBeTruthy();
     // A pick shows once, in the picks row; the list leaves that model out.
-    expect(view.queryByTestId('transcription-model-card-6')).toBeNull();
+    expect(view.queryByTestId('transcription-model-card-8')).toBeNull();
     expect(view.getByText(/audio is never sent anywhere/)).toBeTruthy();
   });
 
@@ -114,7 +114,7 @@ describe('TranscriptionModelsTab', () => {
   });
 
   it('marks every model on disk as downloaded; using one makes it the active pick without a download', async () => {
-    const { boundary, rtl, view } = await mount({ onDisk: ['tiny.en', 'small'] });
+    const { boundary, rtl, view } = await mount({ onDisk: ['tiny.en', 'large-v3-turbo'] });
 
     await rtl.waitFor(() => expect(view.getByTestId('transcription-model-card-0-delete')).toBeTruthy());
     expect(view.queryByTestId('transcription-model-card-0-download')).toBeNull();
@@ -129,7 +129,7 @@ describe('TranscriptionModelsTab', () => {
   });
 
   it('tapping an on-disk but inactive card makes it the active model, with no download', async () => {
-    const { boundary, rtl, view, useWhisperStore } = await mount({ onDisk: ['tiny.en', 'small'] });
+    const { boundary, rtl, view, useWhisperStore } = await mount({ onDisk: ['tiny.en', 'large-v3-turbo'] });
     await rtl.waitFor(() => expect(view.getByTestId('pick-balanced-select')).toBeTruthy());
     rtl.fireEvent.press(view.getByTestId('pick-balanced-select'));
     await rtl.waitFor(() => expect(view.getByTestId('pick-balanced-active')).toBeTruthy());
@@ -142,7 +142,7 @@ describe('TranscriptionModelsTab', () => {
   });
 
   it('the active model offers no download and no Use', async () => {
-    const { rtl, view } = await mount({ onDisk: ['small'] });
+    const { rtl, view } = await mount({ onDisk: ['large-v3-turbo'] });
     await rtl.waitFor(() => expect(view.getByTestId('pick-balanced-select')).toBeTruthy());
 
     rtl.fireEvent.press(view.getByTestId('pick-balanced-select'));
