@@ -61,7 +61,8 @@ module.exports = {
   moduleNameMapper: {
     '^@ogai/react-native$': ogaiSource('react-native'),
     '^@ogai/router$': ogaiSource('router'),
-    '^@ogai/llama\\.rn$': '<rootDir>/node_modules/llama.rn',
+    // 'llama.rn' is the name the speech engines still ask for.
+    '^(@ogai/)?llama\\.rn$': '<rootDir>/node_modules/@ogai/llama.rn',
     '^react-native$': '<rootDir>/node_modules/react-native',
     // Mirrors metro.config.js: @offgrid/i18n's JSX runtime lives in the shared repo, which has no React,
     // so its `react/jsx-runtime` must be this app's React.

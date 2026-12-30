@@ -7,7 +7,8 @@
       "@offgrid/pro/*": ["./pro/*"],
       "@ogai/react-native": ["./node_modules/@ogai/react-native/src/index.ts"],
       "@ogai/router": ["./node_modules/@ogai/router/src/index.ts"],
-      "@ogai/llama.rn": ["./node_modules/llama.rn"],
+      "@ogai/llama.rn": ["./node_modules/@ogai/llama.rn"],
+      "llama.rn": ["./node_modules/@ogai/llama.rn"],
       "react-native": ["./node_modules/react-native"],
       "react-native-fs": ["./src/shims/react-native-fs.ts"]
     },

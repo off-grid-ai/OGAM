@@ -33,7 +33,7 @@ import { parse } from 'yaml';
 
 describe('the engines the app ships', () => {
   it('lists every native inference engine once', () => {
-    expect(ENGINES.map(e => e.id)).toEqual(['llama.rn', 'whisper.rn', 'react-native-executorch', 'stable-diffusion.cpp']);
+    expect(ENGINES.map(e => e.id)).toEqual(['whisper.rn', 'react-native-executorch', 'stable-diffusion.cpp']);
   });
 });
 
@@ -88,10 +88,9 @@ describe('pinnedVersion and specFor', () => {
     expect(specFor('npm:@ogai/llama.rn@^0.14.0', '0.15.0')).toBe('npm:@ogai/llama.rn@^0.15.0');
   });
 
-  it('checks the package the app installs: upstream llama.rn today, the fork once aliased', () => {
-    const llama = ENGINES.find(e => e.id === 'llama.rn');
-    expect(npmPackage('0.13.0-rc.9', llama!.pkg!)).toBe('llama.rn');
-    expect(npmPackage('npm:@ogai/llama.rn@0.14.0', llama!.pkg!)).toBe('@ogai/llama.rn');
+  it('checks the package an alias installs, else the dependency itself', () => {
+    expect(npmPackage('0.13.0-rc.9', 'whisper.rn')).toBe('whisper.rn');
+    expect(npmPackage('npm:@ogai/llama.rn@0.14.0', 'llama.rn')).toBe('@ogai/llama.rn');
     expect(npmPackage('npm:llama.rn@0.14.0', 'x')).toBe('llama.rn');
   });
 });

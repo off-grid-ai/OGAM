@@ -157,8 +157,9 @@ function applyMaven(engine, to) {
 }
 
 /** The summary line comparing desktop's llama.cpp pin with the app's @ogai/llama.rn build. */
-async function llamaDrift(pkg) {
-  const llamaRn = engines.pinnedVersion(pkg.dependencies['llama.rn']);
+async function llamaDrift() {
+  const sdk = path.join(ROOT, 'node_modules/@ogai/react-native/package.json');
+  const llamaRn = fs.existsSync(sdk) ? JSON.parse(fs.readFileSync(sdk, 'utf8')).dependencies['@ogai/llama.rn'] : null;
   try {
     const res = await fetch('https://raw.githubusercontent.com/off-grid-ai/OGAD/main/resources/engine-pins.json');
     if (!res.ok) throw new Error(`desktop pins answered ${res.status}`);
@@ -208,7 +209,7 @@ async function main() {
     }
   }
 
-  if (SUMMARY) writeWhole(SUMMARY, `${engines.summaryMarkdown(results)}\n\n${await llamaDrift(pkg)}`);
+  if (SUMMARY) writeWhole(SUMMARY, `${engines.summaryMarkdown(results)}\n\n${await llamaDrift()}`);
   const pick = status => results.filter(r => r.status === status);
   const report = JSON.stringify({ changed: pick('bump'), held: pick('held'), current: pick('current').map(r => r.id) });
   if (JSON_OUT) writeWhole(JSON_OUT, `${report}\n`);

@@ -19,9 +19,13 @@ if (!checkout) {
 const links = {
   'react-native': path.join(checkout, 'packages/react-native'),
   router: path.join(checkout, 'packages/router'),
-  // The engine is installed under its old name.
-  'llama.rn': path.join(app, 'node_modules/llama.rn'),
+  // The engine for GGUF models, which the SDK brings.
+  'llama.rn': path.join(checkout, 'node_modules/@ogai/llama.rn'),
 };
+if (!fs.existsSync(links['llama.rn'])) {
+  console.error(`OGAI-E has no engine installed. Run npm ci in ${checkout}, then this again.`);
+  process.exit(1);
+}
 const scope = path.join(app, 'node_modules/@ogai');
 fs.mkdirSync(scope, { recursive: true });
 for (const [name, target] of Object.entries(links)) {

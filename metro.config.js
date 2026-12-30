@@ -77,13 +77,14 @@ const linkedNodeModulesPaths = (() => {
   return real === own ? [] : [real];
 })();
 // @ogai/react-native: OGAI-E, the one door to every AI model. Linked from its checkout (scripts/link-ogai-e.js), so Metro
-// watches the real folder and takes its source; its engine is installed under its old name, llama.rn.
+// watches the real folders and takes its source; its GGUF engine comes with it.
 const ogaiPackagePath = (name) => {
   const linked = path.resolve(__dirname, 'node_modules/@ogai', name);
   return fs.existsSync(linked) ? fs.realpathSync(linked) : linked;
 };
 const ogaiSdkPath = ogaiPackagePath('react-native');
 const ogaiRouterPath = ogaiPackagePath('router');
+const ogaiLlamaPath = ogaiPackagePath('llama.rn');
 const syncRuntimeModules = {
   '@ogai/react-native': path.resolve(ogaiSdkPath, 'src/index.ts'),
   '@ogai/router': path.resolve(ogaiRouterPath, 'src/index.ts'),
@@ -120,7 +121,7 @@ const config = {
     selfSetupPackagePath,
     workspacePackagePath,
     sharedNodeModulesPath,
-    ...[ogaiSdkPath, ogaiRouterPath].filter((dir) => fs.existsSync(dir)),
+    ...[ogaiSdkPath, ogaiRouterPath, ogaiLlamaPath].filter((dir) => fs.existsSync(dir)),
     ...linkedNodeModulesPaths,
   ],
   resolver: {
@@ -132,7 +133,8 @@ const config = {
       if (syncRuntimeModule) {
         return { type: 'sourceFile', filePath: syncRuntimeModule };
       }
-      if (moduleName === '@ogai/llama.rn') return context.resolveRequest(context, 'llama.rn', platform);
+      // 'llama.rn' is the name the speech engines still ask for.
+      if (moduleName === '@ogai/llama.rn' || moduleName === 'llama.rn') return context.resolveRequest(context, ogaiLlamaPath, platform);
       const i18nRuntime = i18nJsxRuntimes[moduleName];
       if (i18nRuntime && usesI18nRuntime(context.originModulePath)) {
         const origin = context.originModulePath;

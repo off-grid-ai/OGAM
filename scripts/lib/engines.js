@@ -6,16 +6,13 @@
 //
 // iOS cannot load downloaded native code (App Store guideline 2.5.2), so there a new engine reaches
 // people only in an app release (nightly + TestFlight). Android also takes signed llama.cpp engine
-// packs over the air (src/services/enginePacks); the bundled engine is still its fallback. Keeping
+// packs over the air (OGAI-E's SDK); the bundled engine is still its fallback. Keeping
 // the pins at the newest release is how every build ships the newest engine.
 
 const semver = require('semver');
 
 /** Every native engine in the app, and where its version is pinned. */
 const ENGINES = [
-  // The app imports llama.cpp as `llama.rn`. Once package.json aliases it to our fork
-  // (`"llama.rn": "npm:@ogai/llama.rn@…"`), the check follows the alias (npmPackage).
-  { id: 'llama.rn', what: 'chat models (llama.cpp)', source: 'npm', pkg: 'llama.rn' },
   { id: 'whisper.rn', what: 'speech to text (whisper.cpp)', source: 'npm', pkg: 'whisper.rn' },
   {
     id: 'react-native-executorch',
@@ -25,7 +22,7 @@ const ENGINES = [
     // Released in step with the engine; moves with it.
     with: ['react-native-executorch-bare-resource-fetcher'],
   },
-  // LiteRT and MLX are pinned in @ogai/react-native, which brings them in.
+  // llama.cpp, LiteRT and MLX are pinned in @ogai/react-native, which brings them in.
   {
     id: 'stable-diffusion.cpp',
     what: 'video (stable-diffusion.cpp, built from source with local patches)',

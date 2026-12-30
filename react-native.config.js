@@ -6,13 +6,18 @@ const path = require('node:path');
 const filmRoot = path.resolve(__dirname, 'pro/native/film');
 const proExists = fs.existsSync(path.resolve(__dirname, 'pro/package.json'));
 
-// OGAI-E's SDK, linked from its checkout (scripts/link-ogai-e.js). Its native module reads the phone's chip.
-const ogaiLink = path.resolve(__dirname, 'node_modules/@ogai/react-native');
-const ogaiRoot = fs.existsSync(ogaiLink) ? fs.realpathSync(ogaiLink) : null;
+// OGAI-E's SDK and the engine it brings, linked from its checkout (scripts/link-ogai-e.js). Neither is in this app's
+// package.json, so they are named here.
+const ogai = Object.fromEntries(
+  ['react-native', 'llama.rn']
+    .map(name => [`@ogai/${name}`, path.resolve(__dirname, 'node_modules/@ogai', name)])
+    .filter(([, link]) => fs.existsSync(link))
+    .map(([name, link]) => [name, { root: fs.realpathSync(link) }]),
+);
 
 module.exports = {
   dependencies: {
     ...(proExists && fs.existsSync(filmRoot) ? { '@offgrid/film-native': { root: filmRoot } } : {}),
-    ...(ogaiRoot ? { '@ogai/react-native': { root: ogaiRoot } } : {}),
+    ...ogai,
   },
 };
