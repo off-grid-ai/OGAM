@@ -44,6 +44,7 @@ import {
   LiteRTBackend,
   GeneratedImage,
   GeneratedVideo,
+  runsInLiteRTService,
 } from '../types';
 import {
   emitChangedModelSettings,
@@ -435,9 +436,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   analyticsLastPromptAt: null,
 };
 
+/** The chat model answers through liteRTService (LiteRT or MLX), which reads the liteRT… settings. */
 export const selectIsLiteRT = (state: AppState): boolean =>
-  state.downloadedModels.find(m => m.id === state.activeModelId)?.engine ===
-  'litert';
+  runsInLiteRTService(state.downloadedModels.find(m => m.id === state.activeModelId)?.engine);
 
 type PersistedAppState = ReturnType<typeof persistedAppState>;
 

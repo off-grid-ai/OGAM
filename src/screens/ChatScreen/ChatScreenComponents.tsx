@@ -1,4 +1,4 @@
-import type { ChatEngine } from '@offgrid/models';
+import { CHAT_ENGINE_NAMES, type ChatEngine } from '@offgrid/models';
 import { EngineTag } from '../../components/EngineTag';
 import { modelReadiness } from '@offgrid/features';
 import { ReadinessCard } from '../../components/ReadinessLine';
@@ -167,7 +167,7 @@ export const ChatHeader: React.FC<{
             onPress={onOpenModels}
             testID="model-selector"
             accessibilityRole="button"
-            accessibilityLabel={`Model: ${modelName || 'none'}${isRemote ? ', on a remote server' : ''}. Change model`}
+            accessibilityLabel={`Model: ${modelName || 'none'}${engine ? `, ${CHAT_ENGINE_NAMES[engine]}` : ''}${isRemote ? ', on a remote server' : ''}. Change model`}
           >
             {isRemote && (
               <Icon name="cloud" size={12} color={colors.primary} style={styles.remoteIcon} />

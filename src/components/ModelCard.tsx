@@ -414,7 +414,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
       // (Resume, Repair) from a screen reader (hand test 39).
       accessible={!!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={model.name}
+      accessibilityLabel={[model.name, engine && CHAT_ENGINE_NAMES[engine]].filter(Boolean).join(', ')}
       accessibilityHint={speedHint(capabilities)}
       accessibilityState={{ selected: !!isActive, disabled: !!disabled }}
       testID={testID}
