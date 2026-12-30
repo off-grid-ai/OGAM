@@ -1181,7 +1181,12 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
       if (!row || row.status !== 'paused') throw new Error('Download is not paused');
       rows.set(id, { ...row, status: 'running' });
     }),
-    retryDownload: jest.fn(async () => {}),
+    // As Android's downloader answers: it resumes only a failed download it still has a record of.
+    retryDownload: jest.fn(async (id: string) => {
+      const row = rows.get(id);
+      if (!row) throw new Error('Download not found');
+      if (row.status !== 'failed') throw new Error('Download is not in a failed state');
+    }),
     getActiveDownloads: jest.fn(async () => [...rows.values()]),
     moveCompletedDownload: jest.fn(
       async (_id: string, target: string) => target,

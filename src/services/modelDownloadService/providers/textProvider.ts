@@ -45,8 +45,9 @@ const textEntries = (): DownloadEntry[] =>
 const findEntry = (modelKey: string): DownloadEntry | undefined =>
   textEntries().find(e => e.modelKey === modelKey);
 
-/** iOS re-start: foreground URLSession can't resume, so re-issue the download from
- *  scratch. It flows through startDownload's 3-slot cap (queued if full). Shared by
+/** Re-issue a download the phone has nothing to resume: iOS (foreground URLSession can't
+ *  resume), or Android once its downloader let go of the record. A file that is already whole
+ *  is kept, not downloaded again. It flows through startDownload's 3-slot cap (queued if full). Shared by
  *  retry (one model) and reconcile (every interrupted model on relaunch). */
 /** The weights' size and, for a split model, the parts saved with its download (whose sum is the
  *  model's size); a single file keeps the size it was saved with. */
@@ -63,7 +64,7 @@ function weightsUrl(entry: DownloadEntry, meta: Record<string, any> | null): str
   return curated ? buildCuratedLiteRTUrl(curated) : huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName);
 }
 
-async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
+async function restartTextDownload(entry: DownloadEntry): Promise<void> {
   const chooseOnArrival = mayChooseOnArrival();
   const meta = entry.metadataJson ? safeJson(entry.metadataJson) : null;
   // After a relaunch the row has these only in the details saved with the download.
@@ -95,7 +96,7 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
     }
     throw error;
   }
-  reattach(info.downloadId, chooseOnArrival);
+  reattach(info.downloadId, chooseOnArrival, entry.modelKey);
 }
 
 /** Whether a download starting now may choose the model it brings: only when no chat model is chosen
@@ -113,11 +114,12 @@ async function linkKeptProjector(modelKey: string): Promise<void> {
 
 /** Re-attach the finalizer to a retried text download (move+register+persist on
  *  complete, mark failed on error) — the same recovery the manager used. */
-function reattach(downloadId: string, chooseOnArrival: boolean): void {
+function reattach(downloadId: string, chooseOnArrival: boolean, ofModel = ''): void {
   modelManager.watchDownload(
     downloadId,
     async () => {
-      const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? '';
+      // A file that was already whole never became a download with an id of its own.
+      const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? ofModel;
       await linkKeptProjector(modelKey);
       const models = await modelManager.getDownloadedModels();
       useAppStore.getState().setDownloadedModels(models);
@@ -218,7 +220,19 @@ export const textProvider: DownloadProvider = {
       if (!entry.downloadId) return;
       const chooseOnArrival = mayChooseOnArrival();
       useDownloadStore.getState().setStatus(entry.downloadId, 'pending');
-      await backgroundDownloadService.retryDownload(entry.downloadId);
+      try {
+        await backgroundDownloadService.retryDownload(entry.downloadId);
+      } catch (error) {
+        if (/not found/i.test(msg(error))) {
+          // It finished or was let go of while the app was closed: there is no record to resume.
+          logger.log(`[DL-SM] ${id} retry: no native row → starting again`);
+          await restartTextDownload(entry);
+          backgroundDownloadService.startProgressPolling();
+          return;
+        }
+        useDownloadStore.getState().setStatus(entry.downloadId, 'failed', failureDetails(error as Error));
+        throw error;
+      }
       if (entry.mmProjDownloadId && entry.mmProjStatus === 'failed') {
         useDownloadStore.getState().setStatus(entry.mmProjDownloadId, 'pending');
         await backgroundDownloadService.retryDownload(entry.mmProjDownloadId).catch(() => {});
@@ -231,7 +245,7 @@ export const textProvider: DownloadProvider = {
       // its downloadId (device 2026-07-15: an app-kill mid-download cleared the store's downloadId
       // while the native row kept it), so gating iOS retry on downloadId made every retry a silent
       // no-op. Require only that the entry exists.
-      await restartIosTextDownload(entry);
+      await restartTextDownload(entry);
     }
     backgroundDownloadService.startProgressPolling();
   },
@@ -305,7 +319,7 @@ export const textProvider: DownloadProvider = {
       store.setStatus(e.downloadId, 'pending');
       // Fire-and-forget: awaiting would block launch behind the cap; the queue drains
       // them. A failure to re-issue is logged, not silently dropped.
-      restartIosTextDownload(e).catch(err =>
+      restartTextDownload(e).catch(err =>
         logger.log(`[DL-SM] text:${e.modelId} reconcile: re-queue failed err=${msg(err)}`));
     }
   },
