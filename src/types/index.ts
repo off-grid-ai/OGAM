@@ -79,6 +79,9 @@ export interface ModelFile {
   contextTokens?: number;
 }
 
+/** What is saved with a download because the file alone does not say it (savedFileFacts). */
+export type SavedFileFacts = Pick<ModelFile, 'keptProjectorFileName' | 'liteRTVision' | 'liteRTAudio' | 'contextTokens'>;
+
 export type ModelEngine = 'llama' | 'litert' | 'mlx';
 
 /**
@@ -149,7 +152,7 @@ export function isLiteRTModel(m: DownloadedModel): m is LiteRTDownloadedModel {
   return runsInLiteRTService(m.engine);
 }
 
-export interface PersistedDownloadInfo {
+export interface PersistedDownloadInfo extends SavedFileFacts {
   modelId: string;
   fileName: string;
   quantization: string;
@@ -160,8 +163,6 @@ export interface PersistedDownloadInfo {
   mmProjFileSize?: number;
   mmProjLocalPath?: string | null;
   mmProjDownloadId?: string;
-  // The projector "Download again" left on the phone (ModelFile.keptProjectorFileName).
-  keptProjectorFileName?: string;
   // Image model metadata (for restoring downloads after app kill)
   imageModelName?: string;
   imageModelDescription?: string;

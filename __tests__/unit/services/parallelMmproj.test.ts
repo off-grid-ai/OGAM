@@ -591,6 +591,20 @@ describe('Parallel mmproj download', () => {
       });
     });
 
+    // Nothing in the file's name says any of this: only the model list did, when the download began.
+    it('a LiteRT model still reads pictures and keeps its chat limit when the app restarts midway', async () => {
+      const file = createModelFile({ name: 'scout-4b.litertlm', size: 500_000_000 });
+      const { mainId } = await start({ ...file, mmProjFile: undefined, liteRTVision: true, contextTokens: 2048 });
+      bgContext.clear();
+
+      await restoreNow();
+      const { done } = watch(mainId);
+      await device.finishDownload(mainId, 500_000_000);
+      await device.settle();
+
+      expect(done).toEqual([expect.objectContaining({ engine: 'litert', liteRTVision: true, maxContextTokens: 2048 })]);
+    });
+
     // iPhone, 2026-12-25: the downloader's rows carry no link between a model and its projector.
     // TranslateGemma was saved without vision, and its finished 812 MB projector stayed in staging.
     it('finds the projector by the name the download was started with, and finishes the model with vision', async () => {

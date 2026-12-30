@@ -185,6 +185,18 @@ describe('getOrphanedTextFiles', () => {
     expect(result[0].name).toBe('stray.gguf');
   });
 
+  it('flags the folder of a cancelled MLX download that has weights and no settings yet', async () => {
+    const folder = `${MODELS_DIR}/maker_Scout-MLX`;
+    mockedRNFS.exists.mockResolvedValue(true);
+    mockedRNFS.readDir.mockImplementation(async (path: string) => (path === folder
+      ? [makeRNFSFile('model-00002-of-00002.safetensors', `${folder}/model-00002-of-00002.safetensors`, 700)]
+      : path === MODELS_DIR ? [makeRNFSDir('maker_Scout-MLX', folder), makeRNFSDir('image_models', `${MODELS_DIR}/image_models`)] : []));
+
+    const result = await getOrphanedTextFiles(MODELS_DIR, () => Promise.resolve([]));
+
+    expect(result.map(({ name, size }) => ({ name, size }))).toEqual([{ name: 'maker_Scout-MLX', size: 700 }]);
+  });
+
   it('parses string file sizes', async () => {
     mockedRNFS.exists.mockResolvedValue(true);
     mockedRNFS.readDir.mockResolvedValue([

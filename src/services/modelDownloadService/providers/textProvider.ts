@@ -12,6 +12,7 @@
  */
 import { Platform } from 'react-native';
 import { modelManager } from '../../modelManager';
+import { savedFileFacts } from '../../modelManager/savedFileFacts';
 import { backgroundDownloadService } from '../../backgroundDownloadService';
 import { huggingFaceService } from '../../huggingface';
 import { buildCuratedLiteRTUrl, getCuratedLiteRTEntry, LITERT_PARENT_ID } from '../../curatedLiteRTRegistry';
@@ -78,7 +79,7 @@ async function restartTextDownload(entry: DownloadEntry): Promise<void> {
     downloadUrl: weightsUrl(entry, meta),
     ...(mmProjFile ? { mmProjFile } : {}),
     ...weightsFrom(meta, entry.totalBytes),
-    ...(meta?.keptProjectorFileName ? { keptProjectorFileName: meta.keptProjectorFileName } : {}),
+    ...savedFileFacts(meta),
   };
   // Immediate feedback: mark the entry queued so its card shows "queued" instead of staying "failed"
   // while the re-issued download waits for a free concurrency slot (device 2026-07-15: a retried item

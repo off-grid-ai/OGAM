@@ -11,6 +11,7 @@ import {
   BackgroundDownloadMetadataCallback,
   BackgroundDownloadContext,
 } from './types';
+import { savedFileFacts } from './savedFileFacts';
 import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
 import logger from '../../utils/logger';
 import { DownloadFailedError, downloadEventError, failureDetails } from '../../utils/downloadErrors';
@@ -357,7 +358,7 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
   }
   // A restart rebuilds the job from this: a split model's parts make it whole again.
   if (file.parts) metadataObj.parts = file.parts;
-  if (file.keptProjectorFileName) metadataObj.keptProjectorFileName = file.keptProjectorFileName;
+  Object.assign(metadataObj, savedFileFacts(file));
   // A pinned revision, or a file in a folder of its repo: its address cannot be built again from the names.
   if (downloadUrl !== huggingFaceService.getDownloadUrl(modelId, file.name)) metadataObj.downloadUrl = downloadUrl;
   if (skipSizeValidation) metadataObj.skipSizeValidation = true;

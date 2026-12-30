@@ -5,6 +5,7 @@
 import RNFS from 'react-native-fs';
 import { DownloadedModel, ModelFile, PersistedDownloadInfo } from '../../types';
 import { backgroundDownloadService } from '../backgroundDownloadService';
+import { savedFileFacts } from './savedFileFacts';
 import { buildDownloadedModel, persistDownloadedModel } from './storage';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { sizeToBytes } from '../../utils/fileSize';
@@ -55,7 +56,9 @@ export async function getOrphanedTextFiles(
   // An MLX model is a folder. One that belongs to no model, and to no download under way, is left over.
   const inUse = [...models.map(model => model.fileName), ...Object.values(useDownloadStore.getState().downloads).map(row => row.fileName)];
   for (const folder of files.filter(entry => entry.isDirectory() && entry.name.includes('_') && !inUse.some(name => name?.startsWith(`${entry.name}/`)))) {
-    if (await RNFS.exists(`${folder.path}/config.json`) || await RNFS.exists(`${folder.path}/tokenizer.json`)) {
+    // Its weights can land before its settings: a download cancelled there leaves only those.
+    const inside = await RNFS.readDir(folder.path).catch(() => []);
+    if (inside.some(({ name }) => /^(?:config|tokenizer)\.json$|\.safetensors$/.test(name))) {
       orphaned.push({ name: folder.name, path: folder.path, size: await calculateDirectorySize(folder.path) });
     }
   }
@@ -167,16 +170,13 @@ async function processCompletedDownload(
 
   const mainFileSize = metadata.mainFileSize ?? metadata.totalBytes;
   const mmProjFileSize = metadata.mmProjFileSize ?? 0;
-  // We deliberately do NOT thread liteRTVision through metadata here — the
-  // curated registry in buildDownloadedModel resolves capability bits by
-  // fileName, so the restore-after-kill path produces the same result as
-  // the in-session path without explicit plumbing.
   const fileInfo: ModelFile = {
     name: metadata.fileName, size: mainFileSize,
     quantization: metadata.quantization, downloadUrl: '',
     mmProjFile: metadata.mmProjFileName
       ? { name: metadata.mmProjFileName, size: mmProjFileSize, downloadUrl: '' }
       : undefined,
+    ...savedFileFacts(metadata),
   };
 
   const model = await buildDownloadedModel({
