@@ -14,6 +14,8 @@ export const ignore = (): undefined => undefined;
 const CUSTOM_ID = /^(local|recovered)_/;
 const HF_REPO_PREFIX = /^([\w.-]+)\/([\w.-]+)(?:\/|$)/;
 const CATALOG_ID = /^[\w.-]+$/;
+/** One file of a picture model's Hugging Face repo: `sd-<owner>--<repo>--<file>`. */
+const HF_PICTURE_FILE = /^sd-([\w.-]+?)--([\w.-]+?)--.+$/;
 const KIND_PREFIX = /^(?:image|stt|tts):/;
 
 /**
@@ -27,6 +29,9 @@ export function modelRef(rawId: string | null | undefined, repoId?: string): str
   if (!id || CUSTOM_ID.test(id)) return 'custom';
   const repo = HF_REPO_PREFIX.exec(id);
   if (repo) return `${repo[1]}/${repo[2]}`;
+  // The repo only: a file's name is never sent.
+  const picture = HF_PICTURE_FILE.exec(id);
+  if (picture) return `${picture[1]}/${picture[2]}`;
   return CATALOG_ID.test(id) ? id : 'custom';
 }
 

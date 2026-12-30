@@ -19,7 +19,7 @@ import logger from '../utils/logger';
 import { isNetworkFailure } from '../utils/networkFailure';
 import { maybeScheduleSharePrompt, noteTurnNotGood } from '../utils/sharePrompt';
 import { checkProPromptForText } from './proPrompt';
-import { generationStarted, type GenerationMetrics, type Outcome } from './analytics/analytics';
+import { generationStarted, replyWordsShown, type GenerationMetrics, type Outcome } from './analytics/analytics';
 import { textModelFacts } from './analytics/modelFacts';
 import {
   buildGenerationMetaImpl,
@@ -166,6 +166,7 @@ class GenerationService {
     const store = useChatStore.getState();
     if (this.tokenBuffer) {
       store.appendToStreamingMessage(this.tokenBuffer);
+      replyWordsShown();
       this.tokenBuffer = '';
     }
     if (this.reasoningBuffer) {

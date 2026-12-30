@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SmarterReason } from '../../components/SmarterModelCard';
 import { useSmarterModel, type SmarterModel } from '../../hooks/useSmarterModel';
+import { stepUp as reportStepUp } from '../../services/analytics/analytics';
 import { answeredByWeaker } from '../../services/devicePicks';
 import { useAppStore } from '../../stores/appStore';
 import type { DownloadedModel, Message } from '../../types';
@@ -97,7 +98,10 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
     && answeredByWeaker(message.generationMeta?.modelName, current, downloadedModels);
   trySmarterRef.current = message => {
     if (fromWeaker(message)) askAgain(message);
-    else if (smarter?.step.kind === 'ready') switchTo(message);
+    else if (smarter?.step.kind === 'ready') {
+      reportStepUp('asked', 'switch', smarter.current.level);
+      switchTo(message);
+    }
     else setAsked(message);
   };
   const onTrySmarter = useCallback((message: Message) => trySmarterRef.current(message), []);

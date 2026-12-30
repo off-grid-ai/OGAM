@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { goodForLine, HELPER_WORDS, sizeExpectation, standingWords, type ModelStory } from '@offgrid/models';
 import { useThemedStyles } from '../../theme';
 import type { ThemeColors, ThemeShadows } from '../../theme';
 import { cardSurface } from '../../theme/surface';
 import { SPACING, TYPOGRAPHY } from '../../constants';
+import { stepUp } from '../../services/analytics/analytics';
 import { Button } from '../Button';
 
 /**
@@ -24,6 +25,11 @@ export const ModelStoryCard: React.FC<{
 }> = ({ story, readsPhotos, paramsBillion, smarter, bestHere, goodAnswers }) => {
   const styles = useThemedStyles(createStyles);
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level];
+  // The offer shows only on a page whose model we know.
+  const offerFrom = story.kind === 'known' && smarter ? story.level : undefined;
+  useEffect(() => {
+    if (offerFrom) stepUp('model_page', 'shown', offerFrom);
+  }, [offerFrom]);
   return (
     <View style={styles.card} testID="model-story">
       {story.kind === 'known' && words && <>
@@ -32,7 +38,7 @@ export const ModelStoryCard: React.FC<{
         {smarter && (
           <View style={styles.smarter} testID="model-smarter">
             <Text style={[styles.text, styles.lead]}>{standingWords('smarter-one-runs', 'phone', smarter.goodAnswers)}</Text>
-            <Button title={`See ${smarter.name}`} size="small" variant="outline" onPress={smarter.onOpen} testID="model-smarter-open" />
+            <Button title={`See ${smarter.name}`} size="small" variant="outline" onPress={() => { stepUp('model_page', 'open', story.level); smarter.onOpen(); }} testID="model-smarter-open" />
           </View>
         )}
         {bestHere && <Text style={[styles.text, styles.lead]} testID="model-best-here">{standingWords('best-here', 'phone', goodAnswers)}</Text>}

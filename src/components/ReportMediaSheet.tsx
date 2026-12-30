@@ -86,6 +86,9 @@ export const ReportMediaSheet: React.FC<Props> = ({ visible, onClose, kind, prom
               Couldn't send. Check your connection and try again.
             </Text>
           ) : null}
+          <Text style={styles.note} testID="report-what-is-sent">
+            {`Sends us your prompt, the reason and the model's name. Your ${noun} stays on this phone.`}
+          </Text>
           <Button
             title="Send report"
             onPress={send}
@@ -109,6 +112,7 @@ const createStyles = (colors: ThemeColors) => ({
     minHeight: 44,
   },
   rowText: { ...TYPOGRAPHY.body, color: colors.text },
+  note: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
   error: { ...TYPOGRAPHY.bodySmall, color: colors.error },
   doneRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.sm, marginBottom: SPACING.md },
   doneText: { ...TYPOGRAPHY.body, color: colors.text, flex: 1 },

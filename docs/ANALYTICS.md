@@ -40,9 +40,9 @@ Off Grid AI Mobile (OGAM) and Off Grid AI Desktop (OGAD) send anonymous stats (c
 - `engine`: `llama.cpp`, `mlx`, `litert`, `executorch`, `coreml`, `onnx`, `whisper`, `sd.cpp`, `remote`.
 - `backend`: `cpu`, `gpu`, `npu`, `remote`.
 - `error_code`: a fixed code from our own error classes, never a raw message.
-  - A model that would not load says why (`src/utils/modelLoadCause.ts`): `model_file_damaged`, `model_unsupported`, `not_a_chat_model`, `out_of_memory`, `engine_start_failed`, or `model_load_unexplained`.
-  - A failed reply says `context_full`, `engine_run_failed`, `engine_busy` or `no_model_loaded` in place of a bare `error`.
-  - A first model Play stopped delivering says `pack_network`, `pack_storage`, `pack_refused`, `pack_canceled` or `pack_failed` (Android, from Play's own code).
+  - OGAM: a model that would not load says why (`src/utils/modelLoadCause.ts`): `model_file_damaged`, `model_unsupported`, `not_a_chat_model`, `out_of_memory`, `engine_start_failed`, or `model_load_unexplained`.
+  - OGAM: a failed reply says `context_full`, `engine_run_failed`, `engine_busy` or `no_model_loaded` in place of a bare `error`.
+  - OGAM: a first model Play stopped delivering says `pack_network`, `pack_storage`, `pack_refused`, `pack_canceled` or `pack_failed` (Android, from Play's own code).
 - Durations in milliseconds, rounded. Rates rounded to one decimal.
 
 ## Events
@@ -110,11 +110,14 @@ Estimate for an active user: 2 sessions (6), 12 screen views, 5 messages (10), 2
 
 | Event | Properties |
 |---|---|
-| `model_download_started` | `model`, `quant`, `size_bucket`, `network` (`wifi`, `cellular`, `ethernet`, `unknown`), `free_storage_gb` |
-| `model_download_finished` | same + `duration_ms`, `mb_per_sec` |
-| `model_download_failed` | same + `error_code` |
-| `model_loaded` | `model`, `quant`, `engine`, `backend`, `soc`, `free_ram_gb`, `load_ms`, `residents` (our other models in memory at the start, or `none`); a chat model adds `low_memory` (loaded mapped because a copy would not fit) |
+| `model_download_started` | `model`, `quant`, `engine` (OGAD, chat models), `size_bucket`, `network` (`wifi`, `cellular`, `ethernet`, `unknown`), `free_storage_gb` |
+| `model_download_finished` | same + `duration_ms`, `mb_per_sec`; OGAM also `resumed` (the app was closed and opened again while it ran; `mb_per_sec` is then left out) |
+| `model_download_failed` | same + `duration_ms`, `error_code`; OGAM also `resumed` |
+| `model_download_cancelled` | OGAM: the person cancelled or removed it. The start's properties + `duration_ms`, `resumed` |
+| `model_loaded` | `model`, `quant`, `engine`, `backend`, `soc`, `free_ram_gb`, `load_ms`; OGAM also `residents` (our other models in memory at the start, or `none`), and a chat model adds `low_memory` (loaded mapped because a copy would not fit) |
 | `model_load_failed` | same + `error_code` |
+
+OGAM keeps the downloads that are still open on the phone, only while Anonymous stats is on, so one that ends while the app is closed is reported on the next launch. An attempt older than 14 days is dropped.
 
 A video model pack reports downloads once for the whole pack: `model` is its catalog ID and `quant` is empty. A video model loads inside each generation: OGAD sends `model_loaded` / `model_load_failed` for each clip's engine start; OGAM sends none.
 
@@ -122,7 +125,9 @@ A video model pack reports downloads once for the whole pack: `model` is its cat
 
 | Event | Properties |
 |---|---|
-| `generation_finished` | `modality` (`text`, `vision`, `image`, `video`, `stt`, `tts`, `embedding`), `model`, `engine`, `backend`, `outcome` (`done`, `stopped`, `failed`), `ttft_ms`, `tokens_per_sec`, `context_tokens_bucket` (`<2k`, `2-8k`, `8-32k`, `>32k`), `battery_pct` (rounded to 10), `charging`, `error_code`, `source` (`app`, `api`, `extension`; OGAD only). Video sends `duration_ms` (the whole generation) instead of `ttft_ms`, `tokens_per_sec` and `context_tokens_bucket`, plus `has_init_image` (a start image or a continued shot), `story` (part of a film) and `quality` (`draft`, `final`) for films. |
+| `generation_finished` | `modality` (`text`, `vision`, `image`, `video`, `stt`, `tts`, `embedding`), `model`, `engine`, `backend`, `outcome` (`done`, `stopped`, `failed`), `ttft_ms`, `tokens_per_sec`, `context_tokens_bucket` (`<2k`, `2-8k`, `8-32k`, `>32k`), `battery_pct` (rounded to 10), `charging`, `error_code`, `source` (`app`, `api`, `extension`; OGAD only), `purpose` (OGAD, text only: `chat`, a reply someone waits for; `task`, a step of a computer or web task; `background`, what the app writes for itself; left out for `api`). Video sends `duration_ms` (the whole generation) instead of `ttft_ms`, `tokens_per_sec` and `context_tokens_bucket`, plus `has_init_image` (a start image or a continued shot), `story` (part of a film) and `quality` (`draft`, `final`) for films. |
+
+| `reply_missed` | OGAM: a message got no reply. `end`: `left` (the app went to the background first) or `blocked` (something had failed, or the message could not be taken). `stage`: `model_downloading`, `model_loading`, `waiting`, `before_first_word`, `writing`. `waited_ms`, `first_ever` (the first message on this install; left out when the message was not taken), `error_code` (`no_model`, `no_vision`, or the code of the download or load that failed). Once per message. Never the message, the chat or its ID. |
 
 ### Actions
 
@@ -140,10 +145,11 @@ A video model pack reports downloads once for the whole pack: `model` is its cat
 | `brain_action` | OGAD: `action`: `capture_paused`, `capture_resumed`, `search` (a meaning search on the Search screen, at most once a minute; never the terms), `action_accepted`, `action_dismissed`, `vault_unlocked`, `vault_exported` |
 | `reply_regenerated` | none |
 | `boost_promo_shown`, `boost_promo_clicked`, `boost_promo_dismissed` | the private cloud promo: seen (once per session per surface), its button, or closed. `surface`: `models`, `model_settings`, `onboarding`, `home` (OGAM) |
+| `step_up` | the offer of a smarter model: seen (once per session per moment), or what the person chose. `moment`: `photo`, `asked`, `first_answer`, `coming`, `ready` (OGAM), `model_page`. `action`: `shown`, `get`, `retry`, `switch`, `computer`, `boost`, `close` (OGAM), `open`. `from_level`: the level of the model in use (`quick`, `everyday`, `solid`, `strong`, `smartest`), never its name. |
 | `onboarding_picks` | what the person picked in onboarding, as fixed ids: `groups` and `features` (comma-joined, e.g. `chat,images`). OGAM also `skipped: true` when the picks were skipped. Sent once, with the setup opt-in. Picks changed later in Settings are not sent. |
 | `project_created` | none |
 | `document_added` | `file_type` (an extension the app opens, else `other`; `none` without one), `size_bucket` |
-| `feature_used` | `feature`: `voice_input`, `tts`, `image_generation`, `video_generation`, `vision`, `web_search`, `tools`, `mcp_tool`, `remote_server`, `browser_action`, `clipboard`, `meetings`, `sync`, `capture` (OGAD), `scribe` (a fix, an ignore or a word learned), `improve` (a rewrite made), `notes` (a note saved), `vault` (the vault opened or an item saved). OGAM sends `scribe`, `improve`, `notes` and `vault` at most once per session; OGAD sends each feature at most once in 10 minutes. |
+| `feature_used` | `feature`: `voice_input`, `tts`, `image_generation`, `video_generation`, `vision`, `web_search`, `tools`, `mcp_tool`, `remote_server`, `browser_action`, `clipboard`, `meetings`, `sync`, `capture` (OGAD), `scribe` (a fix, an ignore or a word learned), `improve` (a rewrite made), `notes` (a note saved), `vault` (the vault opened or an item saved), OGAD `vault_share` and `vault_share_saved` (a vault item shared, or one received and saved), `meeting_share` (a meeting link made: `audio`, `video`, `smaller`, `passphrase` as `true`/`false`) and `meeting_import` (a shared meeting saved). OGAM sends `scribe`, `improve`, `notes` and `vault` at most once per session; OGAD sends each feature at most once in 10 minutes. |
 | `features_snapshot` | once a day: one `true`/`false` property per feature that is switched on. `video_generation` is true when a local video model is active or a remote video model is picked. `notes`: there is at least one note; `vault`: the vault holds an item (OGAM: sent only while the vault is open). OGAD also `scribe` (Scribe on), `scribe_everywhere` (Scribe in other apps on) and `improve` (a model is set up for rewrites). A flag that is not known (the library not read yet, the vault locked) is left out, not sent as false. OGAD: `image_generation`, `tts`, `voice_input` are true while a model is picked for them; `vision` while the chat model reads images; `capture` while screen capture runs; `meetings` after a meeting recorded in the last 30 days. |
 | `usage_snapshot` | once a day, beside `features_snapshot`: how much the person has. Counts: `chats`, `messages`, `user_messages`, `projects`, `knowledge_documents`, `generated_images`, `generated_videos`, `films`, `models_text`, `models_image`, `models_video`, `models_stt`, `models_tts`, `mcp_servers`, `paired_devices`, `remote_servers`, `notes`, `note_folders`, `learned_words` (words taught to Scribe), `vault_items` (only while the vault is open). Each count is rounded down to the nearest of 0, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000. OGAD also counts `models_vision` and `models_embedding`. Appearance: `theme` (`system`, `light`, `dark`); OGAM `font_scale` (the system text size, one decimal); OGAD `ui_animations` (`true`, `false`) and `zoom_level` (page zoom in half steps, -5 to 5). Never a name or a word. |
 | `problem_reported` | none |
@@ -164,7 +170,7 @@ All multi-step journeys use three events with a `flow` property, so every funnel
 
 | `flow` | Steps |
 |---|---|
-| `onboarding` | OGAM: `groups_shown`, `features_shown`, `guide_shown`, then both: `setup_shown`, `download_started`, `download_done`, `model_loaded`, `first_message`. Setup is shown before the person can opt in, so `flow_started` and the steps so far are sent when they opt in on that screen. |
+| `onboarding` | OGAM: `groups_shown`, `features_shown`, `guide_shown`, then both: `setup_shown`, `download_started`, `download_done`, `model_loaded`, `first_message`, `first_reply`. It is done at `first_reply`. Setup is shown before the person can opt in, so `flow_started` and the steps so far are sent when they opt in on that screen. |
 | `model_transfer` | `opened`, `device_picked`, `model_picked`, `started` |
 | `sync_pairing` | `opened`, `code_shown`, `code_entered`, `paired` |
 | `remote_server` | `opened`, `address_entered`, `tested`, `connected` |
@@ -172,6 +178,7 @@ All multi-step journeys use three events with a `flow` property, so every funnel
 | `image_setup` | `opened`, `model_picked`, `downloaded` |
 | `video_setup` | `opened`, `model_picked`, `downloaded` |
 | `video_story` | `storyboard_shown`, `draft_started`, `draft_finished`, `final_started` (`detail`: `now`, `tonight`), `final_finished`, `exported`. A film made on another device reports on the device that rendered it. Never the sentence, shot text or narration. |
+| `meeting_import` | OGAD: `opened`, `passphrase_asked`, `saved`. Never the link, the passphrase or the meeting. |
 | `connector_add` | `opened`, `connector_picked` (`catalog_id` or `custom`), `authorised` |
 | `pro_upgrade` | `gate_shown` (`feature`), `paywall_viewed`, `purchased` |
 
@@ -180,7 +187,7 @@ All multi-step journeys use three events with a `flow` property, so every funnel
 | Event | Properties |
 |---|---|
 | `$exception` | SDK exception capture. Scrub message and frames before send: replace paths with the file name only, drop any quoted text, keep type, file name, line, function. A file name is kept only for the app's own code (e.g. `index.js`); a person's file, the home folder and the account name become `<file>` / `<user>`. |
-| `unclean_exit` | Sent on the next launch when the app died in the foreground during a model load or a generation. `stage` (`load`, `generate`; `generate` includes a video generation), `model`, `engine`, `backend`, `free_ram_gb`, `residents`, `elapsed_ms`. Not sent after a background kill, an app update or a reboot. |
+| `unclean_exit` | Sent on the next launch when the app died in the foreground during a model load or a generation. `stage` (`load`, `generate`; `generate` includes a video generation), `model`, `engine`, `backend`, `free_ram_gb`, `residents` (OGAM), `elapsed_ms`. Not sent after a background kill, an app update or a reboot. |
 | `llama_server_crashed` (OGAD) | `model`, `engine`, `backend`, `exit_code`, `classified` |
 
 ## Report a problem
@@ -197,3 +204,4 @@ All multi-step journeys use three events with a `flow` property, so every funnel
 - `prompt` is the prompt exactly as the person typed it, so a reviewer sees what made the image or video; any URL or path typed in it goes too. Nothing else from the chat is sent.
 - It is sent because the person pressed Report, so it goes whether or not analytics is on. It does not start analytics: no SDK, a fresh ID for each report, no person profile.
 - The picture or clip is never sent.
+- The report sheet says what is sent, above its Send button.

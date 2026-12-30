@@ -36,6 +36,7 @@ describe('analytics value rules', () => {
     ['anythingv5_cpu', undefined, 'anythingv5_cpu'],
     ['image:anythingv5_cpu', undefined, 'anythingv5_cpu'],
     ['image:local_my_zip_123', undefined, 'custom'],
+    ['sd-someone--Some-XL--my.file_v2.safetensors', undefined, 'someone/Some-XL'],
     ['has spaces in it', undefined, 'custom'],
     [null, undefined, 'custom'],
     [undefined, 'not a repo', 'custom'],

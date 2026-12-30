@@ -1,5 +1,5 @@
 import { t } from '@offgrid/i18n';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 import { boostPromoLink } from '@offgrid/models';
@@ -8,7 +8,7 @@ import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY } from '../constants';
 import { useAppStore } from '../stores/appStore';
 import type { SmarterModel } from '../hooks/useSmarterModel';
-import { boostPromo } from '../services/analytics/analytics';
+import { boostPromo, stepUp, type StepUpAction, type StepUpMoment } from '../services/analytics/analytics';
 import { OfflineError, openWebSheet } from '../services/proCheckout';
 import { formatBytes } from '../utils/formatBytes';
 import { AnimatedPressable } from './AnimatedPressable';
@@ -17,6 +17,13 @@ import { chatCardStyles } from './chatCardStyles';
 
 /** Why the card is here: a photo is about to go to a small model, the person asked, or they have had their first answer. */
 export type SmarterReason = 'photo' | 'asked' | 'offer';
+
+/** Which offer this is, for the opt-in stats. */
+function momentOf(smarter: SmarterModel, reason: SmarterReason): StepUpMoment {
+  if (reason !== 'offer') return reason;
+  const { kind } = smarter.step;
+  return kind === 'ready' || kind === 'coming' ? kind : 'first_answer';
+}
 
 interface Action { title: string; onPress: () => void; testID: string }
 
@@ -61,26 +68,31 @@ export const SmarterModelCard: React.FC<{
   const { step } = smarter;
   const { icon, title, line } = wording(smarter, reason);
 
-  const get = () => { setAnswer('yes'); smarter.get(); };
+  const moment = momentOf(smarter, reason);
+  const { level } = smarter.current;
+  useEffect(() => stepUp(moment, 'shown', level), [moment, level]);
+  const chose = (action: StepUpAction, run: () => void) => () => { stepUp(moment, action, level); run(); };
+
+  const get = chose('get', () => { setAnswer('yes'); smarter.get(); });
   const openBoost = () => {
     boostPromo('clicked', 'chat');
     openWebSheet(boostPromoLink('mobile', 'chat')).then(() => setOffline(false)).catch((e: unknown) => setOffline(e instanceof OfflineError));
   };
-  const computer: Action = { title: t('Use my computer'), onPress: onUseComputer, testID: 'smarter-computer' };
+  const computer: Action = { title: t('Use my computer'), onPress: chose('computer', onUseComputer), testID: 'smarter-computer' };
   // The first is the one to take.
   const actions: Action[] = [];
-  if (step.kind === 'ready') actions.push({ title: t('Switch to {0}', step.name), onPress: onSwitch, testID: 'smarter-switch' });
+  if (step.kind === 'ready') actions.push({ title: t('Switch to {0}', step.name), onPress: chose('switch', onSwitch), testID: 'smarter-switch' });
   if (step.kind === 'get' && step.goodAnswers) actions.push({ title: t('Download'), onPress: get, testID: 'smarter-get' }, computer);
   if (step.kind === 'get' && !step.goodAnswers) actions.push(computer, { title: t('Download ({0})', formatBytes(step.sizeBytes)), onPress: get, testID: 'smarter-get' });
-  if (step.kind === 'coming' && step.failed) actions.push({ title: t('Try again'), onPress: smarter.retry, testID: 'smarter-retry' });
-  if (step.kind === 'elsewhere') actions.push(computer, { title: t('See Boost'), onPress: openBoost, testID: 'smarter-boost' });
+  if (step.kind === 'coming' && step.failed) actions.push({ title: t('Try again'), onPress: chose('retry', smarter.retry), testID: 'smarter-retry' });
+  if (step.kind === 'elsewhere') actions.push(computer, { title: t('See Boost'), onPress: chose('boost', openBoost), testID: 'smarter-boost' });
 
   return (
     <View style={styles.card} testID="smarter-model">
       <View style={styles.headerRow}>
         <Icon name={icon} size={16} color={colors.primary} style={styles.leadIcon} />
         <Text style={styles.title}>{title}</Text>
-        <AnimatedPressable onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel={t('Not now')} testID="smarter-close">
+        <AnimatedPressable onPress={chose('close', onClose)} hitSlop={14} accessibilityRole="button" accessibilityLabel={t('Not now')} testID="smarter-close">
           <Icon name="x" size={16} color={colors.textSecondary} />
         </AnimatedPressable>
       </View>
