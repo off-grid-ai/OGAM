@@ -40,6 +40,8 @@ module.exports = {
   // Balances CI's --shard runs by recorded suite run time (scripts/jest-timings.json).
   testSequencer: '<rootDir>/scripts/jest-sequencer.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  // On CI the compile cache can be empty or old: the app is compiled before any test's clock starts.
+  ...(process.env.CI ? { globalSetup: '<rootDir>/scripts/compile-before-tests.js' } : {}),
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
   testPathIgnorePatterns: [
     '/node_modules/', '/android/', '/ios/', '/e2e/',
