@@ -245,6 +245,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
           clearFilters={vm.clearFilters}
           toggleFilterDimension={vm.toggleFilterDimension}
           toggleOrg={vm.toggleOrg}
+          setEngineFilter={vm.setEngineFilter}
           setTypeFilter={vm.setTypeFilter}
           setSourceFilter={vm.setSourceFilter}
           setSizeFilter={vm.setSizeFilter}

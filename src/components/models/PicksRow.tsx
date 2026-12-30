@@ -33,6 +33,8 @@ export interface PickItem {
   slot: PickSlot;
   name: string;
   sizeBytes: number;
+  /** How much it helps, in two words: "Strong helper". */
+  helper?: string;
   state: PickState;
   /** Off Grid AI built these files: its mark sits beside the size, as on the model cards. */
   madeByOffGrid?: boolean;
@@ -82,6 +84,7 @@ const PickCard: React.FC<{ item: PickItem }> = ({ item }) => {
       <View style={styles.words} pointerEvents="none">
         <Text style={styles.slot}>{PICK_LABELS[slot]}</Text>
         <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
+        {!!item.helper && <Text style={styles.helper} numberOfLines={2}>{item.helper}</Text>}
       </View>
       <View style={styles.footer} pointerEvents="box-none">
         <View style={styles.meta} pointerEvents="none">
@@ -121,7 +124,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   open: { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 },
   words: { flexGrow: 1, gap: SPACING.xs },
   slot: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted, letterSpacing: TRACKING.label },
-  name: { ...TYPOGRAPHY.bodySmall, color: colors.text, flexGrow: 1 },
+  name: { ...TYPOGRAPHY.bodySmall, color: colors.text },
+  helper: { ...TYPOGRAPHY.meta, color: colors.textSecondary, flexGrow: 1 },
   footer: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
   meta: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACING.xs },
   size: { ...TYPOGRAPHY.meta, color: colors.textMuted },

@@ -3,7 +3,7 @@ import { useAppStore } from '../../stores';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { makeModelKey } from '../../utils/modelKey';
 import { chatModelName } from '../../utils/modelHelpers';
-import { CATALOG, determineCredibility } from '@offgrid/models';
+import { CATALOG, determineCredibility, HELPER_WORDS, modelStory } from '@offgrid/models';
 import { devicePicks, type DevicePick } from '../../services/devicePicks';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { startModelDownload } from '../../services/startModelDownload';
@@ -45,8 +45,12 @@ export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpe
     };
   };
 
+  const helperOf = (pick: DevicePick) => {
+    const story = modelStory(pick.model.id);
+    return story.kind === 'known' ? HELPER_WORDS[story.level].name : undefined;
+  };
   const items: PickItem[] = picks.map(pick => ({
-    slot: pick.slot, name: pick.model.name, sizeBytes: copyOf(pick)?.fileSize ?? pick.sizeBytes, state: stateFor(pick),
+    slot: pick.slot, name: pick.model.name, sizeBytes: copyOf(pick)?.fileSize ?? pick.sizeBytes, state: stateFor(pick), helper: helperOf(pick),
     onOpen: () => onOpen(pick.model),
     madeByOffGrid: determineCredibility(pick.model.id.split('/')[0] ?? '') === 'offgrid',
   }));

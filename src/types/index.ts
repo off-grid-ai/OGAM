@@ -38,6 +38,8 @@ export interface ModelInfo {
   activeParams?: number;
   /** An upload of this model carries an MTP head: replies can come faster. */
   hasMtp?: boolean;
+  /** The model Hugging Face says this one was made from. */
+  madeFrom?: string;
   /** A newer model that does this one's job better. */
   newer?: string;
   /** Other uploads of the same model (repo ids), shown as one result. */

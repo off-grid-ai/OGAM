@@ -336,7 +336,7 @@ describe('Text search answers from the catalog first', () => {
     expect(text).toMatch(/\+1 uploads/);
   });
 
-  it('a model with a published MTP head carries the MTP badge, and one without does not', async () => {
+  it('a model with a published MTP head says its replies are faster, and one without does not', async () => {
     // 16 GB: Gemma 4 E4B (6 GB with its projector) loads and is not one of the picks.
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 16 * GB, availBytes: 12 * GB } });
     restoreFetch = installHuggingFace();
@@ -348,12 +348,10 @@ describe('Text search answers from the catalog first', () => {
     const models = render(React.createElement(ModelsScreen));
 
     const gemma = await waitFor(() => models.getByLabelText('Gemma 4 E4B'));
-    expect(within(gemma).getByLabelText('MTP: replies faster')).toBeTruthy();
-    // A screen reader focuses the whole card, so the card itself says it.
-    expect(gemma.props.accessibilityHint).toContain('MTP: replies faster');
+    expect(within(gemma).getByText(/Faster replies/)).toBeTruthy();
     // MiniCPM5 2B is now one of this phone's picks (afdb05f), so the card without an MTP head is Qwen 3.5 4B's.
     const qwen = models.getByLabelText('Qwen 3.5 4B');
-    expect(within(qwen).queryByLabelText('MTP: replies faster')).toBeNull();
+    expect(within(qwen).queryByText(/Faster replies/)).toBeNull();
   });
 });
 
@@ -361,7 +359,7 @@ describe("A model's detail offers its sizes in words", () => {
   let restoreFetch: () => void = () => {};
   afterEach(() => restoreFetch());
 
-  it('shows Small, Recommended and Best quality, with the others behind All sizes, and no file name anywhere', async () => {
+  it('starts with the recommended size, keeps every other one a tap away, and shows no file name anywhere', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const MODEL_ID = 'someone/Sizes-Demo-7B-GGUF';
     const files = [
@@ -395,31 +393,29 @@ describe("A model's detail offers its sizes in words", () => {
     fireEvent(search, 'submitEditing');
     fireEvent.press(await waitFor(() => models.getByText('Sizes Demo 7B')));
 
-    await waitFor(() => expect(models.getByText('Sizes')).toBeTruthy());
+    await waitFor(() => expect(models.getByTestId('file-card-0')).toBeTruthy());
     expect(models.queryByText('Available Files')).toBeNull();
     expect(models.queryByText(/Choose a quantization/)).toBeNull();
 
-    // Three sizes in words, smallest to largest.
-    await waitFor(() => expect(models.getByTestId('file-card-2')).toBeTruthy());
-    expect(models.queryByTestId('file-card-3')).toBeNull();
-    ['Small', 'Recommended', 'Best quality'].forEach((word, i) =>
-      expect(within(models.getByTestId(`file-card-${i}`)).getByText(word)).toBeTruthy());
+    // One download to start with, in words.
+    expect(within(models.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
+    expect(models.queryByTestId('file-card-1')).toBeNull();
     expect(models.queryByText(/sizes-demo/i)).toBeNull();
     expect(models.queryByText(/Q4_K_M/)).toBeNull();
 
-    // All sizes: every one this phone runs. Bits name the others, and the format tells two of the same bits apart.
-    expect(within(models.getByTestId('all-files-toggle')).getByText('All sizes')).toBeTruthy();
+    // Every version this phone runs: three in words, then the rest. Bits name the others, and the format tells two of the same bits apart.
     fireEvent.press(models.getByTestId('all-files-toggle'));
     await waitFor(() => expect(models.getByTestId('file-card-4')).toBeTruthy());
+    ['Small', 'Recommended', 'Best quality'].forEach((word, i) =>
+      expect(within(models.getByTestId(`file-card-${i}`)).getByText(word)).toBeTruthy());
     expect(within(models.getByTestId('file-card-3')).getByText('3-bit')).toBeTruthy();
     expect(within(models.getByTestId('file-card-4')).getByText('5-bit')).toBeTruthy();
-    expect(models.getByText(/Q4_K_M/)).toBeTruthy();
+    expect(models.getAllByText(/Q4_K_M/).length).toBeGreaterThan(0);
     expect(models.queryByText(/sizes-demo|\.gguf/i)).toBeNull();
-    expect(within(models.getByTestId('all-files-toggle')).getByText('Fewer sizes')).toBeTruthy();
 
-    // Fewer sizes goes back to the three.
+    // The same button goes back to the one.
     fireEvent.press(models.getByTestId('all-files-toggle'));
-    await waitFor(() => expect(models.queryByTestId('file-card-3')).toBeNull());
-    expect(within(models.getByTestId('file-card-1')).getByText('Recommended')).toBeTruthy();
+    await waitFor(() => expect(models.queryByTestId('file-card-1')).toBeNull());
+    expect(within(models.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
   });
 });

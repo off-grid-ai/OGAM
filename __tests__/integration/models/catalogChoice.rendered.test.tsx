@@ -18,7 +18,7 @@ beforeAll(() => {
 afterAll(() => { globalThis.fetch = originalFetch; });
 
 describe('Model choice on the phone', () => {
-  it('shows the recommended models’ capabilities on Models > Text', async () => {
+  it('says what the recommended models are good at on Models > Text', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 11 * GB, availBytes: 8 * GB } });
     const React = require('react');
     const { render, waitFor, within } = requireRTL();
@@ -31,14 +31,13 @@ describe('Model choice on the phone', () => {
       // MiniCPM5 2B is now a pick on this phone (afdb05f, ddaa6c1), shown above the cards.
       const qwen = within(screen.getByLabelText('Qwen 3.5 2B'));
       expect(qwen.getByText('Qwen 3.5 2B')).toBeTruthy();
-      expect(qwen.getByLabelText('Thinking likely')).toBeTruthy();
-      expect(qwen.getByLabelText('Tool calling likely')).toBeTruthy();
+      const { HELPER_WORDS } = require('@offgrid/models');
+      expect(qwen.getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
+      expect(qwen.getByText(new RegExp(HELPER_WORDS.everyday.name))).toBeTruthy();
 
       const gemma = within(screen.getByLabelText('Gemma 4 E2B'));
       expect(gemma.getByText('Gemma 4 E2B')).toBeTruthy();
-      expect(gemma.getByLabelText('Vision')).toBeTruthy();
-      expect(gemma.getByLabelText('Thinking likely')).toBeTruthy();
-      expect(gemma.getByLabelText('Tool calling likely')).toBeTruthy();
+      expect(gemma.getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
     });
   });
 

@@ -73,6 +73,7 @@ export const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = 
 ];
 
 export const initialFilterState: FilterState = {
+  engine: 'all',
   orgs: [],
   type: 'all',
   source: 'all',

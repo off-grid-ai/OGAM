@@ -1,3 +1,4 @@
+import { HELPER_WORDS } from '@offgrid/models';
 import type { CuratedLiteRTEntry } from '../../services/curatedLiteRTRegistry';
 
 // LiteRT-specific per-file metadata (display name + highlight) used to render
@@ -10,6 +11,6 @@ export const liteRTFileMeta = (
 
 export const LITERT_PARENT_RECOMMENDED = {
   pillLabel: 'Recommended',
-  chips: ['GPU'], // the card marks Vision itself
+  chips: [HELPER_WORDS.everyday.name], // both Gemma builds; the card marks Vision itself
   // No highlightText — the model description already carries it (rendered commonly).
 };

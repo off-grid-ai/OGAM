@@ -143,7 +143,8 @@ const createFilterStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
 
 const createTextModelsStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   modelInfoCard: {
-    marginHorizontal: SPACING.md,
+    // The same edges as the engine switch and the sizes under it.
+    marginHorizontal: SPACING.xl,
     marginTop: SPACING.md,
     marginBottom: SPACING.md,
     padding: SPACING.md,

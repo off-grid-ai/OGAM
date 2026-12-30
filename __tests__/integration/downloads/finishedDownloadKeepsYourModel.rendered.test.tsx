@@ -142,6 +142,7 @@ describe('a finished download and the model you chat with', () => {
     rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
     await rtl.waitFor(() => expect(screen.getByTestId('file-card-0-download')).toBeTruthy());
     // Found on a 4 GB emulator (2026-12-20): two sizes downloading, Cancel on one opened "Download Failed".
+    rtl.fireEvent.press(screen.getByTestId('all-files-toggle'));
     await rtl.waitFor(() => expect(screen.getByTestId('file-card-1-download')).toBeTruthy());
     rtl.fireEvent.press(screen.getByTestId('file-card-0-download'));
     rtl.fireEvent.press(screen.getByTestId('file-card-1-download'));

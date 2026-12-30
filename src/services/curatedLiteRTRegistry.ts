@@ -201,7 +201,7 @@ export const liteRTRecommendedModel = (entries: readonly CuratedLiteRTEntry[]): 
   id: LITERT_PARENT_ID,
   name: 'Gemma 4 LiteRT',
   author: 'google',
-  description: 'Hardware-accelerated inference with vision support.',
+  description: "Google's own models, tuned for phones.",
   downloads: 0, likes: 0, tags: ['litert'], lastModified: '',
   modelType: 'vision',
   files: buildCuratedLiteRTFiles(entries),

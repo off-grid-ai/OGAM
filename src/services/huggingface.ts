@@ -58,11 +58,12 @@ class HuggingFaceService {
    */
   async searchModels(
     query: string = '',
-    options: { limit?: number; sort?: string; direction?: string; pipelineTag?: string } = {},
+    options: { limit?: number; sort?: string; direction?: string; pipelineTag?: string; families?: ReadonlySet<string> } = {},
   ): Promise<ModelInfo[]> {
     const results = await searchHuggingFace(query, {
       limit: options.limit ?? 30,
       sort: options.sort,
+      families: options.families,
       // Chat search is the text kind, as on the desktop: it keeps models that read images and
       // leaves out speech, transcription, embedding and reranker models.
       kind: options.pipelineTag === 'image-text-to-text' ? 'vision' : 'text',
@@ -96,6 +97,7 @@ class HuggingFaceService {
       ...(result.params ? { paramCount: result.params } : {}),
       ...(result.activeParams ? { activeParams: result.activeParams } : {}),
       ...(result.hasMtp ? { hasMtp: true } : {}),
+      ...(result.madeFrom ? { madeFrom: result.madeFrom } : {}),
       ...(result.newer ? { newer: result.newer } : {}),
       ...(result.variants?.length ? { variants: result.variants } : {}),
     };

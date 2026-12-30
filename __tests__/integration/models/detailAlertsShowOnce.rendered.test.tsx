@@ -50,6 +50,7 @@ async function openDetail(boundary: Boundary) {
   rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
   await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
   rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
+  rtl.fireEvent.press(await rtl.waitFor(() => screen.getByTestId('all-files-toggle')));
   await rtl.waitFor(() => expect(screen.getByTestId('file-card-1')).toBeTruthy());
   expect(boundary.download!.active()).toHaveLength(0);
   return { rtl, screen };

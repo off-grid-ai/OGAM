@@ -305,6 +305,7 @@ export function useModelsScreen() {
     clearFilters: text.clearFilters,
     toggleFilterDimension: text.toggleFilterDimension,
     toggleOrg: text.toggleOrg,
+    setEngineFilter: text.setEngineFilter,
     setTypeFilter: text.setTypeFilter,
     setSourceFilter: text.setSourceFilter,
     setSizeFilter: text.setSizeFilter,

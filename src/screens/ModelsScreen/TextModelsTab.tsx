@@ -12,7 +12,7 @@ import DeviceInfo from 'react-native-device-info';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, fitLabel, openingEngine, readableModelName, type ChatEngine } from '@offgrid/models';
+import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStory, openingEngine, readableModelName, type ChatEngine, type ModelStory } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
 import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
@@ -53,9 +53,10 @@ import { BoostPromoCard } from '../../components/BoostPromoCard';
 import { devicePicks } from '../../services/devicePicks';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
+import { ModelStoryCard } from '../../components/models/ModelStoryCard';
 
 function hasNonSortFilters(fs: FilterState): boolean {
-  return fs.orgs.length > 0 || fs.type !== 'all' || fs.source !== 'all' || fs.size !== 'all' || fs.quant !== 'all';
+  return fs.engine !== 'all' || fs.orgs.length > 0 || fs.type !== 'all' || fs.source !== 'all' || fs.size !== 'all' || fs.quant !== 'all';
 }
 
 function getEmptyText(hasSearched: boolean, hasActiveFilters: boolean, searchUnreachable = false): string {
@@ -85,7 +86,7 @@ type Props = Pick<ModelsScreenViewModel,
   | 'handleSelectModel' | 'handleDownload' | 'handleRepairMmProj' | 'handleCancelDownload' | 'handleDeleteModel'
   | 'clearFilters'
   | 'toggleFilterDimension' | 'toggleOrg'
-  | 'setTypeFilter' | 'setSourceFilter' | 'setSizeFilter' | 'setQuantFilter' | 'setSortOption'
+  | 'setEngineFilter' | 'setTypeFilter' | 'setSourceFilter' | 'setSizeFilter' | 'setQuantFilter' | 'setSortOption'
   | 'isModelDownloaded' | 'getDownloadedModel' | 'isRepairingVisionModel'
 > & { onboarding?: boolean };
 
@@ -120,6 +121,19 @@ function buildFileDownloadHandler({ s, fileName, sizeBytes, ramGB, proceedDownlo
   };
 }
 
+/** What we can say about the open model. The names answer at once; Hugging Face may trace a changed one to its original. */
+function useModelStory({ id, madeFrom }: Pick<ModelInfo, 'id' | 'madeFrom'>): ModelStory {
+  const [traced, setTraced] = useState<{ id: string; story: ModelStory }>();
+  const known = useMemo(() => modelStory(id, madeFrom), [id, madeFrom]);
+  useEffect(() => {
+    if (known.kind !== 'unknown' || id.startsWith('offgrid/')) return undefined;
+    let left = false;
+    findModelStory(id, madeFrom).then(story => { if (!left) setTraced({ id, story }); }).catch(() => undefined);
+    return () => { left = true; };
+  }, [id, madeFrom, known]);
+  return traced?.id === id ? traced.story : known;
+}
+
 const ModelDetailView: React.FC<DetailProps> = ({
   selectedModel, modelFiles, isLoadingFiles, filesUnreachable, filterState, ramGB,
   setAlertState, handleSelectModel, onBack,
@@ -129,7 +143,10 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [showAllSizes, setShowAllSizes] = useState(false);
-  const [pickedEngine, setPickedEngine] = useState<ChatEngine>();
+  const [pickedEngine, setPickedEngine] = useState<ChatEngine | undefined>(
+    // A list filtered by engine opens its models on that engine.
+    filterState.engine === 'all' ? undefined : filterState.engine,
+  );
   const name = readableModelName(selectedModel.name, selectedModel.id);
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
@@ -160,6 +177,17 @@ const ModelDetailView: React.FC<DetailProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedModel.id, modelFiles]);
+
+  const story = useModelStory(selectedModel);
+  const readsPhotos = selectedModel.modelType === 'vision' || selectedModel.tags.includes('vision')
+    || modelFiles.some(file => !!file.mmProjFile) || versions.some(version => version.file.liteRTVision);
+  const source = [
+    selectedModel.author !== 'Unknown' ? `From ${selectedModel.author}` : undefined,
+    selectedModel.paramCount ? `${selectedModel.paramCount}B params` : undefined,
+    selectedModel.credibility && selectedModel.credibility.source !== 'community' ? CREDIBILITY_LABELS[selectedModel.credibility.source].label : undefined,
+    selectedModel.downloads > 0 ? `${formatNumber(selectedModel.downloads)} downloads` : undefined,
+    selectedModel.likes > 0 ? `${formatNumber(selectedModel.likes)} likes` : undefined,
+  ].filter(Boolean).join(' · ');
 
   const storeDownloads = useDownloadStore(state => state.downloads);
 
@@ -223,15 +251,27 @@ const ModelDetailView: React.FC<DetailProps> = ({
     groups.filter(group => [...group.choices.map(choice => choice.item), ...group.rest].some(matches)).map(group => group.engine);
   // Our own LiteRT build is the one we timed as faster than the recommended GGUF.
   const recommendedEngine = versions.some(version => version.model.id === LITERT_PARENT_ID) ? 'litert' : 'llama';
-  const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
+  const opening = openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
+  const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : opening;
   const group = groups.find(candidate => candidate.engine === engine);
-  const otherSizes = group ? group.rest.filter(file => showAllSizes || isHere(file)).sort((a, b) => downloadBytes(a) - downloadBytes(b)) : [];
+  // The recommended size, and any already here. Every other one waits under "More versions".
+  const sizes = group ? [...group.choices.map(choice => choice.item), ...[...group.rest].sort((a, b) => downloadBytes(a) - downloadBytes(b))] : [];
+  const recommendedSize = group?.choices.find(choice => choice.word === 'Recommended')?.item;
+  const isFirstLook = (file: ModelFile) => file === recommendedSize || isHere(file);
+  const leads = groups.map(({ engine: of, choices, rest }) => {
+    const lead = choices.find(choice => choice.word === 'Recommended')?.item;
+    return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length };
+  });
+  // The one the page opens on leads the list, and stays there while the person looks at the others.
+  const stickers = engineStickers(leads, { recommended: recommendedEngine })
+    .map(sticker => ({ ...sticker, bytes: leads.find(lead => lead.engine === sticker.engine)?.bytes }))
+    .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening));
   const titleOf = (file: ModelFile) =>
     group?.choices.find(choice => choice.item === file)?.word ?? bitsLabel(file.quantization) ?? 'Another size';
   const factsOf = (file: ModelFile): string[] => [
-    titleOf(file) !== bitsLabel(file.quantization) ? bitsLabel(file.quantization) : undefined,
-    // Several GGUF sizes share a bit count: here, and only here, the format's own name tells them apart.
-    showAllSizes && engine === 'llama' ? file.quantization : undefined,
+    titleOf(file) !== bitsLabel(file.quantization) && !(engine === 'llama' && showAllSizes) ? bitsLabel(file.quantization) : undefined,
+    // The format's own name is for someone looking through every version; the first look stays in plain words.
+    engine === 'llama' && showAllSizes ? file.quantization : undefined,
     liteRtNpuSocOf(file.name) ? 'Tensor NPU' : undefined,
     file.contextTokens && file.contextTokens < 4096 ? 'Short chats only' : undefined,
     modelFitTier(downloadBytes(file), ramGB, textModelBudget(ramGB)) === 'tight' ? fitLabel('tight') : undefined,
@@ -309,7 +349,8 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
   const intro = (
     <View style={styles.detailIntro}>
-      <Card style={styles.modelInfoCard}>
+      {!isCollection && <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} />}
+      {isCollection && <Card style={styles.modelInfoCard}>
         <View style={styles.authorRow}>
           {selectedModel.author !== 'Unknown' && <Text style={styles.modelAuthor}>{selectedModel.author}</Text>}
           {selectedModel.credibility && (selectedModel.credibility.source === 'official' || selectedModel.credibility.source === 'verified-quantizer') && (
@@ -340,7 +381,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
             )}
           </View>
         )}
-      </Card>
+      </Card>}
       {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
@@ -352,16 +393,16 @@ const ModelDetailView: React.FC<DetailProps> = ({
         </Card>
       )}
       {!isLoadingFiles && engine && (engines.length > 1 || looking) && (
-        <EngineSwitch engines={engines} current={engine} recommended={recommendedEngine} here={enginesWith(isDownloaded)} looking={looking} onChange={setPickedEngine} />
+        <EngineSwitch stickers={stickers} current={engine} here={enginesWith(isDownloaded)} looking={looking} onChange={setPickedEngine} />
       )}
       <View style={styles.sizesHeading}>
-        <Text style={styles.sizesTitle}>{isCollection ? 'Models' : 'Sizes'}</Text>
+        <Text style={styles.sizesTitle}>{isCollection ? 'Models' : showAllSizes ? 'Every version' : 'Your download'}</Text>
         {!isLoadingFiles && !looking && engine && engines.length === 1 && <EngineTag engine={engine} />}
       </View>
     </View>
   );
 
-  const shownFiles = isCollection ? runnableFiles : [...(group?.choices.map(choice => choice.item) ?? []), ...otherSizes];
+  const shownFiles = isCollection ? runnableFiles : sizes.filter(file => showAllSizes || isFirstLook(file));
   const noFiles = filesUnreachable ? (
     <Card style={styles.emptyCard}>
       <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
@@ -387,9 +428,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
         keyExtractor={item => item.name}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={emptyList}
-        ListFooterComponent={!isLoadingFiles && group && group.rest.some(file => !isHere(file)) ? (
+        ListFooterComponent={!isLoadingFiles && group && sizes.some(file => !isFirstLook(file)) ? (
           <TouchableOpacity style={styles.allSizes} onPress={() => setShowAllSizes(v => !v)} testID="all-files-toggle" accessibilityRole="button">
-            <Text style={styles.allSizesText}>{showAllSizes ? 'Fewer sizes' : 'All sizes'}</Text>
+            <Text style={styles.allSizesText}>{showAllSizes ? 'Fewer versions' : 'More versions'}</Text>
           </TouchableOpacity>
         ) : null}
       />
@@ -429,14 +470,23 @@ const ModelListItem: React.FC<ModelListItemProps> = ({ item, index, focusTrigger
   const agg = React.useMemo(() => aggregateActiveDownloads(downloads, item.id), [downloads, item.id]);
   // Strip files for the LiteRT parent so ModelCard skips the size-range / "N files"
   // badges (curated chips cover it); the original item still flows through onPress.
-  const cardModel = isLiteRTParent ? { ...item, files: undefined } : item;
-  const capabilities = isLiteRTParent ? undefined : {
+  // A model we can speak for says what it is good at; the badges are on its page. One we can't keeps its facts.
+  const story = isLiteRTParent ? undefined : modelStory(item.id, item.madeFrom);
+  const words = story && story.kind !== 'unknown' ? HELPER_WORDS[story.level] : undefined;
+  const readsPhotos = item.modelType === 'vision' || item.tags.includes('vision');
+  const speed = modelSpeedBadges(item);
+  const cardWords = !story || !words ? undefined : story.kind === 'changed'
+    ? { description: `Based on ${story.original}`, facts: [] }
+    : { description: readsPhotos ? words.goodForWithPhotos : words.goodFor, facts: [words.name, ...(speed.mtp || speed.moeActiveB ? ['Faster replies'] : [])] };
+  const capabilities = isLiteRTParent || cardWords ? undefined : {
     ...predictGgufCapabilities({ id: item.id, name: item.name }),
     vision: item.modelType === 'vision',
     predicted: true,
-    ...modelSpeedBadges(item),
+    ...speed,
   };
-  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={isLiteRTParent ? undefined : catalogDownloadBytes(item.id)} isTrending={isTrending} recommended={recommended} supportsAcceleration={!isLiteRTParent && modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
+  const cardModel = isLiteRTParent ? { ...item, files: undefined }
+    : cardWords ? { ...item, description: cardWords.description, paramCount: undefined, modelType: undefined } : item;
+  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(cardWords?.facts ?? []), ...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={isLiteRTParent ? undefined : catalogDownloadBytes(item.id)} isTrending={isTrending} recommended={recommended} supportsAcceleration={!isLiteRTParent && modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
 };
 
 function applyBackNavigation(setSelectedModel: (m: ModelInfo | null) => void, setModelFiles: (f: ModelFile[]) => void): void {
@@ -476,7 +526,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     setAlertState, focusTrigger,
     handleSearch, handleRefresh, handleImportLocalModel, isImporting, handleSelectModel, handleDownload, handleRepairMmProj, handleCancelDownload, handleDeleteModel,
     clearFilters, toggleFilterDimension, toggleOrg,
-    setTypeFilter, setSourceFilter, setSizeFilter, setQuantFilter, setSortOption,
+    setEngineFilter, setTypeFilter, setSourceFilter, setSizeFilter, setQuantFilter, setSortOption,
     isModelDownloaded, getDownloadedModel, isRepairingVisionModel, onboarding = false,
   } = props;
   const liteRTEntries = useCuratedLiteRTEntries();
@@ -517,7 +567,9 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   // and the card opened onto "No compatible files found" with nothing to do there.
   const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
   // A search lists our card first when it names the card or a build in it, as it does every other curated model.
-  const liteRTNamed = !hasSearched || (!hasActiveFilters && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
+  // Filtering by LiteRT names it too; any other filter is about models it is not.
+  const onlyLiteRT = filterState.engine === 'litert' && !hasNonSortFilters({ ...filterState, engine: 'all' });
+  const liteRTNamed = !hasSearched || ((!hasActiveFilters || onlyLiteRT) && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
   // Both phones list it: on an iPhone the builds are also on each model's own page, but nobody looks for an engine there.
   const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
   const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
@@ -653,6 +705,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           clearFilters={clearFilters}
           toggleFilterDimension={toggleFilterDimension}
           toggleOrg={toggleOrg}
+          setEngineFilter={setEngineFilter}
           setTypeFilter={setTypeFilter}
           setSourceFilter={setSourceFilter}
           setSizeFilter={setSizeFilter}

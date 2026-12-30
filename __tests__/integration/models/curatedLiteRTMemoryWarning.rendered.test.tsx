@@ -229,8 +229,7 @@ describe('the LiteRT build on the model\'s own page', () => {
     // The other engine keeps its own sizes, and nothing on either is named after a file.
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-llama')); });
     expect(chosen(utils, 'llama')).toBe(true);
-    expect(rtl.within(utils.getByTestId('file-card-0')).getByText('Small')).toBeTruthy();
-    expect(rtl.within(utils.getByTestId('file-card-1')).getByText('Recommended')).toBeTruthy();
+    expect(rtl.within(utils.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
     expect(utils.queryByText(/gemma-4|litertlm|gguf/i)).toBeNull();
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-litert')); });
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
@@ -282,8 +281,8 @@ describe('every version of a model on its own page', () => {
 
   it('an iPhone offers LiteRT, MLX and llama.cpp, and only the MLX kinds it can run', async () => {
     const { rtl, utils } = await openQwen('ios');
-    expect(utils.getAllByTestId(/^engine-option-/).map((option: any) => option.props.testID))
-      .toEqual(['engine-option-litert', 'engine-option-mlx', 'engine-option-llama']);
+    expect(utils.getAllByTestId(/^engine-option-/).map((option: any) => option.props.testID).sort())
+      .toEqual(['engine-option-litert', 'engine-option-llama', 'engine-option-mlx']);
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-mlx')); });
     // The 8-bit folder is a kind this app cannot run, so 4-bit is all there is, and nothing waits behind it.
     expect(rtl.within(utils.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();

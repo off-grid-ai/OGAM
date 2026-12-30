@@ -148,6 +148,7 @@ describe('Download buttons say which model they download', () => {
     // A model's detail: each size's button says the model and the size on its card, so two
     // sizes of one model are never announced the same.
     fireEvent.press(models.getByText(TEXT_NAME));
+    fireEvent.press(await waitFor(() => models.getByTestId('all-files-toggle')));
     await waitFor(() => expect(models.getByTestId('file-card-1')).toBeTruthy());
     const cards = downloadCards(models.toJSON(), /^file-card-\d+$/);
     expect(cards).toHaveLength(2);

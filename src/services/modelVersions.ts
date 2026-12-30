@@ -56,12 +56,17 @@ function versionFile(version: ModelVersion): ModelFile {
   return { ...file, name: first.name, downloadUrl: first.downloadUrl, ...(first.sha256 ? { sha256: first.sha256 } : {}), parts };
 }
 
+/** The engines beside llama.cpp that this phone runs. */
+export function versionFormatsHere(): VersionFormat[] {
+  return [...(isLiteRTAvailable() ? ['litert' as const] : []), ...(Platform.OS === 'ios' ? ['mlx' as const] : [])];
+}
+
 async function modelVersionChoices(
   model: Pick<ModelInfo, 'id' | 'name' | 'description'>,
   phone: { ramGB: number; liteRt: LiteRtPhone },
 ): Promise<ModelVersionChoice[]> {
   const ios = Platform.OS === 'ios';
-  const formats: VersionFormat[] = [...(isLiteRTAvailable() ? ['litert' as const] : []), ...(ios ? ['mlx' as const] : [])];
+  const formats = versionFormatsHere();
   if (formats.length === 0) return [];
   const versions = await findModelVersions(model.id, { formats, platform: ios ? 'ios' : 'android', liteRtRuntime: LITERT_LM_VERSION });
   const mlxTypes = await mlxTypesHere(versions.flatMap(version => (version.modelType ? [version.modelType] : [])));
