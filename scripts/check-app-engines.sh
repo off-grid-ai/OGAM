@@ -4,6 +4,9 @@
 #   scripts/check-app-engines.sh app.apk app.aab OffgridMobile.ipa
 set -euo pipefail
 NEEDS=(
+  llama.cpp            # chat, search and reranking
+  litert-lm            # chat
+  mlx                  # chat (iPhone)
   stable-diffusion.cpp # pictures and clips
   local-dream          # pictures (Android)
   core-ml-pictures     # pictures (iPhone)
