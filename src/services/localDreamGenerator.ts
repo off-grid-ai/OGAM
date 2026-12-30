@@ -15,7 +15,7 @@ type ProgressCallback = (progress: ImageGenerationProgress) => void;
 type PreviewCallback = (preview: { previewPath: string; step: number; totalSteps: number }) => void;
 
 /** A picture as the app keeps it, with where OGAI-E says it ran. */
-export type DrawnImage = GeneratedImage & { ranOn?: EngineRanOn };
+type DrawnImage = GeneratedImage & { ranOn?: EngineRanOn };
 
 interface LoadOptions {
   backend?: 'mnn' | 'qnn' | 'auto' | 'sd';
