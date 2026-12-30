@@ -134,6 +134,21 @@ describe('moving on from the quick starter', () => {
     expect(view.queryByTestId('smarter-get')).toBeNull();
   });
 
+  it('says why the download stopped, and tries again from the card', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    const files = await takeOffer(h);
+    const main = files.find(file => file.fileName === 'Qwen3.5-4B-Q4_K_M.gguf')!;
+    await h.rtl.act(async () => {
+      h.boundary.download!.seedActive({ ...main, status: 'failed' });
+      h.boundary.download!.events.emit('DownloadError', { ...main, status: 'failed', reason: 'Not enough disk space', reasonCode: 'disk_full' });
+    });
+    const retry = await h.rtl.waitFor(() => view.getByTestId('smarter-retry'));
+    expect(line(view)).toMatch(/space/i);
+    h.rtl.fireEvent.press(retry);
+    await h.rtl.waitFor(() => expect(view.queryByTestId('smarter-retry')).toBeNull());
+  });
+
   it('says nothing about a model it does not know', async () => {
     const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
     await ask(h, 'hello', 'Hi there.');

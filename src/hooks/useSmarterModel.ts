@@ -14,6 +14,7 @@ import { hardwareService } from '../services/hardware';
 import { modelDownloadService } from '../services/modelDownloadService';
 import { uniformDownloadId } from '../services/modelDownloadService/uniformId';
 import { startModelDownload } from '../services/startModelDownload';
+import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { makeModelKey } from '../utils/modelKey';
 
 export type SmarterStep =
@@ -21,7 +22,7 @@ export type SmarterStep =
   | { kind: 'ready'; name: string; modelId: string }
   /** Not here yet. */
   | { kind: 'get'; name: string; sizeBytes: number }
-  | { kind: 'coming'; name: string; percent: number; failed: boolean; paused: boolean; wifiOnly: boolean }
+  | { kind: 'coming'; name: string; percent: number; /** Why it stopped, in the app's own words. */ failed: string | null; paused: boolean; wifiOnly: boolean }
   /** The phone runs nothing smarter: their computer or Boost does. */
   | { kind: 'elsewhere' };
 
@@ -78,7 +79,7 @@ export function useSmarterModel(current: DownloadedModel | null | undefined, isR
   else if (row && row.status !== 'completed' && row.status !== 'cancelled') {
     step = {
       kind: 'coming', name: pick.model.name, percent: Math.round(Math.min(1, Math.max(0, row.progress ?? 0)) * 100),
-      failed: row.status === 'failed', paused: row.status === 'paused', wifiOnly: isWifiOnly(row.metadataJson),
+      failed: row.status === 'failed' ? getUserFacingDownloadMessage(row.errorMessage, row.errorCode) : null, paused: row.status === 'paused', wifiOnly: isWifiOnly(row.metadataJson),
     };
   } else step = { kind: 'get', name: pick.model.name, sizeBytes: pick.sizeBytes };
   return { current: { name: current.name, level }, step, get, retry, use };

@@ -31,7 +31,7 @@ function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; 
   }
   if (step.kind === 'coming') {
     const title = t('{0} is on its way', step.name);
-    if (step.failed) return { icon: 'alert-circle', title: t('{0} stopped downloading', step.name), line: t('Try again and it picks up from here.') };
+    if (step.failed) return { icon: 'alert-circle', title: t('{0} stopped downloading', step.name), line: step.failed };
     if (step.paused) return { icon: 'pause-circle', title, line: t('Paused at {0}%. Resume it in Downloads.', step.percent) };
     return step.wifiOnly && step.percent === 0
       ? { icon: 'wifi', title, line: t('It downloads on Wi-Fi. Keep chatting, we’ll tell you when it’s ready.') }
