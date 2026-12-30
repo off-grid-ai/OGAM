@@ -15,7 +15,7 @@ import { cardSurface } from '../theme/surface';
 const WE_SHARE = [
   'Which screens you open and how long you stay.',
   'Model downloads and loads: which public model, its size, how fast it went, and whether it worked.',
-  'How each reply went: speed, time to the first word, and whether it finished, stopped or failed.',
+  'How each reply went: speed, time to the first word, and whether it finished, stopped, failed or never came.',
   'Which features you use, such as voice, images, tools or sync.',
   'Steps in setup and other journeys, so we can see where people get stuck.',
   'Crash reports, with file paths and any typed text removed.',
@@ -72,6 +72,10 @@ export const AnalyticsInfoScreen: React.FC = () => {
         </Text>
         <ListBlock title="We share" icon="check" items={WE_SHARE} testID="analytics-we-share" />
         <ListBlock title="We never share" icon="x" items={WE_NEVER_SHARE} testID="analytics-we-never-share" />
+        <Text style={styles.intro} testID="analytics-report-exception">
+          One exception, and only when you choose it: if you press Report on a generated image or video, we get
+          the prompt you typed for it, even with stats off. The image or video stays on your phone.
+        </Text>
       </ScrollView>
     </AliveScreen>
   );
