@@ -1,4 +1,4 @@
-import { forgetChat, hasLiteRt, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type LoadedModel } from '@ogai/react-native';
+import { forgetChat, hasLiteRt, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import logger from '../utils/logger';
 import { liteRtNpuSocOf } from '@offgrid/models';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
@@ -97,11 +97,13 @@ class LiteRTService {
   /** The file loaded here. The model in memory is OGAI-E's to say. */
   private path: string | null = null;
   /** What the load asked for beyond text. The engine can come up without it. */
-  private asked = { vision: false, audio: false, backend: null as LiteRTBackend | null };
+  private asked = { vision: false, audio: false };
   private conversation: Conversation = { id: '', system: '', sampler: {}, tools: [], history: [] };
   private shortened: Shortened | null = null;
   private stop: AbortController | null = null;
   private lastStats: LiteRTBenchmarkStats | undefined;
+  /** Where the last reply ran. */
+  private answeredOn: EngineRanOn | undefined;
   /** Tokens the conversation takes, as the engine last counted them. */
   private used = 0;
   /** The chat `used` was counted for. */
@@ -134,8 +136,7 @@ class LiteRTService {
       throw loadError(error, modelPath);
     }
     this.path = modelPath;
-    // With no chip to choose, the one that runs it is the one that was asked for.
-    this.asked = { vision, audio, backend: chosen.devices ? (backend === 'cpu' ? 'cpu' : 'gpu') : backendOf(model) };
+    this.asked = { vision, audio };
     const { ran_on, context } = model;
     logger.log(TAG, `loadModel — loaded ${JSON.stringify({ ran_on, context, vision: model.vision, audio: model.audio })}`);
   }
@@ -150,7 +151,7 @@ class LiteRTService {
 
   private forgetEverything(): void {
     this.path = null;
-    this.asked = { vision: false, audio: false, backend: null };
+    this.asked = { vision: false, audio: false };
     this.shortened = null;
     this.used = 0;
     this.usedBy = null;
@@ -162,9 +163,9 @@ class LiteRTService {
   supportsAudio(): boolean { return this.held()?.audio ?? false; }
   /** `modelPath` is loaded and came up without its picture reader, as an NPU load can. */
   loadedTextOnly(modelPath: string): boolean { return this.path === modelPath && this.held()?.vision === false; }
+  /** Where the last reply ran and why it moved, as OGAI-E said; before one has ended, where the model is. */
+  getRanOn(): EngineRanOn | undefined { const model = this.held(); return model ? this.answeredOn ?? model.ran_on : undefined; }
   getActiveBackend(): LiteRTBackend | null { const model = this.held(); return model && backendOf(model); }
-  /** The chip the current load asked for (the NPU for a file made for one), or null with nothing loaded. */
-  getRequestedBackend(): LiteRTBackend | null { return this.held() && this.asked.backend; }
   /** A new reply starts: the last one's figures and cut-off mark are not its own. */
   clearLastBenchmarkStats(): void { this.lastStats = undefined; }
   getLastBenchmarkStats(): LiteRTBenchmarkStats | undefined { return this.lastStats; }
@@ -270,6 +271,7 @@ class LiteRTService {
     const refused = model ? this.refusal(model, media) : 'No LiteRT model loaded';
     if (refused) { callbacks.onError(new Error(refused)); return; }
     const { conversation, inSide } = this;
+    if (!inSide) this.answeredOn = undefined;
     let result: ChatResult;
     try {
       result = await this.ask(inSide ? { ...conversation, id: '' } : conversation, text, {
@@ -285,6 +287,7 @@ class LiteRTService {
     // Shape only: the reply, its thinking and tool arguments never go in the log.
     logger.log(TAG, `sendMessage — complete ${JSON.stringify({ end, usage, timings, ran_on, text: result.text.length, reasoning: result.reasoning?.length ?? 0 })}`);
     if (!inSide) {
+      this.answeredOn = ran_on;
       this.used = usage.context_tokens ?? this.used;
       this.usedBy = conversation.id;
       // A caller may send again without preparing: the conversation goes on from here.

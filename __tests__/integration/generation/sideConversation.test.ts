@@ -56,9 +56,8 @@ async function start(phone: keyof typeof PHONES): Promise<void> {
   const { backend, soc, file } = PHONES[phone];
   modelId = file;
   current = null; parked = null; releaseSide = undefined; said = [];
-  device = await launchGeneration({ engine: 'litert', load: false, extraModels: [{ id: file, name: file, engine: 'litert' }] });
+  device = await launchGeneration({ engine: 'litert', load: false, tensor: soc ?? undefined, extraModels: [{ id: file, name: file, engine: 'litert' }] });
   native();
-  device.boundary.litert.module.getNpuSupport = jest.fn(async () => ({ supported: soc !== null, soc, reason: null }));
   device.boundary.litert.module.loadModel.mockResolvedValue({ backend, maxNumTokens: 4096 });
   opened = 0;
   await device.activeModelService.loadTextModel(modelId);

@@ -355,13 +355,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     logger.log(`[SPEED] automatic test chose ${backend}`);
     return { backend, applied: true, placements: [] };
   }
-  const plan = planMobileFastestSettings({
-    device,
-    coreValues: [],
-    freeRamMb: 0,
-    modelFileType: null,
-    benchedBackend: benched,
-  });
+  const plan = planMobileFastestSettings({ device, benchedBackend: benched });
   useAppStore.getState().updateSettings({
     inferenceBackend: plan.backend as InferenceBackend,
     // Threads and batch stay automatic: OGAI-E knows what each chip runs fastest at.

@@ -20,6 +20,4 @@ export interface LLMPerformanceStats {
   lastTruncated?: boolean;
   /** True when the completion ended with no EOS, stop word, token cap, Stop or full context (a backend fault). */
   lastEndedEarly?: boolean;
-  /** The part of the completion's heavy steps the processor ran for a GPU or NPU (0 to 1), when the engine counts them. */
-  lastProcessorShare?: number;
 }

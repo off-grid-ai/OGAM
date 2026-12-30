@@ -1,5 +1,5 @@
 import RNFS from 'react-native-fs';
-import { countTokens, forgetChat, load, loadedModel, run, unload, type ChatInput, type ChatParams, type ChatResult, type LoadedModel } from '@ogai/react-native';
+import { countTokens, forgetChat, load, loadedModel, run, unload, type ChatInput, type ChatParams, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import { Message, type DownloadedModel, type InferenceBackend } from '../types';
 import { APP_CONFIG } from '../constants';
 import { useAppStore } from '../stores/appStore';
@@ -34,6 +34,8 @@ interface ChatModel {
   crashedChip: InferenceBackend | null;
   /** The chip this model was kept off, because it answered this model wrongly when measured. */
   wrongChip: InferenceBackend | null;
+  /** A chip other than the CPU was open to it. */
+  chipTried: boolean;
 }
 
 const NO_STATS: LLMPerformanceStats = { lastTokensPerSecond: 0, lastDecodeTokensPerSecond: 0, lastTimeToFirstToken: 0, lastGenerationTime: 0, lastTokenCount: 0 };
@@ -55,6 +57,8 @@ class LLMService {
   /** The chat the next reply belongs to. OGAI-E keeps what the model has read of it. */
   private conversationId: string | null = null;
   private performanceStats: LLMPerformanceStats = NO_STATS;
+  /** Where the last reply ran. */
+  private answeredOn: EngineRanOn | undefined;
   private currentSettings: LLMPerformanceSettings = { nBatch: 512, contextLength: 2048 };
   /** The reply being written, from its first check of the messages to its last word. */
   private active: { stop: AbortController; done: Promise<void> } | null = null;
@@ -103,7 +107,7 @@ class LLMService {
     // eslint-disable-next-line no-void
     void removeOldSessions();
     const place = await placeChatModel({ path: modelPath, layers: params.nGpuLayers });
-    const { devices } = place;
+    const { devices, allowed, passedOver } = place;
     logger.log(`[LLM] Loading model: ${JSON.stringify({ modelPath, devices, mmproj, load: params.load })}`);
     ensureNativeLogCapture();
     resetNativeLogCapture();
@@ -114,7 +118,8 @@ class LLMService {
         model: modelPath,
         devices,
         // The app has already checked each chip on the list for this model, with what was measured on this phone.
-        verified_devices: devices.filter(device => device !== 'cpu'),
+        verified_devices: allowed,
+        ...(passedOver.length ? { passed_over: passedOver } : {}),
         load: { ...params.load, gpu_layers: params.nGpuLayers, projector_on_gpu: usesGpuForPictures() },
         ...(mmproj ? { mmproj } : {}),
         ...(force ? { force } : {}),
@@ -134,9 +139,10 @@ class LLMService {
     if (mmproj && !engine.vision && !engine.audio) logger.warn('[LLM] The projector did not load; it may not fit this model');
     this.currentSettings = { nBatch: params.nBatch, contextLength: engine.context };
     this.conversationId = null;
+    this.answeredOn = undefined;
     this.model = {
       path: modelPath, ...(mmproj ? { projector: mmproj } : {}), engine, requestedGpuLayers: params.nGpuLayers,
-      crashedChip: place.crashedChip, wrongChip: place.wrongChip,
+      crashedChip: place.crashedChip, wrongChip: place.wrongChip, chipTried: allowed.length > 0,
     };
     useAppStore.getState().setModelMaxContext(engine.trained_context ?? null);
     const { ran_on, gpu_layers, engine_devices, vision, tools, context, trained_context } = engine;
@@ -161,6 +167,7 @@ class LLMService {
   private forgetModel(): void {
     useAppStore.getState().setModelMaxContext(null);
     this.model = null;
+    this.answeredOn = undefined;
     this.conversationId = null;
   }
 
@@ -230,6 +237,7 @@ class LLMService {
     const session = how.sideJob ? null : this.conversationId;
     logger.log(`[LLM] Asking: ${JSON.stringify({ messages: input.messages?.length, tools: input.tools?.length ?? 0, sideJob: !!how.sideJob, params })}`);
     const alone = watchOtherWork();
+    if (!how.unmeasured) this.answeredOn = undefined;
     let result: ChatResult;
     try {
       result = await run(
@@ -256,8 +264,9 @@ class LLMService {
       lastPromptTokenCount: usage.prompt_tokens,
       lastTruncated: end === 'length' || end === 'context_full',
       lastEndedEarly: end === 'ended_early',
-      lastProcessorShare: alone() ? ran_on.processor_share : undefined,
     };
+    const { processor_share, ...chip } = ran_on;
+    this.answeredOn = processor_share !== undefined && alone() ? ran_on : chip;
     // No room for even a first word: the chat has to get shorter. Words that were written stay, as a reply cut off.
     if (end === 'context_full' && !result.text && !result.reasoning && !result.tool_calls?.length) throw new Error('Context is full');
     return result;
@@ -368,6 +377,8 @@ class LLMService {
     this.conversationId = conversationId;
   }
 
+  /** Where the last reply ran and why it moved, as OGAI-E said; before one has ended, where the model is. */
+  getRanOn(): EngineRanOn | undefined { return this.answeredOn ?? this.model?.engine.ran_on; }
   getGpuInfo() {
     const engine = this.model?.engine;
     const gpuLayers = engine?.gpu_layers ?? 0;
@@ -376,10 +387,10 @@ class LLMService {
   /** What to tell the person when the GPU or NPU was asked for and the model is on the CPU. Null when nothing. */
   getBackendFallbackNotice(): string | null {
     if (!this.model) return null;
-    const { engine, requestedGpuLayers, crashedChip, wrongChip } = this.model;
+    const { engine, requestedGpuLayers, crashedChip, wrongChip, chipTried } = this.model;
     return describeGpuFallback({
       requestedGpuLayers, activeGpuLayers: engine.gpu_layers, crashedChip, wrongChip,
-      gpuAttemptFailed: engine.ran_on.fallback_from.length > 0, engineMovedToCpu: !!engine.moved_because, engineReason: engine.moved_because,
+      gpuAttemptFailed: chipTried && engine.ran_on.fallback_from.length > 0, engineMovedToCpu: !!engine.moved_because, engineReason: engine.moved_because,
     });
   }
 
