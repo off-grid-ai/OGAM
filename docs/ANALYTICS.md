@@ -146,6 +146,7 @@ A video model pack reports downloads once for the whole pack: `model` is its cat
 | `reply_regenerated` | none |
 | `boost_promo_shown`, `boost_promo_clicked`, `boost_promo_dismissed` | the private cloud promo: seen (once per session per surface), its button, or closed. `surface`: `models`, `model_settings`, `onboarding`, `home` (OGAM) |
 | `step_up` | the offer of a smarter model: seen (once per session per moment), or what the person chose. `moment`: `photo`, `asked`, `first_answer`, `coming`, `ready` (OGAM), `model_page`. `action`: `shown`, `get`, `retry`, `switch`, `computer`, `boost`, `close` (OGAM), `open`. `from_level`: the level of the model in use (`quick`, `everyday`, `solid`, `strong`, `smartest`), never its name. |
+| `faster_answers` | OGAD: the offer of faster answers from the same model. `action`: `shown`, `accepted`, `not_now`, `finished` (its file is on the computer), `faster` or `not_faster` (timed on the person's own answers; `not_faster` turns it off), `space_freed`. Never the model or the speed. |
 | `onboarding_picks` | what the person picked in onboarding, as fixed ids: `groups` and `features` (comma-joined, e.g. `chat,images`). OGAM also `skipped: true` when the picks were skipped. Sent once, with the setup opt-in. Picks changed later in Settings are not sent. |
 | `project_created` | none |
 | `document_added` | `file_type` (an extension the app opens, else `other`; `none` without one), `size_bucket` |
