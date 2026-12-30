@@ -53,6 +53,8 @@ export type ChatMessageAreaProps = {
   onAssistantSelectedChange: (selected: boolean) => void;
   flatListRef: React.RefObject<FlatList | null>;
   isNearBottomRef: React.MutableRefObject<boolean>;
+  /** A screen reader is on: the list does not move by itself, or it takes the reader's place with it. */
+  screenReaderOn: boolean;
   chat: ReturnType<typeof useChatScreen>;
   styles: ReturnType<typeof createStyles>;
   colors: ReturnType<typeof useTheme>['colors'];
@@ -205,6 +207,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   onAssistantSelectedChange,
   flatListRef,
   isNearBottomRef,
+  screenReaderOn,
   chat,
   styles,
   colors,
@@ -420,6 +423,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
               settleTimerRef.current = setTimeout(() => {
                 if (openingRef.current) scrollToContentEnd(flatListRef.current, false, contentExtent());
+                // A screen reader moves through the list without a drag, so the drag below never ends the opening.
+                if (screenReaderOn) openingRef.current = false;
                 setSettled(true);
               }, 400);
               hasScrolledRef.current = true;
@@ -428,9 +433,10 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               scrollToContentEnd(flatListRef.current, false, contentExtent());
               hasScrolledRef.current = true;
             } else if (
-              isNearBottomRef.current ||
-              (chat.isGeneratingForThisConversation &&
-                !userScrolledDuringGenerationRef.current)
+              !screenReaderOn &&
+              (isNearBottomRef.current ||
+                (chat.isGeneratingForThisConversation &&
+                  !userScrolledDuringGenerationRef.current))
             ) {
               scrollToContentEnd(flatListRef.current, false, contentExtent());
             }
@@ -449,7 +455,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
             // composer), at once: on a cold start the timer below waited seconds (device, iPhone).
             if (openingRef.current && contentHeightRef.current > 0) {
               scrollToContentEnd(flatListRef.current, false, contentExtent());
-            } else if (prevHeight > 0 && newHeight < prevHeight) {
+            } else if (!screenReaderOn && prevHeight > 0 && newHeight < prevHeight) {
               setTimeout(
                 () => scrollToContentEnd(flatListRef.current, true),
                 50,
@@ -465,7 +471,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           // within 100 pt of the start (a short chat, or any chat once the keyboard shrinks the
           // list) iOS jumped to the first message on each content change, against scrollToEnd,
           // and a streaming reply stayed out of view (hand test, iPhone, keyboard up).
-          maintainVisibleContentPosition={settled ? CHAT_LIST_KEEP_POSITION : undefined}
+          maintainVisibleContentPosition={settled && !screenReaderOn ? CHAT_LIST_KEEP_POSITION : undefined}
           {...LIST_CLIPPING_PROPS}
         />
       )}
@@ -477,6 +483,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           <AnimatedPressable
             hapticType="impactLight"
             style={styles.scrollToBottomButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go to the newest message"
             onPress={() => scrollToContentEnd(flatListRef.current, true)}
           >
             <Icon name="chevron-down" size={20} color={colors.textSecondary} />

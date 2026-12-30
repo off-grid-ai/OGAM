@@ -6,6 +6,7 @@ import { FlatList, Keyboard, Platform } from 'react-native';
 // padding band on Android under edge-to-edge (adjustResize is a no-op there);
 // this one reconciles the keyboard frame against the navigation-bar inset.
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useScreenReaderEnabled } from '../../hooks/useScreenReaderEnabled';
 import { scrollToContentEnd } from './scrollToContentEnd';
 import { useUiModeStore } from '../../stores/uiModeStore';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -75,6 +76,8 @@ function countConversationImages(messages: Message[] | undefined): number {
 export const ChatScreen: React.FC = () => {
   const flatListRef = React.useRef<FlatList>(null);
   const isNearBottomRef = React.useRef(true);
+  // Moving the list moves a screen reader's place in it, so with one on the list never scrolls by itself.
+  const screenReaderOn = useScreenReaderEnabled();
   const rootNavigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
@@ -240,21 +243,21 @@ export const ChatScreen: React.FC = () => {
   // Only ONE AttachStep mounted at a time to avoid waypoint dots/lines.
 
   React.useEffect(() => {
-    if (chat.activeConversation?.messages.length && isNearBottomRef.current) {
+    if (!screenReaderOn && chat.activeConversation?.messages.length && isNearBottomRef.current) {
       setTimeout(() => {
         scrollToContentEnd(flatListRef.current, true);
       }, 100);
     }
-  }, [chat.activeConversation?.messages.length]);
+  }, [chat.activeConversation?.messages.length, screenReaderOn]);
 
   React.useEffect(() => {
     const event =
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const sub = Keyboard.addListener(event, () => {
-      scrollToContentEnd(flatListRef.current, true);
+      if (!screenReaderOn) scrollToContentEnd(flatListRef.current, true);
     });
     return () => sub.remove();
-  }, []);
+  }, [screenReaderOn]);
 
   // Reset scroll when switching between chat/audio interface modes
   const interfaceMode = useUiModeStore(s => s.interfaceMode);
@@ -454,6 +457,7 @@ export const ChatScreen: React.FC = () => {
           onAssistantSelectedChange={setAssistantSelected}
           flatListRef={flatListRef}
           isNearBottomRef={isNearBottomRef}
+          screenReaderOn={screenReaderOn}
           chat={chat}
           styles={styles}
           colors={colors}
