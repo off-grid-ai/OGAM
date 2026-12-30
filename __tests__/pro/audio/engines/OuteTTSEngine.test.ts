@@ -86,7 +86,7 @@ jest.mock('llama.rn', () => ({
   initLlama: jest.fn(() =>
     mockRuntime.initLlamaImpl ? Promise.resolve(mockRuntime.initLlamaImpl()) : Promise.resolve(mockMakeContext()),
   ),
-}), { virtual: true });
+}));
 
 // ── Native audio playback node — fires onEnded synchronously on start() ─────
 const mockAudioApi = {
