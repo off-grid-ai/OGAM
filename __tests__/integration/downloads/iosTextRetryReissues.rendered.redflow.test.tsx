@@ -151,7 +151,8 @@ describe('iOS text retry (rendered, red-flow)', () => {
       await startModelDownload('org/repo', { name: 'm-Q8_0.gguf', size: 1024, quantization: 'Q8_0', downloadUrl: `${base}${revision}/m-Q8_0.gguf` });
       expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ url: `${base}${revision}/m-Q8_0.gguf` }));
       const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
-      useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+      await failOnPhone(boundary, row.downloadId);
+      expect((Object.values(useDownloadStore.getState().downloads)[0] as any).status).toBe('failed');
     }
     start.mockClear();
     const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
