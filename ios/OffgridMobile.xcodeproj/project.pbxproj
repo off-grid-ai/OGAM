@@ -7,8 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		049521652F390D4500AA4EB4 /* CoreMLDiffusionModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 049521632F390D4500AA4EB4 /* CoreMLDiffusionModule.m */; };
-		049521662F390D4500AA4EB4 /* CoreMLDiffusionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049521642F390D4500AA4EB4 /* CoreMLDiffusionModule.swift */; };
 		04B9D63D2F38E6C400F1A435 /* StableDiffusion in Frameworks */ = {isa = PBXBuildFile; productRef = 04B9D63C2F38E6C400F1A435 /* StableDiffusion */; };
 		04B9D63F2F38E71E00F1A435 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 04B9D63E2F38E71E00F1A435 /* Images.xcassets */; };
 		04B9D6422F38EC7700F1A435 /* DownloadManagerModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04B9D6412F38EC7700F1A435 /* DownloadManagerModule.swift */; };
@@ -154,8 +152,6 @@
 
 /* Begin PBXFileReference section */
 		02F477FC6842F27CCF68F95F /* AutofillIdentity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillIdentity.swift; sourceTree = "<group>"; };
-		049521632F390D4500AA4EB4 /* CoreMLDiffusionModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CoreMLDiffusionModule.m; sourceTree = "<group>"; };
-		049521642F390D4500AA4EB4 /* CoreMLDiffusionModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreMLDiffusionModule.swift; sourceTree = "<group>"; };
 		04B9D63E2F38E71E00F1A435 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
 		04B9D6402F38EC7700F1A435 /* DownloadManagerModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DownloadManagerModule.m; sourceTree = "<group>"; };
 		04B9D6412F38EC7700F1A435 /* DownloadManagerModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManagerModule.swift; sourceTree = "<group>"; };
@@ -297,8 +293,6 @@
 		13B07FAE1A68108700A75B9A /* OffgridMobile */ = {
 			isa = PBXGroup;
 			children = (
-				049521632F390D4500AA4EB4 /* CoreMLDiffusionModule.m */,
-				049521642F390D4500AA4EB4 /* CoreMLDiffusionModule.swift */,
 				04B9D6402F38EC7700F1A435 /* DownloadManagerModule.m */,
 				0A7B3D012F3A0B1200CC5FA1 /* PDFExtractorModule.m */,
 				0A7B3D022F3A0B1200CC5FA1 /* PDFExtractorModule.swift */,
@@ -792,8 +786,6 @@
 			files = (
 				04B9D6422F38EC7700F1A435 /* DownloadManagerModule.swift in Sources */,
 				04B9D6432F38EC7700F1A435 /* DownloadManagerModule.m in Sources */,
-				049521652F390D4500AA4EB4 /* CoreMLDiffusionModule.m in Sources */,
-				049521662F390D4500AA4EB4 /* CoreMLDiffusionModule.swift in Sources */,
 				0A7B3D032F3A0B1200CC5FA1 /* PDFExtractorModule.m in Sources */,
 				0A7B3D042F3A0B1200CC5FA1 /* PDFExtractorModule.swift in Sources */,
 				0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */,
