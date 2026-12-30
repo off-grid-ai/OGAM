@@ -21,10 +21,3 @@ export async function readModelHeader(modelPath: string | undefined): Promise<Re
   cache.set(modelPath, header);
   return header;
 }
-
-/** GGUF `general.file_type` (the dominant quant type), or null when the header has none. */
-export async function readModelFileType(modelPath: string | undefined): Promise<number | null> {
-  const value = (await readModelHeader(modelPath))?.['general.file_type'];
-  const fileType = typeof value === 'number' ? value : Number.parseInt(String(value), 10);
-  return Number.isFinite(fileType) ? fileType : null;
-}

@@ -2,7 +2,6 @@ import { Platform } from 'react-native';
 import { liteRtNpuDriverSentence } from '@ogai/react-native';
 import type { EngineDevice, EngineRanOn, PhoneFacts } from '@offgrid/models';
 import type { GeneratedImage, InferenceBackend } from '../types';
-import type { DrawnImage } from './localDreamGenerator';
 import { hardwareService } from './hardware';
 import logger from '../utils/logger';
 
@@ -60,5 +59,4 @@ export function chatRanOn(ran: EngineRanOn | undefined): EngineRanOn | undefined
 }
 
 /** Where one image ran and why it moved, as OGAI-E's run() said. Undefined for one made before run() drew them. */
-export const imageRanOn = (drawn: GeneratedImage | DrawnImage): EngineRanOn | undefined =>
-  'ranOn' in drawn ? drawn.ranOn : undefined;
+export const imageRanOn = (drawn: GeneratedImage & { ranOn?: EngineRanOn }): EngineRanOn | undefined => drawn.ranOn;
