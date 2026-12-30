@@ -4,6 +4,7 @@ import PDFKit
 import Darwin
 
 @testable import OffgridMobile
+@testable import ogai_react_native
 
 // MARK: - Test Constants
 
