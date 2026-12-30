@@ -194,7 +194,16 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
     handle.emit('litert_complete', turn.benchmark ? JSON.stringify(turn.benchmark) : '{}');
   };
 
-  const onSend = () => {
+  let warmUpDue = false; // a load just finished: the engine may send itself "Hi" before any real message
+
+  const onSend = (text: string) => {
+    // The engine's warm-up is not a turn of the script.
+    const warmUp = warmUpDue && text === 'Hi';
+    warmUpDue = false;
+    if (warmUp) {
+      defer(() => handle.emit('litert_complete', '{}'));
+      return;
+    }
     if (pendingPartialHang !== null) {
       const p = pendingPartialHang;
       pendingPartialHang = null;
@@ -246,6 +255,8 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
     supportedMLXTypes: jest.fn(async (types: string[]) => types.filter(type => /^(?:qwen|gemma|lfm|llama)/.test(type))),
     loadModel: jest.fn((...args: unknown[]) => {
       calls.loadModel.push(args);
+      warmUpDue = true;
+      // As native does, it names the chip it came up on: the one asked for, unless a test says otherwise.
       return Promise.resolve({ backend: args[1], maxNumTokens: 4096, vision: args[2], audio: args[3] });
     }),
     resetConversation: jest.fn((...args: unknown[]) => {
@@ -257,7 +268,7 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
       calls.sent.push([text, images, audio]);
       return new Promise<void>((resolve, reject) => {
         settle = { resolve, reject };
-        onSend();
+        onSend(text);
       });
     }),
     respondToToolCall: jest.fn(() => {

@@ -72,6 +72,24 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
     expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
   }, 60000);
 
+  it('llama.cpp: with a second chat open over the first, one sheet comes up and one Not now closes it', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    h.render();
+    await h.send('first prompt', { text: 'reply one' });
+    await h.send('second prompt', { text: 'reply two' });
+
+    // The first chat stays mounted beneath the second.
+    await h.openTab('ModelsTab');
+    await h.openScreen('Chat', {});
+    await h.settle(400);
+    await h.send('third prompt', { text: 'reply three' });
+
+    const hidden = { includeHiddenElements: true };
+    await h.rtl.waitFor(() => { expect(h.view!.getAllByText(SHEET_TITLE, hidden)).toHaveLength(1); }, { timeout: 15000 });
+    h.rtl.fireEvent.press(h.view!.getByText('Not now'));
+    await h.rtl.waitFor(() => { expect(h.view!.queryAllByText(SHEET_TITLE, hidden)).toHaveLength(0); }, { timeout: 15000 });
+  }, 60000);
+
   it("llama.cpp: Don't ask again dismisses the sheet and keeps it hidden in a new session", async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.render();

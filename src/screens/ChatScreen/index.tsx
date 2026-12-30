@@ -222,26 +222,26 @@ export const ChatScreen: React.FC = () => {
   const [sharePromptVisible, setSharePromptVisible] = useState(false);
   const [sharePromptTrigger, setSharePromptTrigger] =
     useState<ShareVariant>('text');
-  useEffect(
-    () =>
-      subscribeSharePrompt(t => {
-        setSharePromptTrigger(t);
-        setSharePromptVisible(true);
-      }),
-    [],
-  );
+  // Only the chat on screen asks: chats left open beneath it stay mounted, and each one put up a sheet of
+  // its own, to be closed one by one (Nord 5, 30 Dec 2026).
+  useEffect(() => {
+    if (!isFocused) return undefined;
+    return subscribeSharePrompt(t => {
+      setSharePromptTrigger(t);
+      setSharePromptVisible(true);
+    });
+  }, [isFocused]);
 
   const [proAhaVisible, setProAhaVisible] = useState(false);
   const proAhaShownThisSession = useRef(false);
-  useEffect(
-    () =>
-      subscribeProPrompt(() => {
-        if (proAhaShownThisSession.current) return;
-        proAhaShownThisSession.current = true;
-        setProAhaVisible(true);
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (!isFocused) return undefined;
+    return subscribeProPrompt(() => {
+      if (proAhaShownThisSession.current) return;
+      proAhaShownThisSession.current = true;
+      setProAhaVisible(true);
+    });
+  }, [isFocused]);
   // Only ONE AttachStep mounted at a time to avoid waypoint dots/lines.
 
   React.useEffect(() => {

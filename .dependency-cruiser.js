@@ -104,8 +104,9 @@ module.exports = {
       to: {
         dependencyTypes: ['unknown', 'undetermined', 'npm-no-pkg', 'npm-unknown'],
         // @offgrid/pro is the private open-core submodule, wired via metro haste through the ONE bootstrap
-        // loader (loadProFeatures): intentional, not a phantom dep.
-        pathNot: '^@offgrid/pro(/|$)',
+        // loader (loadProFeatures): intentional, not a phantom dep. OGAI-E's packages are linked from its checkout
+        // by scripts/link-ogai-e.js until they are on npm.
+        pathNot: '(^@offgrid/pro(/|$)|^(node_modules/)?@ogai/(react-native|router|llama\\.rn)(/|$))',
       },
     },
     {
