@@ -24,7 +24,7 @@ export const EngineSwitch: React.FC<{
   const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container} testID="engine-switch">
-      <Text style={styles.heading}>Best for this phone</Text>
+      <Text style={styles.heading}>Ways to run it</Text>
       <View style={styles.list} accessibilityRole="radiogroup">
         {stickers.map(({ engine, title, maker, bytes }) => {
           const active = engine === current;

@@ -1,4 +1,4 @@
-import { CATALOG, cleanModelName, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, cleanModelName, fitTier, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type FitTier, type ModelEntry, type PickCandidate } from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
@@ -89,11 +89,16 @@ function catalogEntryToDownload(entry: ModelEntry): { model: ModelInfo; file: Mo
  *  phone downloads (weights plus projector) against the phone budget, the same measure the picks
  *  use. Undefined when the catalog has no size for it. */
 export function loadsOnPhone(id: string, ramGB: number, catalog: readonly ModelEntry[] = phoneCatalog()): boolean | undefined {
+  const tier = phoneFit(id, ramGB, catalog);
+  return tier === undefined ? undefined : tier !== 'wontFit';
+}
+
+/** How a catalog model fits this phone, by the same measure. Undefined when the catalog has no size for it. */
+export function phoneFit(id: string, ramGB: number, catalog: readonly ModelEntry[] = phoneCatalog()): FitTier | undefined {
   const entry = catalog.find(candidate => candidate.id === id);
   const download = entry ? catalogEntryToDownload(entry) : null;
   if (!download) return undefined;
-  const bytes = download.file.size + (download.file.mmProjFile?.size ?? 0);
-  return isLoadableOnDevice(bytes / 1e9, ramGB, textModelBudget(ramGB));
+  return fitTier((download.file.size + (download.file.mmProjFile?.size ?? 0)) / 1e9, ramGB, textModelBudget(ramGB));
 }
 
 /** Fast, Balanced and Best among any kind of model (chat, image, speech) by the shared rule with the
@@ -201,6 +206,17 @@ export function downloadedModelStory(model: Pick<DownloadedModel, 'id' | 'fileNa
   const known = [model.id.split('/').slice(0, 2).join('/'), `file/${cleanModelName(model.fileName).replace(/ /g, '-')}`].find(id => modelSmarts(id) !== undefined);
   const story = known === undefined ? undefined : modelStory(known);
   return story?.kind === 'known' ? { level: story.level, smarts: modelSmarts(known!) } : {};
+}
+
+/** Whether the model that gave an answer, known by the name it was recorded under, is less smart than `current`. */
+export function answeredByWeaker(
+  answeredBy: string | undefined, current: Pick<DownloadedModel, 'id' | 'fileName' | 'name'>, downloaded: readonly DownloadedModel[],
+): boolean {
+  if (!answeredBy || answeredBy === current.name) return false;
+  const model = downloaded.find(item => item.name === answeredBy);
+  const before = model ? downloadedModelStory(model).smarts : downloadedModelStory({ id: '', fileName: answeredBy }).smarts;
+  const now = downloadedModelStory(current).smarts;
+  return before !== undefined && now !== undefined && before < now;
 }
 
 const readsPhotos = (model: DownloadedModel): boolean =>

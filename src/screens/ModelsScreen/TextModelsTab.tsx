@@ -12,7 +12,7 @@ import DeviceInfo from 'react-native-device-info';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
+import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStanding, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
 import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
@@ -50,7 +50,7 @@ import { fetchModelFiles, preferredDownloadQuants } from '../../services/modelCa
 import { predictGgufCapabilities } from '../../utils/ggufCapabilities';
 import { DevicePicksRow } from '../../components/models/DevicePicksRow';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
-import { devicePicks } from '../../services/devicePicks';
+import { devicePicks, phoneFit } from '../../services/devicePicks';
 import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
@@ -97,7 +97,7 @@ type DetailProps = Pick<Props,
   | 'setAlertState' | 'handleSelectModel'
   | 'getDownloadedModel' | 'isModelDownloaded' | 'isRepairingVisionModel'
   | 'handleDownload' | 'handleRepairMmProj' | 'handleCancelDownload' | 'handleDeleteModel'
-> & { selectedModel: ModelInfo; onBack: () => void; };
+> & { selectedModel: ModelInfo; onBack: () => void; onOpenModel: (model: ModelInfo) => void };
 
 // Build the file card's onDownload handler. Whether to show the curated confirm-download
 // warning is the registry's single DEVICE-AWARE decision (curatedLiteRTDownloadWarning),
@@ -138,7 +138,7 @@ function useModelStory({ id, madeFrom }: Pick<ModelInfo, 'id' | 'madeFrom'>): Mo
 
 const ModelDetailView: React.FC<DetailProps> = ({
   selectedModel, modelFiles, isLoadingFiles, filesUnreachable, filterState, ramGB,
-  setAlertState, handleSelectModel, onBack,
+  setAlertState, handleSelectModel, onOpenModel, onBack,
   getDownloadedModel, isModelDownloaded, isRepairingVisionModel,
   handleDownload, handleRepairMmProj, handleCancelDownload, handleDeleteModel,
 }) => {
@@ -153,6 +153,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
   const liteRtPhone = useLiteRtPhone();
+  const catalog = useWithRemoteCatalog('models', CATALOG);
   // The same model for the phone's other chat engines, on the model's own page: that is where a person who picked the
   // model looks for them. Each belongs to the repo that holds it, so one copy is one download everywhere.
   const { versions, looking } = useModelVersions(selectedModel, ramGB, liteRtPhone);
@@ -181,6 +182,8 @@ const ModelDetailView: React.FC<DetailProps> = ({
   }, [selectedModel.id, modelFiles]);
 
   const story = useModelStory(selectedModel);
+  const best = useMemo(() => devicePicks(ramGB, catalog).find(pick => pick.slot === 'best')?.model, [ramGB, catalog]);
+  const standing = modelStanding(selectedModel.id, best?.id);
   const readsPhotos = selectedModel.modelType === 'vision' || selectedModel.tags.includes('vision')
     || modelFiles.some(file => !!file.mmProjFile) || versions.some(version => version.file.liteRTVision);
   const source = [
@@ -353,7 +356,8 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
   const intro = (
     <View style={styles.detailIntro}>
-      {!isCollection && <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} />}
+      {!isCollection && <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} bestHere={standing === 'best-here'}
+        smarter={best && standing === 'smarter-one-runs' ? { name: best.name, onOpen: () => onOpenModel(best) } : undefined} />}
       {isCollection && <Card style={styles.modelInfoCard}>
         <View style={styles.authorRow}>
           {selectedModel.author !== 'Unknown' && <Text style={styles.modelAuthor}>{selectedModel.author}</Text>}
@@ -445,7 +449,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
 
 /** The quick filter that matches the filters in use, or none once someone has set up their own. */
 function quickFilterOf({ sort, type }: FilterState): QuickFilter | undefined {
-  if (type === 'all') return sort === 'recommended' ? 'all' : sort === 'size' ? 'small' : sort === 'smartest' ? 'smartest' : undefined;
+  if (type === 'all') return sort === 'recommended' ? 'smartest' : sort === 'size' ? 'small' : undefined;
   return type === 'vision' && sort === 'recommended' ? 'photos' : undefined;
 }
 
@@ -477,6 +481,8 @@ const ModelListItem: React.FC<ModelListItemProps> = ({ item, index, focusTrigger
   const words = story && story.kind !== 'unknown' ? HELPER_WORDS[story.level] : undefined;
   const readsPhotos = item.modelType === 'vision' || item.tags.includes('vision');
   const speed = modelSpeedBadges(item);
+  // A smarter model listed under this phone's best one says why it isn't the best.
+  const tight = !isLiteRTParent && phoneFit(item.id, hardwareService.getTotalMemoryGB()) === 'tight';
   const cardWords = !story || !words ? undefined : story.kind === 'changed'
     ? { description: `Based on ${story.original}`, facts: [] }
     : { description: readsPhotos ? words.goodForWithPhotos : words.goodFor, facts: [words.name, ...(speed.mtp || speed.moeActiveB ? ['Faster replies'] : [])] };
@@ -488,7 +494,7 @@ const ModelListItem: React.FC<ModelListItemProps> = ({ item, index, focusTrigger
   };
   const cardModel = isLiteRTParent ? { ...item, files: undefined }
     : cardWords ? { ...item, description: cardWords.description, paramCount: undefined, modelType: undefined } : item;
-  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(cardWords?.facts ?? []), ...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={isLiteRTParent ? undefined : catalogDownloadBytes(item.id)} isTrending={isTrending} recommended={recommended} supportsAcceleration={!isLiteRTParent && modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
+  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(cardWords?.facts ?? []), ...(tight ? ['Tight on this phone'] : []), ...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={isLiteRTParent ? undefined : catalogDownloadBytes(item.id)} isTrending={isTrending} recommended={recommended} supportsAcceleration={!isLiteRTParent && modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
 };
 
 function applyBackNavigation(setSelectedModel: (m: ModelInfo | null) => void, setModelFiles: (f: ModelFile[]) => void): void {
@@ -534,11 +540,11 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTModel = useMemo(() => liteRTRecommendedModel(liteRTEntries), [liteRTEntries]);
   const catalog = useWithRemoteCatalog('models', CATALOG);
-  // Asked for the smallest, the smartest or the ones that read photos, the list answers that alone, picks included.
+  // Asked for the smallest or the ones that read photos, the list answers that alone, picks included.
   const quickFilter: QuickFilter | undefined = quickFilterOf(filterState);
-  const picksShown = quickFilter === 'all' || quickFilter === undefined;
+  const picksShown = quickFilter === 'smartest' || quickFilter === undefined;
   const pickQuickFilter = (choice: QuickFilter) => {
-    setSortOption(choice === 'small' ? 'size' : choice === 'smartest' ? 'smartest' : 'recommended');
+    setSortOption(choice === 'small' ? 'size' : 'recommended');
     setTypeFilter(choice === 'photos' ? 'vision' : 'all');
   };
   // The picks are shown once, above; the list below holds the other models.
@@ -583,7 +589,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
   const found = hasSearched ? filteredResults : moreModels;
   // The LiteRT card holds several models, so it has no place of its own in a sorted list.
-  const listData = picksShown ? [...liteRTRow, ...found] : [...found, ...liteRTRow];
+  const listData = hasSearched && picksShown ? [...liteRTRow, ...found] : [...found, ...liteRTRow];
   const sharedNames = new Set(listData.map(model => model.name).filter((name, at, all) => all.indexOf(name) !== at));
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
@@ -638,11 +644,14 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   if (selectedModel) {
     return (
       <ModelDetailView
+        // A new model starts its page afresh: its own engine choice, its own sizes, from the top.
+        key={selectedModel.id}
         selectedModel={selectedModel}
         modelFiles={modelFiles}
         isLoadingFiles={isLoadingFiles}
         filesUnreachable={filesUnreachable}
         handleSelectModel={handleSelectModel}
+        onOpenModel={openPick}
         filterState={filterState}
         ramGB={ramGB}
         setAlertState={setAlertState}

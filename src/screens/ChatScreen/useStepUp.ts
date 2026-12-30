@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SmarterReason } from '../../components/SmarterModelCard';
 import { useSmarterModel, type SmarterModel } from '../../hooks/useSmarterModel';
+import { answeredByWeaker } from '../../services/devicePicks';
 import { useAppStore } from '../../stores/appStore';
 import type { DownloadedModel, Message } from '../../types';
 
@@ -32,7 +33,9 @@ const isAnswer = (message?: Message): message is Message =>
   message?.role === 'assistant' && !message.isSystemInfo && !message.toolCalls?.length && !!message.content?.trim();
 
 export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unknown) {
-  const smarter = useSmarterModel(chat.activeModel as DownloadedModel | null, chat.activeModelInfo.isRemote);
+  const current = chat.activeModel as DownloadedModel | null;
+  const smarter = useSmarterModel(current, chat.activeModelInfo.isRemote);
+  const downloadedModels = useAppStore(s => s.downloadedModels);
   const answer = useAppStore(s => s.smarterModelAnswer);
   const setAnswer = useAppStore(s => s.setSmarterModelAnswer);
   const readyClosedFor = useAppStore(s => s.smarterReadyClosedFor);
@@ -89,7 +92,14 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
   };
   // A finished reply keeps the handler it was drawn with, so the tap reads what is true now, not then.
   const trySmarterRef = useRef<(message: Message) => void>(() => undefined);
-  trySmarterRef.current = message => (smarter?.step.kind === 'ready' ? switchTo(message) : setAsked(message));
+  // They switched after a small model answered: the model in use now is already the smarter one, so it answers.
+  const fromWeaker = (message?: Message): boolean => !!message && !!current && !chat.activeModelInfo.isRemote
+    && answeredByWeaker(message.generationMeta?.modelName, current, downloadedModels);
+  trySmarterRef.current = message => {
+    if (fromWeaker(message)) askAgain(message);
+    else if (smarter?.step.kind === 'ready') switchTo(message);
+    else setAsked(message);
+  };
   const onTrySmarter = useCallback((message: Message) => trySmarterRef.current(message), []);
   const stepUp: StepUp | null = smarter && {
     smarter, reason, onClose,
@@ -99,7 +109,7 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
     stepUp,
     onPhotoAttached,
     /** The reply that carries "Try this with a smarter model": the newest answer, while no card says the same. */
-    trySmarterId: smarter && !reason ? answered?.id : undefined,
+    trySmarterId: (smarter && !reason) || fromWeaker(answered) ? answered?.id : undefined,
     onTrySmarter,
   };
 }

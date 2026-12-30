@@ -1,5 +1,6 @@
 /**
- * A model's page says what the model is like before anyone downloads it: how much it helps, beside ChatGPT, and what
+ * A model's page says what the model is like before anyone downloads it: how good its answers are, whether the
+ * phone runs a smarter one, and what
  * each way of running it gets you. A changed model names its original; one we have not tried makes no promises.
  *
  * Real ModelsScreen, search, words and lookup. Fakes only at the device boundary: RAM, files, the LiteRT native
@@ -58,7 +59,7 @@ describe("A model's page in plain words", () => {
     const { models, story, fireEvent, waitFor } = await openModel('Qwen 3.5 2B');
     const { HELPER_WORDS } = require('@offgrid/models');
     expect(story.getByText(HELPER_WORDS.everyday.name)).toBeTruthy();
-    expect(story.getByText(HELPER_WORDS.everyday.versus)).toBeTruthy();
+    expect(story.getByText(HELPER_WORDS.everyday.expect)).toBeTruthy();
     // The smaller one says so. Nobody timed this phone, so nothing claims to be the fastest.
     const llama = await waitFor(() => models.getByTestId('engine-option-llama'));
     await waitFor(() => expect(models.getByTestId('engine-option-litert')).toBeTruthy());
@@ -79,14 +80,22 @@ describe("A model's page in plain words", () => {
     const { story } = await openModel('Brand New 2B');
     const { HELPER_WORDS } = require('@offgrid/models');
     for (const words of Object.values(HELPER_WORDS) as { name: string }[]) expect(story.queryByText(words.name)).toBeNull();
-    expect(story.queryByText(/ChatGPT|Good for/)).toBeNull();
+    expect(story.queryByText(/Good for|smarter one/)).toBeNull();
   });
 
-  it('puts the smartest first, or only the ones that read photos, in one tap', async () => {
+  it('says a smarter model runs on this phone and opens it, and that one says it is the best here', async () => {
+    const { models, fireEvent, waitFor } = await openModel('Qwen 3.5 2B');
+    expect(models.queryByTestId('model-best-here')).toBeNull();
+    fireEvent.press(await waitFor(() => models.getByTestId('model-smarter-open')));
+    await waitFor(() => expect(models.getByTestId('model-best-here')).toBeTruthy());
+    expect(models.queryByTestId('model-smarter-open')).toBeNull();
+  });
+
+  it('opens on the smartest that runs well here, then the smallest or the ones that read photos in one tap', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB } });
     restoreFetch = installHuggingFace();
     const React = require('react');
-    const { render, fireEvent, waitFor } = requireRTL();
+    const { render, fireEvent, waitFor, within } = requireRTL();
     const AsyncStorage = require('@react-native-async-storage/async-storage').default ?? require('@react-native-async-storage/async-storage');
     await AsyncStorage.clear();
     await require('../../../src/services/hardware').hardwareService.getDeviceInfo();
@@ -94,21 +103,31 @@ describe("A model's page in plain words", () => {
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
     const models = render(React.createElement(ModelsScreen));
     const picks = await waitFor(() => models.getByTestId('device-picks'));
-    expect(picks).toBeTruthy();
+    // The best one leads the picks.
+    expect(within(picks).getAllByTestId(/^pick-(best|balanced|fast)$/)[0].props.testID).toBe('pick-best');
     const first = () => models.getByTestId('model-card-0').props.accessibilityLabel as string;
     const smartsOf = (name: string) => Math.max(...CATALOG.filter((e: { name: string }) => e.name === name).map((e: { id: string }) => modelSmarts(e.id) ?? -1));
 
-    fireEvent.press(models.getByTestId('quick-filter-smartest'));
-    // The picks join the list, so the smartest one is never missing from it.
+    const { phoneFit } = require('../../../src/services/devicePicks');
+    const listed = models.getAllByTestId(/^model-card-\d+$/).map(card => card.props.accessibilityLabel as string);
+    const well = listed.map((name: string) => CATALOG.find((e: { name: string; supersededBy?: string }) => e.name === name && !e.supersededBy))
+      .filter((e: { id: string } | undefined) => e && ['easy', 'fits'].includes(phoneFit(e.id, 12)));
+    const smarts = well.map((e: { id: string }) => modelSmarts(e.id) ?? -1);
+    expect(smarts.length).toBeGreaterThan(1);
+    expect(smarts).toEqual([...smarts].sort((a, b) => b - a));
+    // A smarter one that is a squeeze here says so.
+    expect(models.getAllByText(/Tight on this phone/).length).toBeGreaterThan(0);
+
+    fireEvent.press(models.getByTestId('quick-filter-small'));
+    // The picks join the list, so the smallest one is never missing from it.
     await waitFor(() => expect(models.queryByTestId('device-picks')).toBeNull());
-    const smartest = smartsOf(first());
-    expect(smartest).toBeGreaterThan(smartsOf('Qwen 3.5 2B'));
+    expect(smartsOf(first())).toBeLessThan(smartsOf('Qwen 3.5 2B'));
 
     fireEvent.press(models.getByTestId('quick-filter-photos'));
     await waitFor(() => expect(models.queryByText('MiniCPM5 2B')).toBeNull());
     expect(models.getByText('Qwen 3.5 2B')).toBeTruthy();
 
-    fireEvent.press(models.getByTestId('quick-filter-all'));
+    fireEvent.press(models.getByTestId('quick-filter-smartest'));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
   });
 });

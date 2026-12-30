@@ -49,7 +49,8 @@ export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpe
     const story = modelStory(pick.model.id);
     return story.kind === 'known' ? HELPER_WORDS[story.level].name : undefined;
   };
-  const items: PickItem[] = picks.map(pick => ({
+  // The smartest leads: it is the one most people should have.
+  const items: PickItem[] = [...picks].reverse().map(pick => ({
     slot: pick.slot, name: pick.model.name, sizeBytes: copyOf(pick)?.fileSize ?? pick.sizeBytes, state: stateFor(pick), helper: helperOf(pick),
     onOpen: () => onOpen(pick.model),
     madeByOffGrid: determineCredibility(pick.model.id.split('/')[0] ?? '') === 'offgrid',

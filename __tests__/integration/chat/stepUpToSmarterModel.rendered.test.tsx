@@ -118,6 +118,21 @@ describe('moving on from the quick starter', () => {
     expect(renderedThread(view).filter(l => l.startsWith('user:'))).toHaveLength(1);
   });
 
+  it('asks a small model\'s answer again with the smarter one they already switched to', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'A poor answer.');
+    await takeOffer(h);
+    await finishDownloads(h);
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-switch'), { timeout: 8000 }));
+    await h.rtl.waitFor(() => expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/));
+    h.boundary.llama!.scriptCompletion({ text: 'A better answer.' });
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('try-smarter')));
+    await h.rtl.waitFor(() => expect(renderedThread(view).some(l => l.includes('A better answer.'))).toBe(true), { timeout: 8000 });
+    // It answered, with no offer of yet another model and no word of a quick starter.
+    expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/);
+    expect(view.queryByTestId('smarter-get')).toBeNull();
+  });
+
   it('warns before a photo goes to the small model, and still lets them send it', async () => {
     const { h, view } = await starterChat();
     await h.attachImageViaUI();

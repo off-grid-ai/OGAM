@@ -4,7 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { showAlert, hideAlert, AlertState } from '../../components/CustomAlert';
-import { modelSmarts, CATALOG, CHAT_ENGINE_NAMES, modelFamilyKey, modelsWithEngine, type MobileTextCatalogModel } from '@offgrid/models';
+import { smartestThatFits, CATALOG, CHAT_ENGINE_NAMES, modelFamilyKey, modelsWithEngine, type MobileTextCatalogModel } from '@offgrid/models';
 import { RECOMMENDED_MODELS, TRENDING_FAMILIES, MODEL_ORGS } from '../../constants';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useAppStore } from '../../stores';
@@ -13,7 +13,7 @@ import { useDownloadStore } from '../../stores/downloadStore';
 import { huggingFaceService, modelManager, hardwareService, activeModelService } from '../../services';
 import { startModelDownload } from '../../services/startModelDownload';
 import { hfUploadNeedsNewerEngine } from '../../services/llamaEngineSupport';
-import { loadsOnPhone } from '../../services/devicePicks';
+import { loadsOnPhone, phoneFit } from '../../services/devicePicks';
 import { ramFitScore } from '../../utils/recommendedModels';
 import { modelSupportsNpuGpu } from '../../utils/acceleration';
 import { ModelInfo, ModelFile, DownloadedModel } from '../../types';
@@ -47,7 +47,6 @@ function applySort<T extends ModelInfo>(models: T[], sort: SortOption, ramGB = 0
   if (sort === 'recommended') return models;
   return [...models].sort((a, b) => {
     if (sort === 'bestfit') return bestFitScore(a, ramGB) - bestFitScore(b, ramGB);
-    if (sort === 'smartest') return (modelSmarts(b.id) ?? -1) - (modelSmarts(a.id) ?? -1);
     if (sort === 'size') return expectedBytes(a) - expectedBytes(b);
     if (sort === 'downloads') return (b.downloads ?? 0) - (a.downloads ?? 0);
     const da = a.lastModified ? new Date(a.lastModified).getTime() : 0;
@@ -428,13 +427,11 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
       .filter(m => matchesCuratedFilters(m, filterState))
       .filter(m => filterState.engine === 'all' || filterState.engine === 'llama' || !!engineFamilies?.has(modelFamilyKey(m.id)))
       .map(m => mapCuratedModel(m, recommendedModelDetails));
-    const sorted = applySort(models, filterState.sort, ramGB);
-    // Prioritize NPU/GPU-accelerable models (LiteRT or Q4_0/Q8_0) to the top of the
-    // recommended list, keeping the existing order stable within each group. Only for
-    // the editorial 'recommended' sort — explicit sorts (size/downloads/…) are honored.
-    if (filterState.sort !== 'recommended') return sorted;
-    return [...sorted].sort((a, b) => Number(modelSupportsNpuGpu(b)) - Number(modelSupportsNpuGpu(a)));
-  }, [recommended, fitsThisPhone, filterState, engineFamilies, recommendedModelDetails, ramGB]);
+    if (filterState.sort !== 'recommended') return applySort(models, filterState.sort, ramGB);
+    // The smartest that runs well here comes first; between equals, the one this phone's NPU or GPU speeds up.
+    const accelerated = [...models].sort((a, b) => Number(modelSupportsNpuGpu(b)) - Number(modelSupportsNpuGpu(a)));
+    return smartestThatFits(accelerated, model => phoneFit(model.id, ramGB, catalog));
+  }, [recommended, fitsThisPhone, filterState, engineFamilies, recommendedModelDetails, ramGB, catalog]);
 
   // A search lists the curated models it matches first, under the same filters and fit as the
   // curated list, then Hugging Face results, without repeating a curated model.

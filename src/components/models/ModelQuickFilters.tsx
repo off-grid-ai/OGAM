@@ -6,12 +6,11 @@ import { useThemedStyles } from '../../theme';
 import type { ThemeColors } from '../../theme';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
 
-export type QuickFilter = 'all' | 'small' | 'smartest' | 'photos';
+export type QuickFilter = 'smartest' | 'small' | 'photos';
 
 const CHOICES: readonly { key: QuickFilter; label: string }[] = [
-  { key: 'all', label: 'For you' },
-  { key: 'small', label: 'Smallest' },
   { key: 'smartest', label: 'Smartest' },
+  { key: 'small', label: 'Smallest' },
   { key: 'photos', label: 'Reads photos' },
 ];
 

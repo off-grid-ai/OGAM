@@ -44,7 +44,9 @@ function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; 
   }
   return photo
     ? { icon: 'image', title: t('Photos need a smarter model'), line: t('{0} can get photos wrong. {1} reads them better.', current.name, step.name) }
-    : { icon: 'trending-up', title: t('Want smarter answers?'), line: t('You’re on your quick starter. {0} gives fuller answers and reads photos better.', step.name) };
+    : { icon: 'trending-up', title: t('Want smarter answers?'), line: current.level === 'quick'
+      ? t('You’re on your quick starter. {0} gives fuller answers and reads photos better.', step.name)
+      : t('{0} gives fuller answers and reads photos better.', step.name) };
 }
 
 /**
