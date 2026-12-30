@@ -1,4 +1,4 @@
-import { DownloadedModel, ModelFile } from '../types';
+import { DownloadedModel, ModelFile, ModelInfo } from '../types';
 import type { MobileLiteRTCatalogEntry } from '@offgrid/models';
 import { Platform } from 'react-native';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
@@ -193,3 +193,16 @@ export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] =
     liteRTAudio: e.liteRTAudio,
   }));
 }
+
+// Synthetic parent ModelInfo whose `files` are derived from the curated registry.
+// Adding a new curated LiteRT model only requires updating the registry — this
+// list, the display map above, and the download flow all pick it up automatically.
+export const liteRTRecommendedModel = (entries: readonly CuratedLiteRTEntry[]): ModelInfo => ({
+  id: LITERT_PARENT_ID,
+  name: 'Gemma 4 LiteRT',
+  author: 'google',
+  description: 'Hardware-accelerated inference with vision support.',
+  downloads: 0, likes: 0, tags: ['litert'], lastModified: '',
+  modelType: 'vision',
+  files: buildCuratedLiteRTFiles(entries),
+});

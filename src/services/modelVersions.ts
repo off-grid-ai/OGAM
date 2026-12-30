@@ -13,8 +13,7 @@ import { useAppStore } from '../stores/appStore';
 import logger from '../utils/logger';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
 import { determineCredibility } from './modelManager/storage';
-import { LITERT_PARENT_ID, useCuratedLiteRTEntries } from './curatedLiteRTRegistry';
-import { liteRTRecommendedModel } from '../screens/ModelsScreen/litertRecommended';
+import { LITERT_PARENT_ID, liteRTRecommendedModel, useCuratedLiteRTEntries } from './curatedLiteRTRegistry';
 import { isLiteRTAvailable } from './engines';
 
 /** The LiteRT-LM both apps ship (android/app/build.gradle, ios/LiteRTLM). */
