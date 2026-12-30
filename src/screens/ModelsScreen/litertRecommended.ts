@@ -24,6 +24,6 @@ export const liteRTRecommendedModel = (entries: readonly CuratedLiteRTEntry[]): 
 
 export const LITERT_PARENT_RECOMMENDED = {
   pillLabel: 'Recommended',
-  chips: ['Vision', 'GPU'],
+  chips: ['GPU'], // the card marks Vision itself
   // No highlightText — the model description already carries it (rendered commonly).
 };
