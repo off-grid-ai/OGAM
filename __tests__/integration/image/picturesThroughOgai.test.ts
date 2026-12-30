@@ -32,14 +32,20 @@ function onPhone({ platform, gb, hardware, soc, ios }: Phone) {
 }
 const onDisk = (...names: string[]) => names.forEach(name => native.fs!.seedFile(`${folder}/${name}`, 5 * 1024 * 1024));
 const ask = { prompt: 'a red fox', negativePrompt: 'blur', steps: 4, guidanceScale: 7, width: 512, height: 512, seed: 7 };
+/** What the picture's own details say about it, with the graphics chip switched on in Settings. */
+const details = (picture: any, backend: string) =>
+  (require('../../../src/services/imageGenerationHelpers') as typeof import('../../../src/services/imageGenerationHelpers')).buildImageGenMeta(
+    { id: 'mine', name: 'Mine', modelPath: folder, backend: backend as any },
+    { steps: 4, guidanceScale: 7, result: picture, useOpenCL: true },
+  );
 
 it.each([
-  { what: 'an MNN model on a Snapdragon', on: SNAPDRAGON, files: ['unet.mnn', 'clip.mnn'], runtime: 'mnn', device: 'opencl' },
-  { what: 'an MNN model on another chip', on: MEDIATEK, files: ['unet.mnn', 'clip.mnn'], runtime: 'mnn', device: 'cpu' },
-  { what: "a Snapdragon NPU model three folders down", on: SNAPDRAGON, files: ['Name/output_512/qnn_models_8gen2/unet.bin'], runtime: 'qnn', device: 'hexagon' },
-  { what: 'a Core ML model on a big iPhone', on: BIG_IPHONE, files: ['Unet.mlmodelc/model.mil', 'TextEncoder.mlmodelc/model.mil'], runtime: 'coreml', device: 'metal' },
-  { what: 'a Core ML model on a 6 GB iPhone', on: { ...BIG_IPHONE, gb: 6 }, files: ['Unet.mlmodelc/model.mil'], runtime: 'coreml', device: 'ane' },
-])('$what draws from its files, on $device', async ({ on, files, runtime, device }) => {
+  { what: 'an MNN model on a Snapdragon', on: SNAPDRAGON, files: ['unet.mnn', 'clip.mnn'], runtime: 'mnn', device: 'opencl', says: 'MNN (GPU)' },
+  { what: 'an MNN model on another chip', on: MEDIATEK, files: ['unet.mnn', 'clip.mnn'], runtime: 'mnn', device: 'cpu', says: 'MNN (CPU)' },
+  { what: "a Snapdragon NPU model three folders down", on: SNAPDRAGON, files: ['Name/output_512/qnn_models_8gen2/unet.bin'], runtime: 'qnn', device: 'hexagon', says: 'QNN (NPU)' },
+  { what: 'a Core ML model on a big iPhone', on: BIG_IPHONE, files: ['Unet.mlmodelc/model.mil', 'TextEncoder.mlmodelc/model.mil'], runtime: 'coreml', device: 'metal', says: 'Core ML' },
+  { what: 'a Core ML model on a 6 GB iPhone', on: { ...BIG_IPHONE, gb: 6 }, files: ['Unet.mlmodelc/model.mil'], runtime: 'coreml', device: 'ane', says: 'Core ML' },
+])('$what draws from its files, on $device', async ({ on, files, runtime, device, says }) => {
   const pictures = onPhone(on);
   onDisk(...files);
   await pictures.loadModel(folder, 4);
@@ -49,6 +55,7 @@ it.each([
   expect(picture.ranOn).toMatchObject({ runtime, planned: { device }, fallback_from: [] });
   // Core ML never says which chip it used, so nobody claims one.
   expect(picture.ranOn!.device).toBe(runtime === 'coreml' ? 'unknown' : device);
+  expect(details(picture, runtime)).toMatchObject({ gpuBackend: says, gpu: device !== 'cpu', engine: picture.ranOn });
   expect(picture).toMatchObject({ prompt: 'a red fox', width: 512, height: 512, steps: 4, seed: 7 });
   expect(await native.fs!.exists(picture.imagePath)).toBe(true);
   const [sent] = native.diffusion.calls.generateImage;
@@ -77,6 +84,7 @@ it('a graphics chip that fails costs time, not the picture, and is not tried aga
   await pictures.loadModel(folder, 4);
   const first = await pictures.generateImage(ask);
   expect(first.ranOn).toMatchObject({ device: 'cpu', fallback_from: [{ runtime: 'mnn', device: 'opencl' }] });
+  expect(details(first, 'mnn')).toMatchObject({ gpu: false, gpuBackend: 'MNN (CPU)', engine: { device: 'cpu', planned: { device: 'opencl' } } });
   await pictures.generateImage(ask);
   expect(native.diffusion.module.generateImage.mock.calls.map(([sent]) => sent.useOpenCL)).toEqual([true, false, false]);
 });
