@@ -332,7 +332,7 @@ describe('Text search answers from the catalog first', () => {
     const text = screenText(models.toJSON());
     // Its speed shows as a badge: a mixture-of-experts model that runs like a 1B.
     expect(models.getByLabelText('Mixture of experts: runs like a 1B model')).toBeTruthy();
-    expect(text).toMatch(/MoE 1B/);
+    expect(text).toMatch(/Fast for its size/);
     expect(text).toMatch(/\+1 uploads/);
   });
 

@@ -194,7 +194,7 @@ export function modelFactChips(model: Pick<ModelInfo, 'newer' | 'nonCommercial' 
   return [
     model.newer ? `Newer: ${model.newer}` : undefined,
     model.nonCommercial ? 'Research licence' : undefined,
-    model.variants?.length ? `+${model.variants.length} uploads` : undefined,
+    model.variants?.length ? `+${model.variants.length} upload${model.variants.length === 1 ? '' : 's'}` : undefined,
   ].filter((chip): chip is string => !!chip);
 }
 

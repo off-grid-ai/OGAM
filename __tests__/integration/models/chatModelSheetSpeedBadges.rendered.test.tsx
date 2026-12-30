@@ -1,9 +1,9 @@
 /**
- * The in-chat model sheet shows the same speed badges as the Models screen: MTP for a downloaded model
- * the engine can draft with, and MoE with its active size.
+ * The in-chat model sheet shows the same speed badges as the Models screen: "Faster replies" for a
+ * downloaded model the engine can draft with, and "Fast for its size" for a mixture of experts.
  *
  * SPEC (the user's view): in a chat I open the model sheet. A Gemma 4 E4B file (a published MTP head
- * exists for it) carries the MTP badge; an LFM2.5 8B A1B file carries "MoE 1B"; a plain model carries
+ * exists for it) says "Faster replies"; an LFM2.5 8B A1B file says "Fast for its size"; a plain model says
  * neither. A screen reader focusing a row hears the same descriptions.
  *
  * Real Home picker, real ChatScreen, real model sheet (ModelSelectorModal → TextTab). Only native leaves
@@ -36,6 +36,8 @@ describe('chat model sheet speed badges', () => {
     const lfm = view().getByTestId('text-model-row-lfm');
 
     await rtl.waitFor(() => expect(rtl.within(gemma).queryByLabelText('MTP: replies faster')).not.toBeNull());
+    expect(rtl.within(gemma).getByText('Faster replies')).toBeTruthy();
+    expect(rtl.within(lfm).getByText('Fast for its size')).toBeTruthy();
     expect(gemma.props.accessibilityHint).toContain('MTP: replies faster');
     expect(rtl.within(lfm).getByLabelText('Mixture of experts: runs like a 1B model')).toBeTruthy();
     expect(rtl.within(lfm).queryByLabelText('MTP: replies faster')).toBeNull();

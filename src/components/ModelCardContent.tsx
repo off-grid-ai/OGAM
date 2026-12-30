@@ -211,11 +211,11 @@ export const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; 
     <View style={styles.capabilityRow}>
       {!!capabilities?.moeActiveB && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ moeActiveB: capabilities.moeActiveB })[0]}>
         <Icon name="layers" size={13} color={colors.textSecondary} />
-        <Text style={styles.capabilityText}>{`MoE ${capabilities.moeActiveB}B`}</Text>
+        <Text style={styles.capabilityText}>Fast for its size</Text>
       </View>}
       {capabilities?.mtp && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ mtp: true })[0]}>
         <Icon name="fast-forward" size={13} color={colors.textSecondary} />
-        <Text style={styles.capabilityText}>MTP</Text>
+        <Text style={styles.capabilityText}>Faster replies</Text>
       </View>}
       {vision && <View style={styles.capabilityBadge} accessibilityLabel="Vision">
         <Icon name="eye" size={13} color={colors.textSecondary} />
