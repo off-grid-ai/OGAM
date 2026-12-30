@@ -203,8 +203,13 @@ async function bringInto(port: BundledModelPort, dir: string, from: string, name
     // Closing the app mid-copy leaves the .part, never half a model under the model's own name.
     ready = `${to}.part`;
     if (await RNFS.exists(ready)) await RNFS.unlink(ready);
-    await RNFS.copyFile(from, ready);
-    await assertSize(ready, name, sizeBytes);
+    try {
+      await RNFS.copyFile(from, ready);
+      await assertSize(ready, name, sizeBytes);
+    } catch (err) {
+      await RNFS.unlink(ready).catch(() => {});
+      throw err;
+    }
   }
   if (await RNFS.exists(to)) await RNFS.unlink(to);
   await RNFS.moveFile(ready, to);

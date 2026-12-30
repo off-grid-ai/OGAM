@@ -201,6 +201,22 @@ describe('startBundledModel', () => {
     expect(device.nativeRows().map(row => row.fileName)).toEqual(wifi ? [expect.stringContaining('mmproj')] : []);
   });
 
+  it('on iOS a projector copy the disk cuts short leaves nothing behind', async () => {
+    landPacks();
+    const copy = device.fs.module.copyFile.getMockImplementation()!;
+    device.fs.module.copyFile.mockImplementation(async (from: string, to: string) => {
+      if (!from.includes('mmproj')) return copy(from, to);
+      device.fs.seedFile(to, MMPROJ / 2);
+      return undefined;
+    });
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), canMoveFiles: false };
+    await svc.startBundledModel(play);
+    await device.settle();
+    expect(stores().useAppStore.getState().activeModelId).toBe(KEY);
+    const left = (await device.fs.module.readDir(device.modelsDir)).map((f: { name: string }) => f.name);
+    expect(left).toEqual(['LFM3-VL-2B-Q4_K_M.gguf']);
+  });
+
   it('keeps the chat model you already chose', async () => {
     stores().useAppStore.setState({ activeModelId: 'other/model.gguf' });
     landPacks();
