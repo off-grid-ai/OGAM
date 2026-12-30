@@ -57,7 +57,7 @@ function versionFile(version: ModelVersion): ModelFile {
   return { ...file, name: first.name, downloadUrl: first.downloadUrl, ...(first.sha256 ? { sha256: first.sha256 } : {}), parts };
 }
 
-export async function modelVersionChoices(
+async function modelVersionChoices(
   model: Pick<ModelInfo, 'id' | 'name' | 'description'>,
   phone: { ramGB: number; liteRt: LiteRtPhone },
 ): Promise<ModelVersionChoice[]> {
