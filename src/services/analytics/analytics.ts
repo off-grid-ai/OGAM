@@ -812,12 +812,8 @@ function freeRamGb(): number | undefined {
 }
 
 async function socLabel(): Promise<string> {
-  try {
-    const soc = await hardwareService.getSoCInfo();
-    return soc.appleChip ?? (soc.qnnVariant ? `${soc.vendor}-${soc.qnnVariant}` : soc.vendor);
-  } catch {
-    return 'unknown';
-  }
+  const soc = await hardwareService.getSoCInfo();
+  return soc.appleChip ?? (soc.qnnVariant ? `${soc.vendor}-${soc.qnnVariant}` : soc.vendor);
 }
 
 /** Run a model load and report `model_loaded` / `model_load_failed`. The result is unchanged. */

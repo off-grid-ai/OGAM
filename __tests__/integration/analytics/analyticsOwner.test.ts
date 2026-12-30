@@ -672,6 +672,7 @@ it('with Anonymous stats off, none of the new events leave and no download is wr
   analytics.messageBlocked('no_model');
   analytics.stepUp('asked', 'shown', 'quick');
   analytics.downloadDropped('text:a');
+  analytics.downloadFoundFailed('text:a', 'disk_full');
   await flush();
   expect(endpoint.events.map(e => e.event)).toEqual([]);
   expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toBeNull();
@@ -710,6 +711,50 @@ it('a download open when the app closed reports its end on the next launch', asy
   expect(endpoint.named('model_download_failed')[0].properties).toMatchObject({ model: 'org/broke-GGUF', error_code: 'disk_full', resumed: true });
   expect(endpoint.named('model_download_started')).toEqual([]);
   expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toContain('going');
+});
+
+describe('downloads left open when the app closed', () => {
+  const facts = { model: 'custom', modelType: 'text' as const };
+
+  /** Start these downloads, close the app, and open it again with Usage still on. */
+  async function reopenWith(...keys: string[]): Promise<Rig> {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const before = await setup({ usage: true });
+    for (const key of keys) before.analytics.downloadStarted(key, facts);
+    await waitFor(async () => expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toContain(keys[keys.length - 1]));
+    await before.flush();
+    before.stop();
+    before.endpoint.restore();
+    await AsyncStorage.setItem('local-llm-app-storage', JSON.stringify({ state: { settings: { analyticsUsage: true } }, version: 0 }));
+    return setup(null);
+  }
+
+  it('one cancelled and one failed are each reported as what they were, and one that was never ours is not', async () => {
+    const { analytics, endpoint, flush } = await reopenWith('text:cancelled', 'text:broke');
+    // The phone names these before the last launch's downloads are read.
+    analytics.downloadFoundFailed('text:cancelled', 'user_cancelled');
+    analytics.downloadFoundFailed('text:stranger', 'disk_full');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    // And this one after.
+    analytics.downloadFoundFailed('text:broke', 'disk_full');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await flush();
+    await waitFor(() => expect(endpoint.named('model_download_failed')).toHaveLength(1));
+    expect(endpoint.named('model_download_failed')[0].properties).toMatchObject({ error_code: 'disk_full', resumed: true });
+    expect(endpoint.named('model_download_cancelled')).toHaveLength(1);
+  });
+
+  it('one started again straight away is the new attempt, not the old one', async () => {
+    const { analytics, endpoint, flush } = await reopenWith('text:again');
+    analytics.downloadStarted('text:again', facts);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    analytics.downloadEnded('text:again', 'done');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await flush();
+    await waitFor(() => expect(endpoint.named('model_download_finished')).toHaveLength(1));
+    expect(endpoint.named('model_download_started')).toHaveLength(1);
+    expect(endpoint.named('model_download_finished')[0].properties.resumed).not.toBe(true);
+  });
 });
 
 it('a cancelled download is its own event, never a failure', async () => {
