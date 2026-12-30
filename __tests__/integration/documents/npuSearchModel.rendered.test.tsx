@@ -83,6 +83,17 @@ describe('when the chip fails later', () => {
     expect(h.embeddingService.usesNpu()).toBe(false);
   });
 
+  // Hexagon v73, v75, v79 and v81: the chips the model is offered on.
+  it.each(['SM8550', 'SM8650', 'SM8750', 'SM8850'])('search answers on the CPU when the NPU of a %s will not start', async soc => {
+    const h = setup(soc);
+    await h.embeddingModelChanger.install(MODEL);
+    await h.embeddingService.unload();
+    h.npu.openError = 'QnnHtpPrepare: cannot load the library';
+    await h.embeddingService.load();
+    expect(await h.embeddingService.embed('a fox')).toHaveLength(384);
+    expect(h.embeddingService.usesNpu()).toBe(false);
+  });
+
   it('"Use fastest settings" keeps it on the NPU, and says when it did not start', async () => {
     const h = setup();
     await h.embeddingModelChanger.install(MODEL);

@@ -89,6 +89,19 @@ it('a graphics chip that fails costs time, not the picture, and is not tried aga
   expect(native.diffusion.module.generateImage.mock.calls.map(([sent]) => sent.useOpenCL)).toEqual([true, false, false]);
 });
 
+// Hexagon v68, v69, v73, v75, v79 and v81. The NPU's files run nowhere else: only another model can draw then.
+it.each(['SM8350', 'SM8450', 'SM8550', 'SM8650', 'SM8750', 'SM8850'])('when the NPU of a %s will not start, it says so and an MNN model still draws', async soc => {
+  const pictures = onPhone({ ...SNAPDRAGON, soc });
+  onDisk('unet.bin');
+  native.fs!.seedFile(`${folder}-mnn/unet.mnn`, 5 * 1024 * 1024);
+  native.diffusion.module.loadModel.mockRejectedValueOnce(new Error('The picture engine did not start.'));
+  await expect(pictures.loadModel(folder, 4)).rejects.toThrow('The picture engine did not start.');
+  expect(await pictures.isModelLoaded()).toBe(false);
+
+  await pictures.loadModel(`${folder}-mnn`, 4);
+  expect((await pictures.generateImage(ask)).ranOn).toMatchObject({ runtime: 'mnn', fallback_from: [] });
+});
+
 it('previews and steps arrive while it draws, and Stop ends it', async () => {
   const pictures = onPhone(SNAPDRAGON);
   onDisk('unet.mnn');
