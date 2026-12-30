@@ -4,7 +4,6 @@ export interface MultimodalSupport {
 }
 
 export interface LLMPerformanceSettings {
-  nThreads: number;
   nBatch: number;
   contextLength: number;
 }

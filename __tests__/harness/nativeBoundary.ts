@@ -1530,6 +1530,12 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
         : {}),
       totalMemoryBytes: ram.totalBytes,
     }),
+    // Live, so letting a model go shows here as it does on a phone.
+    memory: async () => ({
+      availableBytes: memState.availBytes,
+      ...(memState.systemAvailBytes === undefined ? {} : { phoneAvailableBytes: memState.systemAvailBytes }),
+      totalBytes: ram.totalBytes,
+    }),
   };
   if (opts.socModel) {
     const socModel = opts.socModel;

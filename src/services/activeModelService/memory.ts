@@ -4,9 +4,9 @@
  */
 
 import { Platform } from 'react-native';
-import { mobileCopiesWeights } from '@offgrid/models';
+import { copiesWeights } from '@ogai/react-native';
 import { DownloadedModel, ONNXImageModel } from '../../types';
-import { readModelFileType, readModelHeader } from '../modelHeader';
+import { readModelHeader } from '../modelHeader';
 import { buildModelParams } from '../llmHelpers';
 import { hardwareService } from '../hardware';
 import { llmService } from '../llm';
@@ -97,8 +97,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
 /** True for a chat model this phone copies into memory (Android repacks its weights): it runs
  *  fastest as a copy, and loads mapped when the copy will not fit in free RAM. */
 export async function textPrefersCopy(model: DownloadedModel): Promise<boolean> {
-  if (Platform.OS !== 'android' || model.engine !== 'llama') return false;
-  return mobileCopiesWeights('android', await readModelFileType(model.filePath));
+  return model.engine === 'llama' && copiesWeights(model.filePath);
 }
 
 async function estimateModelMemoryGB(

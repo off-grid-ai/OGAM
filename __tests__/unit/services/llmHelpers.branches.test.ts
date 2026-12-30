@@ -7,32 +7,13 @@ import {
   recordGenerationStats,
 } from '../../../src/services/llmHelpers';
 import { INFERENCE_BACKENDS } from '../../../src/types';
-import { Platform } from 'react-native';
 
-describe('buildModelParams — mmap from the GGUF header quant type', () => {
-  const origOS = Platform.OS;
-  afterEach(() => { (Platform as any).OS = origOS; });
-  const mmap = (fileType: number | null) => buildModelParams({}, { fileType }).load.map_weights;
-
-  it('turns mmap off on android for a quant llama.cpp repacks (Q4_0, Q4_K_M, Q8_0)', () => {
-    (Platform as any).OS = 'android';
-    expect([mmap(2), mmap(15), mmap(7)]).toEqual([false, false, false]);
-  });
-
-  it('keeps mmap on android for a quant that is not repacked, or an unread header', () => {
-    (Platform as any).OS = 'android';
-    expect([mmap(1), mmap(null)]).toEqual([true, true]);
-  });
-
-  it('keeps mmap on iOS', () => {
-    (Platform as any).OS = 'ios';
-    expect(mmap(2)).toBe(true);
-  });
-});
-
-describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => {
+describe('buildModelParams — batch and MTP draft length', () => {
   it('sends OGAI-E only what the person chose, so its own chip table decides the rest', () => {
-    const left = buildModelParams({ nBatch: 0, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.HTP }).load;
+    const left = buildModelParams({ nThreads: 0, nBatch: 0, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.HTP }).load;
+    expect(left).not.toHaveProperty('threads');
+    expect(left).not.toHaveProperty('map_weights');
+    expect(left).not.toHaveProperty('prompt_cache_mib');
     expect(left).not.toHaveProperty('batch');
     expect(left).not.toHaveProperty('micro_batch');
     expect(left).not.toHaveProperty('flash_attention');
@@ -51,10 +32,6 @@ describe('buildModelParams — batch, MTP draft length, KV prefix cache', () => 
     const five = buildModelParams({ speculativeDraftMax: 5 }, { speculative: { type: 'ngram-cache' } }).load;
     expect(five.speculative).toEqual({ kind: 'ngram', max: 5 });
     expect(buildModelParams({}, { speculative: null }).load).not.toHaveProperty('speculative');
-  });
-
-  it('passes the state cache budget it is given', () => {
-    expect(buildModelParams({}, { stateCacheBudgetMb: 160 }).load.prompt_cache_mib).toBe(160);
   });
 });
 

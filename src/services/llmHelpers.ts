@@ -1,5 +1,5 @@
 import { LLAMA_DEVICE_ROWS, OgaiError, deviceWord, engineFallbackSentence, type ChatParams, type LlamaChip, type LoadSettings } from '@ogai/react-native';
-import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_MTP_DRAFT_TOKENS, mobileCopiesWeights, mobileUseMmap } from '@offgrid/models';
+import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_MTP_DRAFT_TOKENS } from '@offgrid/models';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
 import { useAppStore } from '../stores/appStore';
@@ -7,17 +7,15 @@ import { INFERENCE_BACKENDS } from '../types';
 import { LLMPerformanceStats } from './llmTypes';
 import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
+import { OverridableMemoryError } from '../utils/modelLoadErrors';
 import { writingSpeed } from '../utils/writingSpeed';
 import { recentNativeLog, loadFailure } from './llmNativeLog';
 
-import { BYTES_PER_GB, getGpuLayersForDevice } from './llmDeviceLimits';
-
+const BYTES_PER_GB = 1024 ** 3;
 const RESPONSE_RESERVE = 512;
 /** Prompt compaction target. Output length is the user's model-aware maxTokens setting. */
 export const CONTEXT_PROMPT_BUDGET_RATIO = 0.55;
-const DEFAULT_THREADS = 4; // targets performance cores only; over-threading onto efficiency cores (A520) hurts
 const DEFAULT_GPU_LAYERS = Platform.OS === 'ios' ? 99 : 0;
-function getOptimalThreadCount(): number { return DEFAULT_THREADS; }
 /** The chip setting as OGAI-E names chips. */
 function chipOf(backend: string | undefined): LlamaChip {
   if (backend === INFERENCE_BACKENDS.HTP) return 'hexagon';
@@ -32,7 +30,6 @@ export function batchForBackend(nBatch: number | undefined, backend: string | un
 export interface ModelLoadParams {
   /** The same settings as OGAI-E takes them. */
   load: LoadSettings;
-  nThreads: number;
   nBatch: number;
   ctxLen: number;
   nGpuLayers: number;
@@ -40,11 +37,6 @@ export interface ModelLoadParams {
    *  user setting). The single source for the memory guard's KV-size estimate — read
    *  this instead of re-deriving from settings.cacheType, which misses the coercion. */
   usesF16Cache: boolean;
-  /** The weights are copied into memory (Android repacks them for its CPU), so the whole file
-   *  counts against free RAM. False when they are mapped from the file and the OS can page them. */
-  copiesWeights: boolean;
-  /** Loaded in low-memory mode (see the `lowMemory` load fact). */
-  lowMemory: boolean;
 }
 
 /**
@@ -68,17 +60,15 @@ const SPECULATIVE_KIND = { mtp: 'mtp', 'ngram-cache': 'ngram', 'draft-dflash': '
 
 export function buildModelParams(
   settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDraftMax?: number },
-  /** Facts read from the GGUF header and the device at load time. */
+  /** What was found out about the model at load time. */
   load: {
-    fileType?: number | null; totalRamGb?: number; speculative?: SpeculativePlan | null; stateCacheBudgetMb?: number;
-    /** Low-memory mode: map the weights from the file and skip the repack, so a model that would not
-     *  fit as a copy still loads (slower) and the OS pages it instead of killing the app. */
-    lowMemory?: boolean;
+    speculative?: SpeculativePlan | null;
+    /** The most memory models may take, in MiB. */
+    memoryLimitMb?: number;
     /** Replaces the model's own chat format (chatTemplateOverride). */
     chatTemplate?: string;
   } = {},
 ): ModelLoadParams {
-  const nThreads = settings.nThreads || getOptimalThreadCount();
   const nBatch = batchForBackend(settings.nBatch, settings.inferenceBackend);
   const ctxLen = settings.contextLength || APP_CONFIG.maxContextLength;
   // inferenceBackend takes precedence; fall back to legacy enableGpu flag
@@ -87,34 +77,25 @@ export function buildModelParams(
   const nGpuLayers = gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
   const chosenCache = settings.cacheType || (settings.flashAttn === false ? 'f16' : undefined);
   const cacheType = effectiveCacheType(backend, chosenCache);
-  const os = Platform.OS === 'android' ? 'android' : 'ios';
-  const useMmap = load.lowMemory || mobileUseMmap(os, load.fileType ?? null, load.totalRamGb);
   const draftTokens = settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS;
   return {
     load: {
-      context: ctxLen, threads: nThreads,
-      // Off on Android for a quant llama.cpp repacks for ARM (read from the GGUF header): the weights are copied into
-      // the repacked layout anyway. Low-memory mode maps them and skips the repack instead.
-      map_weights: useMmap,
-      // Only what the person chose: OGAI-E's chip table has the rest, and keeps a chip off what it can't take.
+      context: ctxLen,
+      // Only what the person chose: OGAI-E works out the rest for this phone, and keeps a chip off what it can't take.
+      ...(settings.nThreads ? { threads: settings.nThreads } : {}),
       ...(settings.nBatch ? { batch: settings.nBatch } : {}),
       ...(chosenCache ? { kv_cache: chosenCache as LoadSettings['kv_cache'] } : {}),
       ...(settings.flashAttn === false ? { flash_attention: false } : {}),
-      ...(load.lowMemory ? { repack: false } : {}),
+      ...(load.memoryLimitMb ? { memory_limit_mib: load.memoryLimitMb } : {}),
       ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
-      ...(load.stateCacheBudgetMb !== undefined ? { prompt_cache_mib: load.stateCacheBudgetMb } : {}),
       ...(load.speculative
         ? { speculative: { kind: SPECULATIVE_KIND[load.speculative.type], max: draftTokens, ...(load.speculative.draftPath ? { model: load.speculative.draftPath } : {}) } }
         : {}),
     },
-    nThreads, nBatch, ctxLen, nGpuLayers,
+    nBatch, ctxLen, nGpuLayers,
     // cacheType is already coerced to 'f16' above for OpenCL/HTP; OpenCL also omits the
     // explicit cache params and llama.cpp defaults to f16 — both are captured here.
     usesF16Cache: cacheType === 'f16',
-    // Not the same as mmap being off: a phone under 6 GB maps the file and still repacks a copy of it. A Galaxy
-    // A52s was killed that way on a 1.8 GB model its check had counted as mapped (Test Lab, 26 Dec 2026).
-    copiesWeights: !load.lowMemory && mobileCopiesWeights(os, load.fileType ?? null),
-    lowMemory: !!load.lowMemory,
   };
 }
 /** The chip a loaded model uses, as the engine names it. */
@@ -130,7 +111,10 @@ export function usesGpuForPictures(): boolean {
 /** Why a chat model did not load, typed by its cause (llmNativeLog's loadFailure). */
 export function modelLoadError(error: unknown, contextLength: number): Error {
   const failed = error instanceof Error ? error : new Error(String((error as { message?: string })?.message ?? 'Unknown error loading model'));
-  if (!(failed instanceof OgaiError) || !failed.tried.length) return failed;
+  if (!(failed instanceof OgaiError)) return failed;
+  // The old model is still there, and the person may load this one anyway.
+  if (failed.code === 'not_enough_memory') return new OverridableMemoryError(failed.message);
+  if (!failed.tried.length) return failed;
   const tried = failed.tried.map(({ device, reason }) => `${deviceWord(device)}: ${reason}`).join(' | ');
   const log = recentNativeLog();
   logger.error(`[LLM] Every chip refused the model — ${tried}`);
@@ -163,7 +147,7 @@ export function describeGpuFallback(info: { requestedGpuLayers: number; activeGp
   }
   if (info.engineMovedToCpu) return engineFallbackSentence(info.engineReason) || "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed
-    ? 'GPU unavailable - its initialization failed or timed out. Running on CPU.'
+    ? 'GPU unavailable - it did not start, or this model needs more free memory. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';
 }
 export function buildThinkingCompletionParams(enableThinking: boolean, isGemma4: boolean = false, reasoningBudget?: number, maxTokens?: number): Pick<ChatParams, 'thinking' | 'reasoning_format' | 'thinking_budget'> {
@@ -201,8 +185,6 @@ export function modelMaxContextFromMetadata(metadata: Record<string, unknown> | 
     return null;
   }
 }
-// Pure GPU hardware rules live in their own module and need no engine.
-export { BYTES_PER_GB, getGpuLayersForDevice };
 const STOP_TOKENS = ['</s>', '<|end|>', '<|eot_id|>'];
 export function buildCompletionParams(settings: {
   maxTokens?: number; temperature?: number; topP?: number; repeatPenalty?: number;

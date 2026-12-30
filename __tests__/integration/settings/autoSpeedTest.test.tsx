@@ -222,11 +222,11 @@ describe('chips are tried in a process of their own', () => {
     await h.tapSend('Name a big animal');
     await h.rtl.waitFor(() => expect(h.view!.queryByText(/Blue whales/)).not.toBeNull(), { timeout: 8000 });
     const chat = h.boundary.llama!.calls.initLlama.at(-1)!;
-    // The test's chat is shorter, and a GPU's part size follows the length.
-    const { n_ctx: _length, n_ubatch: _part, ...asInChat } = loads.at(-1)!;
+    // The test's chat is shorter, and a GPU's part size follows the length. The room for remembered chats follows the
+    // memory that is free at that moment; the engine itself never sees it.
+    const { n_ctx: _length, n_ubatch: _part, state_cache_budget_mb: _room, ...asInChat } = loads.at(-1)!;
     expect(chat).toEqual(expect.objectContaining(asInChat));
-    // Only the room for remembered chats is a chat's own: the engine itself never sees it.
-    expect(Object.keys(chat).filter(key => !(key in loads.at(-1)!))).toEqual(['state_cache_budget_mb']);
+    expect(Object.keys(chat).filter(key => !(key in loads.at(-1)!))).toEqual([]);
   });
 
   it('a chip that computes something else is refused and saved as wrong', async () => {

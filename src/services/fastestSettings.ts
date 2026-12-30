@@ -27,7 +27,6 @@ import { chipsMeasuredFor } from '../utils/measuredChips';
 import { isLiteRTModel, type DownloadedModel, type InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { backendForcesF16Cache, buildModelParams } from './llmHelpers';
-import { readModelFileType } from './modelHeader';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { isLiteRTAvailable } from './engines';
@@ -87,16 +86,15 @@ async function engineChip(backend: MobileBackend): Promise<EngineDevice> {
 }
 
 /** How a chat would load this model on this chip, in the test's shorter context. */
-async function chatLoad(backend: MobileBackend, fileType: number | null, contextLength: number): Promise<LoadSettings> {
-  const nThreads = await hardwareService.getRecommendedThreadCount();
-  return buildModelParams({ inferenceBackend: backend, nThreads, contextLength }, { fileType }).load;
+function chatLoad(backend: MobileBackend, contextLength: number): LoadSettings {
+  return buildModelParams({ inferenceBackend: backend, contextLength }).load;
 }
 
 /** The chip's speed and its scores for the fixed text. No speed on any failure. `prompts`: read in a process of its own what the CPU read. */
-async function measureChip(modelPath: string, backend: MobileBackend, fileType: number | null, prompts?: string[], signal?: AbortSignal): Promise<ChipResult> {
+async function measureChip(modelPath: string, backend: MobileBackend, prompts?: string[], signal?: AbortSignal): Promise<ChipResult> {
   try {
     const request = {
-      model: modelPath, device: await engineChip(backend), load: await chatLoad(backend, fileType, BENCH_CONTEXT),
+      model: modelPath, device: await engineChip(backend), load: chatLoad(backend, BENCH_CONTEXT),
       text: AGREEMENT_TEXT, reads: AGREEMENT_READS, steps: AGREEMENT_STEPS, top: AGREEMENT_TOP_WORDS,
       ...(prompts ? { prompts, apart: true } : {}),
     };
@@ -153,7 +151,6 @@ async function benchmarkBackends(
 ): Promise<BackendBenchResult[]> {
   await activeModelService.unloadTextModel(true);
   return modelResidencyManager.runExclusive('benchmark:backends', async () => {
-    const fileType = await readModelFileType(modelPath);
     const results: BackendBenchResult[] = [];
     let cpu: ChipResult | undefined;
     for (const backend of backends) {
@@ -161,8 +158,8 @@ async function benchmarkBackends(
       const apart = backend !== 'cpu' && canMeasureApart();
       if (apart && !cpu?.prompts) break; // Nothing to compare a chip with.
       const ran = apart
-        ? await measureChip(modelPath, backend, fileType, cpu!.prompts, signal)
-        : await rememberingACrash(backend, () => measureChip(modelPath, backend, fileType, undefined, signal));
+        ? await measureChip(modelPath, backend, cpu!.prompts, signal)
+        : await rememberingACrash(backend, () => measureChip(modelPath, backend, undefined, signal));
       if (backend === 'cpu') cpu = ran;
       const result = compared(ran, cpu);
       logger.log(`[SPEED] ${backend}: ${measuredLine(result)}`);
@@ -191,10 +188,10 @@ const TENSOR_TWIN_CONTEXT = 2048;
  * (writing speed) and READ_PROMPT (first word), then the shared question. The CPU leg for a Tensor build,
  * or the llama.cpp leg against a LiteRT GPU build of the same model, on the chip llama.cpp was benched fastest on.
  */
-async function benchGgufTwin(modelPath: string, fileType: number | null, budgetMs: number, signal?: AbortSignal, backend: MobileBackend = 'cpu'): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
+async function benchGgufTwin(modelPath: string, budgetMs: number, signal?: AbortSignal, backend: MobileBackend = 'cpu'): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
   try {
     const device = await engineChip(backend);
-    const how = await chatLoad(backend, fileType, TENSOR_TWIN_CONTEXT);
+    const how = chatLoad(backend, TENSOR_TWIN_CONTEXT);
     return await withinBudget(budgetMs, signal, async stop => {
       const ask = async (input: Record<string, unknown>, maxTokens: number) => {
         await forgetChat();
@@ -233,7 +230,7 @@ async function applyTensorNpuFastest(model: DownloadedModel, signal?: AbortSigna
     measureTensorNpu(
       model,
       useAppStore.getState().downloadedModels,
-      async twin => benchGgufTwin(twin.filePath, await readModelFileType(twin.filePath), CHIP_BUDGET_MS, signal),
+      twin => benchGgufTwin(twin.filePath, CHIP_BUDGET_MS, signal),
       signal,
     ));
   if (signal?.aborted) return { backend, applied: false, placements: [] };
@@ -282,7 +279,7 @@ async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBacke
   if (!twin) return null;
   await activeModelService.unloadTextModel(true);
   const legs = await modelResidencyManager.runExclusive('benchmark:litert-gpu', async () => {
-    const gguf = await benchGgufTwin(model.filePath, await readModelFileType(model.filePath), CHIP_BUDGET_MS, signal, benched);
+    const gguf = await benchGgufTwin(model.filePath, CHIP_BUDGET_MS, signal, benched);
     const gpu = signal?.aborted ? null : await benchLiteRT(twin, 'gpu', signal);
     return { gguf, gpu };
   });

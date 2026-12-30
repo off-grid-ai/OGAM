@@ -1,115 +1,12 @@
 import {
-  getGpuLayersForDevice,
-  BYTES_PER_GB,
   modelMaxContextFromMetadata,
   buildModelParams,
   effectiveCacheType,
   backendForcesF16Cache,
   buildCompletionParams,
 } from '../../../src/services/llmHelpers';
-import { Platform } from 'react-native';
 import { INFERENCE_BACKENDS } from '../../../src/types';
 
-
-const GB = BYTES_PER_GB;
-
-describe('getGpuLayersForDevice', () => {
-  it('disables GPU on 3GB RAM device', () => {
-    expect(getGpuLayersForDevice(3 * GB, 99)).toBe(0);
-  });
-
-  it('disables GPU on 4GB RAM device (iPhone XS)', () => {
-    expect(getGpuLayersForDevice(4 * GB, 99)).toBe(0);
-  });
-
-  it('keeps requested GPU layers on 6GB iOS device', () => {
-    expect(getGpuLayersForDevice(6 * GB, 99)).toBe(99);
-  });
-
-  it('keeps requested GPU layers on 8GB iOS device', () => {
-    expect(getGpuLayersForDevice(8 * GB, 99)).toBe(99);
-  });
-
-  it('passes through 0 GPU layers unchanged', () => {
-    expect(getGpuLayersForDevice(4 * GB, 0)).toBe(0);
-    expect(getGpuLayersForDevice(8 * GB, 0)).toBe(0);
-  });
-
-  describe('Android Adreno GPU caps', () => {
-    const origPlatform = Platform.OS;
-
-    beforeEach(() => {
-      (Platform as any).OS = 'android';
-    });
-
-    afterEach(() => {
-      (Platform as any).OS = origPlatform;
-    });
-
-    it('disables GPU on Android with 4GB RAM', () => {
-      expect(getGpuLayersForDevice(4 * GB, 99)).toBe(0);
-    });
-
-    it('disables GPU on Android with 6GB RAM', () => {
-      expect(getGpuLayersForDevice(6 * GB, 99)).toBe(0);
-    });
-
-    it('caps GPU layers to 12 on Android with 8GB RAM', () => {
-      expect(getGpuLayersForDevice(8 * GB, 99)).toBe(12);
-    });
-
-    it('caps GPU layers to 12 on Android with 7GB RAM', () => {
-      expect(getGpuLayersForDevice(7 * GB, 99)).toBe(12);
-    });
-
-    it('caps GPU layers to 24 on Android with 12GB RAM', () => {
-      expect(getGpuLayersForDevice(12 * GB, 99)).toBe(24);
-    });
-
-    it('returns requested layers when under cap on Android 12GB', () => {
-      expect(getGpuLayersForDevice(12 * GB, 16)).toBe(16);
-    });
-
-    it('puts a model that fits in free memory on the GPU whole (Galaxy S24: 6.9GB, 3.3GB free)', () => {
-      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 3.3 * GB })).toBe(99);
-      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 6 * GB })).toBe(99);
-    });
-
-    it('keeps the cap for a model that does not fit in free memory', () => {
-      expect(getGpuLayersForDevice(6.9 * GB, 99, { modelBytes: 2 * GB, availableBytes: 3.3 * GB })).toBe(12);
-      expect(getGpuLayersForDevice(12 * GB, 99, { modelBytes: 3 * GB, availableBytes: 3.3 * GB })).toBe(24);
-    });
-
-    it('keeps a 6GB phone on the CPU even when the model fits', () => {
-      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 0.6 * GB, availableBytes: 4 * GB })).toBe(0);
-    });
-
-    it('passes through 0 GPU layers unchanged on Android', () => {
-      expect(getGpuLayersForDevice(8 * GB, 0)).toBe(0);
-    });
-  });
-
-  describe('iOS Metal offload cap (model size + free RAM)', () => {
-    // Platform.OS is mocked as 'ios' in the test env.
-    it('offloads all layers when the model fits free RAM minus the reserve', () => {
-      // 4GB free − 1.6GB reserve = 2.4GB budget; a 1GB model fits → full 99.
-      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 1 * GB, availableBytes: 4 * GB })).toBe(99);
-    });
-
-    it('scales layers down when the model exceeds the weight budget', () => {
-      // budget 2.4GB, model 3GB → floor(99 * 2.4/3) = 79.
-      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 3 * GB, availableBytes: 4 * GB })).toBe(79);
-    });
-
-    it('falls back to CPU (0) when there is no headroom over the reserve', () => {
-      expect(getGpuLayersForDevice(6 * GB, 99, { modelBytes: 2 * GB, availableBytes: 1.5 * GB })).toBe(0);
-    });
-
-    it('leaves layers unchanged on iOS when model/RAM info is absent (back-compat)', () => {
-      expect(getGpuLayersForDevice(6 * GB, 99)).toBe(99);
-    });
-  });
-});
 
 describe('modelMaxContextFromMetadata', () => {
   it('is null when the header does not say', () => {
@@ -151,7 +48,7 @@ describe('modelMaxContextFromMetadata — the keys a header may use', () => {
 describe('buildModelParams', () => {
   it('uses provided nThreads and nBatch over defaults', () => {
     const params = buildModelParams({ nThreads: 8, nBatch: 256 });
-    expect(params.nThreads).toBe(8);
+    expect(params.load.threads).toBe(8);
     expect(params.nBatch).toBe(256);
   });
 
@@ -200,10 +97,10 @@ describe('describeGpuFallback — the silent GPU→CPU downgrade verdict (device
     expect(describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 24, gpuAttemptFailed: false })).toBeNull();
   });
 
-  it('names the init failure when the GPU attempt failed (the 8000ms timeout class)', () => {
+  it('says the GPU did not start, or was short of memory, when the GPU attempt failed', () => {
     const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: true });
     expect(notice).toMatch(/running on CPU/i);
-    expect(notice).toMatch(/failed or timed out/i);
+    expect(notice).toMatch(/did not start, or this model needs more free memory/i);
   });
 
   it('names the device refusal when GPU was requested but never attempted (capability/RAM cap zeroed it)', () => {

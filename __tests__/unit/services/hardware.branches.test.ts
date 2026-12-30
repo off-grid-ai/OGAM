@@ -146,60 +146,6 @@ describe('HardwareService — branch coverage', () => {
     });
   });
 
-  // ── getCpuCoreCount / getRecommendedThreadCount (lines 357-368) ───────────
-  describe('getCpuCoreCount', () => {
-    it('returns 4 on non-android without reading /proc', async () => {
-      Platform.OS = 'ios';
-      const count = await hardwareService.getCpuCoreCount();
-      expect(count).toBe(4);
-      expect(mockedRNFS.readFile).not.toHaveBeenCalled();
-    });
-
-    it('counts processor lines from /proc/cpuinfo on android', async () => {
-      Platform.OS = 'android';
-      mockedRNFS.readFile.mockResolvedValueOnce(
-        'processor\t: 0\nmodel\nprocessor\t: 1\nprocessor\t: 2\n' as any,
-      );
-      expect(await hardwareService.getCpuCoreCount()).toBe(3);
-    });
-
-    it('falls back to 4 when /proc/cpuinfo has no processor lines (matches null)', async () => {
-      Platform.OS = 'android';
-      mockedRNFS.readFile.mockResolvedValueOnce('garbage with no proc lines' as any);
-      expect(await hardwareService.getCpuCoreCount()).toBe(4);
-    });
-
-    it('falls back to 4 when reading /proc/cpuinfo throws', async () => {
-      Platform.OS = 'android';
-      mockedRNFS.readFile.mockRejectedValueOnce(new Error('proc unreadable'));
-      expect(await hardwareService.getCpuCoreCount()).toBe(4);
-    });
-  });
-
-  describe('getRecommendedThreadCount', () => {
-    it('threads four cores on iOS, the count measured fastest on an A19 Pro', async () => {
-      Platform.OS = 'ios';
-      expect(await hardwareService.getRecommendedThreadCount()).toBe(4);
-    });
-
-    it('returns the core count when cores <= 4 and the topology is unreadable', async () => {
-      Platform.OS = 'android';
-      mockedRNFS.readFile.mockResolvedValueOnce(
-        Array.from({ length: 4 }, (_, i) => `processor\t: ${i}`).join('\n') as any,
-      );
-      expect(await hardwareService.getRecommendedThreadCount()).toBe(4);
-    });
-
-    it('returns floor(cores * 0.8) when cores > 4', async () => {
-      Platform.OS = 'android';
-      mockedRNFS.readFile.mockResolvedValueOnce(
-        Array.from({ length: 8 }, (_, i) => `processor\t: ${i}`).join('\n') as any,
-      );
-      // 8 cores → floor(6.4) = 6
-      expect(await hardwareService.getRecommendedThreadCount()).toBe(6);
-    });
-  });
-
   // ── getGpuCapability (lines 369-380) ───────────────────────────────────
   describe('getGpuCapability', () => {
     it('returns not_android on non-android', async () => {

@@ -4,7 +4,7 @@
  * Both consumers use these physical caps; dirty models additionally require a
  * live-available-RAM check in the residency manager:
  *  - the residency manager (capacity planning + eviction), and
- *  - the pre-load memory check (checkMemoryForModel).
+ *  - OGAI-E's memory check when a chat model loads, as the limit it is given (llmLoadPlan).
  *
  * The safe fraction is device + platform aware (NOT flat) because the fixed OS+app
  * baseline is a big slice of 4GB but a small slice of 12GB, and on iOS we hold
@@ -66,29 +66,6 @@ export const AGGRESSIVE_RESERVE_MB = 800;
 // FULL control — they accept the OOM risk, the app does not impose a hard floor they can't cross.
 
 type Plat = 'ios' | 'android' | string;
-
-/**
- * Reclaimable-aware ceiling for clean, mmap-backed model weights, in MB.
- *
- * `realAvailMB` is the raw os_proc available snapshot. On Android it UNDER-counts what a
- * foreground app can sometimes get: background/cached apps may be reclaimed. Clean,
- * file-backed weights can be paged as needed, so their ceiling is the physical model
- * budget rather than the instantaneous snapshot. On iOS this remains the raw snapshot.
- *
- * This reclaim credit is suitable only for clean, mmap-backed model weights.
- * Dirty/accelerator loads must use the live OS available reading instead: Android
- * may kill the foreground app before enough hypothetical background RAM is reclaimed.
- */
-export function effectiveAvailableMB(
-  realAvailMB: number,
-  totalRamMB: number,
-  opts: { platform?: Plat; policy?: LoadPolicy } = {},
-): number {
-  const { platform = Platform.OS, policy = 'balanced' } = opts;
-  return platform === 'android'
-    ? Math.max(realAvailMB, modelMemoryBudgetMB(totalRamMB, platform, policy))
-    : realAvailMB;
-}
 
 /** OS/app reserve (MB) that is never committed to models, by policy. */
 export function memoryReserveMB(policy: LoadPolicy = 'balanced'): number {
@@ -162,31 +139,4 @@ export function textModelBudget(ramGB?: number): FitBudget {
  *  shared rule with the phone budget. Cards, the detail list and the pickers all read this. */
 export function modelFitTier(sizeBytes: number, ramGB: number, budget: FitBudget = PHONE_FIT_BUDGET): FitTier {
   return fitTier(sizeBytes / 1e9, ramGB, budget);
-}
-
-/**
- * Block until a just-released native model's memory is reclaimed (process footprint drops by
- * ~minDropMB) or a bounded timeout — so the NEXT model load never allocates on top of the outgoing
- * model. The native context.release() returns before the OS frees the weights + GPU/HTP buffers;
- * without this barrier a reload stacked BOTH models' memory at once and OOM'd under pressure
- * (device 2026-07-14: a reload with ~2GB free ground to 0 tok/s then the process was killed).
- * Zero-IO over an injected memory reader so it is unit-testable; best-effort — if the RAM sensor is
- * unavailable or the footprint never settles, wait a short fixed beat and proceed.
- */
-export async function awaitMemoryReclaim(
-  getProcessMemory: () => Promise<{ footprintMB: number } | null>,
-  opts: { timeoutMs?: number; minDropMB?: number; intervalMs?: number; sleep?: (ms: number) => Promise<void> } = {},
-): Promise<void> {
-  const { timeoutMs = 2500, minDropMB = 200, intervalMs = 120 } = opts;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const before = await getProcessMemory();
-  if (!before) { await sleep(250); return; }
-  let waited = 0;
-  while (waited < timeoutMs) {
-    await sleep(intervalMs);
-    waited += intervalMs;
-    const now = await getProcessMemory();
-    if (!now) return;
-    if (before.footprintMB - now.footprintMB >= minDropMB) return;
-  }
 }

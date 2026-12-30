@@ -4,8 +4,7 @@ import RNFS from 'react-native-fs';
 import { gpuVerdict, hexagonArch, phone, textNpuBlock, type GpuVerdict, type LlamaDeviceInfo, type PhoneIdentity } from '@ogai/react-native';
 import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
-import { IPHONE_INFERENCE_THREADS, type LiteRtPhone } from '@offgrid/models';
-import { readPerformanceCoreCount } from './cpuTopologyReader';
+import type { LiteRtPhone } from '@offgrid/models';
 // Access NativeModules.LocalDreamModule dynamically (not destructured)
 // so it can be mocked in tests after module import.
 const getLocalDreamModule = () => NativeModules.LocalDreamModule;
@@ -23,7 +22,6 @@ import { chipMatchedCpu } from '../utils/measuredChips';
 import { INFERENCE_BACKENDS } from '../types';
 import { HTP_ENABLED } from '../config/featureFlags';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
-import { getGpuLayersForDevice } from './llmDeviceLimits';
 
 /** The engine's own name for a GPU, as OGAI-E names it. */
 const gpuName = (device: string | undefined): 'opencl' | 'vulkan' => (/^vulkan/i.test(device ?? '') ? 'vulkan' : 'opencl');
@@ -510,40 +508,6 @@ class HardwareService {
     if (ramGB < 8) return 'high';
     return 'flagship';
   }
-  async getCpuCoreCount(): Promise<number> {
-    if (Platform.OS !== 'android') return 4;
-    try {
-      const cpuinfo = await RNFS.readFile('/proc/cpuinfo', 'utf8');
-      const matches = cpuinfo.match(/^processor\s*:/gm);
-      return matches ? matches.length : 4;
-    } catch { return 4; }
-  }
-  /** The cores worth running inference on. Cached for the process: CPU topology cannot change while
-   *  the app runs, and this sits on the model-load path. */
-  private performanceCores: number | null = null;
-  async getPerformanceCoreCount(): Promise<number> {
-    if (Platform.OS !== 'android') return 0; // no sysfs; the caller keeps its own rule
-    if (this.performanceCores !== null) return this.performanceCores;
-    const cores = await this.getCpuCoreCount();
-    const count = await readPerformanceCoreCount(cores);
-    logger.log(`[CPU-SM] performance cores=${count} of ${cores}`);
-    this.performanceCores = count;
-    return count;
-  }
-  async getRecommendedThreadCount(): Promise<number> {
-    const cores = await this.getCpuCoreCount();
-    // Android: thread the PERFORMANCE cluster and nothing else. The old rule was 80% of every core,
-    // which on an 8-core phone spilled two threads onto efficiency cores and ran slower than using
-    // four — the case this replaces. Below two the topology read told us nothing useful, so fall
-    // through to the generic rule rather than crippling the engine on a single thread.
-    if (Platform.OS === 'android') {
-      const fast = await this.getPerformanceCoreCount();
-      if (fast >= 2) return Math.min(fast, cores);
-    }
-    // iOS: the thread count measured fastest on an iPhone (shared table).
-    if (Platform.OS === 'ios') return IPHONE_INFERENCE_THREADS;
-    return cores <= 4 ? cores : Math.floor(cores * 0.8);
-  }
   /**
    * The device's llama.rn hardware-acceleration options, composed ONCE from the same
    * probes the Inference-Backend settings use: NPU/HTP (Qualcomm Hexagon, gated by the
@@ -638,11 +602,9 @@ class HardwareService {
   private async gpu(matched: boolean): Promise<GpuVerdict> {
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
-      const { totalMemory } = await this.getDeviceInfo();
-      // The app keeps more phones off the GPU than the engine must: up to 6 GB froze on Adreno.
-      if (getGpuLayersForDevice(totalMemory, 1) === 0) return { supported: false, reason: 'not_enough_memory' };
       const { identity, devices } = this.cachedGpuFacts ?? await this.readGpuFacts();
-      return gpuVerdict(identity, devices, matched);
+      const { totalMemory } = await this.getDeviceInfo();
+      return gpuVerdict({ ...identity, totalMemoryBytes: totalMemory }, devices, matched);
     } catch {
       return { supported: false, reason: 'detection_failed' };
     }

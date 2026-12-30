@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import { useAppStore } from '../stores';
 import { CacheType, INFERENCE_BACKENDS } from '../types';
-import { hardwareService } from '../services/hardware';
+import { inferenceThreads } from '@ogai/react-native';
 import { backendForcesF16Cache } from '../services/llmHelpers';
 
 export const CACHE_TYPE_DESCRIPTIONS: Record<CacheType, string> = {
@@ -34,7 +34,7 @@ export function useTextGenerationAdvanced() {
 
   useEffect(() => {
     if (settings?.nThreads !== 0) return;
-    hardwareService.getRecommendedThreadCount().then(setResolvedThreadCount);
+    inferenceThreads().then(setResolvedThreadCount);
   }, [settings?.nThreads]);
 
   // On auto the slider (and the number you edit) starts from the count that will actually run.

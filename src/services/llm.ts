@@ -3,12 +3,10 @@ import { countTokens, forgetChat, load, loadedModel, run, unload, type ChatInput
 import { Message, type DownloadedModel, type InferenceBackend } from '../types';
 import { APP_CONFIG } from '../constants';
 import { useAppStore } from '../stores/appStore';
-import { buildCompletionParams, buildThinkingCompletionParams, describeGpuFallback, inferenceError, modelLoadError, recordGenerationStats, resolveGpuBackend, usesGpuForPictures } from './llmHelpers';
-import { awaitMemoryReclaim } from './memoryBudget';
-import { hardwareService } from './hardware';
+import { buildCompletionParams, buildThinkingCompletionParams, describeGpuFallback, inferenceError, modelLoadError, recordGenerationStats, resolveGpuBackend, usesGpuForPictures, type ModelLoadParams } from './llmHelpers';
 import { formatLlamaMessages, buildOAIMessages } from './llmMessages';
 import { dropMissingImageAttachments } from './llmImageInput';
-import { modelBytesOnDisk, prepareModelLoad } from './llmLoadPlan';
+import { prepareModelLoad } from './llmLoadPlan';
 import { placeChatModel } from './llmPlacement';
 import { ensureNativeLogCapture, resetNativeLogCapture } from './llmNativeLog';
 import { parseToolCall, ToolCallTokenFilter } from './llmToolGeneration';
@@ -30,10 +28,6 @@ interface ChatModel {
   path: string;
   projector?: string;
   engine: LoadedModel;
-  /** Loaded mapped because a copy would not fit in free RAM: slower, but loaded. */
-  lowMemory: boolean;
-  /** The vision projector loaded beside the model, in bytes (0: none). It is given back with the model. */
-  projectorBytes: number;
   /** GPU layers the settings asked for. More than 0 with none in use means the load moved to the CPU. */
   requestedGpuLayers: number;
   /** The chip this model was kept off, because loading on it closed the app before. */
@@ -61,11 +55,13 @@ class LLMService {
   /** The chat the next reply belongs to. OGAI-E keeps what the model has read of it. */
   private conversationId: string | null = null;
   private performanceStats: LLMPerformanceStats = NO_STATS;
-  private currentSettings: LLMPerformanceSettings = { nThreads: 4, nBatch: 512, contextLength: 2048 };
+  private currentSettings: LLMPerformanceSettings = { nBatch: 512, contextLength: 2048 };
   /** The reply being written, from its first check of the messages to its last word. */
   private active: { stop: AbortController; done: Promise<void> } | null = null;
   /** Stops asked for so far. One that lands while a failed model is loaded again still counts for its reply. */
   private stops = 0;
+  /** Another model is being loaded in place of this one. A reply not yet with the engine waits to see which one stays. */
+  private replacing: Promise<void> = Promise.resolve();
   /** True from the moment a release begins; no new reply may start on the old model. */
   private releasing = false;
   /** One load or unload at a time. */
@@ -84,21 +80,10 @@ class LLMService {
   /** Put this model in memory in place of the one there. The caller holds the load turn. */
   private async replaceWith(modelPath: string, mmProjPath?: string, opts?: { override?: boolean }): Promise<void> {
     if (this.model?.path === modelPath && this.isContextUsable()) return;
-    // Check the new model fits BEFORE releasing the current one: a refused switch must leave the chat on the
-    // model it had, not on nothing. The current model's memory is counted as coming back. A model that stopped
-    // answering is replaced the same way, even for the same file.
-    const before = this.model;
-    // A model in low-memory mode holds its weights as file pages, which already count as free. Its vision
-    // projector is a copy either way, and can outweigh it (MiniCPM-V 4.6: 0.5 GB and 1.1 GB).
-    const weightsBack = before && !before.lowMemory ? await modelBytesOnDisk(before.path) : 0;
-    const plan = await prepareModelLoad(modelPath, opts?.override, weightsBack + (before?.projectorBytes ?? 0), mmProjPath);
-    if (before) {
-      logger.log('[LLM] Releasing the previous model before loading the new one');
-      await this.release();
-    }
+    const params = await prepareModelLoad(modelPath);
     let mmproj = mmProjPath;
     if (mmproj && !await RNFS.exists(mmproj)) { logger.warn('[LLM] MMProj file not found, disabling vision support'); mmproj = undefined; }
-    await this.loadPlanned(modelPath, mmproj, plan);
+    await this.loadPlanned(modelPath, mmproj, { params, force: !!opts?.override });
   }
 
   /** A chip failed under the model. It comes back the way every model does: memory checked, one load at a time, and
@@ -112,37 +97,45 @@ class LLMService {
     });
   }
 
-  private async loadPlanned(modelPath: string, mmproj: string | undefined, plan: Awaited<ReturnType<typeof prepareModelLoad>>): Promise<void> {
-    const { params, fileSize, projectorFileSize } = plan;
+  private async loadPlanned(modelPath: string, mmproj: string | undefined, { params, force }: { params: ModelLoadParams; force: boolean }): Promise<void> {
     // Read the chip once, so the first reply can already say where it ran.
     loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
     // eslint-disable-next-line no-void
     void removeOldSessions();
-    const place = await placeChatModel({ path: modelPath, bytes: fileSize, projectorBytes: projectorFileSize, gpuLayers: params.nGpuLayers });
+    const place = await placeChatModel({ path: modelPath, layers: params.nGpuLayers });
     const { devices } = place;
     logger.log(`[LLM] Loading model: ${JSON.stringify({ modelPath, devices, mmproj, load: params.load })}`);
     ensureNativeLogCapture();
     resetNativeLogCapture();
     let engine: LoadedModel;
     try {
-      engine = await load({
+      const loading = load({
         type: 'chat',
         model: modelPath,
         devices,
         // The app has already checked each chip on the list for this model, with what was measured on this phone.
         verified_devices: devices.filter(device => device !== 'cpu'),
-        load: { ...params.load, gpu_layers: place.gpuLayers, projector_on_gpu: usesGpuForPictures() },
+        load: { ...params.load, gpu_layers: params.nGpuLayers, projector_on_gpu: usesGpuForPictures() },
         ...(mmproj ? { mmproj } : {}),
+        ...(force ? { force } : {}),
+      }).then(loaded => {
+        // OGAI-E stopped the reply it was writing. One that had not reached it yet stops here.
+        this.active?.stop.abort();
+        return loaded;
       });
+      this.replacing = settled(loading);
+      engine = await loading;
+      await this.active?.done;
     } catch (error) {
+      // A model that does not fit leaves the old one in place; any other failure comes after it was let go.
+      if (!loadedModel('chat')) this.forgetModel();
       throw modelLoadError(error, params.ctxLen);
     }
     if (mmproj && !engine.vision && !engine.audio) logger.warn('[LLM] The projector did not load; it may not fit this model');
-    this.currentSettings = { nThreads: params.nThreads, nBatch: params.nBatch, contextLength: engine.context };
+    this.currentSettings = { nBatch: params.nBatch, contextLength: engine.context };
     this.conversationId = null;
     this.model = {
-      path: modelPath, ...(mmproj ? { projector: mmproj } : {}), engine, lowMemory: params.lowMemory, requestedGpuLayers: params.nGpuLayers,
-      projectorBytes: engine.vision || engine.audio ? projectorFileSize : 0,
+      path: modelPath, ...(mmproj ? { projector: mmproj } : {}), engine, requestedGpuLayers: params.nGpuLayers,
       crashedChip: place.crashedChip, wrongChip: place.wrongChip,
     };
     useAppStore.getState().setModelMaxContext(engine.trained_context ?? null);
@@ -159,22 +152,23 @@ class LLMService {
       this.active?.stop.abort();
       await this.active?.done;
       await unload('chat');
-      // The engine returns before the OS has the pages back. A load that starts at once stacks both models'
-      // memory: a reload with about 2 GB free ground to 0 tok/s and died (14 Jul 2026).
-      await awaitMemoryReclaim(() => hardwareService.getProcessMemory());
-      useAppStore.getState().setModelMaxContext(null);
-      this.model = null;
-      this.conversationId = null;
+      this.forgetModel();
     } finally {
       this.releasing = false;
     }
+  }
+
+  private forgetModel(): void {
+    useAppStore.getState().setModelMaxContext(null);
+    this.model = null;
+    this.conversationId = null;
   }
 
   unloadModel(): Promise<void> { return this.inLoadTurn(() => this.release()); }
 
   isModelLoaded(): boolean { return this.model !== null; }
   /** The loaded model runs in low-memory mode (mapped, no repack): slower until memory frees up. */
-  isLowMemoryMode(): boolean { return this.model?.lowMemory ?? false; }
+  isLowMemoryMode(): boolean { return this.model?.engine.low_memory ?? false; }
   /** The model still answers. False after a chip failed under it; the next load replaces it. */
   isContextUsable(): boolean { return this.model !== null && loadedModel('chat')?.ready === true; }
   getLoadedModelPath(): string | null { return this.model?.path ?? null; }
@@ -225,6 +219,7 @@ class LLMService {
     const model = this.usableModel();
     const { signal, onStream } = how;
     const usable = await dropMissingImageAttachments(messages);
+    await this.replacing;
     const input: ChatInput = {
       messages: [
         ...buildOAIMessages(usable, { images: model.engine.vision, audio: model.engine.audio }),
@@ -249,7 +244,7 @@ class LLMService {
       throw inferenceError(error);
     } finally {
       // A model whose chip failed is loaded again by the engine, and may sit on another chip now.
-      this.model = { ...model, engine: loadedModel('chat') ?? model.engine };
+      if (this.model?.path === model.path) this.model = { ...model, engine: loadedModel('chat') ?? model.engine };
     }
     const { finish_reason: end, usage, timings, ran_on } = result;
     // Shape only: the reply, its thinking and tool arguments never go in the log.
