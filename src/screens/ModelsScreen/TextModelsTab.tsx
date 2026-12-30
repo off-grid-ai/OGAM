@@ -188,7 +188,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     selectedModel.paramCount ? `${selectedModel.paramCount}B params` : undefined,
     selectedModel.credibility && selectedModel.credibility.source !== 'community' ? CREDIBILITY_LABELS[selectedModel.credibility.source].label : undefined,
     selectedModel.downloads > 0 ? `${formatNumber(selectedModel.downloads)} downloads` : undefined,
-    selectedModel.likes > 0 ? `${formatNumber(selectedModel.likes)} likes` : undefined,
+    selectedModel.likes > 0 ? `${formatNumber(selectedModel.likes)} ${selectedModel.likes === 1 ? 'like' : 'likes'}` : undefined,
   ].filter(Boolean).join(' · ');
 
   const storeDownloads = useDownloadStore(state => state.downloads);
@@ -381,7 +381,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
               <Text style={styles.statText}>{formatNumber(selectedModel.downloads)} downloads</Text>
             )}
             {selectedModel.likes > 0 && (
-              <Text style={styles.statText}>{formatNumber(selectedModel.likes)} likes</Text>
+              <Text style={styles.statText}>{formatNumber(selectedModel.likes)} {selectedModel.likes === 1 ? 'like' : 'likes'}</Text>
             )}
           </View>
         )}

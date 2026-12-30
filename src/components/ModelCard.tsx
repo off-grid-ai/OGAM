@@ -186,7 +186,7 @@ const ModelDownloadStats: React.FC<{
   return (
     <View style={styles.statsRow}>
       <Text style={styles.statsText}>{formatNumber(downloads)} downloads</Text>
-      {likes > 0 && <Text style={styles.statsText}>{formatNumber(likes)} likes</Text>}
+      {likes > 0 && <Text style={styles.statsText}>{formatNumber(likes)} {likes === 1 ? 'like' : 'likes'}</Text>}
     </View>
   );
 };
