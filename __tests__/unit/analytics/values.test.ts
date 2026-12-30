@@ -102,6 +102,7 @@ describe('analytics value rules', () => {
       ['Cannot load model: Invalid model file — not a GGUF file (header: <htm)', 'model_file_damaged'],
       ["llama_model_load: error loading model: unknown model architecture: 'x'", 'model_unsupported'],
       ['Cannot load model: This file only speeds up another model. It cannot run on its own.', 'not_a_chat_model'],
+      ['Cannot load model: This file is an add-on for another model. It cannot run on its own.', 'not_a_chat_model'],
       ['Cannot load model: Failed to validate model file: permission denied', 'invalid_model'],
       ['Context is full', 'context_full'],
       ['Failed to evaluate chunks', 'engine_run_failed'],

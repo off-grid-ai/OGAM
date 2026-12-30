@@ -32,6 +32,15 @@ describe('unansweredQuestionId', () => {
     expect(unansweredQuestionId([q('q1'), a('streaming', { isStreaming: true })])).toBeUndefined();
   });
 
+  it('names a question left with only its rewritten picture prompt (the picture failed)', () => {
+    const { buildEnhancementCardContent } = require('../../../src/services/imageGenerationHelpers');
+    const card = a('card', { content: buildEnhancementCardContent('A red fox in deep snow') });
+    expect(unansweredQuestionId([q('q1'), card])).toBe('q1');
+    expect(unansweredQuestionId([q('q1'), card, { ...card, id: 'card2' }])).toBe('q1');
+    expect(unansweredQuestionId([q('q1'), { ...card, isThinking: true }])).toBeUndefined();
+    expect(unansweredQuestionId([q('q1'), card, a('pic', { attachments: [{ id: 'i', type: 'image', uri: 'file://x' }] as Message['attachments'] })])).toBeUndefined();
+  });
+
   it('is undefined for an empty chat or a chat ending in an answer', () => {
     expect(unansweredQuestionId([])).toBeUndefined();
     expect(unansweredQuestionId([a('a0', { content: 'Hi' })])).toBeUndefined();

@@ -8,8 +8,7 @@ import { msg, t } from '@offgrid/i18n';
 import { hardwareService } from '../../services';
 import { useAutoSpeedTest } from '../../services/autoSpeedTest';
 import { deviceWord, settingDevice } from '../../services/ogaiEngine';
-import { textOverheadMultiplier } from '../../services/activeModelService/types';
-import { estimateTextModelMemoryMB } from '../../services/activeModelService/memory';
+import { estimateTextModelMemoryMB, flatTextModelMemoryMB } from '../../services/activeModelService/memory';
 import { useAppStore } from '../../stores';
 import { ModelCard } from '../ModelCard';
 import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
@@ -65,13 +64,14 @@ export const TextTab: React.FC<TextTabProps> = ({
   const localStyles = useLocalStyles();
   const { colors } = useTheme();
   const styles = useThemedStyles(createAllStyles);
-  // RAM label uses the SAME backend-aware overhead owner (textOverheadMultiplier) that
+  // RAM label uses the SAME estimate owner (activeModelService/memory) that
   // activeModelService uses to register the resident's sizeMB, so this label and the residency
   // chip on the manager sheet agree for the identical loaded model (they diverged: fixed 1.5×
   // here vs 2.2× on a GPU/NPU backend there — device 2026-07-14).
   const inferenceBackend = useAppStore(s => s.settings?.inferenceBackend);
-  const ramMultiplier = textOverheadMultiplier(inferenceBackend);
   const [estimatedRamMB, setEstimatedRamMB] = useState<Record<string, number>>({});
+  const ramLabel = (model: DownloadedModel): string =>
+    `~${((estimatedRamMB[model.id] ?? flatTextModelMemoryMB(model, inferenceBackend)) / 1024).toFixed(1)} GB`;
   useEffect(() => {
     let current = true;
     Promise.all(downloadedModels.map(async model => [
@@ -146,7 +146,7 @@ export const TextTab: React.FC<TextTabProps> = ({
             facts={activeLocalModel
               ? [`${textResident
                   ? `${(textResident.sizeMB / 1024).toFixed(1)} GB`
-                  : hardwareService.formatModelRam(activeLocalModel, ramMultiplier)} RAM`]
+                  : ramLabel(activeLocalModel)} RAM`]
               : []}
             isActive
             trailing={<TouchableOpacity
@@ -257,9 +257,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                   modelType: predictedCapabilities.vision ? 'vision' : 'text' }}
                 downloadedModel={model}
                 capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
-                facts={[`${estimatedRamMB[model.id] != null
-                  ? `~${(estimatedRamMB[model.id] / 1024).toFixed(1)} GB`
-                  : hardwareService.formatModelRam(model, ramMultiplier)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
+                facts={[`${ramLabel(model)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
                 note={speedNote(model.id)}
                 isActive={row.isActive}
                 trailing={trailing}

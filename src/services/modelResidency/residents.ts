@@ -42,6 +42,9 @@ export interface ResidentSpec {
    *    so it never loads into swap.
    */
   dirtyMemory?: boolean;
+  /** Judged on Android's own `MemAvailable` (hardware.getPictureMemoryGB). LiteRT chat models are: the usual
+   *  figure refused Gemma 4 E4B on a OnePlus Nord 5 with 6.5 GB available, and it then ran in 5.1. */
+  readsKernelMemory?: boolean;
   /** Free memory to leave on top of `sizeMB`, for a model measured to need less than the usual headroom. */
   reserveMB?: number;
   /**

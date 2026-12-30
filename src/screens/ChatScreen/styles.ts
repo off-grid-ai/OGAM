@@ -102,7 +102,8 @@ const createScrollStyles = (colors: ThemeColors) => ({
 });
 
 const createEmptyChatStyles = (colors: ThemeColors) => ({
-  emptyChat: { flex: 1, justifyContent: 'center' as const, alignItems: 'center' as const, paddingHorizontal: SPACING.xxl },
+  emptyChatScroll: { flex: 1 },
+  emptyChat: { flexGrow: 1, justifyContent: 'center' as const, alignItems: 'center' as const, paddingHorizontal: SPACING.xxl },
   emptyChatIconContainer: {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

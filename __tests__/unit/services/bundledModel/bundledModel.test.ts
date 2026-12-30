@@ -51,6 +51,7 @@ let device: ModelManagerDevice;
 let svc: typeof import('../../../../src/services/bundledModel');
 const stores = () => require('../../../../src/stores') as typeof import('../../../../src/stores');
 const downloads = () => require('../../../../src/stores/downloadStore').useDownloadStore.getState();
+const isActive = (status: string) => ['pending', 'running', 'retrying', 'waiting_for_network', 'processing'].includes(status);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 /** Play has put the packs' files on the phone. */
 const landPacks = () => {
@@ -170,6 +171,50 @@ describe('startBundledModel', () => {
     await svc.startBundledModel(play);
     expect(stores().useAppStore.getState().downloadedModels.find(m => m.id === KEY)?.fileSize).toBe(WEIGHTS);
     expect(await device.fs.exists(`${device.modelsDir}/LFM3-VL-2B-Q4_K_M.gguf`)).toBe(true);
+  });
+
+  it.each([true, false])('half a pack never becomes the model: the regular download serves (moves files: %s)', async canMoveFiles => {
+    landPacks();
+    device.fs.seedFile('/data/assetpacks/chat_model/assets/LFM3-VL-2B-Q4_K_M.gguf', WEIGHTS / 2);
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), canMoveFiles, onFreeNetwork: async () => true };
+    await svc.startBundledModel(play);
+    await device.settle();
+    expect(stores().useAppStore.getState().downloadedModels).toEqual([]);
+    expect(await device.fs.exists(`${device.modelsDir}/LFM3-VL-2B-Q4_K_M.gguf`)).toBe(false);
+    expect(isActive(downloads().downloads[KEY]?.status)).toBe(true);
+  });
+
+  it.each([true, false])('half a projector leaves the model ready to chat, and only the projector is fetched (Wi-Fi: %s)', async wifi => {
+    landPacks();
+    device.fs.seedFile('/data/assetpacks/chat_mmproj/assets/mmproj-LFM3-VL-2B-F16.gguf', MMPROJ / 2);
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), onFreeNetwork: async () => wifi };
+    await svc.startBundledModel(play);
+    await flush();
+    await device.settle();
+
+    const app = stores().useAppStore.getState();
+    expect(app.activeModelId).toBe(KEY);
+    const model = app.downloadedModels.find(m => m.id === KEY) as unknown as Record<string, unknown>;
+    expect(model.mmProjPath).toBeUndefined();
+    // The model's Repair button knows a projector is missing.
+    expect(model.mmProjFileName).toContain('mmproj');
+    expect(device.nativeRows().map(row => row.fileName)).toEqual(wifi ? [expect.stringContaining('mmproj')] : []);
+  });
+
+  it('on iOS a projector copy the disk cuts short leaves nothing behind', async () => {
+    landPacks();
+    const copy = device.fs.module.copyFile.getMockImplementation()!;
+    device.fs.module.copyFile.mockImplementation(async (from: string, to: string) => {
+      if (!from.includes('mmproj')) return copy(from, to);
+      device.fs.seedFile(to, MMPROJ / 2);
+      return undefined;
+    });
+    const play = { ...fakePlay({ chat_model: pack('chat_model', 'completed'), chat_mmproj: pack('chat_mmproj', 'completed') }), canMoveFiles: false };
+    await svc.startBundledModel(play);
+    await device.settle();
+    expect(stores().useAppStore.getState().activeModelId).toBe(KEY);
+    const left = (await device.fs.module.readDir(device.modelsDir)).map((f: { name: string }) => f.name);
+    expect(left).toEqual(['LFM3-VL-2B-Q4_K_M.gguf']);
   });
 
   it('keeps the chat model you already chose', async () => {

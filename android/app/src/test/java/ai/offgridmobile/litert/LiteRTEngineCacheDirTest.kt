@@ -56,6 +56,17 @@ class LiteRTEngineCacheDirTest {
     }
 
     @Test
+    fun `drops the programs compiled for 16-bit maths`() {
+        val base = tmp.newFolder("cache")
+        val old = File(base, LiteRTModule.OLD_ENGINE_CACHE_DIR_NAME).apply { mkdirs() }
+        File(old, "program.bin").writeText("compiled")
+
+        LiteRTModule.resolveEngineCacheDir(base)
+
+        assertTrue("the old programs must be gone", !old.exists())
+    }
+
+    @Test
     fun `falls back to the engine default when there is no base dir`() {
         assertNull(LiteRTModule.resolveEngineCacheDir(null))
     }

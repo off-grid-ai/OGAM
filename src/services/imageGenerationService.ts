@@ -192,7 +192,8 @@ class ImageGenerationService {
     const pictureBlocked = blocked && error === BLOCKED_IMAGE_MESSAGE;
     // The request that failed, taken now: a later picture in another chat replaces _lastParams, and its
     // Retry must still draw this one.
-    const failed = this._lastParams;
+    const reportedAt = this._lastParams?.firstFailedAt ?? Date.now();
+    const failed = this._lastParams && { ...this._lastParams, firstFailedAt: reportedAt };
     const onRetry = failed && (!blocked || pictureBlocked) && !tooBig
       ? async () => {
           const last = failed;
@@ -226,6 +227,7 @@ class ImageGenerationService {
       onRetry,
       onLoadAnyway,
       conversationId,
+      reportedAt,
     });
     return null;
   }

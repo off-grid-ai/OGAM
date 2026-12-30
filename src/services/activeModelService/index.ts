@@ -244,7 +244,7 @@ class ActiveModelService {
     const textIsDirty = model.engine === 'litert';
     const prefersCopy = await textPrefersCopy(model);
     const textSpec = {
-      key: 'text', type: 'text' as const, modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty, prefersCopy,
+      key: 'text', type: 'text' as const, modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty, readsKernelMemory: textIsDirty, prefersCopy,
       // A model that died loading as a copy loads mapped from the start (llm.ts): no room is made for a copy.
       startsMapped: prefersCopy && await startsInLowMemory(model.filePath),
     };

@@ -10,7 +10,9 @@ struct LiteRTCache {
 
   init?(modelPath: String, caches: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first) {
     guard let caches else { return nil }
-    directory = caches.appendingPathComponent("litert", isDirectory: true)
+    // Files saved for 16-bit maths must never serve 32-bit: they lived in "litert", and go.
+    try? FileManager.default.removeItem(at: caches.appendingPathComponent("litert", isDirectory: true))
+    directory = caches.appendingPathComponent("litert-f32", isDirectory: true)
     model = (modelPath as NSString).lastPathComponent
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   }

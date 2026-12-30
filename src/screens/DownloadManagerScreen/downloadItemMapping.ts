@@ -150,6 +150,7 @@ export function modelStoreCompletedItems(
         status: 'completed',
         downloadedAt: model.downloadedAt,
         filePath: model.filePath,
+        engine: model.engine,
         isVisionModel:
           model.engine === 'llama' ? model.isVisionModel : model.liteRTVision,
         mmProjPath: model.engine === 'llama' ? model.mmProjPath : undefined,

@@ -57,6 +57,10 @@ export function textOverheadMultiplier(inferenceBackend?: string): number {
     ? TEXT_MODEL_GPU_OVERHEAD_MULTIPLIER
     : TEXT_MODEL_OVERHEAD_MULTIPLIER;
 }
+/** What a LiteRT model takes on Android, per byte of file: the backend setting above is llama.cpp's and says
+ *  nothing about it. With that setting on the NPU, a 12 GB OnePlus asked 7.5 GB for Gemma 4 E4B and refused it;
+ *  loaded on the graphics chip it took 4.8 GB, 1.4 times its 3.4 GB file (4,096 tokens, 30 Dec 2026). */
+export const LITERT_ANDROID_OVERHEAD_MULTIPLIER = 1.5;
 /** What a LiteRT model holds on an iPhone. Its weights stay in mapped files, so the file's size barely
  *  counts: at a 4,096-token context on an iPhone 17 Pro Max, Gemma 4 E4B (3.66 GB file, with pictures and
  *  sound) peaked at 1.54 GB and Qwen3 0.6B (0.61 GB file) at 2.02 GB (2026-12-29). The multipliers above

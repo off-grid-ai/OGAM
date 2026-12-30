@@ -112,6 +112,7 @@ function buildLiteRTMeta(
       modelLoadTimeSeconds:
         stats.initTimeSeconds > 0 ? stats.initTimeSeconds : undefined,
       ...(stats.endedEarly ? { endedEarly: true } : {}),
+      ...(stats.truncated ? { truncated: true } : {}),
     };
   }
   const contentLength = svc.state.streamingContent?.length ?? 0;
@@ -321,6 +322,10 @@ export async function prepareGenerationImpl(
     if (svc.pendingStop !== null) await svc.pendingStop;
     if (svc.generationAttempt !== attempt || !svc.state.isGenerating) return false;
     svc.abortRequested = false;
+    // The last reply's figures and cut-off mark are not this one's, with tools or without, should it be stopped
+    // before its own arrive.
+    svc.liteRTBenchmarkStats = undefined;
+    liteRTService.clearLastBenchmarkStats();
 
     const readinessError = await checkProviderReadiness(svc);
     if (readinessError) throw new Error(readinessError);

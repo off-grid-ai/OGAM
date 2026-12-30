@@ -1,17 +1,18 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import { LoadingDots } from './LoadingDots';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { useThemedStyles, useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
+import { TEXT_SIZE, useTextSize } from '../theme/textSize';
 import { createStyles } from './ModelCard.styles';
 import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 
-import { RADIUS } from '../constants';
+import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const OFF_GRID_LOGO = require('../assets/logo.png');
 
 /** The app's own mark beside a model Off Grid AI made: small, no words on the row. */
@@ -108,6 +109,9 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  // The badge's own height, at the text size set on the phone and the one set in the app.
+  const { fontScale } = useWindowDimensions();
+  const badgeLine = (TYPOGRAPHY.meta.lineHeight * useTextSize() * fontScale) / TEXT_SIZE.normal + 2 * SPACING.xxs;
   const description = cardDescription(model.description, recommended?.highlightText);
   // "Code" says what a model is good at; "Text" and "Vision" repeat what the icons already say.
   const goodAt = model.modelType === 'code' ? 'Code' : undefined;
@@ -164,7 +168,10 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
         {facts.length > 0 && (
           <Text style={styles.denseMeta} numberOfLines={1} testID={factsTestID}>{facts.join(' · ')}</Text>
         )}
-        <CapabilityBadges capabilities={capabilities} isVisionModel={isVisionModel} />
+        {/* One line high: a label that does not fit wraps out of sight whole, never cut mid-word. */}
+        <View style={[styles.denseBadges, { maxHeight: badgeLine }]}>
+          <CapabilityBadges capabilities={capabilities} isVisionModel={isVisionModel} />
+        </View>
       </View>
       {!!note && <Text style={styles.denseDescription}>{note}</Text>}
     </>

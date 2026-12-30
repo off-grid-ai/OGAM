@@ -64,7 +64,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     gap: SPACING.xs,
   },
   // One line: facts then what it can do. Wrapping made one row three lines among two-line rows
-  // (hand test 84); what does not fit is clipped at the row's end.
+  // (hand test 84); a label that does not fit is left out whole (denseBadges).
   denseMetaRow: {
     flexDirection: 'row' as const,
     flexWrap: 'nowrap' as const,
@@ -72,6 +72,10 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignItems: 'center' as const,
     columnGap: SPACING.sm,
     marginTop: SPACING.xs,
+  },
+  denseBadges: {
+    flexShrink: 1,
+    overflow: 'hidden' as const,
   },
   capabilityText: {
     ...TYPOGRAPHY.meta,

@@ -62,6 +62,9 @@ export interface ModelFile {
   // A model Hugging Face split into several files: every part in order, the first being this file.
   // `size` is then the whole model's; llama.cpp loads all parts from the first part's path.
   parts?: Array<{ name: string; size: number; downloadUrl: string; sha256?: string }>;
+  // A projector already on the phone that this repo no longer ships (its name in the models folder):
+  // linked to the model again once it arrives, on a retry too.
+  keptProjectorFileName?: string;
   // LiteRT-specific: whether this .litertlm file supports vision input. Used by
   // buildDownloadedModel to set liteRTVision on the resulting DownloadedModel.
   // Unset for non-LiteRT files and for LiteRT files imported locally where the

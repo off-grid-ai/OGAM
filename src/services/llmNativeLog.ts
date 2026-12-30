@@ -77,6 +77,11 @@ export function resetNativeLogCapture(): void {
   recent.length = 0;
 }
 
+/** The error for a model file that cannot be opened as it is, with its cause as a code. */
+export function unloadableFile(message: string): Error & { loadFailure: 'unloadable-file'; code: string } {
+  return Object.assign(new Error(message), { loadFailure: 'unloadable-file' as const, code: loadCauseCode(message) });
+}
+
 /**
  * The error for a model neither GPU nor CPU could open, typed by its cause so the app does not guess from
  * the wording: a real allocation failure is out of memory; anything else means the file is damaged or of a

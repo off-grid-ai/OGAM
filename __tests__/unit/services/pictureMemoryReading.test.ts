@@ -17,7 +17,7 @@ const phone = (oldMB: number, kernelMB?: number) =>
 const PICTURE: ResidentSpec = { key: 'image', type: 'image', sizeMB: 2373, dirtyMemory: true };
 const OTHERS: [string, ResidentSpec][] = [
   ['a chat model that prefers a copy', { key: 'text', type: 'text', sizeMB: 1800, prefersCopy: true }],
-  ['a chat model held in dirty memory', { key: 'text', type: 'text', sizeMB: 1800, dirtyMemory: true }],
+  ['a chat model of the other engine held in dirty memory', { key: 'text', type: 'text', sizeMB: 1800, dirtyMemory: true }],
   ['an Android video clip', { key: 'video', type: 'video', sizeMB: 2000, dirtyMemory: true, unloadsOthers: true, canEvict: () => false }],
   ['a voice', { key: 'tts', type: 'tts', sizeMB: 300 }],
   ['speech recognition', { key: 'whisper', type: 'whisper', sizeMB: 300 }],
@@ -56,6 +56,24 @@ describe('free memory for a picture', () => {
   it('keeps the usual reading when the phone does not report the kernel one', async () => {
     await phone(3537);
     expect(await room(PICTURE)).toMatchObject({ fits: true, budgetMB: 3537 - 1024 });
+  });
+});
+
+describe('free memory for a LiteRT chat model', () => {
+  afterEach(resetDeviceMemory);
+  // Gemma 4 E4B on a OnePlus Nord 5 (11,297 MB), 30 Dec 2026: refused at 4,048 MB by the usual reading, while the
+  // kernel had 6,237 MB. Loaded anyway, it left 2,130 MB.
+  const GEMMA: ResidentSpec = { key: 'text', type: 'text', sizeMB: 5131, dirtyMemory: true, readsKernelMemory: true };
+  const nord = (kernelMB: number) => setDeviceMemory({ platform: 'android', totalGB: 11297 * MB, availGB: 4048 * MB, kernelAvailGB: kernelMB * MB });
+
+  it('admits the load the phone had room for', async () => {
+    await nord(6237);
+    expect(await room(GEMMA)).toMatchObject({ fits: true });
+  });
+
+  it('still refuses it when the kernel has less than it needs', async () => {
+    await nord(4800);
+    expect(await room(GEMMA)).toMatchObject({ fits: false });
   });
 });
 

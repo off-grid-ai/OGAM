@@ -219,6 +219,16 @@
           android:foregroundServiceType="dataSync"
           tools:node="merge" />
 
+      <!-- Play unpacks the bundled chat model in this service (asset-delivery 2.3.0), once, on install. Its own
+           dataSync type shares Android 15's six hours a day with our model downloads, and starting it after
+           those are spent crashes the app ("Time limit already exhausted"), so it declares specialUse. -->
+      <service
+          android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService"
+          android:foregroundServiceType="specialUse"
+          tools:replace="android:foregroundServiceType">
+        <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Unpacks the chat model that Google Play delivers with the app" />
+      </service>
+
       <!-- Personal Mesh residency: holds mDNS discovery, the TCP listener and in-flight
            transfers open while Off Grid is backgrounded. Without it Android suspends the
            process and the peer keeps showing this device as connected. Not exported - only

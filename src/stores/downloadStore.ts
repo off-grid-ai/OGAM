@@ -30,7 +30,8 @@ interface DownloadStoreState {
   setProcessing: (downloadId: string) => void
   setCompleted: (downloadId: string) => void
   setMmProjCompleted: (mmProjDownloadId: string, bytes: number) => void
-  retryEntry: (modelKey: ModelKey, newDownloadId: string) => void
+  /** `metadataJson` is what this start saved with its download; left out, the row keeps what it had. */
+  retryEntry: (modelKey: ModelKey, newDownloadId: string, metadataJson?: string) => void
   remove: (modelKey: ModelKey) => void
 }
 
@@ -361,7 +362,7 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
     };
   }),
 
-  retryEntry: (modelKey, newDownloadId) => {
+  retryEntry: (modelKey, newDownloadId, metadataJson) => {
     set(state => {
     const entry = state.downloads[modelKey];
     if (!entry) return state;
@@ -379,6 +380,7 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
         [modelKey]: {
           ...entry,
           downloadId: newDownloadId,
+          ...(metadataJson ? { metadataJson } : {}),
           status: 'pending',
           bytesDownloaded: 0,
           // The job's other files stay on disk across a retry and still count.

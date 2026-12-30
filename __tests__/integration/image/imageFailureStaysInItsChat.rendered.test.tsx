@@ -45,3 +45,38 @@ it('shows the failure in its own chat only', async () => {
   await h.openMediaSheet();
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
 });
+
+it('sits under the picture that failed, not under a question asked after it', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' });
+  h.render();
+  await h.placeImageModel({ backend: 'mnn' });
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(
+    nativeReject('SERVER_CRASHED', 'The image server stopped while drawing.'),
+  );
+  await h.tapSend('a fox in the snow');
+  expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
+
+  // A later question that got no answer (stopped before its first word).
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  const chat = useChatStore.getState().activeConversationId;
+  await h.rtl.act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    useChatStore.getState().addMessage(chat, { role: 'user', content: '[test] what do foxes eat?' });
+  });
+  await h.rtl.waitFor(() => expect(h.view!.queryByText('[test] what do foxes eat?')).not.toBeNull());
+  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
+
+  // Trying that picture again, and failing again, is still the first question's failure.
+  const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+  const first = useModelFailureStore.getState().failures[0];
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(
+    nativeReject('SERVER_CRASHED', 'The image server stopped while drawing.'),
+  );
+  await h.rtl.act(async () => { await first.onRetry(); });
+  const again = useModelFailureStore.getState().failures[0];
+  expect(again).not.toBe(first);
+  expect(again.title).toBe("Image model: Couldn't make the image");
+  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
+});

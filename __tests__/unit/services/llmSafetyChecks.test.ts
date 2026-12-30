@@ -37,6 +37,16 @@ describe('validateModelFile', () => {
     });
   });
 
+  it('refuses a LoRA adapter before the engine loads it, and not a merged model named after one', async () => {
+    defaultNativeFileSystemBoundary.seedFile('/models/Inkling-2-Mini-Uncensored-LoRA.gguf', 40_000_000);
+    expect(await validateModelFile('/models/Inkling-2-Mini-Uncensored-LoRA.gguf')).toEqual({
+      valid: false,
+      reason: 'This file is an add-on for another model. It cannot run on its own.',
+    });
+    defaultNativeFileSystemBoundary.seedFile('/models/my-model-lora.Q4_K_M.gguf', 1_000_000);
+    expect((await validateModelFile('/models/my-model-lora.Q4_K_M.gguf')).reason ?? '').not.toContain('add-on');
+  });
+
   it('refuses an importance matrix, which is calibration data and not a model', async () => {
     defaultNativeFileSystemBoundary.seedFile('/models/Spark-X2.6-4B-imatrix.gguf', 7_151_872);
 
@@ -53,10 +63,28 @@ describe('validateModelFile', () => {
     expect(await validateModelFile('/models/M-Q8_0-00001-of-00003.gguf')).toEqual({
       valid: false,
       reason: 'This model comes in 3 parts and M-Q8_0-00002-of-00003.gguf is missing. Download it again to fetch the missing part.',
+      missingPart: true,
     });
 
     defaultNativeFileSystemBoundary.seedFile('/models/M-Q8_0-00002-of-00003.gguf', 1_000_000);
     expect(await validateModelFile('/models/M-Q8_0-00001-of-00003.gguf')).toEqual({ valid: true });
+  });
+
+  it('does not call a part missing when the folder could not be read', async () => {
+    for (const n of [1, 2]) defaultNativeFileSystemBoundary.seedFile(`/models/M-Q8_0-0000${n}-of-00002.gguf`, 1_000_000);
+    const readDir = mockedRNFS.readDir.getMockImplementation()!;
+    let reads = 0;
+    mockedRNFS.readDir.mockImplementation(async path => {
+      reads += 1;
+      if (reads === 2) throw new Error('EIO');
+      return readDir(path);
+    });
+    try {
+      expect(await validateModelFile('/models/M-Q8_0-00001-of-00002.gguf')).toEqual({ valid: true });
+      expect(reads).toBeGreaterThan(1);
+    } finally {
+      mockedRNFS.readDir.mockImplementation(readDir);
+    }
   });
 
   it('returns valid for a proper GGUF file', async () => {

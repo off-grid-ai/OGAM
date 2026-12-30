@@ -57,7 +57,8 @@ function weightsFrom(meta: Record<string, any> | null, savedSize: number): Pick<
 
 /** Where a restarted download gets its file. The LiteRT builds share one parent id that is no Hugging Face repo,
  *  so theirs comes from the list: built from the id, every retry on an iPhone failed (2026-12-29). */
-function weightsUrl(entry: DownloadEntry): string {
+function weightsUrl(entry: DownloadEntry, meta: Record<string, any> | null): string {
+  if (typeof meta?.downloadUrl === 'string') return meta.downloadUrl;
   const curated = entry.modelId === LITERT_PARENT_ID ? getCuratedLiteRTEntry(entry.fileName) : undefined;
   return curated ? buildCuratedLiteRTUrl(curated) : huggingFaceService.getDownloadUrl(entry.modelId, entry.fileName);
 }
@@ -73,9 +74,10 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
     : undefined;
   const file = {
     name: entry.fileName, quantization: entry.quantization,
-    downloadUrl: weightsUrl(entry),
+    downloadUrl: weightsUrl(entry, meta),
     ...(mmProjFile ? { mmProjFile } : {}),
     ...weightsFrom(meta, entry.totalBytes),
+    ...(meta?.keptProjectorFileName ? { keptProjectorFileName: meta.keptProjectorFileName } : {}),
   };
   // Immediate feedback: mark the entry queued so its card shows "queued" instead of staying "failed"
   // while the re-issued download waits for a free concurrency slot (device 2026-07-15: a retried item
@@ -100,15 +102,25 @@ async function restartIosTextDownload(entry: DownloadEntry): Promise<void> {
  *  as it starts, as startModelDownload decides. Unloading a model while it downloads is not undone. */
 const mayChooseOnArrival = (): boolean => useAppStore.getState().activeModelId === null;
 
+/** The projector a "Download again" kept on the phone goes back on the model that arrived. */
+async function linkKeptProjector(modelKey: string): Promise<void> {
+  const saved = useDownloadStore.getState().downloads[modelKey]?.metadataJson;
+  const name = saved ? safeJson(saved)?.keptProjectorFileName : undefined;
+  if (typeof name !== 'string') return;
+  await modelManager.saveModelWithMmproj(modelKey, `${modelManager.getModelsDirectory()}/${name}`)
+    .catch(err => logger.error('[DL-SM] kept projector not linked', err));
+}
+
 /** Re-attach the finalizer to a retried text download (move+register+persist on
  *  complete, mark failed on error) — the same recovery the manager used. */
 function reattach(downloadId: string, chooseOnArrival: boolean): void {
   modelManager.watchDownload(
     downloadId,
     async () => {
+      const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? '';
+      await linkKeptProjector(modelKey);
       const models = await modelManager.getDownloadedModels();
       useAppStore.getState().setDownloadedModels(models);
-      const modelKey = useDownloadStore.getState().downloadIdIndex[downloadId] ?? '';
       // A retried model arrives as a first download does: chosen when no chat model is, so the
       // messages that waited for it go. Before, the chat said "No Model Selected" and they never went.
       const arrived = models.find(model => model.id === modelKey);

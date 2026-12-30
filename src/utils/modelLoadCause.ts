@@ -14,7 +14,7 @@ export const LOAD_CAUSES: ReadonlyArray<readonly [RegExp, string]> = [
   [/bad magic|(invalid|failed to read) magic|not a GGUF|too small \(|truncated|corrupt|incomplete download|within (the )?file bounds|invalid data|failed to read (header|key-value|tensor)/i, 'model_file_damaged'],
   // A whole file, but of a kind this engine cannot run.
   [/unknown (model )?arch|unsupported (model|arch|gguf|file)|unknown (pre-)?tokenizer|unknown pre-tokenizer|missing tensor|wrong (shape|size|type|array length)|key not found in model|bad GGUF version|this GGUF file version/i, 'model_unsupported'],
-  [/only speeds up another model|calibration data for making a model|cannot be used as main model/i, 'not_a_chat_model'],
+  [/only speeds up another model|is an add-on for another model|calibration data for making a model|cannot be used as main model/i, 'not_a_chat_model'],
 ];
 
 const ENGINE_START = /failed to (create|initiali[sz]e) (the )?(\S+ )?(context|memory|backend|device|graph)|context (init|creation)/i;

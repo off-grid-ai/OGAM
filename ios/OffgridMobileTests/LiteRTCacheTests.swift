@@ -55,6 +55,16 @@ final class LiteRTCacheTests: XCTestCase {
     XCTAssertEqual(try names(), ["gemma.litertlm_1_2_mldrift_program_cache.bin", "gemma.litertlm.proven"])
   }
 
+  func testFilesSavedFor16BitMathsAreDropped() throws {
+    let old = caches.appendingPathComponent("litert", isDirectory: true)
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+
+    _ = LiteRTCache(modelPath: "/models/gemma.litertlm", caches: caches)
+
+    XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+    XCTAssertNotEqual(cache.directory.lastPathComponent, "litert")
+  }
+
   // MARK: - Memory
 
   /// The app says an iPhone needs 2,048 MB and a tenth of the file at 4,096 tokens; the engine must agree.

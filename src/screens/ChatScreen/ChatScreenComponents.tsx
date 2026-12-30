@@ -9,6 +9,7 @@ import {
   Modal,
   Image,
 } from 'react-native';
+import { ScrollView } from '../../components/ScrollView';
 import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -229,7 +230,16 @@ export const EmptyChat: React.FC<{
 }> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, onRetryArriving }) => {
   const starters = STARTERS[mode];
   return (
-  <View style={styles.emptyChat} testID={`empty-chat-${mode}`}>
+  // Taller than the room left above the keyboard, it scrolls: centred in a plain view, its icon was drawn
+  // over the model's name in the header (OnePlus, 30 Dec 2026).
+  <ScrollView
+    keyboardAware={false}
+    style={styles.emptyChatScroll}
+    contentContainerStyle={styles.emptyChat}
+    keyboardShouldPersistTaps="handled"
+    showsVerticalScrollIndicator={false}
+    testID={`empty-chat-${mode}`}
+  >
     <AnimatedEntry index={0} staggerMs={60}>
       <View style={styles.emptyChatIconContainer}>
         <Icon name={starters.icon} size={32} color={colors.textMuted} />
@@ -292,7 +302,7 @@ export const EmptyChat: React.FC<{
           : 'Your chats and files never leave your device.'}
       </Text>
     </AnimatedEntry>
-  </View>
+  </ScrollView>
   );
 };
 

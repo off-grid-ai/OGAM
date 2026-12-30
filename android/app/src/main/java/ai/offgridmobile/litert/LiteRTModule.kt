@@ -1,5 +1,6 @@
 package ai.offgridmobile.litert
 
+import ai.offgridmobile.devicememory.AvailableMemory
 import android.util.Log
 import android.app.ActivityManager
 import android.content.Context
@@ -8,6 +9,7 @@ import android.os.Debug
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import ai.offgridmobile.SafePromise
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -119,7 +121,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             effective < MIN_TOKEN_FLOOR && effective < requested
 
         /** Sub-directory of the app cache where LiteRT-LM keeps its compiled programs. */
-        const val ENGINE_CACHE_DIR_NAME = "litert-cache"
+        const val ENGINE_CACHE_DIR_NAME = "litert-cache-f32"
+        /** Programs compiled for 16-bit maths, which must never serve 32-bit. */
+        const val OLD_ENGINE_CACHE_DIR_NAME = "litert-cache"
 
         /**
          * Directory where LiteRT-LM stores compiled GPU programs between loads. Without
@@ -131,6 +135,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
          */
         fun resolveEngineCacheDir(baseDir: File?): String? {
             if (baseDir == null) return null
+            File(baseDir, OLD_ENGINE_CACHE_DIR_NAME).deleteRecursively()
             val dir = File(baseDir, ENGINE_CACHE_DIR_NAME)
             if (!dir.isDirectory && !dir.mkdirs()) return null
             return if (dir.canWrite()) dir.absolutePath else null
@@ -269,6 +274,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 // GPU/NPU delegate in litert-lm, and CPU keeps it off the GPU path
                 // that vision/decoder use.
                 audioBackend = if (audioEnabled) Backend.CPU() else null,
+                // The GPU's own default, 16-bit, loses digits once a chat passes about 2,000 tokens
+                // (google-ai-edge/LiteRT-LM#4001, and Gemma 4 E4B by hand on an iPhone).
+                activationDataType = if (backend is Backend.GPU) ActivationDataType.FLOAT32 else null,
             )
             eng = Engine(cfg)
             // A broken TPU runtime aborts the process (SIGABRT) rather than throwing. Mark the
@@ -440,8 +448,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         return try {
             val b = conv.getBenchmarkInfo()
             val contextUsed = b.lastPrefillTokenCount + b.lastDecodeTokenCount
+            // All the context holds now, instructions and tools included; 0 when the engine will not say.
+            val contextTokens = runCatching { conv.getTokenCount() }.getOrDefault(0)
             debugLog("context — prefill=${b.lastPrefillTokenCount} decoded=${b.lastDecodeTokenCount} total=$contextUsed/$configuredMaxTokens ttft=${b.timeToFirstTokenInSecond}s decode=${b.lastDecodeTokensPerSecond}tok/s")
-            """{"ttft":${b.timeToFirstTokenInSecond},"decodeTokensPerSecond":${b.lastDecodeTokensPerSecond},"prefillTokensPerSecond":${b.lastPrefillTokensPerSecond},"prefillTokenCount":${b.lastPrefillTokenCount},"decodeTokenCount":${b.lastDecodeTokenCount},"maxNumTokens":$configuredMaxTokens,"initTimeSeconds":${b.initTimeInSecond}}"""
+            """{"ttft":${b.timeToFirstTokenInSecond},"decodeTokensPerSecond":${b.lastDecodeTokensPerSecond},"prefillTokensPerSecond":${b.lastPrefillTokensPerSecond},"prefillTokenCount":${b.lastPrefillTokenCount},"decodeTokenCount":${b.lastDecodeTokenCount},"maxNumTokens":$configuredMaxTokens,"contextTokens":$contextTokens,"initTimeSeconds":${b.initTimeInSecond}}"""
         } catch (e: Exception) {
             Log.w(TAG, "getBenchmarkInfo failed: ${e.message}")
             ""
@@ -825,12 +835,16 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         return strikes >= TPU_MAX_STRIKES
     }
 
-    /** Current free system RAM in MB. */
+    /**
+     * Memory the phone can still hand out, in MB: the kernel's own figure, the one the app's load check
+     * reads. `availMem` read 2.2 GB lower on a OnePlus Nord 5, and Gemma 4 E4B got 1,024 tokens where
+     * 4,096 fit: the instructions filled them and replies stopped mid-sentence (30 Dec 2026).
+     */
     private fun availableRamMb(): Long {
         val am = reactContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
         am.getMemoryInfo(info)
-        return info.availMem / (1024 * 1024)
+        return AvailableMemory.bytes(info) / (1024 * 1024)
     }
 
     /**

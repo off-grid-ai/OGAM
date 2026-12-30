@@ -349,13 +349,17 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
   const needsMmProj = !!(file.mmProjFile && mmProjLocalPath && !mmProjExists);
   const skipSizeValidation = modelId.startsWith('offgrid/');
   const metadataObj: Record<string, unknown> = {};
-  if (needsMmProj) {
+  // Saved also when the projector is already on the phone: a retry or a restore links it again by this.
+  if (file.mmProjFile && mmProjLocalPath) {
     metadataObj.mmProjFileName = mmProjLocalName(file.name, file.mmProjFile?.name);
     metadataObj.mmProjDownloadUrl = file.mmProjFile?.downloadUrl;
     metadataObj.mmProjFileSize = file.mmProjFile?.size;
   }
   // A restart rebuilds the job from this: a split model's parts make it whole again.
   if (file.parts) metadataObj.parts = file.parts;
+  if (file.keptProjectorFileName) metadataObj.keptProjectorFileName = file.keptProjectorFileName;
+  // A pinned revision, or a file in a folder of its repo: its address cannot be built again from the names.
+  if (downloadUrl !== huggingFaceService.getDownloadUrl(modelId, file.name)) metadataObj.downloadUrl = downloadUrl;
   if (skipSizeValidation) metadataObj.skipSizeValidation = true;
   const metadataJson = Object.keys(metadataObj).length > 0 ? JSON.stringify(metadataObj) : undefined;
 
@@ -428,7 +432,9 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
         await backgroundDownloadService.cancelDownload(existing.mmProjDownloadId).catch(() => {});
       }
     }
-    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId);
+    // The queued row was written before these details existed; a Retry in this same session needs them. None of its
+    // own clears an earlier attempt's, whose pinned address is not this download's.
+    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId, metadataJson ?? '{}');
   } else {
     useDownloadStore.getState().add({
       modelKey,

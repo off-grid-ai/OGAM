@@ -1,4 +1,4 @@
-import { isDraftModelFile, isImatrixFile, isLoadableOnDevice, isMtpHeadFile, splitGgufPartNames } from '@offgrid/models';
+import { isDraftModelFile, isImatrixFile, isLoadableOnDevice, isLoraFile, isMtpHeadFile, splitGgufPartNames } from '@offgrid/models';
 import { LlamaContext } from 'llama.rn';
 import RNFS from 'react-native-fs';
 import { statFile } from '../utils/fileStat';
@@ -33,7 +33,9 @@ function decodeLittleEndianUint32(bytes: string): number | null {
 /** Why a split model cannot load from its first part (a part is not beside it), or null when it can. */
 async function missingSplitPartReason(modelPath: string): Promise<string | null> {
   const parts = splitGgufPartNames(modelPath);
-  const present = await Promise.all(parts.slice(1).map(async part => !!(await statFile(part))));
+  // statFile says null for a folder it could not read too: only a part the phone says is not there is missing.
+  const present = await Promise.all(parts.slice(1).map(async part =>
+    !!(await statFile(part)) || await RNFS.exists(part).catch(() => true)));
   const missing = parts.slice(1).filter((_, i) => !present[i]).map(part => part.split('/').pop());
   if (missing.length === 0) return null;
   return `This model comes in ${parts.length} parts and ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing. Download it again to fetch the missing part.`;
@@ -41,7 +43,7 @@ async function missingSplitPartReason(modelPath: string): Promise<string | null>
 
 export async function validateModelFile(
   modelPath: string,
-): Promise<{ valid: boolean; reason?: string }> {
+): Promise<{ valid: boolean; reason?: string; missingPart?: boolean }> {
   // An MTP head or a draft model carries only the extra layers that speed a model up. Loaded on its
   // own, the engine builds the graph with no main weights and crashes the app (null tensor in the
   // Qwen3.5 linear-attention layers), so it is refused before it reaches the engine.
@@ -50,6 +52,10 @@ export async function validateModelFile(
       valid: false,
       reason: 'This file only speeds up another model. It cannot run on its own.',
     };
+  }
+  // A LoRA adapter holds only the changes to another model's weights.
+  if (isLoraFile(modelPath)) {
+    return { valid: false, reason: 'This file is an add-on for another model. It cannot run on its own.' };
   }
   // An importance matrix is the quantizer's calibration data: it has no model weights at all.
   if (isImatrixFile(modelPath)) {
@@ -67,7 +73,7 @@ export async function validateModelFile(
       return { valid: false, reason: `Model path is not a file: ${modelPath}` };
     }
     const missingPart = await missingSplitPartReason(modelPath);
-    if (missingPart) return { valid: false, reason: missingPart };
+    if (missingPart) return { valid: false, reason: missingPart, missingPart: true };
     const fileSize = facts.size;
     const fileSizeMB = (fileSize / (1024 * 1024)).toFixed(1);
     logger.log(`[LLM] Validating model: ${modelPath}`);

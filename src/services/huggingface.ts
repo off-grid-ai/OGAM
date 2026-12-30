@@ -31,6 +31,13 @@ export const splitPartOf = (part: ModelFile): NonNullable<ModelFile['parts']>[nu
   ...(part.sha256 ? { sha256: part.sha256 } : {}),
 });
 
+/** Smallest first. A model split into parts is one size: its first part, sized as the whole, listing every part. */
+function offeredSizes(files: ModelFile[]): ModelFile[] {
+  return collapseSplitGgufParts(files)
+    .map(({ parts, ...file }) => (parts ? { ...file, parts: parts.map(splitPartOf) } : file))
+    .sort((a, b) => a.size - b.size);
+}
+
 class HuggingFaceService {
   private baseUrl = HF_API.baseUrl;
   private apiUrl = HF_API.apiUrl;
@@ -190,11 +197,8 @@ class HuggingFaceService {
     // heads and draft models never offered as a size, and a projector only when it is named for this
     // model or is the repo's generic one. A pinned revision (vision repair) reads that revision here.
     if (revision === 'main') {
-      // A model split into parts is one size: its first part, sized as the whole, listing every part.
       const variants = await listRepoFiles(modelId);
-      return collapseSplitGgufParts(variants.map(variant => this.fromSharedFile(variant)))
-        .map(({ parts, ...file }) => (parts ? { ...file, parts: parts.map(splitPartOf) } : file))
-        .sort((a, b) => a.size - b.size);
+      return offeredSizes(variants.map(variant => this.fromSharedFile(variant)));
     }
     try {
       const encodedRevision = encodeURIComponent(revision);
@@ -216,7 +220,7 @@ class HuggingFaceService {
       );
       const mmProjFiles = allGguf.filter(f => this.isMMProjFile(f.path));
       const modelFiles = allGguf.filter(f => !this.isMMProjFile(f.path));
-      return modelFiles
+      return offeredSizes(modelFiles
         .map(file => ({
           // The on-disk name is the file's own name; the URL keeps its folder.
           name: file.path.split('/').pop() ?? file.path,
@@ -227,8 +231,7 @@ class HuggingFaceService {
             modelId,
             revision,
           }),
-        }))
-        .sort((a, b) => a.size - b.size);
+        })));
     } catch {
       return this.getModelFilesFromSiblings(modelId, revision);
     }
@@ -265,15 +268,14 @@ class HuggingFaceService {
       size: f.size,
       lfs: f.lfs,
     }));
-    return modelFiles
+    return offeredSizes(modelFiles
       .map(file => ({
         ...this.transformFileInfo(modelId, file, revision),
         mmProjFile: this.findMatchingMMProj(file.rfilename, mmProjForMatch, {
           modelId,
           revision,
         }),
-      }))
-      .sort((a, b) => a.size - b.size);
+      })));
   }
 
   getDownloadUrl(

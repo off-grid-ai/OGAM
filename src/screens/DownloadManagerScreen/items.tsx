@@ -48,6 +48,7 @@ export type DownloadItem = {
   canResume?: boolean;
   downloadedAt?: string;
   filePath?: string;
+  engine?: string;
   isVisionModel?: boolean;
   mmProjPath?: string;
   mmProjFileName?: string;

@@ -96,7 +96,10 @@ actor LiteRTChat {
       modelPath: path, backend: chip,
       visionBackend: vision ? chip : nil,
       audioBackend: audio ? .cpu() : nil,  // the audio encoder has no GPU version
-      maxNumTokens: maxTokens, cacheDir: cache?.directory.path)
+      maxNumTokens: maxTokens, cacheDir: cache?.directory.path,
+      // The GPU's own default, 16-bit, loses digits: Gemma 4 E4B copied 4837291650 as 48721650
+      // (google-ai-edge/LiteRT-LM#2814, #4001).
+      activationDataType: chip.rawValue == "cpu" ? nil : .float32)
     let mine = generation
     while true {
       await ScreenLeaves.shared.waitForReturn()
@@ -253,10 +256,10 @@ actor LiteRTChat {
         continue
       }
       var thought = false
-      var ranOut = false
+      var finish: String?
       do {
         for try await piece in conversation.sendMessageStream(message) {
-          if piece.finishReason == "max_tokens" { ranOut = true }
+          if let reason = piece.finishReason { finish = reason }
           if let words = piece.channels["thought"], !words.isEmpty {
             thought = true
             emit(.thinking, words)
@@ -284,8 +287,8 @@ actor LiteRTChat {
         return emit(.complete, #"{"endedEarly":true}"#)
       }
       // A reply cut short proves nothing: wrong files are what make one run on.
-      if !said.isEmpty, !ranOut { proveCache() }
-      return emit(.complete, speed(of: conversation))
+      if !said.isEmpty, finish != "max_tokens" { proveCache() }
+      return emit(.complete, speed(of: conversation, finish: finish))
     }
   }
 
@@ -302,15 +305,19 @@ actor LiteRTChat {
     _ = await reply?.result
   }
 
-  private func speed(of conversation: Conversation) -> String {
-    guard let info = try? conversation.getBenchmarkInfo() else { return "" }
+  private func speed(of conversation: Conversation, finish: String?) -> String {
+    guard let info = try? conversation.getBenchmarkInfo() else {
+      return finish == "max_tokens" ? #"{"finishReason":"max_tokens"}"# : ""
+    }
     let facts: [String: Any] = [
+      "finishReason": finish ?? "",
       "ttft": info.timeToFirstTokenInSecond,
       "decodeTokensPerSecond": info.lastDecodeTokensPerSecond,
       "prefillTokensPerSecond": info.lastPrefillTokensPerSecond,
       "prefillTokenCount": info.lastPrefillTokenCount,
       "decodeTokenCount": info.lastDecodeTokenCount,
       "maxNumTokens": maxTokens,
+      "contextTokens": (try? conversation.getTokenCount()) ?? 0,
       "initTimeSeconds": info.initTimeInSecond,
     ].filter { ($0.value as? Double)?.isFinite ?? true }
     return (try? JSONSerialization.data(withJSONObject: facts)).map { String(decoding: $0, as: UTF8.self) } ?? ""

@@ -57,6 +57,8 @@ describe('modelManager.importLocalModel', () => {
         .rejects.toThrow('Only .gguf and .litertlm files can be imported');
       await expect(modelManager.importLocalModel({ sourceUri: '/picked/head.gguf', fileName: 'Qwen3.5-9B-MTP-ONLY-Q4_K_M.gguf' }))
         .rejects.toThrow('This file only speeds up another model. It cannot run on its own.');
+      await expect(modelManager.importLocalModel({ sourceUri: '/picked/head.gguf', fileName: 'Inkling-2-Mini-LoRA.gguf' }))
+        .rejects.toThrow('This file is an add-on for another model. It cannot run on its own.');
 
       expect(fs.listFiles(modelsDir)).toEqual([]);
       expect(await device.readRegistry()).toEqual([]);

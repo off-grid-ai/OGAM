@@ -53,6 +53,7 @@ import { transcriptionModelName } from '../../services/whisperModels';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useActiveRemoteModelLabels } from '../../hooks/useActiveRemoteModelLabels';
 import { useChatStore } from '../../stores';
+import { isMediaFailure, useModelFailureStore } from '../../stores/modelFailureStore';
 import { useNextMessageStore } from '../../stores/nextMessageStore';
 import { useIsFocused } from '@react-navigation/native';
 import { MediaJobsButton } from '../../components/MediaJobs/MediaJobsButton';
@@ -86,6 +87,15 @@ export const ChatScreen: React.FC = () => {
   const imageCount = useMemo(
     () => countConversationImages(activeMessages),
     [activeMessages],
+  );
+  // The media sheet opens from the header's icon and from the question whose picture failed.
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const unansweredId = unansweredQuestionId(chat.displayMessages as Message[]);
+  // Under the question it happened to: a text question asked after a failed picture is not that failure's.
+  const unansweredAt = (chat.displayMessages as Message[]).find(message => message.id === unansweredId)?.timestamp ?? 0;
+  const mediaFailure = useModelFailureStore(
+    s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error'
+      && f.conversationId === chat.activeConversationId && (f.reportedAt ?? 0) >= unansweredAt)?.title ?? null,
   );
   const [assistantSelected, setAssistantSelected] = useState(false);
   // Historical message rows are memoized. Their Retry callback must read the latest composer
@@ -312,7 +322,6 @@ export const ChatScreen: React.FC = () => {
     chat.setShowScrollToBottom(!isNearBottomRef.current);
   };
 
-  const unansweredId = unansweredQuestionId(chat.displayMessages as Message[]);
   const renderItem = ({ item, index }: { item: any; index: number }) => (
     <MessageRenderer
       item={item}
@@ -328,6 +337,8 @@ export const ChatScreen: React.FC = () => {
         chat.isGeneratingForThisConversation
       }
       showTryAgain={item.id === unansweredId}
+      mediaFailure={mediaOpen ? null : mediaFailure}
+      onMediaOptions={() => setMediaOpen(true)}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
       onRetry={message => {
@@ -384,6 +395,8 @@ export const ChatScreen: React.FC = () => {
           media={
             <MediaJobsButton
               conversationId={chat.activeConversationId}
+              open={mediaOpen}
+              onOpenChange={setMediaOpen}
               onStop={chat.handleStop}
               onOpenGallery={() => rootNavigation.navigate('Gallery')}
             />

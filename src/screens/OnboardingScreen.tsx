@@ -100,7 +100,7 @@ const IntroContent: React.FC<{
     <View testID="onboarding-intro" style={fit ? styles.slideFit : styles.slide}>
       <View style={styles.slideInner}>
         {/* Hero keyword */}
-        <ReanimatedAnimated.View style={keywordStyle}>
+        <ReanimatedAnimated.View style={[styles.keywordRow, keywordStyle]}>
           <Text
             testID="onboarding-keyword"
             style={[styles.keyword, { color: accentColor }]}
@@ -240,6 +240,9 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     alignItems: 'flex-start' as const,
     width: '100%' as const,
   },
+  // Full width: Android measures spaced letters a little short, and a box that hugs the word broke
+  // "YOURS" into "YOUR" and "S".
+  keywordRow: { alignSelf: 'stretch' as const },
   keyword: {
     ...TYPOGRAPHY.displayLarge,
     letterSpacing: TYPOGRAPHY.displayLarge.fontSize / 8,

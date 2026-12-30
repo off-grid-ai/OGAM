@@ -94,7 +94,8 @@ class ModelManager {
     }
   }
 
-  async deleteModel(modelId: string): Promise<void> {
+  /** `keepProjector`: its vision projector stays on the phone, for the copy that replaces this one. */
+  async deleteModel(modelId: string, opts: { keepProjector?: boolean } = {}): Promise<void> {
     const models = await this.getDownloadedModels();
     const model = models.find(m => m.id === modelId);
 
@@ -115,7 +116,7 @@ class ModelManager {
     await Promise.all(splitGgufPartNames(modelPath).slice(1).map(part => RNFS.unlink(part).catch(() => {})));
 
     // Only delete mmproj if no other models reference it
-    if (llamaModel?.mmProjPath && mmProjPath) {
+    if (llamaModel?.mmProjPath && mmProjPath && !opts.keepProjector) {
       const otherModelsUsingMmproj = models.some(
         m => m.engine === 'llama' && m.id !== modelId && m.mmProjPath === llamaModel.mmProjPath,
       );

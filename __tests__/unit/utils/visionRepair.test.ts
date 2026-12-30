@@ -56,9 +56,23 @@ describe('visionRepair', () => {
       expect(needsVisionRepair({ name, fileName: 'model.gguf' })).toBe(repair);
     });
 
+    it('never asks a LiteRT model for a vision file: it carries its own', () => {
+      expect(needsVisionRepair({ name: 'Gemma Vision', fileName: 'gemma.litertlm', isVisionModel: true, engine: 'litert' })).toBe(false);
+    });
+
     it('detects vision model by fileName containing "vl" when name is generic', () => {
       // Exercises the file.includes('vl') branch in looksLikeVisionByName
       expect(needsVisionRepair({ name: 'Generic Model', fileName: 'qwen2.5-vl-3b-Q4.gguf' })).toBe(true);
     });
   });
+});
+
+it('Downloads offers no projector repair for a LiteRT model that sees pictures itself', () => {
+  const { modelStoreCompletedItems } = require('../../../src/screens/DownloadManagerScreen/downloadItemMapping');
+  const [item] = modelStoreCompletedItems([{
+    engine: 'litert', id: 'gemma', name: 'Gemma 4 E4B', author: 'google', fileName: 'gemma-4-E4B-it.litertlm', filePath: '/m/gemma.litertlm',
+    fileSize: 3.4e9, quantization: 'int4', downloadedAt: '2026-12-30', liteRTVision: true,
+  }], []);
+  expect(item.isVisionModel).toBe(true);
+  expect(needsVisionRepair(item)).toBe(false);
 });
