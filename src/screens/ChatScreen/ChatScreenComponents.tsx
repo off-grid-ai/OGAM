@@ -231,9 +231,11 @@ export const EmptyChat: React.FC<{
   mode?: StarterMode;
   /** The first chat model while it downloads: the person can ask now. */
   arriving?: ArrivingChatModel | null;
+  /** The chat runs on the small first model: say so, so nobody expects ChatGPT from it. */
+  quickStarter?: boolean;
   /** Starts the first chat model's stopped download again. */
   onRetryArriving?: () => void;
-}> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, onRetryArriving }) => {
+}> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, quickStarter, onRetryArriving }) => {
   const starters = STARTERS[mode];
   return (
   // Taller than the room left above the keyboard, it scrolls: centred in a plain view, its icon was drawn
@@ -259,6 +261,8 @@ export const EmptyChat: React.FC<{
         {/* With no model chosen yet, no name: never "Unknown". */}
         {starters.hint ?? (arriving && mode === 'chat'
           ? arrivingHint(arriving)
+          : quickStarter && (activeModelName || activeModel?.name)
+            ? t('This is your quick starter, {0}. It answers fast. Keep it short, and check facts.', activeModelName || activeModel?.name)
           : activeModelName || activeModel?.name
             ? t('Ask anything. {0} answers.', activeModelName || activeModel?.name)
             : 'Ask anything.')}

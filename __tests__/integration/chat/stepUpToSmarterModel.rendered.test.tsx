@@ -1,0 +1,134 @@
+/**
+ * A new person's first chat model is tiny, so their first answer is quick. Reviews then judged the whole app by it
+ * (invented photo details, wrong answers), because nothing moved them on. The chat now says it is a quick starter,
+ * offers a smarter model once, warns before a photo, tells them when the model has arrived and asks an answer again.
+ *
+ * Real ChatScreen, composer, download service, catalog and load; only the native leaves are faked.
+ */
+import { setupChatScreen, renderedThread } from '../../harness/chatHarness';
+import { GB } from '../../harness/nativeBoundary';
+
+jest.unmock('@react-navigation/native');
+
+type Harness = Awaited<ReturnType<typeof setupChatScreen>>;
+type Setup = Partial<Parameters<typeof setupChatScreen>[0]>;
+
+async function starterChat(over: Setup = {}): Promise<{ h: Harness; view: NonNullable<Harness['view']> }> {
+  const h = await setupChatScreen({
+    navigation: 'real', engine: 'llama', platform: 'android', download: true, vision: true,
+    modelName: 'Qwen 3.5 0.8B', modelFileName: 'Qwen3.5-0.8B-Q4_K_M.gguf', modelFileSizeBytes: 0.6 * GB, ...over,
+  });
+  require('../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
+  const { useDownloadListeners } = require('../../../src/hooks/useDownloads');
+  const Listeners = () => { useDownloadListeners(); return null; };
+  h.mountBeside(h.React.createElement(Listeners));
+  h.render();
+  return { h, view: h.view! };
+}
+
+async function ask(h: Harness, question: string, answer: string) {
+  h.boundary.llama!.scriptCompletion({ text: answer });
+  await h.tapSend(question);
+  await h.rtl.waitFor(() => expect(renderedThread(h.view!).some(line => line.includes(answer))).toBe(true), { timeout: 8000 });
+}
+
+const line = (view: NonNullable<Harness['view']>) => view.getByTestId('smarter-line').props.children as string;
+
+/** Tap the offer and return the native downloads it started. */
+async function takeOffer(h: Harness) {
+  h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('smarter-get')));
+  return h.rtl.waitFor(() => {
+    const active = h.boundary.download!.active();
+    expect(active.length).toBeGreaterThan(0);
+    return active;
+  });
+}
+
+/** The native side finishes every file of the model. */
+async function finishDownloads(h: Harness) {
+  await h.rtl.act(async () => {
+    for (const row of [...h.boundary.download!.active()]) {
+      const path = `${h.boundary.fs!.DocumentDirectoryPath}/models/${row.fileName}`;
+      h.boundary.fs!.seedFile(path, row.totalBytes ?? 0);
+      h.boundary.download!.events.emit('DownloadComplete', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        bytesDownloaded: row.totalBytes, totalBytes: row.totalBytes, status: 'completed', localUri: `file://${path}`,
+      });
+    }
+  });
+}
+
+describe('moving on from the quick starter', () => {
+  it('says the first model is a quick starter, before anything is asked', async () => {
+    const { h, view } = await starterChat();
+    await h.rtl.waitFor(() => expect(view.getByTestId('empty-chat-hint').props.children).toMatch(/quick starter/));
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+  });
+
+  it('offers a smarter model after the first answer, and downloads every file of it on Wi-Fi only', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    const files = await takeOffer(h);
+    for (const file of files) expect(JSON.parse(file.metadataJson ?? '{}').wifiOnly).toBe(true);
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/Wi-Fi/));
+  });
+
+  it('asks once: Not now stays not now after the next answer', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-close')));
+    await ask(h, 'and again', 'Hi again.');
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+    // The way there stays under the answer.
+    expect(view.getAllByTestId('try-smarter')).toHaveLength(1);
+  });
+
+  it('tells them when it is ready, and one tap switches the chat to it', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    await takeOffer(h);
+    await finishDownloads(h);
+    const before = h.useAppStore.getState().activeModelId;
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-switch'), { timeout: 8000 }));
+    await h.rtl.waitFor(() => expect(h.useAppStore.getState().activeModelId).not.toBe(before));
+    expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/);
+    await h.rtl.waitFor(() => expect(view.queryByTestId('smarter-model')).toBeNull());
+  });
+
+  it('asks a poor answer again with the smarter model once it is on the phone', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'A poor answer.');
+    await takeOffer(h);
+    await finishDownloads(h);
+    await h.rtl.waitFor(() => expect(view.getByTestId('smarter-switch')).toBeTruthy(), { timeout: 8000 });
+    h.rtl.fireEvent.press(view.getByTestId('smarter-close'));
+    h.boundary.llama!.scriptCompletion({ text: 'A better answer.' });
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('try-smarter')));
+    await h.rtl.waitFor(() => expect(renderedThread(view).some(l => l.includes('A better answer.'))).toBe(true), { timeout: 8000 });
+    expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/);
+    expect(renderedThread(view).filter(l => l.startsWith('user:'))).toHaveLength(1);
+  });
+
+  it('warns before a photo goes to the small model, and still lets them send it', async () => {
+    const { h, view } = await starterChat();
+    await h.attachImageViaUI();
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/can get photos wrong/));
+    expect(view.getByTestId('smarter-get')).toBeTruthy();
+    await ask(h, 'what is this?', 'A cat.');
+  });
+
+  it('offers their computer or Boost when the phone runs nothing smarter', async () => {
+    const { h, view } = await starterChat({ ram: { platform: 'android', totalBytes: 3 * GB, availBytes: 2 * GB } });
+    await ask(h, 'hello', 'Hi there.');
+    await h.rtl.waitFor(() => expect(view.getByTestId('smarter-computer')).toBeTruthy());
+    expect(view.getByTestId('smarter-boost')).toBeTruthy();
+    expect(view.queryByTestId('smarter-get')).toBeNull();
+  });
+
+  it('says nothing about a model it does not know', async () => {
+    const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
+    await ask(h, 'hello', 'Hi there.');
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+    expect(view.queryByTestId('try-smarter')).toBeNull();
+  });
+});

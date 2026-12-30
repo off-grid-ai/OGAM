@@ -59,6 +59,8 @@ interface ChatInputProps {
   bottomInset?: number;
   imageModelLoaded?: boolean;
   onImageModeChange?: (mode: ImageModeState) => void;
+  /** A photo is waiting to go to the chat model, or no longer is. */
+  onPhotoAttached?: (attached: boolean) => void;
   /** Opened to make pictures or clips: the composer turns that mode on once, through the same checks as
    *  its own switch (no model, no Pro and too little memory each get their usual next step). */
   startMode?: 'image' | 'video';
@@ -219,6 +221,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   readiness,
   onReadinessRetry,
   onChooseModel,
+  onPhotoAttached,
 }) => {
   const { colors } = useTheme();
   // Dictation switched off in Settings → Features: no mic in the composer.
@@ -311,6 +314,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const { attachments, removeAttachment, clearAttachments, pickFromCamera, pickFromLibrary, handlePickDocument, addAudioAttachment } = useAttachments(setAlertState, setBlocked);
   attachmentsRef.current = attachments;
+  // With pictures or video switched on, the photo goes to that model, not the chat's.
+  const photoForChat = imageMode === 'auto' && attachments.some(a => a.type === 'image');
+  useEffect(() => onPhotoAttached?.(photoForChat), [photoForChat, onPhotoAttached]);
   const interfaceMode = useUiModeStore((s) => s.interfaceMode);
   const isAudioMode = interfaceMode === 'audio';
 

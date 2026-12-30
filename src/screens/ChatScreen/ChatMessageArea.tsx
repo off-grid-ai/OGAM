@@ -1,3 +1,4 @@
+import type { StepUp } from './useStepUp';
 import { useTextModelReadiness } from '../../hooks/useTextModelReadiness';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
@@ -17,6 +18,7 @@ import {
   ThinkingIndicator,
   ModelFailureCard,
   MtpAdviceCard,
+  SmarterModelCard,
   RequiredThinkingAdviceCard,
   VisionRepairAdviceCard,
 } from '../../components';
@@ -58,6 +60,9 @@ export type ChatMessageAreaProps = {
   colors: ReturnType<typeof useTheme>['colors'];
   handleScroll: (event: any) => void;
   renderItem: (info: { item: any; index: number }) => React.JSX.Element;
+  /** The offer of a smarter model, or null when this chat has none to make. */
+  stepUp: StepUp | null;
+  onPhotoAttached: (attached: boolean) => void;
 };
 
 // The bottom gap below the input controls should visually MATCH the top gap
@@ -210,6 +215,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   colors,
   handleScroll,
   renderItem,
+  stepUp,
+  onPhotoAttached,
 }) => {
   const hasScrolledRef = React.useRef(false);
   // What the composer is making: an empty chat suggests pictures or clips to match.
@@ -376,6 +383,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               setShowProjectSelector={chat.setShowProjectSelector}
               isRemote={chat.activeModelInfo?.leavesPhone}
               arriving={chat.arrivingTextModel}
+              quickStarter={stepUp?.smarter.current.level === 'quick'}
               onRetryArriving={queueActions.onRetryModel}
               mode={starterMode(composerMode)}
               // Text starters need a text model: with only an image model a tap drew a picture. Picture and clip
@@ -507,6 +515,15 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
       {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
           the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
+      {stepUp?.reason && (
+        <SmarterModelCard
+          smarter={stepUp.smarter}
+          reason={stepUp.reason}
+          onSwitch={stepUp.onSwitch}
+          onClose={stepUp.onClose}
+          onUseComputer={() => tabNav.navigate('RemoteServers')}
+        />
+      )}
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard
@@ -551,6 +568,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
         <ChatInput
           startMode={chat.startMode}
           onImageModeChange={setComposerMode}
+          onPhotoAttached={onPhotoAttached}
           assistantSelected={assistantSelected}
           onAssistantSelectedChange={onAssistantSelectedChange}
           onSend={chat.handleSend}

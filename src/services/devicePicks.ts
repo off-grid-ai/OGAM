@@ -1,4 +1,4 @@
-import { CATALOG, isLoadableOnDevice, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, cleanModelName, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
@@ -185,4 +185,52 @@ export function smallerChatModel(
   if (!starter || starter.sizeBytes >= refused.fileSize) return null;
   if (downloaded.some(model => model.fileName === starter.file.name)) return null;
   return { kind: 'download', pick: starter };
+}
+
+/** A step up from the chat model in use: a smarter one already on the phone, or one to download. */
+export type SmarterChatModel =
+  | { kind: 'use'; model: DownloadedModel }
+  | { kind: 'download'; pick: DevicePick };
+
+/** The most a step up downloads when there is a choice: bigger files finish far less often on a phone. */
+const STEP_UP_MAX_BYTES = 4e9;
+
+/** What we can say about a model on the phone. Its id is its repo and its file; a curated LiteRT file shares one
+ *  parent id with the others, and an imported file has no repo, so then the file's own name says which model it is. */
+export function downloadedModelStory(model: Pick<DownloadedModel, 'id' | 'fileName'>): { level?: HelperLevel; smarts?: number } {
+  const known = [model.id.split('/').slice(0, 2).join('/'), `file/${cleanModelName(model.fileName).replace(/ /g, '-')}`].find(id => modelSmarts(id) !== undefined);
+  const story = known === undefined ? undefined : modelStory(known);
+  return story?.kind === 'known' ? { level: story.level, smarts: modelSmarts(known!) } : {};
+}
+
+const readsPhotos = (model: DownloadedModel): boolean =>
+  ('liteRTVision' in model && !!model.liteRTVision) || ('mmProjPath' in model && !!model.mmProjPath) || ('isVisionModel' in model && !!model.isVisionModel);
+
+/**
+ * The smarter chat model to offer in place of `current`, always one that reads photos, so one step up serves both a
+ * better answer and a photo. One already on the phone comes first. Otherwise the smartest this phone runs well whose
+ * download stays under STEP_UP_MAX_BYTES, or the smallest smarter one. Null when the phone runs nothing smarter, or
+ * when `current` is a model we can't speak for: then we don't know what is better.
+ */
+export function smarterChatModel(
+  current: Pick<DownloadedModel, 'id' | 'fileName'>,
+  downloaded: readonly DownloadedModel[],
+  ramGB: number,
+  opts: { classifierModelId?: string | null; catalog?: readonly ModelEntry[] } = {},
+): SmarterChatModel | null {
+  const { smarts } = downloadedModelStory(current);
+  if (smarts === undefined) return null;
+  const catalog = opts.catalog ?? phoneCatalog();
+  const onPhone = downloaded
+    .filter(model => model.id !== current.id && readsPhotos(model)
+      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model)
+      && isLoadableOnDevice(model.fileSize / 1e9, ramGB, textModelBudget(ramGB)))
+    .map(model => ({ model, smarts: downloadedModelStory(model).smarts ?? 0 }))
+    .filter(item => item.smarts > smarts)
+    .sort((a, b) => b.smarts - a.smarts)[0];
+  if (onPhone) return { kind: 'use', model: onPhone.model };
+  const picks = devicePicks(ramGB, catalog.filter(entry => entry.kind === 'vision' && (modelSmarts(entry.id) ?? 0) > smarts))
+    .sort((a, b) => (modelSmarts(b.model.id) ?? 0) - (modelSmarts(a.model.id) ?? 0));
+  const pick = picks.find(item => item.sizeBytes <= STEP_UP_MAX_BYTES) ?? [...picks].sort((a, b) => a.sizeBytes - b.sizeBytes)[0];
+  return pick ? { kind: 'download', pick } : null;
 }

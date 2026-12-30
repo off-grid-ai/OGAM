@@ -348,6 +348,12 @@ export interface AppState extends ProAccessSlice, UiSlice {
   }) => void;
   setHasEngagedSharePrompt: (v: boolean) => void;
   toolCountHintDismissed: boolean;
+  /** Whether the person wants a smarter model than their quick starter. Asked once; null until they answer. */
+  smarterModelAnswer: 'yes' | 'no' | null;
+  setSmarterModelAnswer: (answer: 'yes' | 'no') => void;
+  /** The smarter model whose "is ready" card was closed: they keep the small one on purpose. */
+  smarterReadyClosedFor: string | null;
+  closeSmarterReady: (modelId: string) => void;
   /** This person's saved 50 picture steps is the old default, and 28 has not been recommended yet (PictureStepsCard). */
   pictureStepsNoteDue: boolean;
   setPictureStepsNoteShown: () => void;
@@ -759,6 +765,10 @@ export const useAppStore = create<AppState>()(
       setHasEngagedSharePrompt: v => set({ hasEngagedSharePrompt: v }),
       ...createProAccessSlice(state => set(state)),
       toolCountHintDismissed: false,
+      smarterModelAnswer: null,
+      setSmarterModelAnswer: answer => set({ smarterModelAnswer: answer }),
+      smarterReadyClosedFor: null,
+      closeSmarterReady: modelId => set({ smarterReadyClosedFor: modelId }),
       pictureStepsNoteDue: false,
       setPictureStepsNoteShown: () => set({ pictureStepsNoteDue: false }),
       screenOffHintDone: false,
@@ -797,6 +807,8 @@ function persistedAppState(state: AppState) {
     animations: state.animations,
     touchAnimations: state.touchAnimations,
     boostPromoClosedVersion: state.boostPromoClosedVersion,
+    smarterModelAnswer: state.smarterModelAnswer,
+    smarterReadyClosedFor: state.smarterReadyClosedFor,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     modelSetupLeft: state.modelSetupLeft,
     onboardingPicks: state.onboardingPicks,

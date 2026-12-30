@@ -30,6 +30,7 @@ import type { Message } from '../../types';
 import { useTheme, useThemedStyles } from '../../theme';
 import { createStyles } from './styles';
 import { useChatScreen } from './useChatScreen';
+import { useStepUp } from './useStepUp';
 import { MessageRenderer } from './MessageRenderer';
 import { unansweredQuestionId } from '../../utils/unansweredQuestion';
 import { NoModelScreen, ChatHeader } from './ChatScreenComponents';
@@ -82,6 +83,7 @@ export const ChatScreen: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   const isFocused = useIsFocused();
   const chat = useChatScreen();
+  const { stepUp, onPhotoAttached, trySmarterId, onTrySmarter } = useStepUp(chat, message => chat.handleRetryMessage(message, false));
   // Counted once per change to the chat, not on every render: opening a sheet re-renders this screen.
   const activeMessages = chat.activeConversation?.messages;
   const imageCount = useMemo(
@@ -337,6 +339,7 @@ export const ChatScreen: React.FC = () => {
         chat.isGeneratingForThisConversation
       }
       showTryAgain={item.id === unansweredId}
+      onTrySmarter={item.id === trySmarterId ? onTrySmarter : undefined}
       mediaFailure={mediaOpen ? null : mediaFailure}
       onMediaOptions={() => setMediaOpen(true)}
       showGenerationDetails={chat.settings.showGenerationDetails}
@@ -460,6 +463,8 @@ export const ChatScreen: React.FC = () => {
           colors={colors}
           handleScroll={handleScroll}
           renderItem={renderItem}
+          stepUp={stepUp}
+          onPhotoAttached={onPhotoAttached}
         />
         <ChatModalSection
           styles={styles}

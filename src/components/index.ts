@@ -14,6 +14,7 @@ export { CenteredAlert } from './CenteredAlert';
 ;
 export { ModelFailureCard } from './ModelFailureCard';
 export { MtpAdviceCard } from './MtpAdviceCard';
+export { SmarterModelCard } from './SmarterModelCard';
 export { RequiredThinkingAdviceCard } from './RequiredThinkingAdviceCard';
 export { ThinkingIndicator } from './ThinkingIndicator';
 export { LoadingDots } from './LoadingDots';
