@@ -51,7 +51,7 @@ const SCRIPTS = [
 const ENGINE_PACKAGE =
   /(?:from|require\(|import\()\s*['"](?:@ogai\/(?!react-native['"])|llama\.rn|whisper\.rn|react-native-executorch|onnxruntime|react-native-tts|@react-native-voice\/voice)[^'"]*['"]/;
 const ENGINE_MODULE =
-  /\b(?:LiteRTModule|MLXModule|OnnxModule|EngineHost|EnginePack|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|WhisperCoreML\w*|Ogai(?:LiteRt|Probe|EnginePack|SdCpp|LocalDream|CoreMl))\b/;
+  /\b(?:LiteRTModule|MLXModule|OnnxModule|EngineHost|EnginePack|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|WhisperCoreML\w*|Ogai(?:LiteRt|Probe|EnginePack|SdCpp|LocalDream|CoreMl|Onnx|Speech|Device))\b/;
 
 it('reaches an engine only through the OGAI-E SDK', () => {
   expect(SCRIPTS.length).toBeGreaterThan(100);
