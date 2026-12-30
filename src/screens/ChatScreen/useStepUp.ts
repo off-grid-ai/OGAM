@@ -1,7 +1,7 @@
 /**
  * When the chat offers a smarter model, and what its taps do. Four moments, one card: a photo is about to go to a
- * small model, the person tapped "Try this with a smarter model", they have had an answer from their quick starter
- * (asked once), or the smarter model has arrived.
+ * small model, the person tapped "Try this with a smarter model", they have had an answer from either starter, the
+ * quick one or the everyday one (asked once), or the smarter model has arrived.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SmarterReason } from '../../components/SmarterModelCard';
@@ -74,8 +74,11 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
 
   const offers = (): boolean => {
     if (!smarter || !answered) return false;
-    if (smarter.current.level !== 'quick' && answer !== 'yes') return false;
-    if (smarter.step.kind === 'ready') return readyClosedFor !== smarter.step.modelId;
+    if (smarter.step.kind === 'ready') {
+      // Someone on an everyday model with a smarter one beside it chose that, unless they took the offer here.
+      const chosen = smarter.current.level !== 'quick' && answer !== 'yes';
+      return !chosen && readyClosedFor !== smarter.step.modelId;
+    }
     if (smarter.step.kind === 'coming') return answer === 'yes' && !progressClosed;
     return answer === null;
   };

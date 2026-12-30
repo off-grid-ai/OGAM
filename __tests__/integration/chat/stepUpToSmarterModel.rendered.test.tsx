@@ -172,6 +172,26 @@ describe('moving on from the quick starter', () => {
     expect(taps.filter(id => id !== 'smarter-close')).toEqual(['smarter-computer', 'smarter-get']);
   });
 
+  describe('from the everyday starter, LFM3 VL 2B', () => {
+    const everyday: Setup = { modelName: 'LFM3 VL 2B', modelFileName: 'LFM3-VL-2B-Q4_K_M.gguf', modelFileSizeBytes: 1.6 * GB };
+
+    it('offers a smarter model once, in words that fit it, and downloads it', async () => {
+      const { h, view } = await starterChat(everyday);
+      await ask(h, 'hello', 'Hi there.');
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/LFM3 VL 2B is good for everyday questions[^]*\d\sGB/));
+      await takeOffer(h);
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/% done/));
+    });
+
+    it('Not now stays not now', async () => {
+      const { h, view } = await starterChat(everyday);
+      await ask(h, 'hello', 'Hi there.');
+      h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-close')));
+      await ask(h, 'and again', 'Hi again.');
+      expect(view.queryByTestId('smarter-model')).toBeNull();
+    });
+  });
+
   it('says why the download stopped, and tries again from the card', async () => {
     const { h, view } = await starterChat();
     await ask(h, 'hello', 'Hi there.');

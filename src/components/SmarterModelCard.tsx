@@ -31,7 +31,10 @@ interface Action { title: string; onPress: () => void; testID: string }
 function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; title: string; line: string } {
   const { current, step } = smarter;
   const photo = reason === 'photo';
-  const wrong = photo ? t('{0} often gets photos wrong.', current.name) : t('{0} is a very small model, so it often gets things wrong.', current.name);
+  const small = current.level === 'quick'
+    ? t('{0} is a very small model, so it often gets things wrong.', current.name)
+    : t('{0} is good for everyday questions, but can get harder ones wrong.', current.name);
+  const wrong = photo ? t('{0} often gets photos wrong.', current.name) : small;
   const icon = photo ? 'image' : 'trending-up';
   const title = photo ? t('Photos need a smarter model') : t('Get better answers');
   if (step.kind === 'ready') {
