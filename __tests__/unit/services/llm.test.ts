@@ -241,6 +241,13 @@ describe('a reply', () => {
     expect(JSON.stringify(asked(p).messages)).toContain('What is this?');
   });
 
+  it('still shows the model an older photo after an app update moved the app folder', async () => {
+    const p = await phoneWithModel({ llamaVision: true }, {}, PROJECTOR);
+    p.fs!.seedFile(`${p.fs!.DocumentDirectoryPath}/photos/old.jpg`, MB);
+    await p.llm.generateResponse([withPhoto('file:///var/mobile/Containers/Data/Application/OLD/Documents/photos/old.jpg')]);
+    expect(JSON.stringify(asked(p).messages)).toContain(`file://${p.fs!.DocumentDirectoryPath}/photos/old.jpg`);
+  });
+
   it('sends no photo to a model that cannot see', async () => {
     const p = await phoneWithModel();
     p.fs!.seedFile('/photos/here.jpg', MB);

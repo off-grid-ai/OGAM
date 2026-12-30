@@ -8,6 +8,7 @@ import type { OpenAIChatMessage, OpenAIContentPart, OpenAIToolCall } from './ope
 import { imageToBase64DataUrl } from '../httpClient';
 import { useAppStore } from '../../stores/appStore';
 import logger from '../../utils/logger';
+import { resolveDocumentUri } from '../../utils/resolveDocumentPath';
 import { generateId } from '../../utils/generateId';
 import { firstPrompt } from '../../utils/systemPrompt';
 
@@ -23,7 +24,7 @@ async function buildVisionContent(
   for (const attachment of msg.attachments || []) {
     if (attachment.type === 'image') {
       try {
-        const dataUrl = await imageToBase64DataUrl(attachment.uri);
+        const dataUrl = await imageToBase64DataUrl(resolveDocumentUri(attachment.uri));
         content.push({ type: 'image_url', image_url: { url: dataUrl } });
       } catch (error) {
         logger.warn('[OpenAIProvider] Failed to encode image:', error);

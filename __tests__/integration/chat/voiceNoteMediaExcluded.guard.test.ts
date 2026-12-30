@@ -5,6 +5,7 @@
  * a voice-mode note (transcript in content, no textContent on the attachment) was sent as input_audio and
  * the LLM failed on the stale/gone file. Runs the REAL modelMedia builders (no faking — pure our-code).
  */
+import RNFS from 'react-native-fs';
 import { modelInputAudioUris, modelInputImageUris } from '../../../src/services/modelMedia';
 import type { MediaAttachment } from '../../../src/types';
 
@@ -18,5 +19,10 @@ describe('B5/B9 — voice note audio excluded from model media (guard)', () => {
     expect(modelInputAudioUris([voiceNote, image])).toEqual([]);
     // Images are still real model input.
     expect(modelInputImageUris([voiceNote, image])).toEqual(['/img/cat.png']);
+  });
+
+  it('gives a picture saved before an app update the address it has now', () => {
+    const saved = { id: 'i2', type: 'image', uri: 'file:///var/mobile/Containers/Data/Application/OLD/Documents/photos/a.jpg' } as MediaAttachment;
+    expect(modelInputImageUris([saved])).toEqual([`file://${RNFS.DocumentDirectoryPath}/photos/a.jpg`]);
   });
 });

@@ -1,4 +1,5 @@
 import { MediaAttachment } from '../types';
+import { resolveDocumentUri } from '../utils/resolveDocumentPath';
 
 /**
  * PRODUCT RULE — the single source of truth for which attachments reach the model.
@@ -17,7 +18,7 @@ import { MediaAttachment } from '../types';
 export function modelInputImageUris(attachments: MediaAttachment[] | undefined): string[] {
   return (attachments ?? [])
     .filter(a => a.type === 'image' && typeof a.uri === 'string' && a.uri.trim().length > 0)
-    .map(a => a.uri);
+    .map(a => resolveDocumentUri(a.uri));
 }
 
 /**

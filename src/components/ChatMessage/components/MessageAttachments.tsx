@@ -23,7 +23,7 @@ import { LoadingDots } from '../../LoadingDots';
 import { MediaAttachment } from '../../../types';
 import { viewDocument } from '@react-native-documents/viewer';
 import logger from '../../../utils/logger';
-import { resolveDocumentPath } from '../../../utils/resolveDocumentPath';
+import { resolveDocumentPath, resolveDocumentUri } from '../../../utils/resolveDocumentPath';
 import { useAppStore } from '../../../stores';
 import { ReportMediaSheet } from '../../ReportMediaSheet';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
@@ -39,12 +39,8 @@ interface FadeInImageProps {
   blurRadius?: number;
 }
 
-function resolveMediaUri(uri: string): string {
-  return uri.includes('/Documents/') ? `file://${resolveDocumentPath(uri)}` : uri;
-}
-
 export function FadeInImage({ uri, imageStyle, testID, wrapperTestID, onPress, accessibilityLabel, blurRadius }: FadeInImageProps) {
-  const displayUri = resolveMediaUri(uri);
+  const displayUri = resolveDocumentUri(uri);
   const opacity = useSharedValue(0);
   const [loaded, setLoaded] = React.useState(false);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -141,7 +137,7 @@ function VideoAttachment({ attachment }: { attachment: MediaAttachment }) {
   const [error, setError] = React.useState<string | null>(null);
   // A generated clip can be reported (Play AI-generated content policy); its Gallery record has the prompt.
   const generated = useAppStore(state => {
-    const path = resolveMediaUri(attachment.uri).replace(/^file:\/\//, '');
+    const path = resolveDocumentUri(attachment.uri).replace(/^file:\/\//, '');
     return state.generatedVideos.find(video => resolveDocumentPath(video.videoPath).replace(/^file:\/\//, '') === path);
   });
   const [reportOpen, setReportOpen] = React.useState(false);
@@ -150,7 +146,7 @@ function VideoAttachment({ attachment }: { attachment: MediaAttachment }) {
       <VideoPlayer
         ref={player}
         preload
-        source={{ uri: resolveMediaUri(attachment.uri) }}
+        source={{ uri: resolveDocumentUri(attachment.uri) }}
         videoWidth={size.width}
         videoHeight={size.height}
         resizeMode={ResizeMode.CONTAIN}
@@ -412,7 +408,7 @@ export function MessageAttachments({
             ]}
             wrapperTestID={isUser ? `message-attachment-${index}` : 'generated-image'}
             testID={isUser ? `message-image-${index}` : 'generated-image-content'}
-            onPress={() => onImagePress?.(resolveMediaUri(attachment.uri))}
+            onPress={() => onImagePress?.(resolveDocumentUri(attachment.uri))}
           />
         )
       )}

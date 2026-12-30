@@ -9,6 +9,7 @@ jest.mock('react-native-fs', () => ({
 
 import {
   resolveDocumentPath,
+  resolveDocumentUri,
   resolveOwnedDocumentPath,
 } from '../../../src/utils/resolveDocumentPath';
 
@@ -56,5 +57,17 @@ describe('resolveOwnedDocumentPath', () => {
 
   it('rejects traversal even when the text starts inside the owned directory', () => {
     expect(resolveOwnedDocumentPath(`${models}/../secret.gguf`, models)).toBeNull();
+  });
+});
+
+describe('resolveDocumentUri', () => {
+  it('finds a saved picture again after an update moved the app folder', () => {
+    expect(resolveDocumentUri('file:///var/mobile/Containers/Data/Application/OLD/Documents/photos/a.jpg'))
+      .toBe('file:///var/mobile/Containers/Data/Application/CURRENT-UUID/Documents/photos/a.jpg');
+  });
+
+  it('leaves a web address and a file outside Documents alone', () => {
+    for (const uri of ['https://example.com/Documents/a.jpg', 'file:///tmp/a.jpg', 'data:image/png;base64,abc'])
+      expect(resolveDocumentUri(uri)).toBe(uri);
   });
 });

@@ -25,6 +25,12 @@ export function resolveDocumentPath(stored: string): string {
   return `${base}/${relative}`;
 }
 
+/** A stored file address as it is now: iOS moves the app's folder on every update, so a saved one goes stale. Anything
+ *  outside Documents (a web address, a picked photo) is left as it is. */
+export function resolveDocumentUri(uri: string): string {
+  return /^(file:\/\/|\/)/.test(uri) && uri.includes('/Documents/') ? `file://${resolveDocumentPath(uri)}` : uri;
+}
+
 /**
  * Resolve a stored Documents path and prove that it remains inside one app-owned directory.
  *
