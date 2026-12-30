@@ -41,6 +41,7 @@ const POPULAR_VISION_REPOS = [
   'ggml-org/SmolVLM2-500M-Video-Instruct-GGUF',
   'ggml-org/SmolVLM-Instruct-GGUF',
   'ggml-org/SmolVLM2-2.2B-Instruct-GGUF',
+  'unsloth/Muse-Glimmer-30B-GGUF',
   'LiquidAI/LFM3-VL-2B-GGUF', // QAD-Q4_0 beside plain quants: QAD is packaging, not a variant
 ];
 const ALL_REPOS = [...new Set([...CURATED_VISION_REPOS, ...POPULAR_VISION_REPOS])];
