@@ -16,10 +16,6 @@ interface MeetingNavigator {
   hasRoute(name: string): boolean;
 }
 
-/** How often, and how many times, to look again while the app starts. */
-const LOOK_MS = 250;
-const LOOKS = 80;
-
 let waiting: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -37,27 +33,32 @@ export function setIncomingMeetingLink(link: string | null): void {
   for (const listener of listeners) listener();
 }
 
+/** A link that arrived before there was a screen to open it on. */
+let openWhenReady: (() => void) | null = null;
+
+/** The screens are up (again, after an unlock): open the link that waited for them, once. */
+export function openPendingSharedMeeting(): void {
+  openWhenReady?.();
+}
+
 /** Watch for shared meetings, on start and while the app runs. */
 export function startSharedMeetingEntry(navigator: MeetingNavigator): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Opened from cold, the screens and Pro mount a moment after the link arrives.
-  const open = (looks: number): void => {
-    clearTimeout(timer);
-    const ready = navigator.isReady();
-    if (ready && navigator.hasRoute('Meetings')) {
-      const store = useAppStore.getState();
-      // Without Pro, the page that says what Pro does. The link waits: Meetings offers it after that.
-      navigator.navigate(selectHasProAccess(store) || store.isProActive ? 'Meetings' : 'ProDetail');
-    } else if (looks < LOOKS) {
-      timer = setTimeout(() => open(looks + 1), LOOK_MS);
-    } else if (ready) {
-      navigator.navigate('ProDetail');
+  const open = (): void => {
+    // The screens come up once Pro has loaded and the app is unlocked: openPendingSharedMeeting comes back then.
+    if (!navigator.isReady()) {
+      openWhenReady = open;
+      return;
     }
+    openWhenReady = null;
+    const store = useAppStore.getState();
+    const hasPro = selectHasProAccess(store) || store.isProActive;
+    // Without Pro, the page that says what Pro does. The link waits: Meetings offers it after that.
+    navigator.navigate(hasPro && navigator.hasRoute('Meetings') ? 'Meetings' : 'ProDetail');
   };
   const take = (url: string | null): void => {
     if (!url || !parseRecordingShareAppLink(url)) return;
     setIncomingMeetingLink(url);
-    open(0);
+    open();
   };
   const sub = Linking.addEventListener('url', ({ url }) => take(url));
   Linking.getInitialURL()
@@ -65,6 +66,6 @@ export function startSharedMeetingEntry(navigator: MeetingNavigator): () => void
     .catch(() => undefined);
   return () => {
     sub.remove();
-    clearTimeout(timer);
+    openWhenReady = null;
   };
 }

@@ -71,7 +71,7 @@ export function installMeetingShareRelay(disk: NativeFileSystemBoundary): Meetin
     ({ ok: status < 300, status, json: async () => body }) as unknown as Response;
 
   const fetchFake = async (url: string, init: RequestInit = {}): Promise<Response> => {
-    if (url.startsWith(STORAGE)) {
+    if (new URL(url).origin === STORAGE) {
       files.set(url, await bytesOf(init.body));
       return answer(200);
     }
@@ -149,9 +149,11 @@ export function installMeetingShareRelay(disk: NativeFileSystemBoundary): Meetin
       aes.setAAD(Buffer.from(piece.aad));
       aes.setAuthTag(sealed.subarray(-16));
       const plain = Buffer.concat([aes.update(sealed.subarray(12, -16)), aes.final()]);
-      if (net.diskFull) throw Object.assign(new Error('could not save the recording'), { code: 'ENOSPC' });
       await disk.module.mkdir(piece.path.slice(0, piece.path.lastIndexOf('/')));
-      await disk.module.write(piece.path, plain.toString('base64'), piece.offset, 'base64');
+      // A disk fills partway: what fitted of the piece stays in the file.
+      const fits = net.diskFull ? plain.subarray(0, Math.ceil(plain.length / 2)) : plain;
+      await disk.module.write(piece.path, fits.toString('base64'), piece.offset, 'base64');
+      if (net.diskFull) throw Object.assign(new Error('could not save the recording'), { code: 'ENOSPC' });
       return { state: 'ok', status: 206 };
     },
     stretchPassphrase: async (ask: { passphrase: string; salt: string; n: number; r: number; p: number; bytes: number }) => {

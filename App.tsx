@@ -14,7 +14,7 @@ import { NavigationContainer, type NavigationState } from '@react-navigation/nat
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
 import { startDictationSetupEntry } from './src/services/dictationSetupEntry';
-import { startSharedMeetingEntry } from './src/services/sharedMeetingEntry';
+import { openPendingSharedMeeting, startSharedMeetingEntry } from './src/services/sharedMeetingEntry';
 import {
   openPendingVaultAutofill,
   startVaultAutofillEntry,
@@ -564,6 +564,7 @@ function App() {
             applyPendingProRedirect();
             openPendingImprove().catch(() => undefined);
             openPendingVaultAutofill().catch(() => undefined);
+            openPendingSharedMeeting();
             trackScreen(appNavigationRef.getCurrentRoute()?.name);
           }}
           onStateChange={state => {

@@ -56,7 +56,7 @@ describePro('A meeting someone shared', () => {
   });
 
   /** The app: its Meetings screens, and what core and Pro start beside them. */
-  function openApp({ pro = true }: { pro?: boolean } = {}) {
+  function openApp({ pro = true, locked = false }: { pro?: boolean; locked?: boolean } = {}) {
     const ReactRuntime = require('react') as typeof React;
     const { Linking, Text } = require('react-native');
     const { NavigationContainer, createNavigationContainerRef } = require('@react-navigation/native');
@@ -64,7 +64,7 @@ describePro('A meeting someone shared', () => {
     const { MeetingsScreen } = require('../../../pro/ui/MemoryScreens/MeetingsScreen');
     const { MeetingScreen } = require('../../../pro/ui/MemoryScreens/MeetingScreen');
     const { startSharedMeetings } = require('../../../pro/memory/sharedMeetings');
-    const { startSharedMeetingEntry } = require('../../../src/services/sharedMeetingEntry');
+    const { openPendingSharedMeeting, startSharedMeetingEntry } = require('../../../src/services/sharedMeetingEntry');
     const { useAppStore } = require('../../../src/stores/appStore');
     useAppStore.getState().setProActive(pro);
     let handOver: (event: { url: string }) => void = jest.fn();
@@ -95,13 +95,19 @@ describePro('A meeting someone shared', () => {
     stops.push(
       startSharedMeetings(),
       startSharedMeetingEntry({
-        isReady: () => navigation.isReady(),
+        isReady: () => !locked && navigation.isReady(),
         navigate: (name: string) => navigation.navigate(name),
-        hasRoute: () => true,
+        hasRoute: () => pro,
       }),
     );
     return {
       view,
+      /** The person unlocks the app: its screens come up. */
+      unlock: () =>
+        rtl.act(async () => {
+          locked = false;
+          openPendingSharedMeeting();
+        }),
       goTo: (name: string) => rtl.act(async () => navigation.navigate(name)),
       back: () => rtl.act(async () => navigation.goBack()),
       open: (url: string) => rtl.act(async () => handOver({ url })),
@@ -178,6 +184,17 @@ describePro('A meeting someone shared', () => {
     await app.open(appLink(await net.share()));
     expect(await app.view.findByTestId('route-ProDetail')).toBeTruthy();
     expect(net.requests).toEqual([]);
+  });
+
+  it('a link that arrives while the app is locked opens once it is unlocked, and only then', async () => {
+    const app = openApp({ locked: true });
+    await app.open(appLink(await net.share()));
+    expect(app.view.queryByTestId('route-Home')).toBeTruthy();
+    await app.unlock();
+    expect(app.params()).toContain('Meetings');
+    await app.goTo('Home');
+    await app.unlock();
+    expect(JSON.parse(app.params()).routes.at(-1).name).toBe('Home');
   });
 
   it('the same link twice opens the meeting that is here and uses no open', async () => {
