@@ -69,6 +69,7 @@ export const OFFICIAL_MODEL_AUTHORS: Record<string, string> = {
   XHToken: 'iFLYTEK',
   InternScience: 'Shanghai AI Lab',
   RecursiveSI: 'Recursive',
+  thinkingmachines: 'Thinking Machines',
 };
 
 // Verified quantizers - trusted community members who quantize models
