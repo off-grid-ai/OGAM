@@ -1,7 +1,6 @@
 package ai.offgridmobile.onnx
 
 import ai.offgridmobile.SafePromise
-import ai.offgridmobile.localdream.LocalDreamModule
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -85,7 +84,8 @@ class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(
     }
 
     private fun useHexagon(options: OrtSession.SessionOptions) {
-        val libraries = LocalDreamModule.engineLibraries(reactApplicationContext)
+        // Qualcomm's libraries, which OGAI-E brings.
+        val libraries = File(reactApplicationContext.applicationInfo.nativeLibraryDir)
         Os.setenv("ADSP_LIBRARY_PATH", withLibraries(Os.getenv("ADSP_LIBRARY_PATH"), libraries.path), true)
         // The NPU compiles a graph for one size, so every text is padded to it.
         options.setSymbolicDimensionValue("batch_size", 1)

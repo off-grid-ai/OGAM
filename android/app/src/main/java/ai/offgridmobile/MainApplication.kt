@@ -11,7 +11,6 @@ import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import ai.offgridmobile.crash.JsCrashFrames
 import ai.offgridmobile.download.DownloadManagerPackage
-import ai.offgridmobile.localdream.LocalDreamPackage
 import ai.offgridmobile.pdf.PDFExtractorPackage
 import ai.offgridmobile.devicememory.DeviceMemoryPackage
 import ai.offgridmobile.problemreport.ProblemReportPackage
@@ -51,7 +50,6 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           add(DownloadManagerPackage())
-          add(LocalDreamPackage())
           add(PDFExtractorPackage())
           add(ai.offgridmobile.onnx.OnnxPackage())
           add(DeviceMemoryPackage())
