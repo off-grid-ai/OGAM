@@ -158,7 +158,7 @@ it.each([['at once', false], ['after a Retry', true]])('the projector stays and 
 it('a damaged file that cannot be removed is not taken for the new copy: the model stays and the sheet says so', async () => {
   hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
   const chat = await openChat(DAMAGED);
-  d.boundary.fs!.module.unlink.mockRejectedValueOnce(new Error('EBUSY'));
+  d.boundary.fs!.module.unlink.mockRejectedValue(new Error('EBUSY'));
   chat.press('Download again');
   await until(() => /couldn't be removed/.test(chat.seen.alert?.message ?? ''));
   expect(chat.listed()).toEqual([`${REPO}/${FILE}`]);
@@ -188,4 +188,18 @@ it('when a later part of the fresh copy fails, its row stays with Retry: the old
   await retry();
   await until(() => phone.nativeRows().some((r: any) => !before.includes(r.downloadId)));
   expect(row().modelKey).toBe(model.id);
+});
+
+it('with the first part already gone, the parts left behind are not reused in the fresh copy', async () => {
+  const first = 'Qwen3-4B-Q4_K_M-00001-of-00002.gguf';
+  const second = first.replace('00001-of', '00002-of');
+  const size = 600 * 1024 * 1024;
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: first, size }, { path: second, size }] } });
+  const { phone, model, tapDownloadAgain } = await phoneWith({ file: first });
+  phone.fs.seedFile(`${phone.modelsDir}/${second}`, size);
+  await phone.fs.module.unlink(model.filePath);
+  tapDownloadAgain('model_file_damaged');
+  await until(() => phone.nativeRows().length > 0);
+  expect(phone.nativeRows()[0].fileName).toBe(second);
+  expect(await phone.fs.exists(`${phone.modelsDir}/${second}`)).toBe(false);
 });
