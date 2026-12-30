@@ -240,7 +240,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
     // the link and size, keeping vision metadata so repair remains available.
     // Include links just persisted by the directory scan. The file stays on disk
     // so repair or HomeScreen can relink it for a later load attempt.
-    if ((mmProjPath || ctx.model.mmProjPath) && !multimodalSupport?.vision) {
+    if ((mmProjPath || ctx.model.mmProjPath) && !multimodalSupport?.vision && !multimodalSupport?.audio) {
       await modelManager.clearMmProjLink(ctx.modelId);
     }
 
