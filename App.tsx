@@ -51,7 +51,6 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
-import { startBuiltInEngine } from './src/services/builtInEngine';
 import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -70,7 +69,7 @@ import {
 } from './src/services/analytics/analytics';
 import { featureSnapshot } from './src/services/analytics/featureSnapshot';
 import { usageSnapshot } from './src/services/analytics/usageSnapshot';
-import { startEnginePacks } from './src/services/enginePacks';
+import { startEngineUpdateChecks } from './src/services/engineUpdates';
 import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
 import { startAutoSpeedTest } from './src/services/autoSpeedTest';
@@ -418,9 +417,7 @@ function App() {
 
       // Initialize remote server providers in the background — don't block
       // the home screen while fetching models from potentially unreachable servers.
-      startBuiltInEngine()
-        .catch(err => logger.error('[App] The built-in engine did not start:', err))
-        .then(() => remoteServerManager.initializeProviders())
+      remoteServerManager.initializeProviders()
         .catch((err) => {
           logger.error('[App] Failed to initialize remote server providers:', err);
         })
@@ -468,7 +465,7 @@ function App() {
 
       // Android: settle an engine pack on trial (test prompt) and look for a newer llama.cpp.
       // Off the boot gate; it never throws, and iOS does nothing here.
-      startEnginePacks();
+      startEngineUpdateChecks();
 
       // A newer JS bundle downloads in the background and runs from the next launch (all builds);
       // a whole new version comes as our own APK (website, GitHub) or through Google Play.

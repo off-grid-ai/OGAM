@@ -23,8 +23,7 @@ import ai.offgridmobile.downloads.SyncDownloadsPackage
 import ai.offgridmobile.sync.BlobChannelPackage
 import ai.offgridmobile.screenshot.SyncScreenshotPackage
 import ai.offgridmobile.sync.MeshResidencyPackage
-import ai.offgridmobile.enginepack.EnginePackBoot
-import ai.offgridmobile.enginepack.EnginePackPackage
+import ai.offgrid.ogai.packs.EnginePacks
 import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
@@ -71,8 +70,6 @@ class MainApplication : Application(), ReactApplication {
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
           add(ai.offgridmobile.sealedmedia.SealedMediaPackage())
-          add(EnginePackPackage())
-          add(ai.offgridmobile.enginehost.EngineHostPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
           add(ai.offgridmobile.playupdate.PlayUpdatePackage())
@@ -104,7 +101,7 @@ class MainApplication : Application(), ReactApplication {
     // The process where OGAI-E only tries a chip runs the engine by itself.
     if (ai.offgrid.ogai.probe.ProbeService.isProbeProcess(this)) return
     // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
-    EnginePackBoot.apply(this)
+    EnginePacks.apply(this)
     // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.
     ReactFontManager.getInstance().addCustomFont(this, "Geist", R.font.geist)
     ReactFontManager.getInstance().addCustomFont(this, "Geist Mono", R.font.geist_mono)

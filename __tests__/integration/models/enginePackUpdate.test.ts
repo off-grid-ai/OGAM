@@ -1,7 +1,7 @@
 /**
- * Android engine packs, end to end through the real service, the real residency lock and the real
+ * Android engine packs, end to end through OGAI-E's own update code, the app's service, the real residency lock and the real
  * catalog gate. Faked only at the device boundary: the network (manifest, pack download), the disk
- * (memfs, real sha256), the zip native, llama.rn, and the native EnginePack store, which here keeps
+ * (memfs, real sha256), llama.rn, and OGAI-E's native pack store, which here keeps
  * the state the Kotlin store keeps (EnginePackStoreTest proves its file checks) and plays launches.
  *
  * A newer llama.cpp arrives without an app update: it is downloaded, verified, installed on trial,
@@ -45,16 +45,16 @@ const signed = (body: string) => encodeBase64(nacl.sign.detached(decodeUTF8(body
 /** The native store as the app sees it across launches (state mirrors EnginePackStore). */
 function nativeStore() {
   // A fresh store has written nothing yet: no rejected list, no packs.
-  const state: { trial?: { id: string; launches: number }; active?: string; rejected?: Record<string, string>; packs: Record<string, { llamaBuild: number; engineVersion: string }> } = { packs: {} };
+  const state: { trial?: { id: string; launches: number }; active?: string; rejected?: Record<string, string>; packs: Record<string, { llamaBuild: number; engineVersion: string }>; lastCheck?: number } = { packs: {} };
   let status = { bootPackId: null as string | null, trial: false, llamaBuild: null as number | null, engineVersion: null as string | null, source: null as string | null, error: null as string | null };
-  const installed: Array<{ staging: string; entry: Record<string, unknown> }> = [];
+  const installed: Array<{ zip: string; entry: Record<string, unknown> }> = [];
   let relaunches = 0;
   const module = {
     getStatus: jest.fn(async () => ({ ...status, bundledVersion: BUNDLED_VERSION, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: JSON.stringify(state) })),
-    install: jest.fn(async (staging: string, entryJson: string) => {
+    install: jest.fn(async (zip: string, entryJson: string) => {
       const entry = JSON.parse(entryJson);
       const id = `${entry.engineVersion}-${String(entry.sha256).slice(0, 12)}`;
-      installed.push({ staging, entry });
+      installed.push({ zip, entry });
       state.packs[id] = { llamaBuild: entry.llamaBuild, engineVersion: entry.engineVersion };
       state.trial = { id, launches: 0 };
       return id;
@@ -66,6 +66,7 @@ function nativeStore() {
       if (state.trial?.id === id) delete state.trial;
       if (state.active === id) delete state.active;
     }),
+    noteCheck: jest.fn(async (at: number) => { state.lastCheck = at; }),
     relaunch: jest.fn(() => { relaunches += 1; }),
   };
   return {
@@ -94,7 +95,7 @@ async function world(opts: { body?: string; signature?: string; zip?: string; mo
   const boundary = installNativeBoundary({ fs: true, llama: true, ram: { platform: 'android', totalBytes: 8 * GB, availBytes: 6 * GB } });
   if (opts.reportsBuild !== false) (boundary.llama!.module as Record<string, unknown>).BuildInfo = { number: String(BUNDLED_BUILD), commit: 'bf9a0cc' };
   const store = nativeStore();
-  NativeModules.EnginePack = store.module;
+  NativeModules.OgaiEnginePack = store.module;
   const body = opts.body ?? manifestBody();
   const fetched: string[] = [];
   global.fetch = jest.fn(async (url: string) => {
@@ -103,11 +104,6 @@ async function world(opts: { body?: string; signature?: string; zip?: string; mo
     return { ok: text !== null && !opts.manifestStatus, status: opts.manifestStatus ?? (text === null ? 404 : 200), text: async () => text ?? '' };
   }) as unknown as typeof fetch;
   boundary.fs!.serveRemoteFile(PACK_URL, { body: opts.zip ?? ZIP, statusCode: opts.zipStatus });
-  // The zip native writes the pack's files where it is told.
-  require('react-native-zip-archive').unzip.mockImplementation(async (_zip: string, to: string) => {
-    for (const [name, text] of Object.entries(FILES)) await boundary.fs!.module.writeFile(`${to}/${name}`, text, 'utf8');
-    return to;
-  });
   const { useAppStore } = require('../../../src/stores');
   if (opts.model !== false) {
     // The test prompt picks the smallest GGUF; a LiteRT model never runs on llama.cpp.
@@ -119,17 +115,17 @@ async function world(opts: { body?: string; signature?: string; zip?: string; mo
     for (const model of models) boundary.fs!.seedFile(model.filePath!, 1024);
     useAppStore.getState().setDownloadedModels(models);
   }
-  const { startEnginePacks } = require('../../../src/services/enginePacks');
+  const { startEngineUpdateChecks } = require('../../../src/services/engineUpdates');
   const { engineLoadsCatalogModel } = require('../../../src/services/llamaEngineSupport');
   return {
     boundary, store, fetched,
-    start: (now, publicKey = encodeBase64(keys.publicKey)) => startEnginePacks({ now, source: { manifestUrl: MANIFEST, publicKey } }),
+    start: (now, publicKey = encodeBase64(keys.publicKey)) => startEngineUpdateChecks({ now, source: { manifestUrl: MANIFEST, publicKey } }),
     engineLoads: entry => engineLoadsCatalogModel(entry),
   };
 }
 
 afterEach(() => {
-  delete NativeModules.EnginePack;
+  delete NativeModules.OgaiEnginePack;
 });
 
 it('a newer llama.cpp installs, passes its test prompt on the next launch and unlocks LFM3, with no app update', async () => {
@@ -138,7 +134,6 @@ it('a newer llama.cpp installs, passes its test prompt on the next launch and un
   await w.start(1 * DAY);
   expect(w.store.installed).toHaveLength(1);
   expect(w.store.installed[0].entry).toMatchObject({ engineVersion: VERSION, llamaBuild: PACK_BUILD, bridge: 'bridge-1' });
-  expect(w.boundary.fs!.listFiles(w.store.installed[0].staging)).toEqual([]); // the store took the files
   expect(await w.boundary.fs!.exists(`${w.boundary.fs!.module.CachesDirectoryPath}/engine-pack-${VERSION}-${sha(ZIP).slice(0, 12)}.zip`)).toBe(false);
   expect(w.engineLoads(LFM3)).toBe(false); // this process still runs the bundled engine
 
@@ -188,16 +183,6 @@ it('a pack that fell back to the bundled engine without saying why is rejected',
   expect(Object.values(w.store.state.rejected ?? {})[0]).toBe('did not load: unknown');
 });
 
-it('a half-unzipped pack left by a closed app is cleared before the next attempt', async () => {
-  const w = await world();
-  const staging = `${w.boundary.fs!.DocumentDirectoryPath}/engine-packs-staging/${VERSION}-${sha(ZIP).slice(0, 12)}`;
-  w.boundary.fs!.seedTextFile(`${staging}/librnllama.so`, 'half');
-  w.store.launch();
-  await w.start(1 * DAY);
-  expect(w.store.installed).toHaveLength(1);
-  expect(w.boundary.fs!.listFiles(staging)).toEqual([]);
-});
-
 it('an engine that reports no build still takes a pack', async () => {
   const w = await world({ reportsBuild: false });
   w.store.launch();
@@ -207,7 +192,7 @@ it('an engine that reports no build still takes a pack', async () => {
 
 it('an Android build without the native store does nothing', async () => {
   const w = await world();
-  delete NativeModules.EnginePack;
+  delete NativeModules.OgaiEnginePack;
   await w.start(1 * DAY);
   expect(w.fetched).toEqual([]);
 });
@@ -294,7 +279,7 @@ it('does nothing on iOS, which cannot load downloaded native code', async () => 
   const w = await world();
   const { Platform } = require('react-native');
   Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-  await require('../../../src/services/enginePacks').startEnginePacks();
+  await require('../../../src/services/engineUpdates').startEngineUpdateChecks();
   expect(w.store.module.getStatus).not.toHaveBeenCalled();
   expect(w.fetched).toEqual([]);
 });
@@ -310,7 +295,7 @@ describe('Engine updates setting', () => {
     }
     useAppStore.getState().updateSettings({ engineUpdates: on });
   };
-  const service = () => require('../../../src/services/enginePacks');
+  const service = () => ({ ...require('../../../src/services/engineUpdates'), ...require('@ogai/react-native') });
   const now = (at: number) => ({ now: at, source: { manifestUrl: MANIFEST, publicKey: encodeBase64(keys.publicKey) } });
 
   it('is on for a new install', async () => {
@@ -328,7 +313,7 @@ describe('Engine updates setting', () => {
     expect(w.fetched).toEqual([]);
     expect(w.store.installed).toEqual([]);
     expect(w.store.state.active).toBe('0.13.0-b12000-aaaaaaaaaaaa');
-    expect(await service().getEngineUpdateInfo()).toMatchObject({ path: 'over-the-air', source: 'pack', version: '0.13.0-b12000' });
+    expect(await service().engineUpdateInfo()).toMatchObject({ path: 'over-the-air', source: 'pack', version: '0.13.0-b12000' });
   });
 
   it('off: a pack already on trial is still tested and settled', async () => {
@@ -358,9 +343,9 @@ describe('Engine updates setting', () => {
     w.store.launch();
     await w.start(1 * DAY);
     expect(w.store.installed).toHaveLength(1);
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY + 5))).toBe('staged');
+    expect(await service().checkEngineUpdateNow(now(1 * DAY + 5))).toBe('staged');
     expect(w.store.installed).toHaveLength(1); // nothing new while one waits
-    expect((await service().getEngineUpdateInfo()).lastCheck).toBe(1 * DAY + 5);
+    expect((await service().engineUpdateInfo()).lastCheck).toBe(1 * DAY + 5);
   });
 
   it('Check now tests the engine this launch runs on trial, when a model arrived after launch, and says it is the newest', async () => {
@@ -374,7 +359,7 @@ describe('Engine updates setting', () => {
     useAppStore.getState().setDownloadedModels([createDownloadedModel({ id: 'lfm3', engine: 'llama', fileSize: 1000 * 1024 * 1024, filePath: '/models/lfm3.gguf' })]);
     w.boundary.fs!.seedFile('/models/lfm3.gguf', 1024);
     w.boundary.llama!.scriptCompletion({ text: ' Paris.' });
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY + 5000))).toBe('current');
+    expect(await service().checkEngineUpdateNow(now(1 * DAY + 5000))).toBe('current');
     expect(w.store.state.active).toBe(`${VERSION}-${sha(ZIP).slice(0, 12)}`);
     expect(w.store.state.trial).toBeUndefined();
   });
@@ -385,14 +370,14 @@ describe('Engine updates setting', () => {
     await w.start(1 * DAY);
     w.store.launch();
     await w.start(1 * DAY + 1000);
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY + 5000))).toBe('current');
+    expect(await service().checkEngineUpdateNow(now(1 * DAY + 5000))).toBe('current');
     expect(w.store.state.trial).toBeDefined(); // it is tested on a later launch
   });
 
   it('Check now ignores the once-a-day limit and finds a pack', async () => {
     const w = await world();
     w.store.launch();
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY))).toBe('staged');
+    expect(await service().checkEngineUpdateNow(now(1 * DAY))).toBe('staged');
     expect(w.store.installed).toHaveLength(1);
   });
 
@@ -402,7 +387,7 @@ describe('Engine updates setting', () => {
   ])('Check now with %s says so', async (_label, opts, outcome) => {
     const w = await world(opts);
     w.store.launch();
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY))).toBe(outcome);
+    expect(await service().checkEngineUpdateNow(now(1 * DAY))).toBe(outcome);
     expect(w.store.installed).toEqual([]);
   });
 
@@ -410,33 +395,33 @@ describe('Engine updates setting', () => {
     const w = await world();
     await setEngineUpdates(false);
     w.store.launch();
-    expect(await service().checkEngineUpdatesNow(now(1 * DAY))).toBe('off');
+    expect(await service().checkEngineUpdateNow(now(1 * DAY))).toBe('off');
     expect(w.fetched).toEqual([]);
   });
 
   it('reports the bundled engine and when it last looked', async () => {
     const w = await world();
     w.store.launch();
-    expect(await service().getEngineUpdateInfo()).toEqual({
+    expect(await service().engineUpdateInfo()).toEqual({
       path: 'over-the-air', llamaBuild: BUNDLED_BUILD, version: BUNDLED_VERSION, source: 'bundled', lastCheck: null,
     });
     await w.start(3 * DAY);
-    expect((await service().getEngineUpdateInfo()).lastCheck).toBe(3 * DAY);
+    expect((await service().engineUpdateInfo()).lastCheck).toBe(3 * DAY);
   });
 
   it('reads as the bundled engine when the native store cannot answer', async () => {
     const w = await world();
     w.store.module.getStatus.mockRejectedValueOnce(new Error('store unreadable'));
-    expect(await service().getEngineUpdateInfo()).toMatchObject({ path: 'over-the-air', source: 'bundled', version: null });
+    expect(await service().engineUpdateInfo()).toMatchObject({ path: 'over-the-air', source: 'bundled', version: null });
   });
 
   it('on iOS the engine updates with the app, and Check now has nothing to do', async () => {
     await world();
     const { Platform } = require('react-native');
     Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-    expect(await service().getEngineUpdateInfo()).toEqual({
+    expect(await service().engineUpdateInfo()).toEqual({
       path: 'with-app', llamaBuild: BUNDLED_BUILD, version: null, source: 'bundled', lastCheck: null,
     });
-    expect(await service().checkEngineUpdatesNow()).toBe('unsupported');
+    expect(await service().checkEngineUpdateNow()).toBe('unsupported');
   });
 });

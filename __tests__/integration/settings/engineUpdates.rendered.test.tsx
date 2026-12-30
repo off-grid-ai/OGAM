@@ -16,12 +16,13 @@ const BUILD = 12032;
 const VERSION = '0.13.0-b12032.1';
 
 function nativeEngineStore(pack: string | null) {
+  const state: { lastCheck?: number } = {};
   return {
     getStatus: jest.fn(async () => ({
       bootPackId: pack, trial: false, llamaBuild: pack ? BUILD : null, engineVersion: pack, bundledVersion: VERSION,
-      source: pack ? 'pack' : 'bundled', error: null, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: '{}',
+      source: pack ? 'pack' : 'bundled', error: null, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: JSON.stringify(state),
     })),
-    install: jest.fn(), accept: jest.fn(), keepOnTrial: jest.fn(), reject: jest.fn(), relaunch: jest.fn(),
+    install: jest.fn(), accept: jest.fn(), keepOnTrial: jest.fn(), reject: jest.fn(), noteCheck: jest.fn(async (at: number) => { state.lastCheck = at; }), relaunch: jest.fn(),
   };
 }
 
@@ -32,7 +33,7 @@ async function openEngineUpdates(
   const boundary = installNativeBoundary({ llama: true, ram: { platform, totalBytes: 8 * GB, availBytes: 6 * GB } });
   if (reportsBuild) (boundary.llama!.module as Record<string, unknown>).BuildInfo = { number: String(BUILD), commit: 'abc1234' };
   const store = nativeEngineStore(pack);
-  if (platform === 'android') NativeModules.EnginePack = store;
+  if (platform === 'android') NativeModules.OgaiEnginePack = store;
   const fetched: string[] = [];
   // The manifest host is down: every check the app makes fails without installing anything.
   global.fetch = jest.fn(async (url: string) => {
@@ -62,7 +63,7 @@ async function openEngineUpdates(
 }
 
 afterEach(() => {
-  delete NativeModules.EnginePack;
+  delete NativeModules.OgaiEnginePack;
 });
 
 it('Android: updates are on by default; off stops downloads and says so; Check now reports what it found', async () => {

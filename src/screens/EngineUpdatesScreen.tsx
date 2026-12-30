@@ -12,12 +12,8 @@ import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { TYPOGRAPHY, SPACING, TRACKING } from '../constants';
 import { useAppStore } from '../stores/appStore';
-import {
-  checkEngineUpdatesNow,
-  getEngineUpdateInfo,
-  type EngineCheckOutcome,
-  type EngineUpdateInfo,
-} from '../services/enginePacks';
+import { engineUpdateInfo, type EngineCheckOutcome, type EngineUpdateInfo } from '@ogai/react-native';
+import { checkEngineUpdateNow } from '../services/engineUpdates';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionLabel } from '../components/SectionLabel';
 
@@ -50,13 +46,13 @@ export const EngineUpdatesScreen: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState('');
 
-  const refresh = useCallback(() => getEngineUpdateInfo().then(setInfo), []);
+  const refresh = useCallback(() => engineUpdateInfo().then(setInfo), []);
   useEffect(() => { refresh(); }, [refresh]);
 
   const checkNow = async () => {
     setChecking(true);
     setResult('');
-    const outcome = await checkEngineUpdatesNow();
+    const outcome = await checkEngineUpdateNow();
     setChecking(false);
     setResult(CHECK_RESULT[outcome]);
     refresh();

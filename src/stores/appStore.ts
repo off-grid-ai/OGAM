@@ -111,7 +111,7 @@ export type AppSettings = {
   imageHeight: number;
   imageUseOpenCL: boolean;
   enhanceImagePrompts: boolean;
-  /** Android: a newer llama.cpp engine downloads and installs without an app update (services/enginePacks). */
+  /** Android: a newer llama.cpp engine downloads and installs without an app update (services/engineUpdates). */
   engineUpdates: boolean;
   enableGpu: boolean;
   gpuLayers: number;
