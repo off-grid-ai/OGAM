@@ -7,7 +7,7 @@ import { Message } from '../../../types';
 import { useAccordionExpanded } from '../../../stores';
 import { useTheme } from '../../../theme';
 import { toolDisplayName } from '../../../services/tools/toolDisplayName';
-import { deviceWord, engineFallbackSentence } from '../../../services/ogaiEngine';
+import { deviceWord, engineFallbackSentence } from '@ogai/react-native';
 
 interface GenerationMetaProps {
   messageId: string;

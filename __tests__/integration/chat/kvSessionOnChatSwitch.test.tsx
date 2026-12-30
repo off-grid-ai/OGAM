@@ -2,7 +2,7 @@
  * UI integration — switching chats keeps each chat's KV state, so coming back does not re-read it.
  *
  * Real Home + ChatScreen, real generation pipeline, real llmService conversation boundary and the real
- * kvSessionStore. Faked only at the device line: llama.rn (whose context records saveSession /
+ * OGAI-E SDK. Faked only at the device line: llama.rn (whose context records saveSession /
  * loadSession and writes the session file to the in-memory disk, as the native side does), the disk,
  * the RAM sensor and the GPU identity. The session calls the engine receives ARE the outcome: they are
  * the only thing that decides whether the device re-reads a chat's history.
@@ -95,7 +95,7 @@ describe('chat switch keeps each chat warm', () => {
     expect(new Set(saved).size).toBe(4);
     // ...but only three session files stay on disk (KV state runs to hundreds of MB).
     const cacheDir = saved[0].slice(0, saved[0].lastIndexOf('/'));
-    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).filter(e => e.name.startsWith('kv-'));
+    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).filter(e => e.name.startsWith('chat-'));
     expect(onDisk).toHaveLength(3);
   });
 
@@ -110,7 +110,7 @@ describe('chat switch keeps each chat warm', () => {
     }
     const saved = h.boundary.llama!.calls.saveSession;
     const cacheDir = saved[0].slice(0, saved[0].lastIndexOf('/'));
-    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).map(e => e.name).filter(name => name.startsWith('kv-'));
+    const onDisk = (await h.boundary.fs!.module.readDir(cacheDir)).map(e => e.name).filter(name => name.startsWith('chat-'));
     const newest = saved.slice(-3).map(path => path.slice(cacheDir.length + 1));
     expect(onDisk.sort()).toEqual(newest.flatMap(name => [name, `${name}.ckpt`, `${name}.meta`]).sort());
   });

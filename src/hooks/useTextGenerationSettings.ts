@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { loadLlamaModelInfo } from 'llama.rn';
 import { DEFAULT_SETTINGS } from '../stores/appStore';
 import { selectIsLiteRT, useAppStore } from '../stores';
 import { modelMaxContextFromMetadata } from '../services/llmHelpers';
+import { readModelHeader } from '../services/modelHeader';
 import { readLiteRTMaxTokens } from '../services/liteRTMetadata';
 import { liteRTService } from '../services/litert';
 import { getCuratedLiteRTContextLimit } from '../services/curatedLiteRTRegistry';
@@ -70,7 +70,7 @@ export function useTextGenerationSettings() {
     let cancelled = false;
     const readLimit = isLiteRT
       ? readLiteRTMaxTokens(selectedPath)
-      : loadLlamaModelInfo(selectedPath).then(info => modelMaxContextFromMetadata(info as Record<string, unknown>));
+      : readModelHeader(selectedPath).then(header => modelMaxContextFromMetadata(header ?? undefined));
     readLimit
       .then(max => {
         if (!cancelled) setHeaderContext({ path: selectedPath, max });

@@ -162,7 +162,8 @@ jest.mock('@react-navigation/native', () => {
 // Native Module Mocks
 // ============================================================================
 
-// llama.rn mock - use virtual mock since native module may not resolve
+// The llama.cpp engine, faked once for the app and for OGAI-E's SDK, which runs for real above it (not a virtual mock:
+// the SDK asks for it as @ogai/llama.rn, and both names must reach this one file).
 jest.mock('llama.rn', () => ({
   initLlama: jest.fn(() => Promise.resolve({
     id: 'test-context-id',
@@ -204,7 +205,7 @@ jest.mock('llama.rn', () => ({
   stopCompletion: jest.fn(() => Promise.resolve()),
   tokenize: jest.fn(() => Promise.resolve({ tokens: [1, 2, 3] })),
   detokenize: jest.fn(() => Promise.resolve({ text: 'detokenized' })),
-}), { virtual: true });
+}));
 
 // Over-the-air JS updates (src/services/otaUpdates): the HotUpdater TurboModule is native, so a
 // render of App would fail at import. Here the update server has nothing newer for this binary.
@@ -464,6 +465,9 @@ jest.mock(
   }),
   { virtual: true },
 );
+
+// OGAI-E's SDK asks for the same files by the package's own name.
+jest.mock('@dr.pogodin/react-native-fs', () => require('react-native-fs'));
 
 // react-native-fs mock
 jest.mock('react-native-fs', () => {

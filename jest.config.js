@@ -31,6 +31,12 @@ const proDependentTestPaths = [
   '__tests__/unit/tools/mcpPresets.test.ts',
 ];
 
+// Mirrors metro.config.js: OGAI-E's SDK runs from its linked source, for real; only the native engine under it is faked.
+const ogaiSource = name => {
+  const linked = path.resolve(__dirname, 'node_modules/@ogai', name);
+  return path.join(fs.existsSync(linked) ? fs.realpathSync(linked) : linked, 'src/index.ts');
+};
+
 module.exports = {
   preset: 'react-native',
   // Balances CI's --shard runs by recorded suite run time (scripts/jest-timings.json).
@@ -53,6 +59,10 @@ module.exports = {
   // @offgrid/pro resolves — and so those copies aren't test-collected as duplicates.
   modulePathIgnorePatterns: ['<rootDir>/.claude/worktrees/'],
   moduleNameMapper: {
+    '^@ogai/react-native$': ogaiSource('react-native'),
+    '^@ogai/router$': ogaiSource('router'),
+    '^@ogai/llama\\.rn$': '<rootDir>/node_modules/llama.rn',
+    '^react-native$': '<rootDir>/node_modules/react-native',
     // Mirrors metro.config.js: @offgrid/i18n's JSX runtime lives in the shared repo, which has no React,
     // so its `react/jsx-runtime` must be this app's React.
     '^react/jsx-runtime$': '<rootDir>/node_modules/react/jsx-runtime.js',
@@ -69,6 +79,7 @@ module.exports = {
     // Mirrors the metro alias: 'react-native-fs' resolves to the maintained fork
     // (the only RNFS native module we ship — see metro.config.js).
     '^react-native-fs$': '<rootDir>/src/shims/react-native-fs.ts',
+    '^@dr\\.pogodin/react-native-fs$': '<rootDir>/node_modules/@dr.pogodin/react-native-fs',
     // @offgrid/sync: test against SOURCE (jest transforms the TS) rather than the tsup dist,
     // which references @babel/runtime helpers not resolvable from the out-of-root package. Keep
     // these subpaths in step with metro.config.js's aliases and the package's exports map.

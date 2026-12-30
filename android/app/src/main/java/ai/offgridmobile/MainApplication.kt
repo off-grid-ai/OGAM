@@ -76,7 +76,6 @@ class MainApplication : Application(), ReactApplication {
           add(EnginePackPackage())
           add(ai.offgridmobile.enginehost.EngineHostPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
-          add(ai.offgridmobile.chipprobe.ChipProbePackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
           add(ai.offgridmobile.playupdate.PlayUpdatePackage())
           // Builds outside Google Play carry the app's own updater (android/appupdate); Play's do not.
@@ -104,8 +103,8 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
-    // The process that only tries a chip (chipprobe) runs the engine by itself.
-    if (ai.offgridmobile.chipprobe.ChipProbeService.isProbeProcess(this)) return
+    // The process where OGAI-E only tries a chip runs the engine by itself.
+    if (ai.offgrid.ogai.probe.ProbeService.isProbeProcess(this)) return
     // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
     EnginePackBoot.apply(this)
     // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.

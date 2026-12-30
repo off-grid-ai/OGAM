@@ -1,7 +1,7 @@
 import { Platform, NativeModules } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { getBackendDevicesInfo } from 'llama.rn';
+import { gpuVerdict, hexagonArch, phone, textNpuBlock, type GpuVerdict, type LlamaDeviceInfo, type PhoneIdentity } from '@ogai/react-native';
 import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
 import { IPHONE_INFERENCE_THREADS, type LiteRtPhone } from '@offgrid/models';
@@ -24,7 +24,10 @@ import { chipMatchedCpu } from '../utils/measuredChips';
 import { INFERENCE_BACKENDS } from '../types';
 import { HTP_ENABLED } from '../config/featureFlags';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
-import { getGpuLayersForDevice, loadDevices } from './llmDeviceLimits';
+import { getGpuLayersForDevice } from './llmDeviceLimits';
+
+/** The engine's own name for a GPU, as OGAI-E names it. */
+const gpuName = (device: string | undefined): 'opencl' | 'vulkan' => (/^vulkan/i.test(device ?? '') ? 'vulkan' : 'opencl');
 
 /** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
 const SD_CPP_RAM_MULTIPLIER = 1.3;
@@ -48,39 +51,6 @@ const FLAGSHIP_8GEN1 = new Set([8450, 8475]);
  * keeps its models.
  */
 const NPU_TOO_OLD = new Set([8250, 8150, 7250, 7225, 7150, 7125, 6375, 6350, 6225, 6150, 6125, 6115, 4450, 4350, 4250]);
-// Hexagon NPU version of each Snapdragon the text engine (llama.rn ggml-hexagon) was run on; a chip not listed
-// here is not offered the NPU until it has been checked.
-const HEXAGON_ARCH: Record<number, number> = { 7675: 73, 8550: 73, 8635: 73, 8650: 75, 8750: 79, 8850: 81 };
-// From v75 every text model runs on the NPU. On v73 the matrix unit has no FP16 and gave wrong answers until
-// llama.rn .11 ran it in 8-bit (W8A8); there a model is offered only once it passed that gate against the CPU.
-const MIN_TEXT_NPU_ARCH = 73;
-const ALL_TEXT_MODELS_NPU_ARCH = 75;
-/**
- * Models that passed the .11 W8A8 gate on Hexagon v73 (the length sweep and KLD against the CPU):
- * LFM3-VL-2B Q4_K_M — Nord 5 (SM8635) 5/5, KLD 0.0199, top-1 91.5%; Galaxy S23 Ultra (SM8550) 5/5 (27 Dec 2026).
- */
-const V73_NPU_PASSED_MODELS: readonly RegExp[] = [/lfm-?3.*q4_k_m/i];
-
-/** Whether the text NPU of a chip with this Hexagon version answers right with this model, and why not when it doesn't. */
-export function textNpuPassed(arch: number | undefined, model: string | undefined): { ok: boolean; reason?: string } {
-  if (arch === undefined) return { ok: false };
-  if (arch < MIN_TEXT_NPU_ARCH) return { ok: false, reason: "This phone's NPU gives wrong answers with text models, so they run on the GPU or CPU." };
-  if (arch >= ALL_TEXT_MODELS_NPU_ARCH) return { ok: true };
-  if (model && V73_NPU_PASSED_MODELS.some(re => re.test(model))) return { ok: true };
-  return { ok: false, reason: "On this phone's NPU only models checked against the CPU run, and this one has not been checked yet, so it runs on the GPU or CPU." };
-}
-// The GPUs whose replies through Vulkan matched the same phone's CPU, by the name their driver gives. A GPU not
-// listed here is not offered until it has been checked: a Pixel 10's PowerVR answered "The capital of France
-// is88888888" without any error, where a Galaxy S24's Xclipse 940 was right (Test Lab, 26 Dec 2026).
-const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
-// Adreno 6xx and older: the driver cannot build the engine's OpenCL programs. Its
-// compiler crashed the whole app on a Galaxy A52s (642L) and S21 FE (660), and failed on a Galaxy S21 Ultra (660),
-// where every reply then ran on the CPU (Test Lab, 26 Dec 2026). Told by the name the engine lists ("QUALCOMM Adreno(TM), OpenCL 2.0 Adreno(TM) 642L"). Engines up
-// to b13705.8 list no name; their GPU build runs on only one such chip, the 7 Gen 1 (SM7450, Adreno 644).
-const ADRENO_THAT_CANNOT_BUILD = /adreno\(tm\) [1-6]\d\d/i;
-const SNAPDRAGON_7GEN1 = 7450;
-/** A device as the engine lists it. `description`, the GPU's own name, comes with engines after b13705.8. */
-type EngineDevice = { deviceName: string; description?: string };
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   /** Android's `MemAvailable`, read together with availableMemory; null on iOS. */
@@ -89,9 +59,8 @@ class HardwareService {
   /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
   chipName = '';
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
-  /** Why this GPU cannot be trusted as it is: only a model that matched the CPU here runs on it. */
-  private gpuNeedsCheck: 'wrong_answers' | 'driver_crash' | null = null;
-  private cachedGpuCapability: { supported: boolean; device?: string; reason?: string } | null = null;
+  /** What OGAI-E's chip rules read of this phone. */
+  private cachedGpuFacts: { identity: PhoneIdentity; devices: LlamaDeviceInfo[] } | null = null;
   private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
     if (this.cachedDeviceInfo) {
@@ -586,11 +555,10 @@ class HardwareService {
   async getAccelerationCapability(model?: string): Promise<{ hasNpu: boolean; hasGpu: boolean; npuReason?: string }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
     const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.getGpuCapability(model)]);
-    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
-    const matched = arch !== undefined && chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.HTP);
-    const npu = matched ? { ok: true } : textNpuPassed(arch, model);
-    const hasNpu = HTP_ENABLED && soc.hasNPU && npu.ok;
-    return { hasNpu, hasGpu: gpu.supported, ...(!hasNpu && npu.reason ? { npuReason: npu.reason } : {}) };
+    const blocked = await this.textNpuBlockedBecause(model);
+    const hasNpu = HTP_ENABLED && soc.hasNPU && !blocked;
+    const checked = soc.vendor === 'qualcomm' && hexagonArch(await this.fetchSoCModel()) !== undefined;
+    return { hasNpu, hasGpu: gpu.supported, ...(!hasNpu && blocked && checked ? { npuReason: blocked } : {}) };
   }
 
   /**
@@ -601,25 +569,25 @@ class HardwareService {
    */
   async getChipsToTry(apart = false): Promise<{ hasNpu: boolean; hasGpu: boolean }> {
     if (Platform.OS !== 'android') return { hasNpu: false, hasGpu: false };
-    const [soc, gpu] = await Promise.all([this.getSoCInfo(), this.findGpu()]);
-    const arch = soc.vendor === 'qualcomm' ? await this.getHexagonArch() : undefined;
-    return { hasNpu: HTP_ENABLED && soc.hasNPU && arch !== undefined, hasGpu: gpu.supported && (apart || this.gpuNeedsCheck !== 'driver_crash') };
+    const [soc, socModel, asIs, checked] = await Promise.all([this.getSoCInfo(), this.fetchSoCModel(), this.gpu(false), this.gpu(true)]);
+    const crashes = !asIs.supported && asIs.reason === 'driver_crash';
+    return { hasNpu: HTP_ENABLED && soc.hasNPU && hexagonArch(socModel) !== undefined, hasGpu: checked.supported && (apart || !crashes) };
   }
 
   /** Whether this chip's NPU is known to get text wrong with this model. Released apps offered it there, so it may still be the saved choice. */
   async textNpuAnswersWrong(model?: string): Promise<boolean> {
-    const arch = await this.getHexagonArch();
-    return arch !== undefined && !textNpuPassed(arch, model).ok && !chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.HTP);
+    return hexagonArch(await this.fetchSoCModel()) !== undefined && !!(await this.textNpuBlockedBecause(model));
+  }
+
+  /** OGAI-E's rule for this chip and model, unless the person compared them with the CPU here and they matched. */
+  private async textNpuBlockedBecause(model?: string): Promise<string | undefined> {
+    if (chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.HTP)) return undefined;
+    return textNpuBlock(await this.fetchSoCModel(), model);
   }
 
   /** Whether this chip's NPU takes the prepared search model: one file runs on Hexagon v73 and every later one. */
   async runsNpuSearch(): Promise<boolean> {
-    return Platform.OS === 'android' && (await this.getHexagonArch()) !== undefined;
-  }
-
-  private async getHexagonArch(): Promise<number | undefined> {
-    const chip = await this.getSnapdragonNumber();
-    return chip === undefined ? undefined : HEXAGON_ARCH[chip];
+    return Platform.OS === 'android' && hexagonArch(await this.fetchSoCModel()) !== undefined;
   }
 
   /**
@@ -658,41 +626,42 @@ class HardwareService {
    * CPU and lost the device mid-run (OnePlus Nord 5, 26 Dec 2026).
    */
   async getGpuCapability(model?: string): Promise<{ supported: boolean; device?: string; reason?: string }> {
-    const gpu = await this.findGpu();
-    if (!gpu.supported || !this.gpuNeedsCheck || chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.OPENCL)) return gpu;
-    return { supported: false, reason: this.gpuNeedsCheck };
+    return this.gpu(chipMatchedCpu(useAppStore.getState(), model, INFERENCE_BACKENDS.OPENCL));
   }
 
-  private async findGpu(): Promise<{ supported: boolean; device?: string; reason?: string }> {
-    if (this.cachedGpuCapability) return this.cachedGpuCapability;
+  /** The GPU as OGAI-E's placement names it, for any engine job that wants one. Undefined when there is none to use. */
+  async gpuChip(model?: string): Promise<'metal' | 'opencl' | 'vulkan' | undefined> {
+    if (Platform.OS === 'ios') return 'metal';
+    const { supported, device } = await this.getGpuCapability(model);
+    return supported ? gpuName(device) : undefined;
+  }
+
+  /** OGAI-E's verdict on this phone's GPU. `matched`: it was compared with the CPU here, and was right. */
+  private async gpu(matched: boolean): Promise<GpuVerdict> {
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
-      const chip = await this.getSnapdragonNumber();
-      const snapdragon = chip !== undefined || (await DeviceInfo.getHardware()).toLowerCase().includes('qcom');
-      // Their GPU (Adreno 730) gives wrong answers: garbled replies on a OnePlus 10T and a Galaxy S22 Ultra
-      // that the same phones' CPU got right (Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly.
-      this.gpuNeedsCheck = chip !== undefined && FLAGSHIP_8GEN1.has(chip) ? 'wrong_answers' : null;
       const { totalMemory } = await this.getDeviceInfo();
-      if (getGpuLayersForDevice(totalMemory, 1) === 0) return (this.cachedGpuCapability = { supported: false, reason: 'not_enough_memory' });
-      // The engine has a GPU build only for some chips: a Snapdragon without i8mm (6 Gen 3, 778G) loads one
-      // that has no GPU. Its own device list is what says so.
-      const devices: EngineDevice[] = await getBackendDevicesInfo();
-      if (!devices.length) return { supported: false, reason: 'detection_failed' };
-      const vulkan = (device: EngineDevice) =>
-        /^vulkan/i.test(device.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(device.description ?? '');
-      const gpu = devices.find(device => (snapdragon ? /opencl/i.test(device.deviceName) : vulkan(device)));
-      if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
-        this.gpuNeedsCheck = 'driver_crash';
-      }
-      return (this.cachedGpuCapability = gpu
-        ? { supported: true, device: gpu.deviceName }
-        : { supported: false, reason: 'engine_has_no_gpu' });
-    } catch { return (this.cachedGpuCapability = { supported: false, reason: 'detection_failed' }); }
+      // The app keeps more phones off the GPU than the engine must: up to 6 GB froze on Adreno.
+      if (getGpuLayersForDevice(totalMemory, 1) === 0) return { supported: false, reason: 'not_enough_memory' };
+      const { identity, devices } = this.cachedGpuFacts ?? await this.readGpuFacts();
+      return gpuVerdict(identity, devices, matched);
+    } catch {
+      return { supported: false, reason: 'detection_failed' };
+    }
   }
 
-  /** The chips an Android load names (see loadDevices), with this phone's own GPU when layers go to it. */
-  async loadDevices(gpuLayers: number): Promise<{ devices?: string[] }> {
-    return loadDevices(gpuLayers, gpuLayers > 0 ? (await this.findGpu()).device : undefined);
+  private async readGpuFacts(): Promise<{ identity: PhoneIdentity; devices: LlamaDeviceInfo[] }> {
+    const { llamaDevices: devices } = await phone();
+    const facts = { identity: { os: 'android' as const, socModel: await this.fetchSoCModel(), hardware: await DeviceInfo.getHardware() }, devices };
+    // An engine that listed nothing may answer next time.
+    if (devices.length) this.cachedGpuFacts = facts;
+    return facts;
+  }
+
+  /** The GPU to compare with the CPU here, whether or not it was compared before. */
+  async gpuToTry(): Promise<'opencl' | 'vulkan' | undefined> {
+    const gpu = await this.gpu(true);
+    return gpu.supported ? gpuName(gpu.device) : undefined;
   }
 }
 export const hardwareService = new HardwareService();

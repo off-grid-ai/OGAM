@@ -1,5 +1,4 @@
 import { isDraftModelFile, isImatrixFile, isLoadableOnDevice, isLoraFile, isMtpHeadFile, splitGgufPartNames } from '@offgrid/models';
-import { LlamaContext } from 'llama.rn';
 import RNFS from 'react-native-fs';
 import { statFile } from '../utils/fileStat';
 import logger from '../utils/logger';
@@ -283,46 +282,4 @@ export async function resolveSafeContext(args: {
     );
   }
   return { ctxLen: requestedCtx, memCheck };
-}
-
-/**
- * Wraps a llama.rn completion call with error handling for native crashes.
- * Catches ggml_abort and OOM-style errors and returns a structured error
- * instead of letting the app crash unrecoverably.
- */
-export async function safeCompletion<T>(
-  context: LlamaContext,
-  completionFn: () => Promise<T>,
-  label: string = 'completion',
-): Promise<T> {
-  try {
-    return await completionFn();
-  } catch (error: any) {
-    const msg = error?.message || String(error) || '';
-    const isNativeCrash =
-      msg.includes('ggml') ||
-      msg.includes('abort') ||
-      msg.includes('SIGABRT') ||
-      msg.includes('tensor') ||
-      msg.includes('alloc') ||
-      msg.includes('out of memory') ||
-      msg.includes('failed to allocate') ||
-      msg.includes('OOM');
-    if (isNativeCrash) {
-      logger.error(`[LLM] Native crash during ${label}: ${msg}`);
-      // Try to recover the context by clearing KV cache
-      try {
-        await (context as any).clearCache(true);
-        logger.log(`[LLM] KV cache cleared after native error in ${label}`);
-      } catch (clearError) {
-        logger.warn(
-          `[LLM] Failed to clear KV cache after crash: ${clearError}`,
-        );
-      }
-      throw new Error(
-        `Model inference failed (native error). The model's KV cache has been cleared. Please try again, or use a smaller model/context size. (${msg})`,
-      );
-    }
-    throw error;
-  }
 }

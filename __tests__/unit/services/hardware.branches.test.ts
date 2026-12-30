@@ -11,7 +11,6 @@ import { Platform, NativeModules } from 'react-native';
 import { hardwareService } from '../../../src/services/hardware';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { getBackendDevicesInfo } from 'llama.rn';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
 const mockedRNFS = RNFS as jest.Mocked<typeof RNFS>;
@@ -20,7 +19,7 @@ const resetCaches = () => {
   (hardwareService as any).cachedDeviceInfo = null;
   (hardwareService as any).cachedSoCInfo = null;
   (hardwareService as any).cachedImageRecommendation = null;
-  (hardwareService as any).cachedGpuCapability = null;
+  (hardwareService as any).cachedGpuFacts = null;
 };
 
 describe('HardwareService — branch coverage', () => {
@@ -220,7 +219,7 @@ describe('HardwareService — branch coverage', () => {
       // Second call returns the cached object without re-reading hardware
       mockedDeviceInfo.getHardware.mockClear();
       const second = await hardwareService.getGpuCapability();
-      expect(second).toBe(first);
+      expect(second).toEqual(first);
       expect(mockedDeviceInfo.getHardware).not.toHaveBeenCalled();
     });
 
@@ -253,9 +252,18 @@ describe('HardwareService — branch coverage', () => {
       Platform.OS = 'android';
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
       mockedDeviceInfo.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
-      (getBackendDevicesInfo as jest.Mock).mockResolvedValueOnce([]);
-      expect(await hardwareService.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
-      expect(await hardwareService.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
+      // A phone just started: the SDK has not asked its engine yet.
+      let fresh!: typeof hardwareService;
+      jest.isolateModules(() => {
+        require('react-native').Platform.OS = 'android';
+        const info = require('react-native-device-info');
+        info.getHardware.mockResolvedValue('qcom');
+        info.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
+        require('llama.rn').getBackendDevicesInfo.mockResolvedValueOnce([]);
+        fresh = require('../../../src/services/hardware').hardwareService;
+      });
+      expect(await fresh.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
+      expect(await fresh.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
     });
 
     it('returns detection_failed when getHardware throws', async () => {

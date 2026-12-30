@@ -422,6 +422,8 @@ export interface LlamaFake {
     saveSession: string[];
     loadSession: string[];
   };
+  /** How many parameters the engine counts in the next model it loads. Default: it does not say. */
+  scriptParameterCount(count: number): void;
   /** Files saveSession also writes beside the state: 'meta' for a chat with pictures, 'ckpt' for a hybrid model. */
   sessionSidecars: string[];
   /** The OS changed the app's state. iOS forbids Metal command buffers in background: a completion in
@@ -449,6 +451,7 @@ function makeLlamaFake(
   fs?: NativeFileSystemBoundary,
   vision = false,
   audio = false,
+  socModel?: string,
 ): LlamaFake {
   const calls: LlamaFake['calls'] = {
     completion: [],
@@ -498,6 +501,12 @@ function makeLlamaFake(
   const tokenCallbackErrors: unknown[] = [];
   let htpUnavailable = false; // when true, the registry has no HTP device (session probe failed)
   let noGpuDriver = false; // when true, the phone's OpenCL did not open but its NPU did
+  // What llama.rn's registry holds: the Hexagon session opens only on a Snapdragon that has one.
+  const listedDevices = () => [
+    ...(noGpuDriver ? [] : [{ deviceName: 'GPUOpenCL', type: 'gpu' }]),
+    ...(require('@ogai/react-native').hexagonArch(socModel) && !htpUnavailable ? [{ deviceName: 'HTP0', type: 'gpu' }] : []),
+    { deviceName: 'CPU', type: 'cpu' },
+  ];
   let gpuInitFails = false; // when true, initLlama with n_gpu_layers>0 rejects (GPU/HTP init timeout → CPU fallback)
   let initFails = false; // when true, EVERY initLlama attempt rejects (a model that fails to load on any backend)
   let initFailMessage = 'Failed to load model: unsupported architecture'; // what llama.cpp says when it does
@@ -704,7 +713,7 @@ function makeLlamaFake(
           stopped_limit: meta.stopped_limit ?? 0,
           truncated: meta.truncated ?? false,
           context_full: meta.context_full ?? false,
-          timings: { prompt_ms: 50, predicted_per_token_ms: 50, predicted_per_second: 20 },
+          timings: { prompt_ms: 50, prompt_per_second: (meta.tokens_evaluated ?? 4) / 0.05, predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
       };
   let tokenCount = 3;
@@ -871,7 +880,7 @@ function makeLlamaFake(
     // The native libraries load here on device; nothing to load in node.
     installJsi: jest.fn(async () => {}),
     loadLlamaModelInfo: jest.fn(async () => modelInfo ?? {}),
-    getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
+    getBackendDevicesInfo: jest.fn(async () => listedDevices()),
     toggleNativeLog: jest.fn(async (enabled: boolean) => {
       nativeLogOn = enabled;
     }),
@@ -989,6 +998,9 @@ function makeLlamaFake(
     },
     scriptBenchReads: reads => {
       benchReads = { ...reads };
+    },
+    scriptParameterCount: count => {
+      ((context as Record<string, unknown>).model as Record<string, unknown>).nParams = count;
     },
     scriptWrongChips: chips => {
       wrongChips = { ...chips };
@@ -1484,7 +1496,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
 
   // Scriptable llama.rn: override the global stub so completion output is under test control.
   const llamaFake = opts.llama
-    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo, fsFake, opts.llamaVision, opts.llamaAudio)
+    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo, fsFake, opts.llamaVision, opts.llamaAudio, opts.socModel)
     : undefined;
   if (llamaFake) jest.doMock('llama.rn', () => llamaFake.module);
 
@@ -1528,6 +1540,16 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
       fsFake?.seedFile(outputPath, 4096);
       return outputPath;
     },
+  };
+  // OGAI-E's own native module: what the OS says about the phone, for its chip rules.
+  RN.NativeModules.OgaiDevice = {
+    identity: async () => ({
+      os: ram.platform,
+      ...(ram.platform === 'android'
+        ? { socModel: opts.socModel ?? '', socManufacturer: /^SM/.test(opts.socModel ?? '') ? 'QTI' : '', hardware: await require('react-native-device-info').getHardware() }
+        : {}),
+      totalMemoryBytes: ram.totalBytes,
+    }),
   };
   if (opts.socModel) {
     const socModel = opts.socModel;

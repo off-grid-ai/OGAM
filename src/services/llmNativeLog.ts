@@ -9,7 +9,7 @@
  * failure can attach the actual reason to the error it throws. Model-load failures
  * are then never opaque again.
  */
-import { toggleNativeLog, addNativeLogListener } from 'llama.rn';
+import { onEngineLog } from '@ogai/react-native';
 import logger from '../utils/logger';
 import { ALLOCATION_FAILURE, loadCauseCode } from '../utils/modelLoadCause';
 
@@ -31,14 +31,6 @@ const RING_SIZE = 40;
 const PER_TENSOR_NOISE =
   /create_tensor|loading tensor|done_getting_tensors|load_tensors:|llama_graph_n_input_tensors/;
 
-/**
- * Lines llama.cpp emits once PER SAMPLED TOKEN while a lazy tool grammar waits for its trigger, e.g.
- * "Grammar still awaiting trigger after token 7932 (` gift`)". They carry the reply's own words, and
- * the debug log never holds chat content (docs/ANALYTICS.md, Report a problem), so they are dropped.
- */
-const PER_TOKEN_LINE = /Grammar (?:still awaiting trigger|triggered) /;
-/** llama.cpp quotes token and prompt text in backticks; keep the line, never the text. */
-const QUOTED_TEXT = /`[^`]*`/g;
 const recent: string[] = [];
 let started = false;
 
@@ -47,13 +39,10 @@ export function ensureNativeLogCapture(): void {
   if (started) return;
   started = true;
   try {
-    toggleNativeLog(true);
-    addNativeLogListener((level: string, text: string) => {
-      const severity = (level || 'info').trim();
-      const raw = (text || '').trim();
-      if (PER_TOKEN_LINE.test(raw)) return;
-      const line = `${severity}: ${raw.replace(QUOTED_TEXT, '`…`')}`;
-      // Ring every other line: this is what makes a load failure explain itself.
+    // OGAI-E has already taken out the lines that carry the reply's own words.
+    onEngineLog((severity, text) => {
+      const line = `${severity}: ${text}`;
+      // Ring every line: this is what makes a load failure explain itself.
       recent.push(line);
       if (recent.length > RING_SIZE) recent.shift();
       // File only when it is worth a write. Anything not per-tensor still goes through, so

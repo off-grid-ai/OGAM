@@ -119,7 +119,7 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/From the CPU\./)).not.toBeNull(); }, { timeout: 20000 });
     const { useChatStore } = require('../../../src/stores');
     const reply = useChatStore.getState().conversations.flatMap((c: { messages: unknown[] }) => c.messages).findLast((m: { content: string }) => m.content.includes('From the CPU.'));
-    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'adreno 830 hybrid decode bug: this model answers wrongly on the GPU, so it runs on the CPU' }] } });
+    expect(reply.generationMeta).toMatchObject({ gpu: false, engine: { device: 'cpu', fallback_from: [{ device: 'opencl', reason: 'This model answers wrongly on the GPU, so it runs on the CPU.' }] } });
   }, 60000);
 
   it('falsify: a healthy GPU reload shows NO fallback notice', async () => {

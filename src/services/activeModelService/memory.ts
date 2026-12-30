@@ -80,7 +80,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
     if (!blocks || !kvHeads || !embedding || !keyLength || !valueLength) {
       return fallbackMB;
     }
-    const params = buildModelParams(model.filePath, settings);
+    const params = buildModelParams(settings);
     const context = Math.min(params.ctxLen, number('attention.sliding_window') ?? params.ctxLen);
     const cacheType = params.usesF16Cache ? 'f16' : settings.cacheType;
     const bytesPerElement = cacheType === 'q4_0' ? 18 / 32

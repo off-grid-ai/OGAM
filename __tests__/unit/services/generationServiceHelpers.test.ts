@@ -300,16 +300,15 @@ describe('getting ready for a reply', () => {
     expect((await liteRTReply(d, ['Hello']))?.content).toBe('Hello');
   });
 
-  it('clears the reply state when the native conversation reset fails', async () => {
+  it('clears the reply state when the model no longer loads after its chip failed', async () => {
     d = await launchGeneration();
-    // Returning to a chat with a saved state wipes the memory before putting that state back.
-    await d.generationService.generateResponse(d.conversationId, d.ask('first'));
-    await d.llmService.prepareConversationBoundary('another chat');
+    d.nativeContext()!.completion.mockRejectedValueOnce(new Error('context needs reload'));
+    await expect(d.generationService.generateResponse(d.conversationId, d.ask('first'))).rejects.toThrow();
     const answered = d.boundary.llama!.calls.completion.length;
-    d.nativeContext()!.clearCache.mockRejectedValueOnce(new Error('Conversation preparation failed'));
+    d.boundary.llama!.scriptInitFailure(true, 'Failed to load model');
 
     await expect(d.generationService.generateResponse(d.conversationId, d.ask('hi')))
-      .rejects.toThrow('Conversation preparation failed');
+      .rejects.toThrow();
 
     expect(d.boundary.llama!.calls.completion).toHaveLength(answered);
     expect(d.generationService.getState().isGenerating).toBe(false);

@@ -18,22 +18,6 @@ import { hardwareService } from './hardware';
 import { sdCppRunsOnCpu } from './sdCppPlacement';
 import logger from '../utils/logger';
 
-/** How llama.rn starts a reason when it moved a model to the CPU itself. */
-export const ENGINE_CPU_REASON_PREFIX = /^Ran on the CPU: /;
-
-/**
- * The engine's own reason for moving a model to the CPU, as a sentence to show. A lowercase tag before a colon
- * ("<tag>: this model answers wrongly on the GPU, ...") is dropped so only the sentence remains. Empty when none.
- */
-export function engineFallbackSentence(reason: string | undefined): string {
-  let s = String(reason ?? '').replace(ENGINE_CPU_REASON_PREFIX, '').trim();
-  const tagged = /^[a-z0-9 ]+: (.+)$/.exec(s);
-  if (tagged) s = tagged[1].trim();
-  if (!s) return '';
-  s = s[0].toUpperCase() + s.slice(1);
-  return /[.!?]$/.test(s) ? s : `${s}.`;
-}
-
 /**
  * OGAI-E on the phone: the shared router's view of this phone (what the app ships, what the chip
  * offers, what it cannot use and why) and where each generation ran against that plan. The engines
@@ -107,14 +91,6 @@ export function chatRanOn(liteRT: boolean, setting: InferenceBackend | undefined
   // A Pixel 10 or 11 whose NPU driver is too old: the NPU would have led, so every reply names it and why.
   if (!facts.tensorTpuBlocked) return ran;
   return { ...ran, fallback_from: [...ran.fallback_from, { runtime: 'litert-lm', device: 'tensor-tpu', reason: facts.tensorTpuBlocked }] };
-}
-
-/** A device as people say it on the phone: the NPU, the GPU or the CPU. */
-export function deviceWord(device: EngineDevice | 'unknown'): string {
-  if (device === 'cpu') return 'CPU';
-  if (device === 'metal' || device === 'opencl' || device === 'vulkan') return 'GPU';
-  if (device === 'unknown') return 'unknown chip';
-  return 'NPU';
 }
 
 /** The image engines the phone app runs, as the router names them. */

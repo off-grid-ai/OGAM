@@ -1,8 +1,11 @@
 import { Platform } from 'react-native';
-import { initLlama, type LlamaContext } from 'llama.rn';
+import { canMeasureApart, forgetChat, load, measure, OgaiError, run, unload, type EngineDevice, type LoadSettings, type Measurement, type ChatResult } from '@ogai/react-native';
 import {
+  AGREEMENT_READS,
+  AGREEMENT_STEPS,
+  AGREEMENT_TEXT,
+  AGREEMENT_TOP_WORDS,
   BENCH_QUESTION,
-  MOBILE_BACKEND_ROWS,
   MOBILE_DEVICE_ROWS,
   classifyMobileDevice,
   compareWithCpu,
@@ -16,18 +19,15 @@ import {
   type BackendBenchResult,
   type MobileBackend,
   type MobileDevice,
-  type TokenScore,
 } from '@offgrid/models';
 import logger from '../utils/logger';
-import { useAppStore, waitForAppStateSaved } from '../stores/appStore';
+import { DEFAULT_SETTINGS, useAppStore, waitForAppStateSaved } from '../stores/appStore';
 import { appBuildLabel } from '../utils/appVersion';
 import { chipsMeasuredFor } from '../utils/measuredChips';
 import { isLiteRTModel, type DownloadedModel, type InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
-import { buildModelParams, engineLoadParams, HTP_DEVICES } from './llmHelpers';
+import { backendForcesF16Cache, buildModelParams } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
-import { readFixedText } from './chipCheck';
-import { canTryChipsApart, tryChipApart } from './chipProbe';
 import { acceleratorDied } from './acceleratorCrashes';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
@@ -49,15 +49,12 @@ import { benchLiteRT, measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_T
  * GPU no time to answer, and the app then said it had stopped (28 Dec 2026).
  */
 const CHIP_BUDGET_MS = 180_000;
-/** A short prompt read and a short generation: enough to rank backends, cheap enough to repeat. */
-const BENCH_PROMPT_TOKENS = 64;
-const BENCH_GENERATED_TOKENS = 16;
 /** Room for the fixed text both chips read, about 490 tokens. */
 const BENCH_CONTEXT = 1024;
 
 /** The chips worth trying here; which of them is right for a model is found by measuring. */
 async function readMobileDevice(): Promise<MobileDevice> {
-  const [info, acceleration] = await Promise.all([hardwareService.getDeviceInfo(), hardwareService.getChipsToTry(canTryChipsApart())]);
+  const [info, acceleration] = await Promise.all([hardwareService.getDeviceInfo(), hardwareService.getChipsToTry(canMeasureApart())]);
   return {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     totalRamGb: info.totalMemory / 1024 ** 3,
@@ -67,63 +64,49 @@ async function readMobileDevice(): Promise<MobileDevice> {
   };
 }
 
-/** Settles with the promise, or rejects at the deadline or on Cancel, whichever comes first. */
-function withDeadline<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  let onAbort: () => void = () => {};
-  const stop = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`benchmark step timed out after ${ms}ms`)), ms);
-    onAbort = () => reject(new Error('benchmark cancelled'));
-    if (signal?.aborted) onAbort();
-    else signal?.addEventListener('abort', onAbort);
-  });
-  return Promise.race([promise, stop]).finally(() => {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
-  });
-}
-
-type ChipResult = BackendBenchResult & { steps?: TokenScore[][]; prompts?: string[] };
-
-/** Load the model on one backend, measure its speed, take its scores for the fixed text, release it. No speed on any failure. */
-/** What a chat would load this model with on this chip, in the test's shorter context. */
-async function chipLoadParams(modelPath: string, backend: MobileBackend, fileType: number | null): Promise<Record<string, unknown>> {
-  const { baseParams } = buildModelParams(
-    modelPath,
-    { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: BENCH_CONTEXT },
-    { fileType },
-  );
-  return engineLoadParams({ ...baseParams, ...(backend === 'htp' ? { devices: [...HTP_DEVICES] } : {}) }, BENCH_CONTEXT, backend === 'cpu' ? 0 : 99);
-}
-
-async function benchOne(modelPath: string, backend: MobileBackend, fileType: number | null, remainingMs: number, signal?: AbortSignal): Promise<ChipResult> {
-  const failed: BackendBenchResult = { backend, tokensPerSecond: null };
-  const params = await chipLoadParams(modelPath, backend, fileType);
-  const deadline = Date.now() + remainingMs;
-  const contextPromise = initLlama(params as Parameters<typeof initLlama>[0]);
-  let context: LlamaContext | null = null;
+/** Runs a job that stops at Cancel or when its time is up, whichever comes first. */
+async function withinBudget<T>(ms: number, signal: AbortSignal | undefined, job: (stop: AbortSignal) => Promise<T>): Promise<T> {
+  const stopper = new AbortController();
+  const stop = () => stopper.abort();
+  const timer = setTimeout(stop, ms);
+  if (signal?.aborted) stop();
+  signal?.addEventListener('abort', stop);
   try {
-    context = await withDeadline(contextPromise, remainingMs, signal);
-    const result = await withDeadline(
-      context.bench(BENCH_PROMPT_TOKENS, BENCH_GENERATED_TOKENS, 1, 1),
-      Math.max(1, deadline - Date.now()),
-      signal,
-    );
-    // A backend that silently fell back to the CPU did not run where we asked.
-    if (backend !== 'cpu' && result.nGpuLayers <= 0) return failed;
-    const { steps, prompts, readTokensPerSecond } = await withDeadline(readFixedText(context, signal), Math.max(1, deadline - Date.now()), signal);
-    return { backend, tokensPerSecond: result.speedTg, readTokensPerSecond, steps, prompts };
-  } catch (error) {
-    logger.warn(`[SPEED] ${backend} benchmark failed:`, error);
-    // A load still in flight after the deadline is released when it lands. Stopped by someone who wants a
-    // model now, it is waited for: handing over the lock first would put two models in memory.
-    if (!context) {
-      const landed = contextPromise.then(late => late.release()).catch(() => {});
-      if (signal?.aborted) await withDeadline(landed, Math.max(1, deadline - Date.now())).catch(() => {});
-    }
-    return failed;
+    return await job(stopper.signal);
   } finally {
-    if (context) await context.release().catch(() => {});
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
+type ChipResult = BackendBenchResult & Partial<Pick<Measurement, 'scores' | 'prompts'>>;
+
+/** The chip as OGAI-E names it. A GPU still to be measured counts: finding out is what the test is for. */
+async function engineChip(backend: MobileBackend): Promise<EngineDevice> {
+  if (backend === 'htp') return 'hexagon';
+  return backend === 'opencl' ? (await hardwareService.gpuToTry()) ?? 'opencl' : backend;
+}
+
+/** How a chat would load this model on this chip, in the test's shorter context. */
+async function chatLoad(backend: MobileBackend, fileType: number | null, contextLength: number): Promise<LoadSettings> {
+  const nThreads = await hardwareService.getRecommendedThreadCount();
+  return buildModelParams({ inferenceBackend: backend, nThreads, contextLength }, { fileType }).load;
+}
+
+/** The chip's speed and its scores for the fixed text. No speed on any failure. `prompts`: read in a process of its own what the CPU read. */
+async function measureChip(modelPath: string, backend: MobileBackend, fileType: number | null, prompts?: string[], signal?: AbortSignal): Promise<ChipResult> {
+  try {
+    const request = {
+      model: modelPath, device: await engineChip(backend), load: await chatLoad(backend, fileType, BENCH_CONTEXT),
+      text: AGREEMENT_TEXT, reads: AGREEMENT_READS, steps: AGREEMENT_STEPS, top: AGREEMENT_TOP_WORDS,
+      ...(prompts ? { prompts, apart: true } : {}),
+    };
+    const { tokens_per_second, read_tokens_per_second, scores, prompts: read } = await withinBudget(CHIP_BUDGET_MS, signal, stop => measure(request, { signal: stop }));
+    return { backend, tokensPerSecond: tokens_per_second, readTokensPerSecond: read_tokens_per_second ?? null, scores, prompts: read };
+  } catch (error) {
+    logger.warn(`[SPEED] ${backend} could not be measured:`, error);
+    if (error instanceof OgaiError && error.code === 'chip_crashed') await acceleratorDied(backend as InferenceBackend, modelPath);
+    return { backend, tokensPerSecond: null };
   }
 }
 
@@ -131,34 +114,23 @@ async function benchOne(modelPath: string, backend: MobileBackend, fileType: num
  * A chip can take the whole app down while it is measured (v0.0.136 on an Adreno 735: killed by the system, with
  * no error to catch). So the chip is saved as being measured first, and the next launch finds that note.
  */
-async function rememberingACrash<T>(backend: MobileBackend, measure: () => Promise<T>): Promise<T> {
+async function rememberingACrash<T>(backend: MobileBackend, attempt: () => Promise<T>): Promise<T> {
   const { setMeasuringBackend } = useAppStore.getState();
-  if (backend === 'cpu') return measure();
+  if (backend === 'cpu') return attempt();
   setMeasuringBackend({ backend: backend as InferenceBackend, build: appBuildLabel() });
   await waitForAppStateSaved();
   try {
-    return await measure();
+    return await attempt();
   } finally {
     setMeasuringBackend(null);
   }
 }
 
-/** The same try in a process of its own, reading what the CPU read: whatever the chip's driver does, the app stays open. */
-async function benchApart(modelPath: string, backend: MobileBackend, fileType: number | null, prompts: string[], signal?: AbortSignal): Promise<ChipResult> {
-  const result = await tryChipApart({ params: await chipLoadParams(modelPath, backend, fileType), prompts }, CHIP_BUDGET_MS, signal);
-  if ('steps' in result) return { backend, tokensPerSecond: result.tokensPerSecond, readTokensPerSecond: result.readTokensPerSecond, steps: result.steps };
-  if ('crashed' in result) {
-    logger.warn(`[SPEED] ${backend} crashed while it was tried; the app stayed open`);
-    await acceleratorDied(backend as InferenceBackend, modelPath);
-  } else logger.warn(`[SPEED] ${backend} could not be tried: ${result.error}`);
-  return { backend, tokensPerSecond: null };
-}
-
 /** The chip's scores beside the CPU's. Without the CPU's there is nothing to compare with, so it counts as not measured. */
 function compared(result: ChipResult, cpu: ChipResult | undefined): BackendBenchResult {
-  const { steps, prompts: _read, ...speeds } = result;
+  const { scores, prompts: _read, ...speeds } = result;
   if (result.backend === 'cpu' || speeds.tokensPerSecond === null) return speeds;
-  const agreement = compareWithCpu(cpu?.steps ?? [], steps ?? []);
+  const agreement = compareWithCpu(cpu?.scores ?? [], scores ?? []);
   return agreement ? { ...speeds, agreement } : { ...speeds, tokensPerSecond: null };
 }
 
@@ -188,11 +160,11 @@ async function benchmarkBackends(
     let cpu: ChipResult | undefined;
     for (const backend of backends) {
       if (signal?.aborted) break;
-      const apart = backend !== 'cpu' && canTryChipsApart();
+      const apart = backend !== 'cpu' && canMeasureApart();
       if (apart && !cpu?.prompts) break; // Nothing to compare a chip with.
       const ran = apart
-        ? await benchApart(modelPath, backend, fileType, cpu!.prompts!, signal)
-        : await rememberingACrash(backend, () => benchOne(modelPath, backend, fileType, CHIP_BUDGET_MS, signal));
+        ? await measureChip(modelPath, backend, fileType, cpu!.prompts, signal)
+        : await rememberingACrash(backend, () => measureChip(modelPath, backend, fileType, undefined, signal));
       if (backend === 'cpu') cpu = ran;
       const result = compared(ran, cpu);
       logger.log(`[SPEED] ${backend}: ${measuredLine(result)}`);
@@ -221,46 +193,33 @@ const TENSOR_TWIN_CONTEXT = 2048;
  * (writing speed) and READ_PROMPT (first word), then the shared question. The CPU leg for a Tensor build,
  * or the llama.cpp leg against a LiteRT GPU build of the same model, on the chip llama.cpp was benched fastest on.
  */
-async function benchGgufTwin(modelPath: string, fileType: number | null, remainingMs: number, signal?: AbortSignal, backend: MobileBackend = 'cpu'): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
-  const failed = { backend, tokensPerSecond: null, firstWordSeconds: null };
-  const { baseParams } = buildModelParams(
-    modelPath,
-    { inferenceBackend: backend, nThreads: await hardwareService.getRecommendedThreadCount(), contextLength: TENSOR_TWIN_CONTEXT },
-    { fileType },
-  );
-  const deadline = Date.now() + remainingMs;
-  const left = () => Math.max(1, deadline - Date.now());
-  const layers = backend === 'cpu' ? 0 : 99;
-  const contextPromise = initLlama({
-    ...baseParams,
-    n_ctx: TENSOR_TWIN_CONTEXT,
-    n_gpu_layers: layers,
-    ...await hardwareService.loadDevices(layers),
-    ...(backend === 'htp' ? { devices: ['HTP0'] } : {}),
-  } as Parameters<typeof initLlama>[0]);
-  let context: LlamaContext | null = null;
-  const ask = (content: string, nPredict: number) =>
-    withDeadline(context!.completion({ messages: [{ role: 'user', content }], n_predict: nPredict, temperature: 0 }), left(), signal);
+async function benchGgufTwin(modelPath: string, fileType: number | null, budgetMs: number, signal?: AbortSignal, backend: MobileBackend = 'cpu'): Promise<BackendBenchResult & { firstWordSeconds: number | null }> {
   try {
-    context = await withDeadline(contextPromise, remainingMs, signal);
-    // A load that fell back to the CPU did not run where we asked.
-    if (backend !== 'cpu' && !context.gpu) return failed;
-    const written = await ask(SPEED_PROMPT, SPEED_REPLY_TOKENS);
-    await context.clearCache(false);
-    const read = await ask(READ_PROMPT, 8);
-    await context.clearCache(false);
-    // The shared question is a page to continue, not a chat turn: sent raw, as every Fastest bench sends it.
-    const reply = await withDeadline(context.completion({ prompt: BENCH_QUESTION.prompt, n_predict: BENCH_QUESTION.tokens, temperature: 0 }), left(), signal);
-    const timing = read.timings as { prompt_ms?: number; predicted_per_token_ms?: number } | undefined;
-    const firstWordSeconds = timing?.prompt_ms != null ? (timing.prompt_ms + (timing.predicted_per_token_ms ?? 0)) / 1000 : null;
-    const perSecond = (written.timings as { predicted_per_second?: number } | undefined)?.predicted_per_second;
-    return { backend, tokensPerSecond: perSecond && perSecond > 0 ? perSecond : null, firstWordSeconds, answer: reply.text };
+    const device = await engineChip(backend);
+    const how = await chatLoad(backend, fileType, TENSOR_TWIN_CONTEXT);
+    return await withinBudget(budgetMs, signal, async stop => {
+      const ask = async (input: Record<string, unknown>, maxTokens: number) => {
+        await forgetChat();
+        const reply = await run({ type: 'chat', model: modelPath, input, params: { max_tokens: maxTokens, temperature: 0 } }, { signal: stop });
+        if (stop.aborted) throw new Error('stopped before it had answered');
+        return reply as ChatResult;
+      };
+      const chat = (content: string) => ({ messages: [{ role: 'user', content }] });
+      // One chip and nothing behind it: a load that would land elsewhere fails, as it did not run where we asked.
+      await load({ type: 'chat', model: modelPath, devices: [device], verified_devices: [device], load: how });
+      const written = await ask(chat(SPEED_PROMPT), SPEED_REPLY_TOKENS);
+      const { usage, timings } = await ask(chat(READ_PROMPT), 8);
+      // The shared question is a page to continue, not a chat turn: sent raw, as every Fastest bench sends it.
+      const reply = await ask({ prompt: BENCH_QUESTION.prompt }, BENCH_QUESTION.tokens);
+      const reading = timings.prompt_tokens_per_second;
+      const firstWordSeconds = reading ? usage.prompt_tokens / reading + (timings.tokens_per_second ? 1 / timings.tokens_per_second : 0) : null;
+      return { backend, tokensPerSecond: written.timings.tokens_per_second || null, firstWordSeconds, answer: reply.text };
+    });
   } catch (error) {
     logger.warn(`[SPEED] ${backend} gguf twin benchmark failed:`, error);
-    if (!context) contextPromise.then(late => late.release()).catch(() => {});
-    return failed;
+    return { backend, tokensPerSecond: null, firstWordSeconds: null };
   } finally {
-    if (context) await context.release().catch(() => {});
+    await unload('chat');
   }
 }
 
@@ -410,12 +369,12 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   });
   useAppStore.getState().updateSettings({
     inferenceBackend: plan.backend as InferenceBackend,
-    // Threads and batch stay automatic: the load path resolves them from the same table.
+    // Threads and batch stay automatic: OGAI-E knows what each chip runs fastest at.
     nThreads: 0,
     nBatch: 0,
     // A guarded backend (HTP, OpenCL) forces flash attention off and f16 at load; keep the stored
     // preference as it is so a later switch to the CPU still gets the fast defaults.
-    ...(MOBILE_BACKEND_ROWS[plan.backend].quantizedKv ? { flashAttn: plan.flashAttn, cacheType: plan.kvCacheType } : {}),
+    ...(!backendForcesF16Cache(plan.backend) ? { flashAttn: DEFAULT_SETTINGS.flashAttn, cacheType: DEFAULT_SETTINGS.cacheType } : {}),
     speculativeDecoding: plan.mtp,
     speculativeMode: 'mtp',
     speculativeDraftMax: plan.mtpDraftTokens,

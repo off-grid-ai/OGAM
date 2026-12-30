@@ -6,7 +6,7 @@
  */
 
 import { Platform, NativeModules } from 'react-native';
-import { hardwareService, textNpuPassed } from '../../../src/services/hardware';
+import { hardwareService } from '../../../src/services/hardware';
 import DeviceInfo from 'react-native-device-info';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
@@ -1175,7 +1175,7 @@ describe('HardwareService', () => {
 
     it('reports NPU + GPU on a Snapdragon with a Hexagon NPU and an Adreno GPU', async () => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-      (hardwareService as any).cachedGpuCapability = null;
+      (hardwareService as any).cachedGpuFacts = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
       mockedDeviceInfo.getModel.mockReturnValue('Galaxy S24');
       NativeModules.LocalDreamModule = { getSoCModel: jest.fn().mockResolvedValue('SM8650') };
@@ -1184,7 +1184,7 @@ describe('HardwareService', () => {
 
     const onV73 = (soc: string) => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-      (hardwareService as any).cachedGpuCapability = null;
+      (hardwareService as any).cachedGpuFacts = null;
       (hardwareService as any).cachedSoCInfo = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
       mockedDeviceInfo.getModel.mockReturnValue('Snapdragon phone');
@@ -1211,7 +1211,7 @@ describe('HardwareService', () => {
 
     it('has no acceleration on a Mali phone with no NPU', async () => {
       Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-      (hardwareService as any).cachedGpuCapability = null;
+      (hardwareService as any).cachedGpuFacts = null;
       mockedDeviceInfo.getHardware.mockResolvedValue('mt6989');
       mockedDeviceInfo.getModel.mockReturnValue('Redmi Note');
       expect(await hardwareService.getAccelerationCapability()).toEqual({ hasNpu: false, hasGpu: false });
@@ -1223,19 +1223,4 @@ describe('HardwareService', () => {
     });
   });
 
-  describe('textNpuPassed — which text models the NPU runs, by Hexagon version', () => {
-    it('runs every model from v75', () => {
-      expect(textNpuPassed(75, 'any/model-Q8_0.gguf')).toEqual({ ok: true });
-      expect(textNpuPassed(81, undefined)).toEqual({ ok: true });
-    });
-    it('runs only models that passed the W8A8 gate on v73', () => {
-      expect(textNpuPassed(73, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toEqual({ ok: true });
-      expect(textNpuPassed(73, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q8_0.gguf').ok).toBe(false);
-      expect(textNpuPassed(73, 'Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_0.gguf').reason).toMatch(/has not been checked yet/);
-    });
-    it('runs nothing below v73, and says nothing for a chip with no Hexagon NPU', () => {
-      expect(textNpuPassed(69, 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf').reason).toMatch(/gives wrong answers/);
-      expect(textNpuPassed(undefined, 'x')).toEqual({ ok: false });
-    });
-  });
 });

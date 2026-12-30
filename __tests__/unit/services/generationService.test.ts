@@ -250,14 +250,15 @@ describe('the share prompt after a reply', () => {
 // Stop
 // ============================================================================
 describe('stopGeneration', () => {
-  it('when nothing runs, returns nothing, adds nothing, and tells the engine to stop anyway', async () => {
+  it('when nothing runs, returns nothing, adds nothing, and leaves the next reply alone', async () => {
     d = await launchGeneration();
-    const stops = d.nativeContext()!.stopCompletion;
 
     await expect(d.generationService.stopGeneration()).resolves.toBe('');
 
-    expect(stops).toHaveBeenCalled();
     expect(d.answers()).toEqual([]);
+    d.boundary.llama!.scriptCompletion({ text: 'Hello' });
+    await d.generationService.generateResponse(d.conversationId, d.ask('hi'));
+    expect(d.answers()).toHaveLength(1);
   });
 
   it('survives a native stop that fails', async () => {

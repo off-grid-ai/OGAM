@@ -163,7 +163,7 @@ it('the model row says it is being tested, then which chip is fastest, on a line
 });
 
 /**
- * The chip tries run in a process of their own (ChipProbeModule, Android). Faked there: what each chip does to that
+ * The chip tries run in a process of their own (OGAI-E's probe, Android). Faked there: what each chip does to that
  * process. A right chip gives the scores the fake engine gives the CPU, a little rounded.
  */
 type Fate = 'right' | 'wrong' | 'crashes' | 'hangs';
@@ -173,7 +173,7 @@ function processOfItsOwn(fates: { htp?: Fate; opencl?: Fate }) {
   const tried: string[] = [];
   const loads: Load[] = [];
   let letGo: ((answer: string) => void) | undefined;
-  require('react-native').NativeModules.ChipProbeModule = {
+  require('react-native').NativeModules.OgaiProbe = {
     run: (options: { params: string; prompts: string[] }) => {
       const load: Load = JSON.parse(options.params);
       loads.push(load);
@@ -270,7 +270,7 @@ describe('chips are tried in a process of their own', () => {
 
   it('without that process, a GPU whose driver is known to crash is never tried by the app itself', async () => {
     const h = await phone(adreno642);
-    delete require('react-native').NativeModules.ChipProbeModule;
+    delete require('react-native').NativeModules.OgaiProbe;
     start();
     await settle(h, 600);
     expect(measured(h)).toEqual([]);

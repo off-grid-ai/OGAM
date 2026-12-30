@@ -186,11 +186,8 @@ describe('runToolLoop — tool calls allowed by model size (llama)', () => {
   const sixSearches = async (modelId: string, limit?: number, engineCount?: number) => {
     d = await launchGeneration({ extraModels: [{ id: modelId, name: modelId }] });
     search = installWebSearchFake();
+    if (engineCount) d.boundary.llama!.scriptParameterCount(engineCount);
     await d.activeModelService.loadTextModel(modelId);
-    if (engineCount) {
-      const loads = require('llama.rn').initLlama.mock.results;
-      (await loads[loads.length - 1].value).model.nParams = engineCount;
-    }
     if (limit) d.useAppStore.getState().updateSettings({ maxToolCalls: limit });
     d.boundary.llama!.scriptCompletions([
       ...Array.from({ length: 6 }, (_, n) => ({

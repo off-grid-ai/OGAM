@@ -119,7 +119,7 @@ describe('load params follow the model header and the device', () => {
     expect(params.use_mmap).toBe(true);
   });
 
-  it('Android with an NPU: choosing the NPU shows "Auto (128)" and loads on HTP0 with batch 128', async () => {
+  it('Android with an NPU: choosing the NPU loads on HTP0 with the batch it runs fastest at', async () => {
     const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama',
       deferInitialLoad: true,
@@ -134,15 +134,17 @@ describe('load params follow the model header and the device', () => {
     expect(batchShown(section)).toBe('Auto (512)');
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => section.getByTestId('backend-htp-button')));
     await h.rtl.waitFor(() => {
-      expect(batchShown(section)).toBe('Auto (128)');
+      expect(section.getByTestId('backend-htp-button').props.accessibilityState?.selected ?? h.useAppStore.getState().settings.inferenceBackend === 'htp').toBe(true);
     });
+    expect(batchShown(section)).toBe('Auto (512)');
     section.unmount();
 
     const params = await firstSendLoads(h);
     // CPU is named as the fallback so a missing HTP0 never resolves to llama.rn's OpenCL default.
     expect(params.devices).toEqual(['HTP0', 'CPU']);
-    expect(params.n_batch).toBe(128);
-    expect(params.n_ubatch).toBe(128);
+    // OGAI-E's own row for the NPU: 152 tokens a second against 36 at batch 128 (S25 Ultra).
+    expect(params.n_batch).toBe(512);
+    expect(params.n_ubatch).toBe(512);
   });
 
   it('a batch you chose yourself is used as-is, and the slider stops saying Auto', async () => {

@@ -339,7 +339,7 @@ describe('voice-note audio is NEVER sent as model media — transcript-only (B5/
     const messages: Message[] = [
       createUserMessage('spoken text', { attachments: [transcribedVoiceNote('file:///vn.wav', 'spoken text')] }),
     ];
-    const [msg] = buildOAIMessages(messages, true);
+    const [msg] = buildOAIMessages(messages, { audio: true });
     expect(msg).toEqual({ role: 'user', content: 'spoken text' }); // text, not a media-parts array
   });
 
@@ -347,7 +347,7 @@ describe('voice-note audio is NEVER sent as model media — transcript-only (B5/
     const messages: Message[] = [
       createUserMessage('spoken text', { attachments: [rawAudio('file:///raw.wav')] }),
     ];
-    const [msg] = buildOAIMessages(messages, true);
+    const [msg] = buildOAIMessages(messages, { audio: true });
     // Text-only (or, if there were an image, no input_audio in the parts) — never input_audio.
     const parts = Array.isArray(msg.content) ? (msg.content as any[]) : [];
     expect(parts.some(p => p.type === 'input_audio')).toBe(false);
