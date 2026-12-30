@@ -33,7 +33,9 @@ function decodeLittleEndianUint32(bytes: string): number | null {
 /** Why a split model cannot load from its first part (a part is not beside it), or null when it can. */
 async function missingSplitPartReason(modelPath: string): Promise<string | null> {
   const parts = splitGgufPartNames(modelPath);
-  const present = await Promise.all(parts.slice(1).map(async part => !!(await statFile(part))));
+  // statFile says null for a folder it could not read too: only a part the phone says is not there is missing.
+  const present = await Promise.all(parts.slice(1).map(async part =>
+    !!(await statFile(part)) || await RNFS.exists(part).catch(() => true)));
   const missing = parts.slice(1).filter((_, i) => !present[i]).map(part => part.split('/').pop());
   if (missing.length === 0) return null;
   return `This model comes in ${parts.length} parts and ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing. Download it again to fetch the missing part.`;

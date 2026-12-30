@@ -70,6 +70,23 @@ describe('validateModelFile', () => {
     expect(await validateModelFile('/models/M-Q8_0-00001-of-00003.gguf')).toEqual({ valid: true });
   });
 
+  it('does not call a part missing when the folder could not be read', async () => {
+    for (const n of [1, 2]) defaultNativeFileSystemBoundary.seedFile(`/models/M-Q8_0-0000${n}-of-00002.gguf`, 1_000_000);
+    const readDir = mockedRNFS.readDir.getMockImplementation()!;
+    let reads = 0;
+    mockedRNFS.readDir.mockImplementation(async path => {
+      reads += 1;
+      if (reads === 2) throw new Error('EIO');
+      return readDir(path);
+    });
+    try {
+      expect(await validateModelFile('/models/M-Q8_0-00001-of-00002.gguf')).toEqual({ valid: true });
+      expect(reads).toBeGreaterThan(1);
+    } finally {
+      mockedRNFS.readDir.mockImplementation(readDir);
+    }
+  });
+
   it('returns valid for a proper GGUF file', async () => {
     defaultNativeFileSystemBoundary.seedFile('/models/test.gguf', 1_000_000);
 
