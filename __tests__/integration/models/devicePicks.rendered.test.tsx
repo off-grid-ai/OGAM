@@ -333,7 +333,7 @@ describe('Text search answers from the catalog first', () => {
     // Its speed shows as a badge: a mixture-of-experts model that runs like a 1B.
     expect(models.getByLabelText('Mixture of experts: runs like a 1B model')).toBeTruthy();
     expect(text).toMatch(/Fast for its size/);
-    expect(text).toMatch(/\+1 uploads/);
+    expect(text).toMatch(/\+1 upload\b/);
   });
 
   it('a model with a published MTP head says its replies are faster, and one without does not', async () => {
