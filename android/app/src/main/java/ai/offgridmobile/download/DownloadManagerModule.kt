@@ -114,7 +114,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                     downloadDao.insertDownload(entity)
                 }
                 registerObserver(downloadId, fileName, modelId)
-                WorkerDownload.enqueue(reactApplicationContext, downloadId, wifiOnly = WorkerDownload.isWifiOnly(metadataJson))
+                WorkerDownload.enqueue(reactApplicationContext, downloadId)
 
                 val result = Arguments.createMap().apply {
                     putString("downloadId", downloadId)
@@ -147,7 +147,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                 }
                 // Enqueue before observeForever so the LiveData replay sees the new
                 // ENQUEUED WorkInfo, not the stale FAILED one from the previous run.
-                WorkerDownload.enqueue(reactApplicationContext, downloadId, wifiOnly = WorkerDownload.isWifiOnly(download.metadataJson))
+                WorkerDownload.enqueue(reactApplicationContext, downloadId)
                 registerObserver(downloadId, download.fileName, download.modelId)
                 SafePromise(promise, NAME).resolve(true)
             } catch (e: Exception) {
@@ -190,7 +190,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                     return@launch SafePromise(promise, NAME).reject("RESUME_ERROR", "Download is not paused")
                 }
                 withContext(Dispatchers.IO) { downloadDao.updateStatus(downloadId, DownloadStatus.QUEUED) }
-                WorkerDownload.enqueue(reactApplicationContext, downloadId, wifiOnly = WorkerDownload.isWifiOnly(download.metadataJson))
+                WorkerDownload.enqueue(reactApplicationContext, downloadId)
                 registerObserver(downloadId, download.fileName, download.modelId)
                 SafePromise(promise, NAME).resolve(true)
             } catch (e: Exception) {
@@ -460,7 +460,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                     scope.launch {
                         val d = withContext(Dispatchers.IO) { downloadDao.getDownload(downloadId) }
                             ?: return@launch
-                        // BLOCKED with our only constraint (a connection, or Wi-Fi)
+                        // BLOCKED with our only constraint (NetworkType.CONNECTED)
                         // means we're waiting for the network to come back. Persist
                         // that to the DB so a restart while still offline restores
                         // the visible state. ENQUEUED with no prior network failure

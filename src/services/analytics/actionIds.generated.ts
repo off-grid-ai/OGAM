@@ -714,7 +714,6 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "share-prompt-rate",
   "shot-strip",
   "showcase-grid",
-  "smarter-any-network",
   "smarter-boost",
   "smarter-close",
   "smarter-computer",

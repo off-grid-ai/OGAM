@@ -62,7 +62,7 @@ const createStyles = (colors: ThemeColors) => ({
     backgroundColor: colors.surfaceLight,
     paddingTop: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    marginHorizontal: SPACING.lg,
+    marginHorizontal: SPACING.xl,
   },
   row: {
     flexDirection: 'row' as const,

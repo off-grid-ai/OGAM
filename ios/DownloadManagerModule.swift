@@ -488,7 +488,7 @@ class DownloadManagerModule: RCTEventEmitter {
       // good during a retry's back-off): nothing to continue.
       guard let status = self.downloads[downloadId]?.status, status != "failed", status != "completed" else { return }
       let next = resumeData.map { target.downloadTask(withResumeData: $0) }
-        ?? target.downloadTask(with: self.makeDownloadRequest(url, wifiOnly: Self.isWifiOnly(self.downloads[downloadId]?.metadataJson)))
+        ?? target.downloadTask(with: self.makeDownloadRequest(url))
       next.taskDescription = old.taskDescription
       // Paused while it waited (a retry's back-off): the new task stays suspended for Resume to start.
       let paused = self.downloads[downloadId]?.status == "paused"
@@ -541,23 +541,12 @@ class DownloadManagerModule: RCTEventEmitter {
     return urlSession
   }
 
-  /// Whether the person agreed to this download on Wi-Fi only. Saved with it, so a retry keeps it.
-  static func isWifiOnly(_ metadataJson: String?) -> Bool {
-    guard let data = metadataJson?.data(using: .utf8),
-          let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-    return saved["wifiOnly"] as? Bool ?? false
-  }
-
   /// Builds the request used for every download task. Disables eager HTTP/3 (QUIC):
   /// for a single large transfer it is often slower than HTTP/2 on iOS (Android's
   /// OkHttp downloads over HTTP/2 and is noticeably faster). Also bypasses the cache
   /// for these large, non-reusable files.
-  private func makeDownloadRequest(_ url: URL, wifiOnly: Bool = false) -> URLRequest {
+  private func makeDownloadRequest(_ url: URL) -> URLRequest {
     var request = URLRequest(url: url)
-    if wifiOnly {
-      request.allowsCellularAccess = false
-      request.allowsExpensiveNetworkAccess = false
-    }
     request.cachePolicy = .reloadIgnoringLocalCacheData
     if #available(iOS 14.5, *) {
       request.assumesHTTP3Capable = false
@@ -939,7 +928,7 @@ extension DownloadManagerModule {
           downloadId, urlString, fileName, modelId, totalBytes, modelType)
 
     let owner = currentSession
-    let task = owner.downloadTask(with: makeDownloadRequest(url, wifiOnly: Self.isWifiOnly(metadataJson)))
+    let task = owner.downloadTask(with: makeDownloadRequest(url))
     let key = taskKey(task, in: owner)
     task.taskDescription = encodeTaskDescription(TaskDescription(
       downloadId: downloadId,

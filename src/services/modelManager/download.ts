@@ -94,15 +94,10 @@ export interface SidecarDownloadOpts {
   onDownloadIdReady?: (id: string) => void;
 }
 
-/** What the downloader reads to hold a model's extra file for Wi-Fi, as it does the model's own. */
-const WIFI_ONLY = JSON.stringify({ wifiOnly: true });
-
 export interface CompanionFileOpts {
   modelId: string;
   file: { name: string; url: string; sizeBytes: number; sha256?: string };
   localPath: string;
-  /** Held for Wi-Fi, with the model it belongs to. */
-  wifiOnly?: boolean;
   onBytes?: (bytesDownloaded: number, downloadId: string) => void;
   onDownloadIdReady?: (id: string) => void;
 }
@@ -121,7 +116,6 @@ export async function downloadCompanionFile(opts: CompanionFileOpts): Promise<st
     modelId,
     totalBytes: file.sizeBytes,
     ...(file.sha256 ? { sha256: file.sha256 } : {}),
-    ...(opts.wifiOnly ? { metadataJson: WIFI_ONLY } : {}),
   });
   onDownloadIdReady?.(info.downloadId);
   return new Promise<string>((resolve, reject) => {
@@ -367,7 +361,6 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
   // A pinned revision, or a file in a folder of its repo: its address cannot be built again from the names.
   if (downloadUrl !== huggingFaceService.getDownloadUrl(modelId, file.name)) metadataObj.downloadUrl = downloadUrl;
   if (skipSizeValidation) metadataObj.skipSizeValidation = true;
-  if (file.wifiOnly) metadataObj.wifiOnly = true;
   const metadataJson = Object.keys(metadataObj).length > 0 ? JSON.stringify(metadataObj) : undefined;
 
   // Start the mmproj sidecar BEFORE the main, so the MAIN is the last download started
@@ -391,7 +384,6 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
       modelType: 'text',
       totalBytes: mmProjFile.size,
       sha256: mmProjFile.sha256,
-      ...(file.wifiOnly ? { metadataJson: WIFI_ONLY } : {}),
       // Dependent sub-download of the main GGUF — doesn't occupy a concurrency slot, so a
       // vision file's main+mmproj count as ONE logical download against the 3-cap (else
       // one vision file held two slots and only one file could download at a time).

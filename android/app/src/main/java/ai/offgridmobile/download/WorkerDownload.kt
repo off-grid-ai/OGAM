@@ -435,21 +435,15 @@ class WorkerDownload(
             return allowedDownloadHosts.any { host == it || host.endsWith(".$it") }
         }
 
-        /** Whether the person agreed to this download on Wi-Fi only. Saved with it, so Retry and Resume keep it. */
-        fun isWifiOnly(metadataJson: String?): Boolean =
-            !metadataJson.isNullOrEmpty() &&
-                runCatching { JSONObject(metadataJson).optBoolean("wifiOnly", false) }.getOrDefault(false)
-
         fun enqueue(
             context: Context,
             downloadId: String,
             progressInterval: Long = DEFAULT_PROGRESS_INTERVAL,
-            wifiOnly: Boolean = false,
         ): OneTimeWorkRequest {
             val request = OneTimeWorkRequestBuilder<WorkerDownload>()
                 .setConstraints(
                     androidx.work.Constraints.Builder()
-                        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 )
                 .setBackoffCriteria(

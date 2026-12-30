@@ -79,7 +79,6 @@ async function restartTextDownload(entry: DownloadEntry): Promise<void> {
     ...(mmProjFile ? { mmProjFile } : {}),
     ...weightsFrom(meta, entry.totalBytes),
     ...(meta?.keptProjectorFileName ? { keptProjectorFileName: meta.keptProjectorFileName } : {}),
-    ...(meta?.wifiOnly ? { wifiOnly: true } : {}),
   };
   // Immediate feedback: mark the entry queued so its card shows "queued" instead of staying "failed"
   // while the re-issued download waits for a free concurrency slot (device 2026-07-15: a retried item

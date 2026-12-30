@@ -1,4 +1,4 @@
-import { CATALOG, cleanModelName, fitTier, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type FitTier, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, cleanModelName, fitTier, givesGoodAnswers, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type FitTier, type ModelEntry, type PickCandidate } from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
@@ -224,8 +224,9 @@ const readsPhotos = (model: DownloadedModel): boolean =>
 
 /**
  * The smarter chat model to offer in place of `current`, always one that reads photos, so one step up serves both a
- * better answer and a photo. One already on the phone comes first. Otherwise the smartest this phone runs well whose
- * download stays under STEP_UP_MAX_BYTES, or the smallest smarter one. Null when the phone runs nothing smarter, or
+ * better answer and a photo. One already on the phone comes first. Otherwise one whose answers hold together (about
+ * 4B and up): the smartest under STEP_UP_MAX_BYTES, or the smallest of them. Only when the phone runs none of those,
+ * the smartest it does run. Null when the phone runs nothing smarter, or
  * when `current` is a model we can't speak for: then we don't know what is better.
  */
 export function smarterChatModel(
@@ -247,6 +248,7 @@ export function smarterChatModel(
   if (onPhone) return { kind: 'use', model: onPhone.model };
   const picks = devicePicks(ramGB, catalog.filter(entry => entry.kind === 'vision' && (modelSmarts(entry.id) ?? 0) > smarts))
     .sort((a, b) => (modelSmarts(b.model.id) ?? 0) - (modelSmarts(a.model.id) ?? 0));
-  const pick = picks.find(item => item.sizeBytes <= STEP_UP_MAX_BYTES) ?? [...picks].sort((a, b) => a.sizeBytes - b.sizeBytes)[0];
+  const good = picks.filter(item => givesGoodAnswers(item.model.id));
+  const pick = good.find(item => item.sizeBytes <= STEP_UP_MAX_BYTES) ?? [...good].sort((a, b) => a.sizeBytes - b.sizeBytes)[0] ?? picks[0];
   return pick ? { kind: 'download', pick } : null;
 }

@@ -39,15 +39,6 @@ final class DownloadManagerModuleTests: XCTestCase {
     waitForRestore(module)
   }
 
-  /// A smarter model the person agreed to on Wi-Fi stays on Wi-Fi: the choice is saved with the download.
-  func testWifiOnlyIsReadFromTheSavedDetails() {
-    XCTAssertTrue(DownloadManagerModule.isWifiOnly("{\"wifiOnly\":true}"))
-    XCTAssertFalse(DownloadManagerModule.isWifiOnly("{\"wifiOnly\":false}"))
-    XCTAssertFalse(DownloadManagerModule.isWifiOnly("{\"skipSizeValidation\":true}"))
-    XCTAssertFalse(DownloadManagerModule.isWifiOnly("not json"))
-    XCTAssertFalse(DownloadManagerModule.isWifiOnly(nil))
-  }
-
   override func tearDown() {
     // XCTest keeps every finished test case, so a module left here would live on into later tests.
     if let module { waitForRestore(module) }

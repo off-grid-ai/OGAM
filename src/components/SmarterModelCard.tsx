@@ -5,7 +5,7 @@ import Icon from 'react-native-vector-icons/Feather';
 import { boostPromoLink } from '@offgrid/models';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
-import { TYPOGRAPHY, SPACING } from '../constants';
+import { TYPOGRAPHY } from '../constants';
 import { useAppStore } from '../stores/appStore';
 import type { SmarterModel } from '../hooks/useSmarterModel';
 import { boostPromo } from '../services/analytics/analytics';
@@ -20,33 +20,27 @@ export type SmarterReason = 'photo' | 'asked' | 'offer';
 
 interface Action { title: string; onPress: () => void; testID: string }
 
-/** What each step says and offers. */
+/** What each step says. A bigger download says how big; whether now is a good time is the person's call. */
 function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; title: string; line: string } {
   const { current, step } = smarter;
   const photo = reason === 'photo';
+  const wrong = photo ? t('{0} often gets photos wrong.', current.name) : t('{0} is a very small model, so it often gets things wrong.', current.name);
+  const icon = photo ? 'image' : 'trending-up';
+  const title = photo ? t('Photos need a smarter model') : t('Get better answers');
   if (step.kind === 'ready') {
-    return photo
-      ? { icon: 'image', title: t('Use your smarter model for photos'), line: t('{0} can get photos wrong. {1} reads them better, and it’s on this phone.', current.name, step.name) }
-      : { icon: 'check-circle', title: t('Your smarter model is ready'), line: t('{0} gives fuller answers and reads photos better.', step.name) };
+    return { icon: photo ? 'image' : 'check-circle', title: photo ? title : t('{0} is ready', step.name), line: photo ? `${wrong} ${t('{0} is already on this phone and reads them better.', step.name)}` : t('Switch to it for better answers.') };
   }
   if (step.kind === 'coming') {
-    const title = t('{0} is on its way', step.name);
     if (step.failed) return { icon: 'alert-circle', title: t('{0} stopped downloading', step.name), line: step.failed };
-    if (step.paused) return { icon: 'pause-circle', title, line: t('Paused at {0}%. Resume it in Downloads.', step.percent) };
-    return step.wifiOnly && step.percent === 0
-      ? { icon: 'wifi', title, line: t('It downloads on Wi-Fi. Keep chatting, we’ll tell you when it’s ready.') }
-      : { icon: 'download', title, line: t('{0}% downloaded. Keep chatting, we’ll tell you when it’s ready.', step.percent) };
+    return step.paused
+      ? { icon: 'pause-circle', title: t('{0} is paused', step.name), line: t('Paused at {0}%. Resume it in Downloads.', step.percent) }
+      : { icon: 'download', title: t('Downloading {0}', step.name), line: t('{0}% done. You can keep chatting.', step.percent) };
   }
-  if (step.kind === 'elsewhere') {
-    return photo
-      ? { icon: 'image', title: t('Photos need a smarter model'), line: t('{0} can get photos wrong, and it’s the best this phone runs. Your computer or Boost can do better.', current.name) }
-      : { icon: 'trending-up', title: t('Want smarter answers?'), line: t('{0} is the best this phone runs. Your computer or Boost can do better.', current.name) };
+  if (step.kind === 'elsewhere' || !step.goodAnswers) {
+    const room = t('Smarter models need more memory than this phone has. You can run one on your computer and chat with it from here.');
+    return { icon, title, line: step.kind === 'get' ? `${wrong} ${room} ${t('Or get {0}, a small step up.', step.name)}` : `${wrong} ${room}` };
   }
-  return photo
-    ? { icon: 'image', title: t('Photos need a smarter model'), line: t('{0} can get photos wrong. {1} reads them better.', current.name, step.name) }
-    : { icon: 'trending-up', title: t('Want smarter answers?'), line: current.level === 'quick'
-      ? t('You’re on your quick starter. {0} gives fuller answers and reads photos better.', step.name)
-      : t('{0} gives fuller answers and reads photos better.', step.name) };
+  return { icon, title, line: `${wrong} ${t('{0} does much better. It’s a big download, {1}.', step.name, formatBytes(step.sizeBytes))}` };
 }
 
 /**
@@ -67,27 +61,24 @@ export const SmarterModelCard: React.FC<{
   const { step } = smarter;
   const { icon, title, line } = wording(smarter, reason);
 
-  const get = (anyNetwork?: boolean) => () => { setAnswer('yes'); smarter.get(anyNetwork); };
+  const get = () => { setAnswer('yes'); smarter.get(); };
   const openBoost = () => {
     boostPromo('clicked', 'chat');
     openWebSheet(boostPromoLink('mobile', 'chat')).then(() => setOffline(false)).catch((e: unknown) => setOffline(e instanceof OfflineError));
   };
+  const computer: Action = { title: t('Use my computer'), onPress: onUseComputer, testID: 'smarter-computer' };
+  // The first is the one to take.
   const actions: Action[] = [];
-  if (step.kind === 'ready') actions.push({ title: t('Switch'), onPress: onSwitch, testID: 'smarter-switch' });
-  if (step.kind === 'get') actions.push({ title: t('Get it on Wi-Fi ({0})', formatBytes(step.sizeBytes)), onPress: get(), testID: 'smarter-get' });
+  if (step.kind === 'ready') actions.push({ title: t('Switch to {0}', step.name), onPress: onSwitch, testID: 'smarter-switch' });
+  if (step.kind === 'get' && step.goodAnswers) actions.push({ title: t('Download'), onPress: get, testID: 'smarter-get' }, computer);
+  if (step.kind === 'get' && !step.goodAnswers) actions.push(computer, { title: t('Download ({0})', formatBytes(step.sizeBytes)), onPress: get, testID: 'smarter-get' });
   if (step.kind === 'coming' && step.failed) actions.push({ title: t('Try again'), onPress: smarter.retry, testID: 'smarter-retry' });
-  if (step.kind === 'coming' && !step.failed && step.wifiOnly && step.percent === 0) {
-    actions.push({ title: t('Download now'), onPress: get(true), testID: 'smarter-any-network' });
-  }
-  if (step.kind === 'elsewhere') {
-    actions.push({ title: t('Use my computer'), onPress: onUseComputer, testID: 'smarter-computer' }, { title: t('See Boost'), onPress: openBoost, testID: 'smarter-boost' });
-  }
-  const primary = step.kind === 'ready' || step.kind === 'get';
+  if (step.kind === 'elsewhere') actions.push(computer, { title: t('See Boost'), onPress: openBoost, testID: 'smarter-boost' });
 
   return (
     <View style={styles.card} testID="smarter-model">
       <View style={styles.headerRow}>
-        <Icon name={icon} size={14} color={colors.primary} style={styles.leadIcon} />
+        <Icon name={icon} size={16} color={colors.primary} style={styles.leadIcon} />
         <Text style={styles.title}>{title}</Text>
         <AnimatedPressable onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel={t('Not now')} testID="smarter-close">
           <Icon name="x" size={16} color={colors.textSecondary} />
@@ -98,7 +89,7 @@ export const SmarterModelCard: React.FC<{
       {actions.length > 0 && (
         <View style={styles.actions}>
           {actions.map((action, index) => (
-            <Button key={action.testID} title={action.title} size="small" variant={index === 0 && primary ? 'hero' : 'outline'}
+            <Button key={action.testID} title={action.title} size="small" variant={index === 0 ? 'hero' : 'outline'} style={styles.action}
               onPress={action.onPress} testID={action.testID} />
           ))}
         </View>
@@ -110,5 +101,4 @@ export const SmarterModelCard: React.FC<{
 const createStyles = (colors: ThemeColors) => ({
   ...chatCardStyles(colors),
   line: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
-  actions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm, marginTop: SPACING.md },
 });

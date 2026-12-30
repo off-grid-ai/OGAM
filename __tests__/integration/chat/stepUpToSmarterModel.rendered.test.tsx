@@ -74,12 +74,13 @@ describe('moving on from the quick starter', () => {
     await h.rtl.waitFor(() => expect(renderedThread(view).some(l => l.includes('Thank you so much.'))).toBe(true), { timeout: 8000 });
   });
 
-  it('offers a smarter model after the first answer, and downloads every file of it on Wi-Fi only', async () => {
+  it('offers a smarter model after the first answer, says how big it is, and downloads it at once', async () => {
     const { h, view } = await starterChat();
     await ask(h, 'hello', 'Hi there.');
-    const files = await takeOffer(h);
-    for (const file of files) expect(JSON.parse(file.metadataJson ?? '{}').wifiOnly).toBe(true);
-    await h.rtl.waitFor(() => expect(line(view)).toMatch(/Wi-Fi/));
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/Qwen 3\.5 4B .*\d GB/));
+    expect(view.getByTestId('smarter-computer')).toBeTruthy();
+    await takeOffer(h);
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/% done/));
   });
 
   it('asks once: Not now stays not now after the next answer', async () => {
@@ -136,7 +137,7 @@ describe('moving on from the quick starter', () => {
   it('warns before a photo goes to the small model, and still lets them send it', async () => {
     const { h, view } = await starterChat();
     await h.attachImageViaUI();
-    await h.rtl.waitFor(() => expect(line(view)).toMatch(/can get photos wrong/));
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/often gets photos wrong/));
     expect(view.getByTestId('smarter-get')).toBeTruthy();
     await ask(h, 'what is this?', 'A cat.');
   });
@@ -147,6 +148,14 @@ describe('moving on from the quick starter', () => {
     await h.rtl.waitFor(() => expect(view.getByTestId('smarter-computer')).toBeTruthy());
     expect(view.getByTestId('smarter-boost')).toBeTruthy();
     expect(view.queryByTestId('smarter-get')).toBeNull();
+  });
+
+  it('on a phone with room for small models only, says so and puts their computer first', async () => {
+    const { h, view } = await starterChat({ ram: { platform: 'android', totalBytes: 6 * GB, availBytes: 4 * GB } });
+    await ask(h, 'hello', 'Hi there.');
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/more memory than this phone has/));
+    const taps = h.rtl.within(view.getByTestId('smarter-model')).getAllByRole('button').map(button => button.props.testID);
+    expect(taps.filter(id => id !== 'smarter-close')).toEqual(['smarter-computer', 'smarter-get']);
   });
 
   it('says why the download stopped, and tries again from the card', async () => {

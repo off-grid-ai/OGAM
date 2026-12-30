@@ -1135,8 +1135,6 @@ export interface DownloadRow {
   /** The native row's v3 columns the app stores with a download. */
   quantization?: string;
   mmProjDownloadId?: string;
-  /** What the app saved with the download, as the native row keeps it. */
-  metadataJson?: string;
 }
 
 export interface DownloadFake {
