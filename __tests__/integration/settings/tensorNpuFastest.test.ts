@@ -70,8 +70,7 @@ describe('Use fastest settings with a Tensor NPU build', () => {
 
   it('does not report the text model on the NPU when the NPU answered wrong', async () => {
     const { boundary, applyFastestSettings } = pixel10WithTwin();
-    boundary.litert.scriptTurns([
-      WARM_UP,{ content: COUNT }, { content: ' The date.' }, { content: ' Paris.' }]);
+    boundary.litert.scriptTurns([WARM_UP, { content: COUNT }, { content: ' The date.' }, { content: ' Paris.' }]);
     const outcome = await applyFastestSettings();
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
     expect(outcome.detail).toMatch(/wrong answer/);
@@ -83,7 +82,7 @@ describe('Use fastest settings with a Tensor NPU build', () => {
     ['said the word, then repeated the page until it was cut off', [{ content: COUNT }, { content: ' The date.' }, { content: `The secret word is Lisbon. ${'In morning the baker opens shop. '.repeat(120)}` }]],
   ])('does not report the text model on the NPU when the NPU %s', async (_what, turns) => {
     const { boundary, applyFastestSettings } = pixel10WithTwin();
-    boundary.litert.scriptTurns(turns);
+    boundary.litert.scriptTurns([WARM_UP, ...turns]);
     const outcome = await applyFastestSettings();
     expect(outcome.placements.some((p: { modality: string }) => p.modality === 'llm')).toBe(false);
     expect(outcome.detail).toMatch(/wrong answer/);
