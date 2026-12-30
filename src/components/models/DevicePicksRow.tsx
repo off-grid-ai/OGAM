@@ -11,9 +11,17 @@ import { startModelDownload } from '../../services/startModelDownload';
 import { activeModelService } from '../../services/activeModelService';
 import { PicksRow, type PickItem, type PickState } from './PicksRow';
 
+interface Props {
+  ramGB: number;
+  onChat: () => void;
+  onOpen: (model: DevicePick['model']) => void;
+  /** A pick's download could not start or stopped: the screen says why. */
+  onDownloadFailed: (error: Error) => void;
+}
+
 /** The chat picks: the shared catalog and picking rule; a finished pick becomes the active chat
  *  model and offers "Chat now". */
-export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpen: (model: DevicePick['model']) => void }> = ({ ramGB, onChat, onOpen }) => {
+export const DevicePicksRow: React.FC<Props> = ({ ramGB, onChat, onOpen, onDownloadFailed }) => {
   const catalog = useWithRemoteCatalog('models', CATALOG);
   const picks = useBestVersions(useMemo(() => devicePicks(ramGB, catalog), [ramGB, catalog]));
   const downloadedModels = useAppStore(s => s.downloadedModels);
@@ -41,7 +49,8 @@ export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpe
       onDownload: () => {
         startModelDownload(pickRepo(pick), pick.file, {
           onRegistered: model => activeModelService.selectTextModel(model.id),
-        }).catch(() => {});
+          onError: onDownloadFailed,
+        }).catch(onDownloadFailed);
       },
     };
   };

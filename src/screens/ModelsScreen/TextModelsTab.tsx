@@ -501,6 +501,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const catalog = useWithRemoteCatalog('models', CATALOG);
   // Asked for the smallest or the ones that read photos, the list answers that alone, picks included.
   const quickFilter: QuickFilter | undefined = quickFilterOf(filterState);
+  const sayDownloadFailed = (error: Error) => setAlertState(showAlert('Download Failed', getUserFacingDownloadMessage(error.message)));
   const picksShown = quickFilter === 'recommended' || quickFilter === undefined;
   const pickQuickFilter = (choice: QuickFilter) => {
     setSortOption(choice === 'small' ? 'size' : 'recommended');
@@ -706,7 +707,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
-              {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} />}
+              {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} onDownloadFailed={sayDownloadFailed} />}
               <BoostPromoCard surface="models" />
               {picksShown && moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}
               {onboardingLiteRTCards}

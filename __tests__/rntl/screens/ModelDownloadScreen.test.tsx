@@ -192,24 +192,28 @@ describe('Advanced Setup', () => {
       const { rtl, view, device } = setup;
       const card = await rtl.waitFor(() => view.getByLabelText('Download Qwen 3.5 0.8B'));
       await rtl.act(async () => { rtl.fireEvent.press(card); });
-      await rtl.waitFor(() => expect(device.nativeRows()).toHaveLength(1));
-      return device.nativeRows()[0];
+      // The model and the part that lets it see photos.
+      await rtl.waitFor(() => expect(device.nativeRows()).toHaveLength(2));
+      const main = device.nativeRows().find(({ fileName }) => fileName === QWEN_08B_FILE);
+      const photos = device.nativeRows().find(({ fileName }) => fileName.includes('mmproj'));
+      if (!main || !photos) throw new Error(`Downloading ${device.nativeRows().map(({ fileName }) => fileName).join(' and ')}`);
+      return { main, photos };
     }
 
     it('hands the Q4_K_M file to the downloader, then marks the model downloaded without an alert', async () => {
       const setup = await mountLoaded();
       const { rtl, view, device } = setup;
 
-      const row = await startQwenDownload(setup);
-      expect(row.fileName).toBe(QWEN_08B_FILE);
+      const { main, photos } = await startQwenDownload(setup);
       await rtl.waitFor(() => expect(view.queryByLabelText('Download Qwen 3.5 0.8B')).toBeNull());
 
-      await rtl.act(async () => { await device.finishDownload(row.downloadId, 4 * GB); });
+      await rtl.act(async () => { await device.finishDownload(photos.downloadId); await device.finishDownload(main.downloadId, 4 * GB); });
 
-      // The downloaded model is picked for chats, so its row says In use where the phone icon would sit.
-      await rtl.waitFor(() =>
-        expect(rtl.within(view.getByTestId('model-card-0')).getByTestId('model-in-use')).toHaveTextContent('In use'),
-      );
+      // The downloaded model is picked for chats, so its tile offers the chat instead of the download.
+      await rtl.waitFor(() => expect(view.getByLabelText('Chat now')).toBeTruthy());
+      const { useAppStore } = require('../../../src/stores');
+      const { activeModelId, downloadedModels } = useAppStore.getState();
+      expect(downloadedModels.find((m: { id: string }) => m.id === activeModelId)).toMatchObject({ fileName: QWEN_08B_FILE, isVisionModel: true });
       expect(await device.fs.module.exists(`${device.modelsDir}/${QWEN_08B_FILE}`)).toBe(true);
       // Success is the tick on the card, not a sheet.
       expect(view.queryByText('Download Complete!')).toBeNull();
@@ -219,8 +223,8 @@ describe('Advanced Setup', () => {
       const setup = await mountLoaded();
       const { rtl, view, device } = setup;
 
-      const row = await startQwenDownload(setup);
-      await rtl.act(async () => { await device.failDownload(row.downloadId, 'Not enough storage on the phone'); });
+      const { main } = await startQwenDownload(setup);
+      await rtl.act(async () => { await device.failDownload(main.downloadId, 'Not enough storage on the phone'); });
 
       await rtl.waitFor(() => expect(view.getByText('Download Failed')).toBeTruthy());
       expect(view.getByText(/Not enough storage on the phone/)).toBeTruthy();
