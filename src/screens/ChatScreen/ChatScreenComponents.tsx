@@ -94,12 +94,13 @@ export const STARTER_PROMPTS = [
   'Write a short, kind thank-you note',
 ] as const;
 
-/** The same for the small first model: short writing and ideas, which it does well. It got the compound interest maths
- *  wrong on an iPhone (30 Dec 2026), and a first answer that is wrong is the one people review. */
+/** The same for the small first model: ones Qwen 3.5 0.8B answered well three times out of three (30 Dec 2026). It got
+ *  compound interest wrong and once answered how to boil an egg with "YES", and a wrong first answer is the one
+ *  people review. */
 export const QUICK_STARTER_PROMPTS = [
-  'Write a short, kind thank-you note',
-  'Give me five easy dinner ideas',
-  'Help me say no to an invite, politely',
+  'Give me three tips to sleep better',
+  'Give me 5 names for a cat',
+  'Write a birthday message for a friend',
 ] as const;
 
 /** What an empty chat suggests: questions, pictures (image mode on) or clips (video mode on). */
