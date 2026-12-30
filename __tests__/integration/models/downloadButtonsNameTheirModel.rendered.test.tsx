@@ -138,8 +138,8 @@ describe('Download buttons say which model they download', () => {
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
     // The picks row: each pick's download button says the pick's name (this 12 GB phone's,
-    // ranked by public score).
-    const picks = { fast: 'Qwen 3.5 2B', balanced: 'MiniCPM5 2B', best: 'Qwen 3.5 4B' };
+    // ranked by public score among the ones that see photos).
+    const picks = { fast: 'Qwen 3.5 2B', balanced: 'Gemma 4 E4B', best: 'Qwen 3.5 4B' };
     for (const [slot, name] of Object.entries(picks)) {
       expect(rtl.within(models.getByTestId(`pick-${slot}`)).getByText(name)).toBeTruthy();
       expect(models.getByTestId(`pick-${slot}-download`).props.accessibilityLabel).toBe(`Download ${name}`);

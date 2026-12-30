@@ -101,7 +101,7 @@ describe("A model's page in plain words", () => {
     const AsyncStorage = require('@react-native-async-storage/async-storage').default ?? require('@react-native-async-storage/async-storage');
     await AsyncStorage.clear();
     await require('../../../src/services/hardware').hardwareService.getDeviceInfo();
-    const { modelSmarts, CATALOG } = require('@offgrid/models');
+    const { modelSmarts, seesPhotos, CATALOG } = require('@offgrid/models');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
     const models = render(React.createElement(ModelsScreen));
     const picks = await waitFor(() => models.getByTestId('device-picks'));
@@ -114,9 +114,10 @@ describe("A model's page in plain words", () => {
     const listed = models.getAllByTestId(/^model-card-\d+$/).map(card => card.props.accessibilityLabel as string);
     const well = listed.map((name: string) => CATALOG.find((e: { name: string; supersededBy?: string }) => e.name === name && !e.supersededBy))
       .filter((e: { id: string } | undefined) => e && ['easy', 'fits'].includes(phoneFit(e.id, 12)));
-    const smarts = well.map((e: { id: string }) => modelSmarts(e.id) ?? -1);
-    expect(smarts.length).toBeGreaterThan(1);
-    expect(smarts).toEqual([...smarts].sort((a, b) => b - a));
+    // The ones that see photos come first, and within each group the smarter one does.
+    const order = well.map((e: { id: string }) => (seesPhotos(e.id) ? 1000 : 0) + (modelSmarts(e.id) ?? -1));
+    expect(order.length).toBeGreaterThan(1);
+    expect(order).toEqual([...order].sort((a, b) => b - a));
     // A smarter one that is a squeeze here says so.
     expect(models.getAllByText(/Tight on this phone/).length).toBeGreaterThan(0);
 

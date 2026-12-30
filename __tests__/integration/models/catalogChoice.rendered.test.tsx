@@ -28,15 +28,15 @@ describe('Model choice on the phone', () => {
     const screen = render(React.createElement(ModelsScreen));
 
     await waitFor(() => {
-      // Two models outside this phone's picks, which are tiles above the cards.
+      // Two models outside this phone's picks, which are tiles above the cards (Gemma 4 E2B is one of them here).
       const qwen = within(screen.getByLabelText('Qwen 3.5 0.8B'));
       expect(qwen.getByText('Qwen 3.5 0.8B')).toBeTruthy();
       const { HELPER_WORDS } = require('@offgrid/models');
       expect(qwen.getByText(HELPER_WORDS.quick.goodForWithPhotos)).toBeTruthy();
       expect(qwen.getByText(new RegExp(HELPER_WORDS.quick.name))).toBeTruthy();
 
-      const gemma = within(screen.getByLabelText('Gemma 4 E2B'));
-      expect(gemma.getByText('Gemma 4 E2B')).toBeTruthy();
+      const gemma = within(screen.getByLabelText('Gemma 4 E4B'));
+      expect(gemma.getByText('Gemma 4 E4B')).toBeTruthy();
       expect(gemma.getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
     });
   });

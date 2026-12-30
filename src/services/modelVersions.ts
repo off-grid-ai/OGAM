@@ -5,16 +5,18 @@
 import { useEffect, useState } from 'react';
 import { NativeModules, Platform } from 'react-native';
 import {
-  findModelVersions, liteRtBaseKey, liteRtFileRunsHere, liteRtNpuSocOf, modelFamilyKey,
-  type LiteRtPhone, type ModelVersion, type VersionFormat,
+  bestEngine, findModelVersions, liteRtBaseKey, liteRtFileRunsHere, liteRtNpuSocOf, modelFamilyKey,
+  timedFastest, type LiteRtPhone, type ModelVersion, type VersionFormat,
 } from '@offgrid/models';
 import { isLiteRTModel, type DownloadedModel, type ModelFile, type ModelInfo } from '../types';
 import { useAppStore } from '../stores/appStore';
 import logger from '../utils/logger';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
 import { determineCredibility } from './modelManager/storage';
-import { liteRTRecommendedModel, useCuratedLiteRTEntries, type CuratedLiteRTEntry } from './curatedLiteRTRegistry';
+import { curatedLiteRTEntries, liteRTRecommendedModel, useCuratedLiteRTEntries, type CuratedLiteRTEntry } from './curatedLiteRTRegistry';
 import { isLiteRTAvailable } from './engines';
+import type { DevicePick } from './devicePicks';
+import { hardwareService } from './hardware';
 
 /** The LiteRT-LM both apps ship (android/app/build.gradle, ios/LiteRTLM). */
 const LITERT_LM_VERSION = '0.21.0';
@@ -94,8 +96,7 @@ export const curatedLiteRTOf = (name: string, entries: readonly CuratedLiteRTEnt
 };
 
 /** The LiteRT builds we picked and timed ourselves, which stand in for the ones the lookup finds. This phone's NPU build leads. */
-function useCuratedLiteRT(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): ModelVersionChoice[] {
-  const entries = useCuratedLiteRTEntries();
+function curatedLiteRTChoices(model: Pick<ModelInfo, 'name'>, entries: readonly CuratedLiteRTEntry[], { ramGB, liteRt }: { ramGB: number; liteRt: LiteRtPhone }): ModelVersionChoice[] {
   if (!isLiteRTAvailable()) return [];
   const parent = liteRTRecommendedModel(entries);
   return curatedLiteRTOf(model.name, entries)
@@ -105,6 +106,48 @@ function useCuratedLiteRT(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone):
       const file = parent.files.find(candidate => candidate.name === entry.fileName);
       return file ? [{ format: 'litert' as const, file, model: { ...parent, name: entry.displayName }, leads: index === 0 }] : [];
     });
+}
+
+/** How long a pick waits for Hugging Face before its GGUF, which needs no lookup, is offered instead. */
+const LOOKUP_MS = 6000;
+
+/**
+ * A pick as this phone should download it: for the engine its page opens on (shared bestEngine), so onboarding, the
+ * picks and every "get this one" button hand out the same version. The GGUF when that is best, or the lookup can't answer.
+ */
+export async function asBestVersion(pick: DevicePick): Promise<DevicePick> {
+  const ramGB = hardwareService.getTotalMemoryGB();
+  const liteRt = await hardwareService.getLiteRtPhone();
+  const ours = curatedLiteRTChoices(pick.model, curatedLiteRTEntries(), { ramGB, liteRt }).filter(choice => choice.leads);
+  const device = hardwareService.timedPhone;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Only a model we timed on this phone can win from the lookup, so no other one waits for it.
+  const found = timedFastest(pick.model.id, device)
+    ? await Promise.race([
+      modelVersionChoices(pick.model, { ramGB, liteRt }).catch(() => []),
+      new Promise<ModelVersionChoice[]>(resolve => { timer = setTimeout(() => resolve([]), LOOKUP_MS); }),
+    ]).finally(() => clearTimeout(timer))
+    : [];
+  const leads = [...ours, ...found.filter(choice => choice.leads && !ours.some(own => own.format === choice.format))];
+  const engine = bestEngine(pick.model.id, device, [
+    { engine: 'llama', readsPhotos: !!pick.file.mmProjFile },
+    ...leads.map(choice => ({ engine: choice.format, readsPhotos: !!choice.file.liteRTVision, ours: ours.includes(choice) })),
+  ]);
+  const best = leads.find(choice => choice.format === engine);
+  return best ? { ...pick, file: best.file, sizeBytes: best.file.size, repoId: best.model.id } : pick;
+}
+
+/** The same picks, each moving to its best version once that is known. */
+export function useBestVersions(picks: readonly DevicePick[]): readonly DevicePick[] {
+  const [best, setBest] = useState<{ of: readonly DevicePick[]; picks: readonly DevicePick[] }>({ of: [], picks: [] });
+  useEffect(() => {
+    let left = false;
+    Promise.all(picks.map(asBestVersion))
+      .then(found => { if (!left) setBest({ of: picks, picks: found }); })
+      .catch(error => logger.warn('[ModelVersions] picks stay as they are', error));
+    return () => { left = true; };
+  }, [picks]);
+  return best.of === picks ? best.picks : picks;
 }
 
 /** A version already on the phone, from its own record: listed at once, and with no connection. */
@@ -120,7 +163,7 @@ function versionOnPhone(record: DownloadedModel & { liteRTVision?: boolean }, mo
 
 /** Every version of the open model, ours first. `looking` until Hugging Face answers; its GGUF sizes never wait for it. */
 export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): { versions: ModelVersionChoice[]; looking: boolean } {
-  const curated = useCuratedLiteRT(model, ramGB, liteRt);
+  const curated = curatedLiteRTChoices(model, useCuratedLiteRTEntries(), { ramGB, liteRt });
   const downloadedModels = useAppStore(state => state.downloadedModels);
   const [found, setFound] = useState<{ id: string; choices: ModelVersionChoice[] }>({ id: '', choices: [] });
   const { id, name, description } = model;

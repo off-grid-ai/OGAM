@@ -81,9 +81,10 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
     expect(within(models.getByTestId('device-picks')).getByText('For this phone')).toBeTruthy();
     // Ranked by the public test score among models that run well here, whoever made them. This engine
-    // does not say its build, so models that need a newer one are left out; replaced ones always are.
+    // does not say its build, so models that need a newer one are left out; replaced ones always are. Every pick
+    // sees photos, so a text-only model is never one, whatever its score.
     expect(within(models.getByTestId('pick-fast')).getByText('Qwen 3.5 2B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('MiniCPM5 2B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('Gemma 4 E4B')).toBeTruthy();
     expect(within(models.getByTestId('pick-best')).getByText('Qwen 3.5 4B')).toBeTruthy();
     expect(models.queryByText('Qwen3-VL 2B')).toBeNull();
     // A model that is not picked stays in the list below, not in the picks.
@@ -100,7 +101,7 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     // Tapping the tile itself opens that model's page, where its sizes are; back returns to the picks.
     fireEvent.press(models.getByTestId('pick-balanced-open'));
     await waitFor(() => expect(models.getByTestId('model-detail-screen')).toBeTruthy());
-    expect(models.getByText('MiniCPM5 2B')).toBeTruthy();
+    expect(models.getByText('Gemma 4 E4B')).toBeTruthy();
     fireEvent.press(models.getByLabelText('Back'));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
@@ -167,10 +168,11 @@ describe('Fast, Balanced and Best on the Models screen', () => {
 
     const models = render(React.createElement(ModelsScreen));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
-    // Android runs well up to 52% of RAM (ddaa6c1): 2.1 GB here, so three small models qualify.
-    expect(within(models.getByTestId('pick-fast')).getByText('Qwen 3.5 0.8B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 2B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-best')).getByText('MiniCPM5 2B')).toBeTruthy();
+    // Android runs well up to 52% of RAM (ddaa6c1): 2.1 GB here, so two small models that see photos qualify.
+    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 0.8B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('Qwen 3.5 2B')).toBeTruthy();
+    expect(models.queryByTestId('pick-fast')).toBeNull();
+    expect(within(models.getByTestId('device-picks')).queryByText('MiniCPM5 2B')).toBeNull();
     // None of the 12 GB phone's larger picks is offered to this phone.
     expect(within(models.getByTestId('device-picks')).queryByText('K2 Horizon 7B')).toBeNull();
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 4B')).toBeNull();
@@ -198,14 +200,13 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
 
     const models = render(React.createElement(ModelsScreen));
-    const use = await waitFor(() => models.getByTestId('pick-fast-select'));
-    // Each tile gives the size of the copy that is here, and offers it; the model that is not here still downloads.
-    expect(within(models.getByTestId('pick-fast')).getByText('920 MB')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('800 MB')).toBeTruthy();
-    expect(models.getByTestId('pick-balanced-select')).toBeTruthy();
-    expect(models.getByTestId('pick-best-download')).toBeTruthy();
+    const use = await waitFor(() => models.getByTestId('pick-balanced-select'));
+    // Each tile gives the size of the copy that is here, and offers it.
+    expect(within(models.getByTestId('pick-balanced')).getByText('920 MB')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('800 MB')).toBeTruthy();
+    expect(models.getByTestId('pick-best-select')).toBeTruthy();
     fireEvent.press(use);
-    await waitFor(() => expect(models.getByTestId('pick-fast-next')).toBeTruthy());
+    await waitFor(() => expect(models.getByTestId('pick-balanced-next')).toBeTruthy());
     expect(useAppStore.getState().activeModelId).toBe(liteRT.id);
     expect(boundary.download!.active()).toHaveLength(0);
   });

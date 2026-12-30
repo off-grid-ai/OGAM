@@ -9,6 +9,9 @@ import type { DownloadedModel, ModelFile, ModelInfo } from '../types';
 import { isClassifierModel } from './classifierModel';
 import { isSuspiciousRecoveredTextModel } from '../utils/modelSelectorFilters';
 
+/** The repo a pick downloads from: the one its download and its record on the phone are kept under. */
+export const pickRepo = (pick: DevicePick): string => pick.repoId ?? pick.model.id;
+
 /** A catalog model this phone may offer: not replaced by a newer one, and loadable by its engine. */
 function isOfferable(entry: Pick<ModelEntry, 'supersededBy' | 'minLlamaBuild'>): boolean {
   return !entry.supersededBy && engineLoadsCatalogModel(entry);
@@ -27,6 +30,8 @@ export interface DevicePick {
   file: ModelFile;
   /** Weights plus the vision projector: what the phone downloads. */
   sizeBytes: number;
+  /** The repo `file` comes from, when it is another engine's version of the model (modelVersions asBestVersion). */
+  repoId?: string;
 }
 
 registerBundledCatalog('models', CATALOG);
@@ -166,6 +171,7 @@ function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): D
     sourceModelId: d.entry.sourceModelId,
     nonCommercial: d.entry.nonCommercial,
     minLlamaBuild: d.entry.minLlamaBuild,
+    kind: d.entry.kind,
   });
   const picks = pickModelsForDevice(downloads.map(describe), ramGB, textModelBudget(ramGB), 'runsWell', engineLlamaBuild() ?? 0);
   return inSlots(downloads, describe, picks)

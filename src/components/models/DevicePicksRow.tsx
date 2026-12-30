@@ -4,7 +4,8 @@ import { useDownloadStore } from '../../stores/downloadStore';
 import { makeModelKey } from '../../utils/modelKey';
 import { chatModelName } from '../../utils/modelHelpers';
 import { CATALOG, determineCredibility, HELPER_WORDS, modelStory } from '@offgrid/models';
-import { devicePicks, type DevicePick } from '../../services/devicePicks';
+import { devicePicks, pickRepo, type DevicePick } from '../../services/devicePicks';
+import { useBestVersions } from '../../services/modelVersions';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { startModelDownload } from '../../services/startModelDownload';
 import { activeModelService } from '../../services/activeModelService';
@@ -14,7 +15,7 @@ import { PicksRow, type PickItem, type PickState } from './PicksRow';
  *  model and offers "Chat now". */
 export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpen: (model: DevicePick['model']) => void }> = ({ ramGB, onChat, onOpen }) => {
   const catalog = useWithRemoteCatalog('models', CATALOG);
-  const picks = useMemo(() => devicePicks(ramGB, catalog), [ramGB, catalog]);
+  const picks = useBestVersions(useMemo(() => devicePicks(ramGB, catalog), [ramGB, catalog]));
   const downloadedModels = useAppStore(s => s.downloadedModels);
   const activeModelId = useAppStore(s => s.activeModelId);
   const downloads = useDownloadStore(s => s.downloads);
@@ -31,14 +32,14 @@ export const DevicePicksRow: React.FC<{ ramGB: number; onChat: () => void; onOpe
       return { kind: 'active', next: { label: 'Chat now', icon: 'message-circle', onPress: onChat } };
     }
     if (downloaded) return { kind: 'use', onUse: () => activeModelService.selectTextModel(downloaded.id) };
-    const entry = downloads[makeModelKey(pick.model.id, pick.file.name)];
+    const entry = downloads[makeModelKey(pickRepo(pick), pick.file.name)];
     if (entry && entry.status !== 'failed' && entry.status !== 'completed') {
       return { kind: 'downloading', progress: entry.progress ?? 0 };
     }
     return {
       kind: 'download',
       onDownload: () => {
-        startModelDownload(pick.model.id, pick.file, {
+        startModelDownload(pickRepo(pick), pick.file, {
           onRegistered: model => activeModelService.selectTextModel(model.id),
         }).catch(() => {});
       },

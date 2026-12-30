@@ -435,7 +435,6 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "model-settings-tab-image",
   "model-settings-tab-text",
   "model-settings-tab-voice",
-  "model-smarter",
   "model-smarter-open",
   "model-story",
   "model-summary-text",

@@ -11,7 +11,7 @@ import { LoadingDots } from '../../components/LoadingDots';
 import DeviceInfo from 'react-native-device-info';
 import Icon from 'react-native-vector-icons/Feather';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, givesGoodAnswers, HELPER_WORDS, modelStanding, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
+import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, givesGoodAnswers, HELPER_WORDS, modelStanding, modelStory, openingEngine, readableModelName, timedFastest, bestEngine, type ChatEngine, type ModelStory } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
 import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
@@ -185,8 +185,8 @@ const ModelDetailView: React.FC<DetailProps> = ({
     selectedModel.author !== 'Unknown' ? `From ${selectedModel.author}` : undefined,
     selectedModel.paramCount ? `${selectedModel.paramCount}B params` : undefined,
     selectedModel.credibility && selectedModel.credibility.source !== 'community' ? CREDIBILITY_LABELS[selectedModel.credibility.source].label : undefined,
-    selectedModel.downloads > 0 ? `${formatNumber(selectedModel.downloads)} downloads` : undefined,
-    selectedModel.likes > 0 ? `${formatNumber(selectedModel.likes)} ${selectedModel.likes === 1 ? 'like' : 'likes'}` : undefined,
+    story.kind !== 'unknown' && selectedModel.downloads > 0 ? `${formatNumber(selectedModel.downloads)} downloads` : undefined,
+    story.kind !== 'unknown' && selectedModel.likes > 0 ? `${formatNumber(selectedModel.likes)} ${selectedModel.likes === 1 ? 'like' : 'likes'}` : undefined,
   ].filter(Boolean).join(' · ');
 
   const storeDownloads = useDownloadStore(state => state.downloads);
@@ -246,10 +246,15 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const engines = groups.map(group => group.engine);
   const enginesWith = (matches: (file: ModelFile) => boolean) =>
     groups.filter(group => [...group.choices.map(choice => choice.item), ...group.rest].some(matches)).map(group => group.engine);
-  // Our own LiteRT build is the one we timed as faster than the recommended GGUF.
   const fastest = timedFastest(selectedModel.id, hardwareService.timedPhone);
-  const recommendedEngine = fastest && engines.includes(fastest) ? fastest
-    : ownLiteRT.length > 0 ? 'litert' : 'llama';
+  const leads = groups.map(({ engine: of, choices, rest }) => {
+    const lead = choices.find(choice => choice.word === 'Recommended')?.item;
+    return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length,
+      ...(lead ? { readsPhotos: !!(lead.mmProjFile || lead.liteRTVision) } : {}) };
+  });
+  // Onboarding and every "get this one" button pick by the same rule (modelVersions asBestVersion).
+  const recommendedEngine = bestEngine(selectedModel.id, hardwareService.timedPhone,
+    leads.map(lead => ({ ...lead, ours: lead.engine === 'litert' && ownLiteRT.length > 0 })));
   const opening = openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
   const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : opening;
   const group = groups.find(candidate => candidate.engine === engine);
@@ -257,11 +262,6 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const sizes = group ? [...group.choices.map(choice => choice.item), ...[...group.rest].sort((a, b) => downloadBytes(a) - downloadBytes(b))] : [];
   const recommendedSize = group?.choices.find(choice => choice.word === 'Recommended')?.item;
   const isFirstLook = (file: ModelFile) => file === recommendedSize || isHere(file);
-  const leads = groups.map(({ engine: of, choices, rest }) => {
-    const lead = choices.find(choice => choice.word === 'Recommended')?.item;
-    return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length,
-      ...(lead ? { readsPhotos: !!(lead.mmProjFile || lead.liteRTVision) } : {}) };
-  });
   // The one the page opens on leads the list, and stays there while the person looks at the others.
   const stickers = engineStickers(leads, { fastest })
     .map(sticker => ({ ...sticker, bytes: leads.find(lead => lead.engine === sticker.engine)?.bytes }))
@@ -345,7 +345,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
   const intro = (
     <View style={styles.detailIntro}>
-      <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
+      <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} downloads={selectedModel.downloads} likes={selectedModel.likes} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
         smarter={best && standing === 'smarter-one-runs' ? { name: best.name, goodAnswers: givesGoodAnswers(best.id), onOpen: () => onOpenModel(best) } : undefined} />
       {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>

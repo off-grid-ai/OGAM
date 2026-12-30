@@ -43,8 +43,8 @@ async function freshLaunch() {
 // so it runs on a 36 GB Android device, where they load but are not one-tap picks (picks hide under a filter).
 const MAKERS: { chip: string; model: string; otherMaker: string }[] = [
   { chip: 'Liquid AI', model: 'LFM3 1.7B', otherMaker: 'MiniCPM5 2B' },
-  { chip: 'Llama', model: 'Muse Glimmer 30B', otherMaker: 'LFM3 1.7B' },
-  { chip: 'Mistral', model: 'Devstral Small 2 24B', otherMaker: 'LFM3 1.7B' },
+  { chip: 'Llama', model: 'Muse Glimmer 30B', otherMaker: 'LFM3 VL 2B' },
+  { chip: 'Mistral', model: 'Devstral Small 2 24B', otherMaker: 'LFM3 VL 2B' },
 ];
 
 describe('Maker filters on the Models screen', () => {

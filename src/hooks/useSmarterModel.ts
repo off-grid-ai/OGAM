@@ -9,7 +9,8 @@ import type { DownloadedModel } from '../types';
 import { useAppStore } from '../stores/appStore';
 import { useDownloadStore } from '../stores/downloadStore';
 import { activeModelService } from '../services/activeModelService';
-import { downloadedModelStory, smarterChatModel } from '../services/devicePicks';
+import { downloadedModelStory, pickRepo, smarterChatModel } from '../services/devicePicks';
+import { useBestVersions } from '../services/modelVersions';
 import { hardwareService } from '../services/hardware';
 import { modelDownloadService } from '../services/modelDownloadService';
 import { uniformDownloadId } from '../services/modelDownloadService/uniformId';
@@ -46,12 +47,12 @@ export function useSmarterModel(current: DownloadedModel | null | undefined, isR
     () => (current && small ? smarterChatModel(current, downloadedModels, hardwareService.getTotalMemoryGB(), { classifierModelId }) : null),
     [current, small, downloadedModels, classifierModelId],
   );
-  const pick = choice?.kind === 'download' ? choice.pick : null;
-  const key = pick ? makeModelKey(pick.model.id, pick.file.name) : '';
+  const [pick = null] = useBestVersions(useMemo(() => (choice?.kind === 'download' ? [choice.pick] : []), [choice]));
+  const key = pick ? makeModelKey(pickRepo(pick), pick.file.name) : '';
   const row = useDownloadStore(s => s.downloads[key]);
 
   const get = useCallback(() => {
-    if (pick) startModelDownload(pick.model.id, pick.file).catch(() => undefined);
+    if (pick) startModelDownload(pickRepo(pick), pick.file).catch(() => undefined);
   }, [pick]);
   const retry = useCallback(() => { modelDownloadService.retry(uniformDownloadId('text', key)).catch(() => undefined); }, [key]);
   const use = useCallback(() => {
