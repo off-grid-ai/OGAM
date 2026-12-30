@@ -130,16 +130,6 @@ sibling_sha() {
 }
 SHARED_SHA=$(sibling_sha "$ROOT_DIR/../shared" "${SHARED_BRANCH:-main}" "${UAT_SHARED_SHA:-}") || { echo "$SHARED_SHA"; exit 1; }
 OGAI_SHA=$(sibling_sha "${OGAI_E_DIR:-$ROOT_DIR/../ogai-e}" "${OGAI_BRANCH:-main}" "${UAT_OGAI_SHA:-}") || { echo "$OGAI_SHA"; exit 1; }
-# A beta should ship the newest engines (on iOS a release is the only way one reaches people; on
-# Android it is the fallback under over-the-air engine packs). Warn, never block: the daily engine
-# PR is where they move.
-if ! stage all plan; then :
-elif ENGINE_REPORT=$(node scripts/update-engines.js --check 2>/dev/null); then
-  NEWER=$(node -e 'const r=JSON.parse(process.argv[1]);console.log([...r.changed,...r.held].map(c=>`${c.id} ${c.from} → ${c.to}`).join(", "))' "$ENGINE_REPORT")
-  [ -z "$NEWER" ] || warn "Newer engines exist and are not in this beta: $NEWER (see scripts/update-engines.js)"
-else
-  warn "Could not check for newer engines"
-fi
 if stage all build; then
   [ "$DO_ANDROID" = 0 ] || { [ -f android/gradlew ] || error "android/gradlew not found"; [ -n "${ANDROID_HOME:-}" ] || error "ANDROID_HOME not set"; }
   [ "$DO_IOS" = 0 ]     || command -v xcodebuild >/dev/null || error "xcodebuild not installed"
