@@ -47,11 +47,14 @@ struct SealedPiece {
     return request
   }
 
+  /// Storage answered with the piece, not with something else.
+  func accepts(_ status: Int) -> Bool { status == 206 || (whole && (200..<300).contains(status)) }
+
   /// What storage's answer comes to: "ok", "offline", "refused" or "malformed". Throws only when the
   /// disk refuses the write.
   func finish(status: Int, sealed: Data?) throws -> String {
     guard status != 0 else { return "offline" }
-    guard status == 206 || (whole && (200..<300).contains(status)) else { return "refused" }
+    guard accepts(status) else { return "refused" }
     guard let sealed, sealed.count == end - start else { return "offline" }
     guard
       let box = try? AES.GCM.SealedBox(combined: sealed),
@@ -92,8 +95,54 @@ struct SealedPiece {
   }
 }
 
+/// Fetches one piece and never holds more than its size: storage that ignores the range could answer with a
+/// whole recording, up to two gigabytes of it.
+final class PieceDownload: NSObject, URLSessionDataDelegate {
+  private let piece: SealedPiece
+  private let done: (_ status: Int, _ sealed: Data?) -> Void
+  private var status = 0
+  private var sealed = Data()
+  /// Ended here because the answer is not the piece. Its status still says what storage did.
+  private var turnedDown = false
+
+  init(_ piece: SealedPiece, done: @escaping (_ status: Int, _ sealed: Data?) -> Void) {
+    self.piece = piece
+    self.done = done
+  }
+
+  func start(in session: URLSession) {
+    let task = session.dataTask(with: piece.request)
+    task.delegate = self
+    task.resume()
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    turnedDown = !piece.accepts(status) || response.expectedContentLength > Int64(piece.end - piece.start)
+    completionHandler(turnedDown ? .cancel : .allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    guard !turnedDown else { return }
+    if sealed.count + data.count > piece.end - piece.start {
+      turnedDown = true
+      dataTask.cancel()
+    } else {
+      sealed.append(data)
+    }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if turnedDown { done(status, nil) } else { done(error == nil ? status : 0, sealed) }
+  }
+}
+
 /// scrypt (RFC 7914): the passphrase of a share, stretched to a key. iOS has none of its own, and in the
-/// app's JavaScript it takes many seconds with the screen frozen.
+/// app's JavaScript it takes many seconds with the screen frozen. The names are the RFC's.
+// swiftlint:disable identifier_name
 enum PassphraseKey {
   static func stretch(_ passphrase: Data, salt: Data, n: Int, r: Int, p: Int, bytes: Int) -> Data? {
     guard n > 1, n & (n - 1) == 0, r > 0, p > 0, bytes > 0 else { return nil }
@@ -185,6 +234,8 @@ enum PassphraseKey {
   }
 }
 
+// swiftlint:enable identifier_name
+
 /// Opens what someone shared, away from the JavaScript thread: a recording's pieces, a passphrase's key.
 @objc(SealedMediaModule)
 final class SealedMediaModule: NSObject {
@@ -205,15 +256,14 @@ final class SealedMediaModule: NSObject {
       resolve(["state": "malformed", "status": 0])
       return
     }
-    session.dataTask(with: piece.request) { data, response, error in
-      let status = error == nil ? (response as? HTTPURLResponse)?.statusCode ?? 0 : 0
+    PieceDownload(piece) { status, sealed in
       do {
-        resolve(["state": try piece.finish(status: status, sealed: data), "status": status])
+        resolve(["state": try piece.finish(status: status, sealed: sealed), "status": status])
       } catch {
         // The code only: a description can hold a path.
         reject(SealedPiece.isDiskFull(error) ? "ENOSPC" : "sealed_media", "could not save the recording: \((error as NSError).code)", nil)
       }
-    }.resume()
+    }.start(in: session)
   }
 
   /// Resolves the passphrase's key (PassphraseKey). Everything goes in and out as base64.
@@ -227,6 +277,7 @@ final class SealedMediaModule: NSObject {
       guard
         let passphrase = (ask["passphrase"] as? String).flatMap({ Data(base64Encoded: $0) }),
         let salt = (ask["salt"] as? String).flatMap({ Data(base64Encoded: $0) }),
+        // swiftlint:disable:next identifier_name
         let n = ask["n"] as? Int, let r = ask["r"] as? Int, let p = ask["p"] as? Int, let bytes = ask["bytes"] as? Int,
         let key = PassphraseKey.stretch(passphrase, salt: salt, n: n, r: r, p: p, bytes: bytes)
       else {

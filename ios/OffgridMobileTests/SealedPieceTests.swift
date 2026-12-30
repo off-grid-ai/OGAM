@@ -77,6 +77,23 @@ final class SealedPieceTests: XCTestCase {
     XCTAssertEqual(try piece(0, whole: true).finish(status: 200, sealed: try sealed(0)), "ok")
   }
 
+  func testAnAnswerLargerThanThePieceIsNeverHeld() throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [WholeFileStorage.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    for (status, headers) in [(200, [:]), (206, ["Content-Length": "9000000"]), (206, [:])] as [(Int, [String: String])] {
+      WholeFileStorage.answer = (status, headers)
+      let ended = expectation(description: "ended with \(status)")
+      PieceDownload(try piece(0)) { got, sealed in
+        XCTAssertEqual(got, status)
+        XCTAssertNil(sealed)
+        ended.fulfill()
+      }.start(in: session)
+      wait(for: [ended], timeout: 10)
+    }
+  }
+
   func testAWrongKeyOrAPieceFromAnotherPlaceIsNotOpened() throws {
     XCTAssertEqual(try piece(0, key: Data(count: 32)).finish(status: 206, sealed: try sealed(0)), "malformed")
     XCTAssertEqual(try piece(0, aad: "ogai-recording:1:3").finish(status: 206, sealed: try sealed(0)), "malformed")
@@ -91,4 +108,24 @@ final class SealedPieceTests: XCTestCase {
     XCTAssertEqual(key("pleaseletmein", "SodiumChloride", 16384, 8, 1), "7023bdcb3afd7348461c06cd81fd38ebfda8fbba904f8e3ea9b543f6545da1f2d5432955613f0fcf62d49705242a9af9e61e85dc0d651e40dfcf017b45575887")
     XCTAssertEqual(key("password", "NaCl", 1024, 8, 16), "fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b3731622eaf30d92e22a3886ff109279d9830dac727afb94a83ee6d8360cbdfa2cc0640")
   }
+}
+
+/// Storage that answers every ask with nine megabytes.
+private final class WholeFileStorage: URLProtocol {
+  static var answer: (status: Int, headers: [String: String]) = (200, [:])
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard
+      let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: Self.answer.status, httpVersion: nil, headerFields: Self.answer.headers)
+    else { return }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    for _ in 0..<9 { client?.urlProtocol(self, didLoad: Data(count: 1_000_000)) }
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
 }
