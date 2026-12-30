@@ -246,7 +246,7 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
     supportedMLXTypes: jest.fn(async (types: string[]) => types.filter(type => /^(?:qwen|gemma|lfm|llama)/.test(type))),
     loadModel: jest.fn((...args: unknown[]) => {
       calls.loadModel.push(args);
-      return Promise.resolve({ backend: 'gpu', maxNumTokens: 4096, vision: args[2], audio: args[3] });
+      return Promise.resolve({ backend: args[1], maxNumTokens: 4096, vision: args[2], audio: args[3] });
     }),
     resetConversation: jest.fn((...args: unknown[]) => {
       calls.resetConversation.push(args);
