@@ -23,6 +23,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
 import com.google.ai.edge.litertlm.tool
+import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.Message as LiteRTMessage
 import com.google.gson.JsonParser
 import kotlinx.coroutines.*
@@ -173,6 +174,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     private val pendingToolCalls = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private var configuredMaxTokens: Int = 4096
     private var engineCacheDir: String? = null
+    private var loadedModelName: String = ""
 
     override fun getName(): String = "LiteRTModule"
 
@@ -218,6 +220,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 // NPU tier may have dropped to text-only.
                 val resolvedBackend = initializeWithFallback(modelPath, requestedBackend, visionEnabled, audioEnabled)
                 activeBackend = backendName(resolvedBackend)
+                loadedModelName = File(modelPath).name
 
                 Log.i(TAG, "loadModel — success on backend=$activeBackend vision=$supportsVision audio=$supportsAudio maxNumTokens=$configuredMaxTokens")
                 // Resolve what we ACTUALLY configured, not just the backend: resolveSafeMaxTokens
@@ -404,13 +407,15 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 val toolProviders = buildToolProviders(toolsJson)
                 val initialMessages = parseHistoryMessages(historyJson)
                 debugLog("ConversationConfig — historyTurns=${initialMessages.size} tools=${toolProviders.size} maxTokenBudget=$configuredMaxTokens autoToolCalling=${toolProviders.isNotEmpty()}")
+                val (system, thinking) = LiteRTThinking.of(systemPrompt, loadedModelName)
                 val convConfig = ConversationConfig(
-                    systemInstruction = if (systemPrompt.isNotEmpty())
-                        Contents.of(systemPrompt) else null,
+                    systemInstruction = if (system.isNotEmpty())
+                        Contents.of(system) else null,
                     initialMessages = initialMessages,
                     tools = toolProviders,
                     samplerConfig = samplerConfig,
                     automaticToolCalling = toolProviders.isNotEmpty(),
+                    thinkingConfig = thinking?.let { ThinkingConfig(enableThinking = it) },
                 )
 
                 try {
