@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Opens the finished apps and stops the release when an engine is missing from one. OGAI-E holds the check and what
 # each engine leaves in an app; this names the engines Off Grid AI Mobile ships. One not made for a platform is skipped.
-# Nothing in the app may report home, so a library that does (Firebase, ML Kit, Google's uploader) stops the release too.
+# Nothing in the app may report home. The QR scanner's Google library (ML Kit) is fine while Google's uploader has nowhere
+# to send; an app where the uploader is registered, or with Firebase Analytics, Sentry and the like, stops the release.
 #   scripts/check-app-engines.sh app.apk app.aab OffgridMobile.ipa
 set -euo pipefail
 NEEDS=(

@@ -1,18 +1,29 @@
 package ai.offgridmobile.sync
 
-import org.junit.Assert.assertThrows
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** The QR scanner reads codes inside the app, so no Google library that could report a scan comes with it. */
+/** The QR scanner's Google library brings an uploader for its own usage events. The app gives it nowhere to send them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class QrScannerPrivacyTest {
     @Test
-    fun `neither ML Kit nor the event uploader of Google is in the app`() {
-        for (name in listOf(
-            "com.google.mlkit.vision.barcode.BarcodeScanning",
-            "com.google.android.datatransport.runtime.TransportRuntime",
-            "com.google.firebase.components.ComponentRegistrar",
-        )) {
-            assertThrows(name, ClassNotFoundException::class.java) { Class.forName(name) }
-        }
+    fun `the uploader of Google has no place to send to in the finished manifest`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val discovery = ComponentName(
+            context,
+            "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
+        )
+        val service = context.packageManager.getServiceInfo(discovery, PackageManager.GET_META_DATA)
+        val backends = service.metaData?.keySet().orEmpty().filter { it.startsWith("backend:") }
+        assertEquals(emptyList<String>(), backends)
     }
 }

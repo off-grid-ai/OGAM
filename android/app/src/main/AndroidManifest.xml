@@ -77,11 +77,16 @@
       android:appComponentFactory="androidx.core.app.CoreComponentFactory"
       tools:replace="android:appComponentFactory">
 
-      <!-- Nothing reports home. Google's event uploader is not in the app; if a library ever brings it back, it has
-           nowhere to send. scripts/check-app-engines.sh stops such a release. -->
+      <!-- Nothing reports home. The QR scanner's Google library (ML Kit) brings an uploader for its own usage
+           events; without this entry it has nowhere to send them and drops them. Scanning is unchanged.
+           scripts/check-app-engines.sh stops a release where the entry is back. -->
       <service
           android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
-          tools:node="remove" />
+          android:exported="false">
+        <meta-data
+            android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+            tools:node="remove" />
+      </service>
 
       <!-- GPU-accelerated LLM inference on Qualcomm SoCs -->
       <!-- Samsung DeX: keep the app (and a loaded model) alive across the density change when DeX
