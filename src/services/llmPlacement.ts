@@ -4,7 +4,7 @@ import { useAppStore } from '../stores/appStore';
 import { INFERENCE_BACKENDS, type InferenceBackend } from '../types';
 import logger from '../utils/logger';
 import { chipAnswersModelWrongly } from '../utils/measuredChips';
-import { crashedOnAccelerator } from './acceleratorCrashes';
+import { crashedOnAccelerator } from './loadCrashes';
 import { hardwareService } from './hardware';
 import { BYTES_PER_GB, getGpuLayersForDevice } from './llmDeviceLimits';
 
@@ -15,20 +15,18 @@ export interface ChatPlacement {
   devices: EngineDevice[];
   /** Layers for each chip on the list that is not the CPU. */
   gpuLayers: Partial<Record<Accelerator, number>>;
-  /** Android: the chip setting this load tries, so a load that kills the app can be blamed on it. */
-  chip: InferenceBackend | null;
   /** Loading on this chip closed the app before. */
   crashedChip: InferenceBackend | null;
   /** This chip answered the model wrongly when it was measured. */
   wrongChip: InferenceBackend | null;
 }
 
-const onCpu: ChatPlacement = { devices: ['cpu'], gpuLayers: {}, chip: null, crashedChip: null, wrongChip: null };
+const onCpu: ChatPlacement = { devices: ['cpu'], gpuLayers: {}, crashedChip: null, wrongChip: null };
 
 /** The chips on the list that get layers, in order, with the CPU behind them. */
-function chips(chip: InferenceBackend | null, wanted: [Accelerator, number][]): ChatPlacement {
+function chips(wanted: [Accelerator, number][]): ChatPlacement {
   const used = wanted.filter(([, layers]) => layers > 0);
-  return used.length ? { ...onCpu, chip, devices: [...used.map(([device]) => device), 'cpu'], gpuLayers: Object.fromEntries(used) } : onCpu;
+  return used.length ? { ...onCpu, devices: [...used.map(([device]) => device), 'cpu'], gpuLayers: Object.fromEntries(used) } : onCpu;
 }
 
 /** Whether this model stays off the chosen chip: it closed the app on it before, or answered it wrongly when measured. */
@@ -50,7 +48,7 @@ export async function placeChatModel(model: { path: string; bytes: number; proje
   const layers = getGpuLayersForDevice(totalMemory, model.gpuLayers, { modelBytes: model.bytes, availableBytes });
   if (layers !== model.gpuLayers) logger.log(`[LLM] GPU layers capped (${(totalMemory / BYTES_PER_GB).toFixed(1)}GB RAM, ${Platform.OS}): ${model.gpuLayers} → ${layers}`);
   if (layers <= 0) return onCpu;
-  if (Platform.OS !== 'android') return chips(null, [['metal', layers]]);
+  if (Platform.OS !== 'android') return chips([['metal', layers]]);
 
   const { settings } = useAppStore.getState();
   const chip = settings.inferenceBackend ?? INFERENCE_BACKENDS.CPU;
@@ -71,5 +69,5 @@ export async function placeChatModel(model: { path: string; bytes: number; proje
   const steppingIn = chip !== INFERENCE_BACKENDS.HTP || (await phone()).llamaDevices.some(({ deviceName }) => deviceName.startsWith('HTP'));
   const onGpu: [Accelerator, number][] = gpu && steppingIn ? [[gpu, layers]] : [];
   // The NPU has no Adreno layer cap: it takes what was asked for.
-  return chips(chip, chip === INFERENCE_BACKENDS.HTP ? [['hexagon', settings.gpuLayers ?? 99], ...onGpu] : onGpu);
+  return chips(chip === INFERENCE_BACKENDS.HTP ? [['hexagon', settings.gpuLayers ?? 99], ...onGpu] : onGpu);
 }

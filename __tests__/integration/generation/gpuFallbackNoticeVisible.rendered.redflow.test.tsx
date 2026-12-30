@@ -71,17 +71,17 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
   }, 30000);
 
   // Test Lab, S25 Ultra: the OpenCL driver aborted the whole app while the model loaded, so no fallback ran and
-  // every later load died the same way. A death leaves the marker an earlier launch wrote before native init.
+  // every later load died the same way. A death leaves what OGAI-E wrote down before native init.
   it('after a GPU load that closed the app, the model runs on the CPU and says why; picking the GPU again retries it', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deviceHardware: 'qcom', deferInitialLoad: true });
     h.render();
     await selectBackendViaUI(h, 'opencl');
     await h.settle(50); // picking the chip forgets earlier deaths; this one comes after it
-    const mod = require('@react-native-async-storage/async-storage');
-    const storage = mod.default ?? mod;
+    const fs = require('react-native-fs');
+    const record = `${fs.DocumentDirectoryPath}/ogai/load-crashes.json`;
     const { useAppStore } = require('../../../src/stores');
     const modelPath = useAppStore.getState().downloadedModels[0].filePath;
-    await storage.setItem('offgrid.llm.gpuLoadInFlight', JSON.stringify({ modelPath, launch: 'the launch that died' }));
+    await fs.writeFile(record, JSON.stringify({ loading: [{ model: modelPath, on: 'opencl', launch: 'the launch that died' }], crashed: [] }), 'utf8');
     const chatLoads = () => h.boundary.llama!.calls.initLlama.filter((p: { embedding?: boolean }) => !p.embedding);
 
     await h.send('hello', { text: 'Hi there.' });
@@ -95,7 +95,7 @@ describe('GPU fallback notice — a GPU-selected load that lands on CPU is visib
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Back on the chip\./)).not.toBeNull(); }, { timeout: 20000 });
     expect(chatLoads().at(-1)!.n_gpu_layers).toBeGreaterThan(0);
     // This load came back, so nothing is left to blame the GPU for.
-    expect(await storage.getItem('offgrid.llm.gpuLoadInFlight')).toBeNull();
+    expect(JSON.parse(await fs.readFile(record, 'utf8'))).toEqual({ loading: [], crashed: [] });
   }, 60000);
 
   // Engine .10, Adreno 830 with a hybrid model: the load succeeds, but on the CPU, and the engine says why.

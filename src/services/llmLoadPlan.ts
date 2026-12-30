@@ -8,7 +8,7 @@ import { hardwareService } from './hardware';
 import { buildModelParams, type ModelLoadParams } from './llmHelpers';
 import { unloadableFile } from './llmNativeLog';
 import { validateModelFile, checkMemoryForModel, resolveSafeContext } from './llmSafetyChecks';
-import { startsInLowMemory } from './lowMemoryLoads';
+import { startsInLowMemory } from './loadCrashes';
 import { effectiveAvailableMB } from './memoryBudget';
 import { readModelFileType, readModelHeader } from './modelHeader';
 import { modelResidencyManager } from './modelResidency';
@@ -58,7 +58,7 @@ export async function prepareModelLoad(modelPath: string, override: boolean = fa
     { ...settings, nThreads: effectiveNThreads },
     { fileType, totalRamGb: memory.total / 1024 ** 3, stateCacheBudgetMb: stateCacheBudgetMb(freeRamMb), speculative, lowMemory, chatTemplate },
   );
-  // A model that died loading as a copy before starts mapped (lowMemoryLoads).
+  // A model that died loading as a copy before starts mapped (loadCrashes).
   let params = paramsFor(await startsInLowMemory(modelPath));
   logger.log(`[LLM] Resolved params: threads=${params.nThreads}, batch=${params.nBatch}, ctx=${params.ctxLen}, gpuLayers=${params.nGpuLayers}, fileType=${fileType}, copies=${params.copiesWeights}`);
   const fileSize = await modelBytesOnDisk(modelPath);

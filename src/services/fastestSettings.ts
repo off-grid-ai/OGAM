@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { canMeasureApart, forgetChat, load, measure, OgaiError, run, unload, type EngineDevice, type LoadSettings, type Measurement, type ChatResult } from '@ogai/react-native';
+import { canMeasureApart, forgetChat, load, measure, run, unload, type EngineDevice, type LoadSettings, type Measurement, type ChatResult } from '@ogai/react-native';
 import {
   AGREEMENT_READS,
   AGREEMENT_STEPS,
@@ -28,7 +28,6 @@ import { isLiteRTModel, type DownloadedModel, type InferenceBackend } from '../t
 import { hardwareService } from './hardware';
 import { backendForcesF16Cache, buildModelParams } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
-import { acceleratorDied } from './acceleratorCrashes';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
 import { isLiteRTAvailable } from './engines';
@@ -105,7 +104,6 @@ async function measureChip(modelPath: string, backend: MobileBackend, fileType: 
     return { backend, tokensPerSecond: tokens_per_second, readTokensPerSecond: read_tokens_per_second ?? null, scores, prompts: read };
   } catch (error) {
     logger.warn(`[SPEED] ${backend} could not be measured:`, error);
-    if (error instanceof OgaiError && error.code === 'chip_crashed') await acceleratorDied(backend as InferenceBackend, modelPath);
     return { backend, tokensPerSecond: null };
   }
 }

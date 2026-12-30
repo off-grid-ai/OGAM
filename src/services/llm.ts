@@ -17,8 +17,6 @@ import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } f
 import type { StreamToken } from './llmStreamTypes';
 import logger from '../utils/logger';
 import { parseModelOutput, templateEmitsReasoning } from '../utils/messageContent';
-import { copiedLoadEnded, copiedLoadStarted } from './lowMemoryLoads';
-import { acceleratorLoadEnded, acceleratorLoadStarted } from './acceleratorCrashes';
 import { loadPhoneFacts } from './ogaiEngine';
 import { watchOtherWork } from './replySteps';
 
@@ -121,12 +119,8 @@ class LLMService {
     // eslint-disable-next-line no-void
     void removeOldSessions();
     const place = await placeChatModel({ path: modelPath, bytes: fileSize, projectorBytes: projectorFileSize, gpuLayers: params.nGpuLayers });
-    const { devices, chip } = place;
+    const { devices } = place;
     logger.log(`[LLM] Loading model: ${JSON.stringify({ modelPath, devices, mmproj, load: params.load })}`);
-    // A load that kills the app leaves a marker. On a chip, the chip is to blame; a copy into memory was stopped
-    // for memory, and that model then starts mapped (lowMemoryLoads).
-    if (chip) await acceleratorLoadStarted(chip, modelPath);
-    else if (params.copiesWeights) await copiedLoadStarted(modelPath);
     ensureNativeLogCapture();
     resetNativeLogCapture();
     let engine: LoadedModel;
@@ -142,9 +136,6 @@ class LLMService {
       });
     } catch (error) {
       throw modelLoadError(error, params.ctxLen);
-    } finally {
-      if (chip) await acceleratorLoadEnded(chip);
-      else if (params.copiesWeights) await copiedLoadEnded();
     }
     if (mmproj && !engine.vision && !engine.audio) logger.warn('[LLM] The projector did not load; it may not fit this model');
     this.currentSettings = { nThreads: params.nThreads, nBatch: params.nBatch, contextLength: engine.context };

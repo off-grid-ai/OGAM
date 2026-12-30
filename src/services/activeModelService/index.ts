@@ -5,7 +5,7 @@ import { getActiveEngineService } from '../engines';
 import { localDreamGeneratorService as onnxImageGeneratorService } from '../localDreamGenerator';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
-import { startsInLowMemory } from '../lowMemoryLoads';
+import { startsInLowMemory } from '../loadCrashes';
 import { ModelTooBigForPhoneError, OverridableMemoryError, ImageModelIncompleteError } from '../modelLoadErrors';
 import { validateImageModelDir } from '../imageModelIntegrity';
 import { remoteServerManager } from '../remoteServerManager';

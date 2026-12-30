@@ -203,7 +203,7 @@ describe('chips are tried in a process of their own', () => {
     expect(tried).toEqual(['htp', 'opencl']);
     expect(measured(h)).toEqual(['cpu']); // Neither chip ever ran inside the app.
     expect(chip(h)).toBe('opencl');
-    const { crashedOnAccelerator } = require('../../../src/services/acceleratorCrashes');
+    const { crashedOnAccelerator } = require('../../../src/services/loadCrashes');
     const { filePath } = h.useAppStore.getState().downloadedModels[0];
     expect(await crashedOnAccelerator('htp', filePath)).toBe(true);
     expect(await crashedOnAccelerator('opencl', filePath)).toBe(false);
