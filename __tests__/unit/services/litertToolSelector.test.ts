@@ -26,7 +26,7 @@ beforeEach(async () => {
 
 /** The native model answers the routing pass with `reply`. */
 const routerSays = (reply: string) => d.boundary.litert.scriptTurn({ content: reply });
-const routingSends = () => d.boundary.litert.calls.sendMessage.slice(1); // after the load's warmup turn
+const routingSends = () => d.boundary.litert.calls.sent.slice(1); // after the load's warmup turn
 
 describe('selectRelevantTools', () => {
   it('returns the one tool the model named', async () => {
@@ -67,7 +67,7 @@ describe('selectRelevantTools', () => {
 
     await select('q', longTool as any);
 
-    const [prompt] = routingSends().at(-1) as [string];
+    const [prompt] = routingSends().at(-1) as [string, string[], string[]];
     expect(prompt).toContain('big:');
     expect(prompt).toContain('x'.repeat(100));
     expect(prompt).not.toContain('x'.repeat(101)); // the first line is capped at 100 characters

@@ -43,12 +43,10 @@ afterEach(() => {
 });
 
 const nativeSends = (dev: GenerationDevice) =>
-  dev.boundary.litert.calls.sendMessage.length +
-  dev.boundary.litert.calls.sendMessageWithImages.length +
-  dev.boundary.litert.calls.sendMessageWithMedia.length;
+  dev.boundary.litert.calls.sent.length;
 
 /** A LiteRT phone whose native engine loaded the model on `backend`. */
-async function liteRTOn(backend: 'gpu' | 'npu' | 'cpu', model: Record<string, unknown> = {}) {
+async function liteRTOn(backend: 'gpu' | 'cpu', model: Record<string, unknown> = {}) {
   const dev = await launchGeneration({ engine: 'litert', load: false });
   const m = dev.useAppStore.getState().downloadedModels[0];
   dev.useAppStore.getState().setDownloadedModels([{ ...m, ...model }]);
@@ -198,7 +196,7 @@ describe('speed details — LiteRT', () => {
   });
 
   it('marks an NPU turn as accelerated', async () => {
-    d = await liteRTOn('npu');
+    d = await launchGeneration({ engine: 'litert', tensor: 'Tensor G5' });
 
     const answer = await liteRTReply(d, ['ok'], { ttft: 0.2, decodeTokensPerSecond: 30, prefillTokenCount: 64 });
 
@@ -207,15 +205,7 @@ describe('speed details — LiteRT', () => {
 
   // Test Lab, Pixel 11: the first reply after launch said "GPU (NPU)", and only the second said NPU.
   it('says which chip the first reply after launch ran on: the NPU of a Tensor phone', async () => {
-    d = await launchGeneration({ engine: 'litert', load: false });
-    require('react-native-device-info').getModel.mockReturnValue('Pixel 10');
-    d.boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: true, soc: 'Tensor G5', tensorGeneration: 5, reason: null });
-    const model = d.useAppStore.getState().downloadedModels[0];
-    const filePath = model.filePath.replace(/[^/]+$/, 'gemma-4-E2B-it_Google_Tensor_G5.litertlm');
-    d.boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
-    d.useAppStore.getState().setDownloadedModels([{ ...model, filePath, fileName: 'gemma-4-E2B-it_Google_Tensor_G5.litertlm' }]);
-    d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'npu', maxNumTokens: 4096 });
-    await d.activeModelService.loadTextModel('m');
+    d = await launchGeneration({ engine: 'litert', tensor: 'Tensor G5' });
 
     const answer = await liteRTReply(d, ['Paris.'], { prefillTokenCount: 64 });
 
@@ -331,8 +321,8 @@ describe('the reply', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('the transcript', voiceNote));
 
-    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(['the transcript']);
-    expect(d.boundary.litert.calls.sendMessageWithMedia).toHaveLength(0);
+    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(['the transcript']);
+    expect(d.boundary.litert.calls.sent.flatMap(([, images, audio]) => [...images, ...audio])).toEqual([]);
     expect(d.answers().map((m: any) => m.content)).toEqual(['Heard you.']);
   });
 
@@ -342,7 +332,7 @@ describe('the reply', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('the transcript', voiceNote));
 
-    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(['the transcript']);
+    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(['the transcript']);
     expect(d.answers().map((m: any) => m.content)).toEqual(['Got it.']);
   });
 

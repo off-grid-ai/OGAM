@@ -25,14 +25,7 @@ const ENGINES = [
     // Released in step with the engine; moves with it.
     with: ['react-native-executorch-bare-resource-fetcher'],
   },
-  {
-    id: 'litertlm-android',
-    what: 'LiteRT-LM models on Android',
-    source: 'maven',
-    group: 'com.google.ai.edge.litertlm',
-    artifact: 'litertlm-android',
-    file: 'android/app/build.gradle',
-  },
+  // LiteRT and MLX are pinned in @ogai/react-native, which brings them in.
   {
     id: 'stable-diffusion.cpp',
     what: 'video (stable-diffusion.cpp, built from source with local patches)',

@@ -366,7 +366,7 @@ describe('runToolLoop — LiteRT', () => {
   beforeEach(async () => {
     d = await launchGeneration({ engine: 'litert' });
   });
-  const sends = () => d.boundary.litert.calls.sendMessage.length;
+  const sends = () => d.boundary.litert.calls.sent.length;
 
   it('answers an empty turn with the no-response marker and sends nothing', async () => {
     const before = sends();
@@ -598,11 +598,11 @@ describe('runToolLoop — tool routing (LiteRT)', () => {
   it('does not route when there are few tools: one native pass, every tool sent', async () => {
     extensionTools(['mcp_a']);
     d.boundary.litert.scriptTurn({ content: 'answer' });
-    const before = d.boundary.litert.calls.sendMessage.length;
+    const before = d.boundary.litert.calls.sent.length;
 
     await ask();
 
-    expect(d.boundary.litert.calls.sendMessage.length).toBe(before + 1);
+    expect(d.boundary.litert.calls.sent.length).toBe(before + 1);
     expect(liteRTToolNames(d)).toEqual(expect.arrayContaining(['web_search', 'calculator', 'mcp_a']));
   });
 });

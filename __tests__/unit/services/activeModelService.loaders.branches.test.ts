@@ -120,14 +120,14 @@ describe('LiteRT — backends', () => {
 
   // The Pixel 11's NPU skips it: see sideConversation.test.ts.
   it.each([['gpu', ['Hi']], ['npu', ['Hi']], ['cpu', []]] as const)('a load on the %s sends these warm-up turns: %j', async (backend, turns) => {
-    d = await launchGeneration({ engine: 'litert', load: false });
+    d = await launchGeneration({ engine: 'litert', load: false, ...(backend === 'npu' ? { tensor: 'Tensor G5' } : {}) });
     d.useAppStore.getState().updateSettings({ liteRTBackend: backend });
     d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend, maxNumTokens: 4096 });
 
     await d.activeModelService.loadTextModel('m');
 
     expect(d.liteRTService.getActiveBackend()).toBe(backend);
-    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(turns);
+    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(turns);
   });
 
   it('hands native the vision flag of a model that carries vision', async () => {

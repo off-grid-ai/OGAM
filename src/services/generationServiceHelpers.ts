@@ -411,10 +411,10 @@ async function runLiteRTResponseImpl(
       },
       history,
     });
+    // Stopped while the chat was being shortened to fit.
+    if (svc.abortRequested) return;
 
-    // Await the whole turn, not only the native send: LiteRT accepts the prompt and then answers through
-    // events, so its end (and an error) arrives after sendMessage has resolved. Ending here lets the
-    // caller's fallback and error handling see a LiteRT failure exactly as they see a llama one.
+    // A failure ends this turn as a llama one does, so the caller's fallback and error handling see both alike.
     await new Promise<void>((turnDone, turnFailed) => {
       liteRTService.sendMessage(
         typeof lastUser.content === 'string' ? lastUser.content : '',

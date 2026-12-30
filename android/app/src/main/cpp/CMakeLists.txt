@@ -106,7 +106,3 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
 else()
   offgrid_video_engine(offgrid_video)
 endif()
-# Reads the Pixel's NPU driver version (litert/TensorDriver.kt). Its own library, so a chat never loads the video engine.
-add_library(offgrid_tensor SHARED litert/tensor-driver.c)
-target_link_libraries(offgrid_tensor PRIVATE dl)
-target_link_options(offgrid_tensor PRIVATE "-Wl,-z,max-page-size=16384")

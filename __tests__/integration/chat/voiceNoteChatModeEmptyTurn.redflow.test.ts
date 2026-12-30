@@ -34,7 +34,7 @@ describe('chat-mode STT is dictation-to-the-input-box on every engine (LiteRT to
 
     // A direct-audio-capable LiteRT model is active and loaded WITH audio support.
     await liteRTService.loadModel('/models/gemma.litertlm', 'gpu', { supportsAudio: true, maxNumTokens: 4096 });
-    useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'lrt', engine: 'litert' })], activeModelId: 'lrt' });
+    useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'lrt', engine: 'litert', filePath: '/models/gemma.litertlm' })], activeModelId: 'lrt' });
     // Whisper IS available: the model file is on disk (real leaf) + selected, so ensureWhisper() can load it
     // and transcribeFile can run. The recorded note transcribes to this text.
     boundary.fs!.seedFile(`${RNFS.DocumentDirectoryPath}/whisper-models/ggml-base.en.bin`, 75 * 1024 * 1024);

@@ -17,7 +17,7 @@ describe('engine parity — red-flow', () => {
     const { runToolLoop } = require('../../../src/services/generationToolLoop');
     const litert = device.boundary.litert;
     litert.scriptTurn({ content: 'Paris' }); // a plain answer, no tool call → the loop ends
-    const sentBefore = litert.calls.sendMessage.length; // the load's own warm-up turn
+    const sentBefore = litert.calls.sent.length; // the load's own warm-up turn
 
     const thread = device.ask('what is the capital of France', [
       // the transcript is already in content; the note sits at a stale container path
@@ -35,11 +35,10 @@ describe('engine parity — red-flow', () => {
     });
 
     // The native model got the transcript as text…
-    const turn = litert.calls.sendMessage.slice(sentBefore);
+    const turn = litert.calls.sent.slice(sentBefore);
     expect(turn).toHaveLength(1);
     expect(String(turn[0][0])).toContain('what is the capital of France');
     // …and never an audio file: audio is transcript-only, never model input.
-    expect(litert.module.sendMessageWithAudio).not.toHaveBeenCalled();
-    expect(litert.calls.sendMessageWithMedia).toHaveLength(0);
+    expect(litert.calls.sent.flatMap(([, , audio]) => audio)).toEqual([]);
   });
 });

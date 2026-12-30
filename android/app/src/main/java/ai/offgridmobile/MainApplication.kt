@@ -13,7 +13,6 @@ import ai.offgridmobile.crash.JsCrashFrames
 import ai.offgridmobile.download.DownloadManagerPackage
 import ai.offgridmobile.localdream.LocalDreamPackage
 import ai.offgridmobile.pdf.PDFExtractorPackage
-import ai.offgridmobile.litert.LiteRTPackage
 import ai.offgridmobile.devicememory.DeviceMemoryPackage
 import ai.offgridmobile.problemreport.ProblemReportPackage
 import ai.offgridmobile.mediashare.MediaSharePackage
@@ -57,7 +56,6 @@ class MainApplication : Application(), ReactApplication {
           add(ai.offgridmobile.video.VideoGenerationPackage())
           add(PDFExtractorPackage())
           add(ai.offgridmobile.onnx.OnnxPackage())
-          add(LiteRTPackage())
           add(DeviceMemoryPackage())
           add(ai.offgridmobile.systemspeech.SystemSpeechPackage())
           add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())

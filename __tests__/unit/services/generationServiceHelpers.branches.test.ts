@@ -45,7 +45,7 @@ const image = { id: 'i', type: 'image' as const, uri: 'file:///pic.png' };
 // Loading a LiteRT model warms it with one native "Hi" turn; count the sends after that.
 let warmSends = 0;
 const sent = (dev: GenerationDevice) =>
-  dev.boundary.litert.calls.sendMessage.length + dev.boundary.litert.calls.sendMessageWithImages.length - warmSends;
+  dev.boundary.litert.calls.sent.length - warmSends;
 async function launchLiteRT(opts: { liteRTVision?: boolean } = {}) {
   const dev = await launchGeneration({ engine: 'litert', ...opts });
   warmSends = 0;
@@ -74,7 +74,7 @@ describe('LiteRT — image support guard', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('look', [image]));
 
-    expect(d.boundary.litert.calls.sendMessageWithImages).toEqual([['look', ['file:///pic.png']]]);
+    expect(d.boundary.litert.calls.sent.slice(warmSends)).toEqual([['look', ['file:///pic.png'], []]]);
     expect(d.answers().map((m: any) => m.content)).toEqual(['A cat.']);
   });
 });
@@ -181,12 +181,12 @@ describe('LiteRT — Stop', () => {
   it('does not raise a native send that fails after Stop', async () => {
     d = await launchLiteRT();
     let fail: (e: Error) => void = () => {};
-    d.boundary.litert.module.sendMessage.mockImplementationOnce(
+    d.boundary.litert.module.sendMessageWithMedia.mockImplementationOnce(
       () => new Promise((_resolve, reject) => { fail = reject; }),
     );
 
     const reply = d.generationService.generateResponse(d.conversationId, d.ask('hi'));
-    await until(() => d.boundary.litert.module.sendMessage.mock.calls.length === warmSends + 1, 'the native send');
+    await until(() => d.boundary.litert.module.sendMessageWithMedia.mock.calls.length === warmSends + 1, 'the native send');
     await d.generationService.stopGeneration();
     fail(new Error('aborted mid-flight'));
 

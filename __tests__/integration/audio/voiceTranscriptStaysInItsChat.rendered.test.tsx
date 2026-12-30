@@ -43,7 +43,7 @@ describe('a voice transcript stays in the chat it was spoken in', () => {
     const chatsBefore = h.useChatStore.getState().conversations.length;
     const turnsSent = () => {
       const calls = h.boundary.litert.calls;
-      return calls.sendMessage.length + calls.sendMessageWithMedia.length + calls.sendMessageWithImages.length;
+      return calls.sent.length;
     };
     const turnsBefore = turnsSent();
 

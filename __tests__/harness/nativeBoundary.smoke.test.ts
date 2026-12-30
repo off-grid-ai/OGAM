@@ -1,18 +1,16 @@
 /**
  * Harness self-test: proves installNativeBoundary() injects the LiteRT native fake so the REAL
- * liteRTService (a construct-time singleton that destructures NativeModules.LiteRTModule at import)
+ * liteRTService (a construct-time singleton that destructures NativeModules.OgaiLiteRt at import)
  * runs on top of it — and that we can drive native events into the real service. No assertions about
  * product bugs here; this only guards the harness's injection mechanism itself.
  */
 import { installNativeBoundary } from './nativeBoundary';
 
 describe('nativeBoundary harness — injection mechanism', () => {
-  it('injects LiteRTModule so the real liteRTService sees it as available and load resolves', async () => {
+  it('injects the OGAI-E LiteRT module so the real liteRTService sees it as available and load resolves', async () => {
     const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 12 * 1024 ** 3, availBytes: 8 * 1024 ** 3 } });
 
-    // Require the REAL service AFTER seeding — its module-scope `const { LiteRTModule } = NativeModules`
-    // must capture our fake.
-     
+    // Require the REAL service AFTER seeding.
     const { liteRTService } = require('../../src/services/litert');
 
     expect(liteRTService.isAvailable()).toBe(true);
@@ -27,7 +25,7 @@ describe('nativeBoundary harness — injection mechanism', () => {
     const boundary = installNativeBoundary();
      
     const { liteRTService } = require('../../src/services/litert');
-    await liteRTService.loadModel('/m', 'gpu', {});
+    await liteRTService.loadModel('/m.litertlm', 'gpu', {});
 
     // Native "model" emits one calculator tool call, then a completion with NO content.
     boundary.litert.scriptTurn({ toolCalls: [{ name: 'calculator', arguments: { expression: '2+2' } }], content: '' });

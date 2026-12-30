@@ -10,6 +10,10 @@ platform :ios, '17.0'  # Raised to 17.0 for ml-stable-diffusion (Core ML image g
 # optional Core Location support into the app.
 $VCEnableLocation = false
 
+# Chat on MLX through @ogai/react-native. The project lists the same two Swift packages (mlx-swift-lm and
+# swift-transformers) at the same versions, which brings MLX's GPU programs into the app.
+$OgaiMLX = true
+
 prepare_react_native_project!
 
 linkage = ENV['USE_FRAMEWORKS']

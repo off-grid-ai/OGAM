@@ -116,7 +116,8 @@ class ActiveModelService {
     const model = store.downloadedModels.find(m => m.id === store.activeModelId);
     if (!model) return false;
     if (isLiteRTModel(model)) {
-      return liteRTService.supportsAudio();
+      // The one loaded may still be the model picked before this one.
+      return liteRTService.getLoadedModelPath() === model.filePath && liteRTService.supportsAudio();
     }
     return llmService.isModelLoaded() && !!llmService.getMultimodalSupport()?.audio;
   }

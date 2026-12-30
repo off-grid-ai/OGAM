@@ -3,7 +3,8 @@
  * (iPhone), found on Hugging Face for any model by the shared lookup (@offgrid/models findModelVersions).
  */
 import { useEffect, useState } from 'react';
-import { NativeModules, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { supportedMlxTypes } from '@ogai/react-native';
 import {
   bestEngine, findModelVersions, liteRtBaseKey, liteRtFileRunsHere, liteRtNpuSocOf, modelFamilyKey,
   timedFastest, type LiteRtPhone, type ModelVersion, type VersionFormat,
@@ -32,8 +33,7 @@ export interface ModelVersionChoice {
 
 /** Of these MLX model kinds (config.json's model_type), the ones this app's MLX runs. None off an iPhone. */
 async function mlxTypesHere(types: string[]): Promise<Set<string>> {
-  const supported: undefined | ((types: string[]) => Promise<string[]>) = NativeModules.LiteRTModule?.supportedMLXTypes;
-  return new Set(supported && types.length > 0 ? await supported(types) : []);
+  return new Set(types.length > 0 ? await supportedMlxTypes(types) : []);
 }
 
 function versionFile(version: ModelVersion): ModelFile {

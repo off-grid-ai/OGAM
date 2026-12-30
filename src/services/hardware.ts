@@ -9,7 +9,6 @@ import { readPerformanceCoreCount } from './cpuTopologyReader';
 // Access NativeModules.LocalDreamModule dynamically (not destructured)
 // so it can be mocked in tests after module import.
 const getLocalDreamModule = () => NativeModules.LocalDreamModule;
-const getLiteRTModule = () => NativeModules.LiteRTModule;
 import {
   DeviceInfo as DeviceInfoType,
   ModelRecommendation,
@@ -603,12 +602,11 @@ class HardwareService {
 
   private async probeLiteRtNpu(): Promise<LiteRtPhone> {
     const none: LiteRtPhone = { soc: null, npuUsable: false };
-    const mod = getLiteRTModule();
-    if (Platform.OS !== 'android' || !mod?.getNpuSupport) return none;
+    if (Platform.OS !== 'android') return none;
     try {
-      const res: { supported: boolean; soc?: string | null; reason: string | null; driver?: string | null } = await mod.getNpuSupport();
-      logger.log(`[WIRE-TPU] ${JSON.stringify(res)}`); // [WIRE] real NPU probe (gates NPU routing + the NPU model cards)
-      return { soc: res.soc ?? null, npuUsable: res.supported, npuReason: res.reason ?? null, npuDriver: res.driver ?? null };
+      const npu = (await phone()).liteRtNpu;
+      logger.log(`[WIRE-TPU] ${JSON.stringify(npu ?? null)}`); // [WIRE] real NPU probe (gates the NPU model cards)
+      return npu ? { soc: npu.soc, npuUsable: npu.usable, npuReason: npu.reason ?? null, npuDriver: npu.driver ?? null } : none;
     } catch {
       return none;
     }

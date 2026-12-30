@@ -120,26 +120,9 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
     // A curated build's own limit wins over a larger setting: native would clamp silently (the
     // Tensor TPU build's KV cache is fixed at 4096) while JS kept the larger budget for compaction.
     const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? liteRTModel.maxContextTokens ?? Infinity);
-    const contextScalar = Math.max(1, maxTokens / 4096);
-    const baseTimeoutMs = 90_000;
-    const timeoutMs = Math.min(Math.ceil(baseTimeoutMs * contextScalar), 180_000);
-
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error(`LiteRT model load timed out after ${timeoutMs / 1000}s.`)),
-        timeoutMs,
-      );
+    await liteRTService.loadModel(ctx.model.filePath, preferredBackend, {
+      supportsVision: liteRTModel.liteRTVision ?? false, supportsAudio: liteRTModel.liteRTAudio ?? false, maxNumTokens: maxTokens,
     });
-
-    try {
-      await Promise.race([
-        liteRTService.loadModel(ctx.model.filePath, preferredBackend, { supportsVision: liteRTModel.liteRTVision ?? false, supportsAudio: liteRTModel.liteRTAudio ?? false, maxNumTokens: maxTokens }),
-        timeoutPromise,
-      ]);
-    } finally {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-    }
 
     const actualBackend = liteRTService.getActiveBackend();
     if (actualBackend !== preferredBackend) {
@@ -150,11 +133,6 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
           ToastAndroid.BOTTOM,
         );
       }
-    }
-
-    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the Pixel 11's NPU.
-    if (actualBackend === 'gpu' || actualBackend === 'npu') {
-      await liteRTService.warmup();
     }
 
     // Snapshot the settings that require a full engine reload so the pending-settings

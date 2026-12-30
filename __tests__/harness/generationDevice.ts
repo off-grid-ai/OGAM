@@ -24,6 +24,8 @@ export interface DeviceModel {
   engine?: 'llama' | 'litert';
   fileSizeBytes?: number;
   liteRTVision?: boolean;
+  /** Its file's name, when the name says what it was made for (a Tensor NPU build). */
+  fileName?: string;
 }
 
 export interface LaunchOptions {
@@ -34,6 +36,8 @@ export interface LaunchOptions {
   localModel?: boolean;
   /** The main model is a LiteRT bundle that carries vision. */
   liteRTVision?: boolean;
+  /** The phone is a Pixel with this NPU ('Tensor G5'), and the main model is the build made for it. */
+  tensor?: 'Tensor G5' | 'Tensor G6';
   /** The main model's size on disk, which drives the memory budget (default 2 GB). */
   modelFileSizeBytes?: number;
   /** More downloaded models, listed after the main one (for fallback turns). */
@@ -71,7 +75,7 @@ export interface GenerationDevice {
 
 function seedModel(boundary: NativeBoundary, m: DeviceModel) {
   const engine = m.engine ?? 'llama';
-  const fileName = engine === 'llama' ? `${m.id}.gguf` : `${m.id}.litertlm`;
+  const fileName = m.fileName ?? (engine === 'llama' ? `${m.id}.gguf` : `${m.id}.litertlm`);
   const filePath = `${boundary.fs!.DocumentDirectoryPath}/models/${fileName}`;
   boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
   return createDownloadedModel({
@@ -92,6 +96,12 @@ export async function launchGeneration(opts: LaunchOptions = {}): Promise<Genera
     fs: true,
     ram: opts.ram ?? { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
   });
+
+  if (opts.tensor) {
+    require('react-native-device-info').getModel.mockReturnValue(opts.tensor === 'Tensor G5' ? 'Pixel 10' : 'Pixel 11');
+    boundary.litert.module.getNpuSupport.mockResolvedValue({ supported: true, soc: opts.tensor, reason: null });
+    boundary.litert.module.loadModel.mockResolvedValue({ backend: 'npu', maxNumTokens: 4096, vision: false, audio: false });
+  }
 
   // Keep the context llama.rn hands back and the token callback each completion receives (the native side
   // of the stream), so a test can make the device emit what a real device emits — e.g. one late token.
@@ -125,6 +135,7 @@ export async function launchGeneration(opts: LaunchOptions = {}): Promise<Genera
   if (opts.localModel !== false) {
     const main = seedModel(boundary, {
       id: 'm', name: 'Test Model', engine, liteRTVision: opts.liteRTVision,
+      ...(opts.tensor ? { fileName: `gemma-4-E2B-it_Google_${opts.tensor.replace(' ', '_')}.litertlm` } : {}),
       fileSizeBytes: opts.modelFileSizeBytes,
     });
     useAppStore.getState().addDownloadedModel(main);

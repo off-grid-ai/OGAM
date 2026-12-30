@@ -33,7 +33,7 @@ import { parse } from 'yaml';
 
 describe('the engines the app ships', () => {
   it('lists every native inference engine once', () => {
-    expect(ENGINES.map(e => e.id)).toEqual(['llama.rn', 'whisper.rn', 'react-native-executorch', 'litertlm-android', 'stable-diffusion.cpp']);
+    expect(ENGINES.map(e => e.id)).toEqual(['llama.rn', 'whisper.rn', 'react-native-executorch', 'stable-diffusion.cpp']);
   });
 });
 

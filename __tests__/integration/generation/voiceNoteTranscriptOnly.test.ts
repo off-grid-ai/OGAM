@@ -50,7 +50,7 @@ describe.each(ENGINE_CASES)('voice note is transcript-only — engine=$label', (
     const llama = device.boundary.llama!;
     litert.scriptTurn({ content: 'ok' });
     llama.scriptCompletion({ text: 'ok' });
-    const litertSentBefore = litert.calls.sendMessage.length; // a LiteRT load runs its own warm-up turn
+    const litertSentBefore = litert.calls.sent.length; // a LiteRT load runs its own warm-up turn
     const llamaRunsBefore = llama.calls.completion.length;
 
     const conversationId = device.useChatStore.getState().createConversation('text-1');
@@ -66,11 +66,10 @@ describe.each(ENGINE_CASES)('voice note is transcript-only — engine=$label', (
 
     if (engine === 'litert') {
       // Terminal artifact: the LiteRT engine received the transcript text and no audio.
-      const turn = litert.calls.sendMessage.slice(litertSentBefore);
+      const turn = litert.calls.sent.slice(litertSentBefore);
       expect(turn).toHaveLength(1);
       expect(turn[0][0]).toBe('what is the capital of France');
-      expect(litert.module.sendMessageWithAudio).not.toHaveBeenCalled();
-      expect(litert.calls.sendMessageWithMedia).toHaveLength(0);
+      expect(litert.calls.sent.flatMap(([, , audio]) => audio)).toEqual([]);
     } else {
       // llama: the turn reaches the engine and COMPLETES without a media-load failure (audio-media
       // stripping itself is unit-tested in llmMessages).

@@ -38,7 +38,7 @@ import {
 jest.setTimeout(process.env.CI === 'true' ? 90_000 : 30_000);
 
 // ---------------------------------------------------------------------------
-// Fake: LiteRTModule (Android litert engine). Destructured at import in src/services/litert.ts.
+// Fake: OgaiLiteRt, the LiteRT and MLX module of OGAI-E (@ogai/react-native).
 // A driveable event emitter + arg-recording methods. Native events: litert_token/thinking/complete/
 // error/tool_call. loadModel resolves { backend, maxNumTokens }.
 // ---------------------------------------------------------------------------
@@ -112,24 +112,21 @@ export interface LiteRTTurn {
 export interface LiteRTFake {
   module: Record<string, jest.Mock>;
   events: FakeEmitterHandle;
-  /** Records of every generateRaw / sendMessage* call for arg assertions. */
   calls: {
     loadModel: unknown[][];
-    generateRaw: unknown[][];
     resetConversation: unknown[][];
-    sendMessage: unknown[][];
-    sendMessageWithMedia: unknown[][];
-    sendMessageWithImages: unknown[][];
+    /** Every message the model was sent: its words, its pictures and its sound files. */
+    sent: Array<[text: string, images: string[], audio: string[]]>;
   };
   /**
-   * Script the native side of the NEXT turn: when our code calls sendMessage*, emit the tool calls
+   * Script the native side of the NEXT turn: when our code sends a message, emit the tool calls
    * (which the real service dispatches to the real tool loop, then calls respondToToolCall), then on the
    * last respondToToolCall (or immediately if no tools) emit reasoning + content tokens + litert_complete.
    * Honest: the fake only emits device-shaped events; OUR loop decides what the user sees.
    */
   scriptTurn(turn: LiteRTTurn): void;
   /**
-   * Script a QUEUE of turns consumed one-per-generateRaw — for flows with more than one native round
+   * Script a QUEUE of turns consumed one per message — for flows with more than one native round
    * trip (e.g. the LiteRT tool-router does a separate generateToolSelection pass, THEN the main turn).
    */
   scriptTurns(turns: LiteRTTurn[]): void;
@@ -166,11 +163,8 @@ const defer = (fn: () => void) => {
 function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   const calls: LiteRTFake['calls'] = {
     loadModel: [],
-    generateRaw: [],
     resetConversation: [],
-    sendMessage: [],
-    sendMessageWithMedia: [],
-    sendMessageWithImages: [],
+    sent: [],
   };
 
   // Scripted turn state — set by scriptTurn()/scriptTurns(), consumed by the send/respond methods below.
@@ -182,6 +176,17 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   let pendingHang = false; // one-shot: next send never completes (generation stays in-flight)
   let pendingPartialHang: { content?: string; reasoning?: string } | null =
     null; // one-shot: emit a partial token/reasoning then never complete
+
+  let settle: { resolve: () => void; reject: (error: Error) => void } | null = null;
+  // The call a reply answers settles right after its last event, whoever emits it.
+  const emit = handle.emit.bind(handle);
+  handle.emit = (event, payload) => {
+    emit(event, payload);
+    if (event !== 'litert_complete' && event !== 'litert_error') return;
+    if (event === 'litert_complete') settle?.resolve();
+    else settle?.reject(new Error(String(payload)));
+    settle = null;
+  };
 
   const emitCompletion = (turn: LiteRTTurn) => {
     if (turn.reasoning) handle.emit('litert_thinking', turn.reasoning);
@@ -241,30 +246,19 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
     supportedMLXTypes: jest.fn(async (types: string[]) => types.filter(type => /^(?:qwen|gemma|lfm|llama)/.test(type))),
     loadModel: jest.fn((...args: unknown[]) => {
       calls.loadModel.push(args);
-      return Promise.resolve({ backend: 'gpu', maxNumTokens: 4096 });
+      return Promise.resolve({ backend: 'gpu', maxNumTokens: 4096, vision: args[2], audio: args[3] });
     }),
     resetConversation: jest.fn((...args: unknown[]) => {
       calls.resetConversation.push(args);
       return Promise.resolve();
     }),
-    sendMessage: jest.fn((...args: unknown[]) => {
-      calls.sendMessage.push(args);
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithImages: jest.fn((...args: unknown[]) => {
-      calls.sendMessageWithImages.push(args);
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithAudio: jest.fn(() => {
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithMedia: jest.fn((...args: unknown[]) => {
-      calls.sendMessageWithMedia.push(args);
-      onSend();
-      return Promise.resolve();
+    // As native does, the call settles once the reply is over: written, failed or stopped.
+    sendMessageWithMedia: jest.fn((text: string, images: string[], audio: string[]) => {
+      calls.sent.push([text, images, audio]);
+      return new Promise<void>((resolve, reject) => {
+        settle = { resolve, reject };
+        onSend();
+      });
     }),
     respondToToolCall: jest.fn(() => {
       // After the LAST tool result is delivered, the native model continues and completes.
@@ -274,11 +268,10 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
       }
       return Promise.resolve();
     }),
-    generateRaw: jest.fn((...args: unknown[]) => {
-      calls.generateRaw.push(args);
-      return Promise.resolve('');
+    stopGeneration: jest.fn(async () => {
+      settle?.resolve();
+      settle = null;
     }),
-    stopGeneration: jest.fn().mockResolvedValue(undefined),
     unloadModel: jest.fn().mockResolvedValue(undefined),
     // Not a Google Tensor phone unless a test says otherwise (e.g. a Pixel 10: supported, generation 5).
     getNpuSupport: jest.fn().mockResolvedValue({ supported: false, tensorGeneration: null, reason: 'not_tensor' }),
@@ -1505,7 +1498,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   if (whisperFake) jest.doMock('whisper.rn', () => whisperFake.module);
 
   const RN = require('react-native');
-  RN.NativeModules.LiteRTModule = litert.module;
+  RN.NativeModules.OgaiLiteRt = litert.module;
   // Both platform names point at the same fake; localDreamGenerator's Platform.select picks one.
   RN.NativeModules.LocalDreamModule = diffusion.module;
   RN.NativeModules.CoreMLDiffusionModule = diffusion.module;
@@ -1541,12 +1534,18 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
       return outputPath;
     },
   };
-  // OGAI-E's own native module: what the OS says about the phone, for its chip rules.
+  // OGAI-E's own native module: what the OS says about the phone, for its chip rules. One phone, one chip: a test
+  // that gives LiteRT a Pixel's NPU has a Pixel here too.
+  const soc = async () => {
+    const socModel: string = opts.socModel ?? (await litert.module.getNpuSupport()).soc ?? '';
+    const maker = Object.entries({ QTI: /^SM/, Google: /^Tensor/ }).find(([, named]) => named.test(socModel))?.[0];
+    return { socModel, socManufacturer: maker ?? '' };
+  };
   RN.NativeModules.OgaiDevice = {
     identity: async () => ({
       os: ram.platform,
       ...(ram.platform === 'android'
-        ? { socModel: opts.socModel ?? '', socManufacturer: /^SM/.test(opts.socModel ?? '') ? 'QTI' : '', hardware: await require('react-native-device-info').getHardware() }
+        ? { ...(await soc()), hardware: await require('react-native-device-info').getHardware() }
         : {}),
       totalMemoryBytes: ram.totalBytes,
     }),

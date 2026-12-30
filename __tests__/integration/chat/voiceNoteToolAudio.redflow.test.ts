@@ -36,11 +36,8 @@ describe('Q17 (harness) — voice note + tool on LiteRT sends audio to native (r
 
     // The native layer must have received the TRANSCRIPT with NO audio uris. Today the tool-loop passes
     // the voice note's audio inline → native gets ['/stale/.../vn.wav'] → "File does not exist" → RED.
-    const audioCalls = [
-      ...boundary.litert.module.sendMessageWithAudio.mock.calls,
-      ...boundary.litert.calls.sendMessageWithMedia,
-    ];
-    const audioSentToNative = audioCalls.flatMap(c => (Array.isArray(c[c.length - 1]) ? c[c.length - 1] : c[1]) ?? []);
-    expect(audioSentToNative).toEqual([]);
+    const { sent } = boundary.litert.calls;
+    expect(sent.map(([text]) => text)).toContain('what is the capital of France');
+    expect(sent.flatMap(([, , audio]) => audio)).toEqual([]);
   });
 });

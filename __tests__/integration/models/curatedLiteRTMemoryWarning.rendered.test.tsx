@@ -140,7 +140,7 @@ describe('Gemma on a Pixel with an NPU', () => {
 describe('the LiteRT build on the model\'s own page', () => {
   async function openE4B(totalGB: number, withEngine = true) {
     const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB } });
-    if (!withEngine) delete require('react-native').NativeModules.LiteRTModule;
+    if (!withEngine) delete require('react-native').NativeModules.OgaiLiteRt;
     const repo = 'unsloth/gemma-4-E4B-it-GGUF';
     serveHfModelApi({ repos: { [repo]: [{ path: 'gemma-4-E4B-it-Q4_K_M.gguf', size: 4_977_171_584 }, { path: 'gemma-4-E4B-it-UD-IQ2_M.gguf', size: 3_200_000_000 }, { path: 'mmproj-F16.gguf', size: 990_372_672 }] } });
     const rtl = requireRTL();

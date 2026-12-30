@@ -80,7 +80,7 @@ it('says only "this model can\'t read pictures" for a LiteRT model that never ha
   await liteRTService.loadModel('/models/text-only.litertlm', 'cpu', { supportsVision: false });
   await expect(liteRTService.generateRaw('what is this?', { imageUris: ['file:///pic.png'] }))
     .rejects.toThrow("This model can't read pictures. Remove the picture to send.");
-  expect(boundary.litert.calls.sendMessageWithImages).toEqual([]);
+  expect(boundary.litert.calls.sent.flatMap(([, images]) => images)).toEqual([]);
 });
 
 it('adopts the media the native engine came up with when a TPU load drops to text-only', async () => {
@@ -121,11 +121,11 @@ it('refuses an image at the engine when the TPU load came up text-only, on the f
   const onError = jest.fn();
   await liteRTService.sendMessage('what is this?', { onToken: jest.fn(), onReasoning: jest.fn(), onComplete: jest.fn(), onError }, { imageUris: ['file:///pic.png'] });
   expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/can't read pictures on this phone's chip/) }));
-  expect(boundary.litert.calls.sendMessageWithImages).toEqual([]);
+  expect(boundary.litert.calls.sent.flatMap(([, images]) => images)).toEqual([]);
   // Audio on an engine that came up without it would reach the model as empty text: refused too.
   await expect(liteRTService.generateRaw('', { audioUris: ['file:///note.wav'] }))
     .rejects.toThrow(/This model can't hear audio on this phone's chip/);
-  expect(boundary.litert.calls.sendMessageWithMedia).toEqual([]);
+  expect(boundary.litert.calls.sent.flatMap(([, , audio]) => audio)).toEqual([]);
 });
 
 it('says "on this phone\'s chip" for audio when an NPU load drops it right after an audio model, with no unload between', async () => {
