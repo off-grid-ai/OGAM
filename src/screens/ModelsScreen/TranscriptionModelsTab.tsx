@@ -173,7 +173,7 @@ export const TranscriptionModelsTab: React.FC<TranscriptionModelsTabProps> = ({
   const [results, setResults] = useState<MobileWhisperCatalogModel[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
-  // Hugging Face search, 350 ms after the last keystroke; only models whisper.rn can run come back.
+  // Hugging Face search, 350 ms after the last keystroke; only models the Whisper engine can run come back.
   useEffect(() => {
     let current = true;
     setResults([]);

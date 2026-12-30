@@ -348,7 +348,7 @@ export async function resolveSDImagePack(_modelId: string, modelPath: string) {
 }
 
 /**
- * Speech-to-text models from Hugging Face that whisper.rn can run: speech-recognition repos (the
+ * Speech-to-text models from Hugging Face that the Whisper engine can run: speech-recognition repos (the
  * shared search scopes by task) whose files include a whisper GGML weight (ggml-*.bin, resolved by
  * the shared resolver). Anything else is left out.
  */

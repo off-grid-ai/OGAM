@@ -40,7 +40,7 @@ function entryFor(modelId: string | null | undefined): ModelEntry | undefined {
   return entry && transcriptionEngineOf(entry) === 'qwen3-asr' ? entry : undefined;
 }
 
-/** True when this transcription model id runs on Qwen3-ASR (llama.rn), not whisper.rn. */
+/** True when this transcription model id runs on Qwen3-ASR, not Whisper. */
 export function isQwenAsrModelId(modelId: string | null | undefined): boolean {
   return !!entryFor(modelId);
 }
