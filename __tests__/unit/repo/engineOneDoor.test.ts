@@ -114,6 +114,26 @@ it('installs no AI library, from npm, Gradle or CocoaPods', () => {
   ).toEqual([]);
 });
 
+/**
+ * Swift packages the Xcode project names for OGAI-E: a static pod can't bring their GPU programs into the app, so
+ * OGAI-E's podspec asks the app target to link them. No code here uses them.
+ */
+const FOR_OGAI_E = [
+  'mlx-swift-lm',
+  'swift-transformers',
+  'ml-stable-diffusion',
+];
+
+it("links no Swift package that runs a model, but the three OGAI-E's podspec asks for", () => {
+  const project = read('ios/OffgridMobile.xcodeproj/project.pbxproj');
+  const packages = [
+    ...project.matchAll(/repositoryURL = "[^"]*\/([^"/]+?)(?:\.git)?";/g),
+  ].map(m => m[1]);
+  expect(packages.filter(name => !FOR_OGAI_E.includes(name))).toEqual([
+    'swift-sodium',
+  ]);
+});
+
 /** The two models the app comes with, for OGAI-E to run: search, and the check on every picture that is made. */
 const MODELS = ['all-MiniLM-L6-v2-Q8_0.gguf', 'nsfw_384_xnnpack_fp32.pte'];
 
