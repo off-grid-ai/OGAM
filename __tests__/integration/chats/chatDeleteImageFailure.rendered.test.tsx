@@ -145,16 +145,16 @@ describe.each<DeleteSurface>(['Home recents', 'project detail'])('Deleting a cha
     await h.tapSend('a lake at dusk');
     await rtl.waitFor(() => expect(h.view!.queryAllByTestId('generated-image')).toHaveLength(2));
     const fs = h.boundary.fs!;
-    const lockedImage = `${fs.DocumentDirectoryPath}/generated_images/img-1.png`;
-    const freeImage = `${fs.DocumentDirectoryPath}/generated_images/img-2.png`;
+    const [lockedImage, freeImage] = h.boundary.diffusion.calls.generateImage.map(({ outputPath }) => String(outputPath));
+    const inGallery = (path: string) => `gallery-image-${path.slice(path.lastIndexOf('/') + 1, -'.png'.length)}`;
     expect(await fs.exists(lockedImage)).toBe(true);
     expect(await fs.exists(freeImage)).toBe(true);
 
     // Before: the Gallery has both images.
     let gallery = await h.openScreen('Gallery');
     await rtl.waitFor(() => expect(gallery.queryAllByTestId(/^gallery-image-/)).toHaveLength(2));
-    expect(gallery.queryByTestId('gallery-image-img-1')).not.toBeNull();
-    expect(gallery.queryByTestId('gallery-image-img-2')).not.toBeNull();
+    expect(gallery.queryByTestId(inGallery(lockedImage))).not.toBeNull();
+    expect(gallery.queryByTestId(inGallery(freeImage))).not.toBeNull();
 
     // The device refuses to remove one file.
     const unlink = fs.module.unlink.getMockImplementation()!;
@@ -191,8 +191,8 @@ describe.each<DeleteSurface>(['Home recents', 'project detail'])('Deleting a cha
     expect(await fs.exists(lockedImage)).toBe(true);
     gallery = await h.openScreen('Gallery');
     await rtl.waitFor(() => expect(gallery.queryAllByTestId(/^gallery-image-/)).toHaveLength(1));
-    expect(gallery.queryByTestId('gallery-image-img-1')).not.toBeNull();
-    expect(gallery.queryByTestId('gallery-image-img-2')).toBeNull();
+    expect(gallery.queryByTestId(inGallery(lockedImage))).not.toBeNull();
+    expect(gallery.queryByTestId(inGallery(freeImage))).toBeNull();
     await rtl.act(() => new Promise(resolve => setTimeout(resolve, 250)));
   });
 });

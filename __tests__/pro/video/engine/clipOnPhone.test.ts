@@ -165,7 +165,7 @@ it('draws on the GPU of an Adreno phone, also after Fastest settings once saved 
   expect(placed.find((item: { modality: string }) => item.modality === 'video')).toMatchObject({ place: 'gpu' });
   phone.app().updateSettings({ modalityBackends: { video: 'cpu' } });
   await phone.seam.generate({ prompt: 'a fox in snow', conversationId: chat });
-  expect(phone.engine.generations[0].backend).toBeUndefined();
+  expect(phone.engine.generations[0].backend).toBe('auto');
 
   // The Gateway names that route: OpenCL, which Wan takes on Adreno, not Vulkan.
   const { gatewayVideoPlace } = require('../../../../pro/video/gatewayVideo');

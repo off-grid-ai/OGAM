@@ -94,7 +94,7 @@ export async function launchStudioApp(
   const app = await launchApp({
     release: false,
     // Too little memory for clips of its own: this phone films on its computer.
-    ...(options.phoneEngine ? {} : { totalGb: 6 }),
+    ...(options.phoneEngine ? {} : { totalGb: 10 }),
     download: options.download,
     beforeApp: boundary => {
       if (options.phoneRamGb) boundary.setRam({ platform: 'android', totalBytes: options.phoneRamGb * 1024 ** 3, availBytes: 8 * 1024 ** 3 });
@@ -173,7 +173,7 @@ export async function relaunchStudioApp(
   const app = await launchApp({
     release: false,
     // Too little memory for clips of its own: this phone films on its computer.
-    ...(options.phoneEngine ? {} : { totalGb: 6 }),
+    ...(options.phoneEngine ? {} : { totalGb: 10 }),
     relaunch: true,
     beforeApp: boundary => {
       for (const file of options.keptFiles ?? []) boundary.fs!.seedFile(file.path, file.size);

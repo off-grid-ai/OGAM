@@ -607,7 +607,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     ) {
       const {
         prompt = 'a fox in the snow',
-        backend = 'coreml',
+        backend, // left out: what that phone runs (placeImageModel)
         hold = false,
       } = imgOpts;
       if (!this.view) this.render();
