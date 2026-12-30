@@ -414,6 +414,10 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
     totalBytes: mainBytes,
     sha256: file.sha256,
     metadataJson,
+  }).catch(async error => {
+    // Refused (no space, no network): its photo file must not keep downloading for a model that is not coming.
+    if (mmProjDownloadId) await backgroundDownloadService.cancelDownload(mmProjDownloadId).catch(() => {});
+    throw error;
   });
   logger.log('[DownloadDebug] Main download started', {
     modelKey,

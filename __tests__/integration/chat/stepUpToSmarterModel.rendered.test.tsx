@@ -149,6 +149,16 @@ describe('moving on from the quick starter', () => {
     await h.rtl.waitFor(() => expect(view.queryByTestId('smarter-retry')).toBeNull());
   });
 
+  it('refused for space, leaves nothing downloading', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    // Room for its photo file, which starts first, but not for the model.
+    h.boundary.fs!.setFreeBytes(1.5 * GB);
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-get')));
+    await h.rtl.waitFor(() => expect(line(view)).toMatch(/space/i));
+    await h.rtl.waitFor(() => expect(h.boundary.download!.active()).toHaveLength(0));
+  });
+
   it('says nothing about a model it does not know', async () => {
     const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
     await ask(h, 'hello', 'Hi there.');
