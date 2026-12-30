@@ -463,6 +463,11 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
                 Log.d(TAG, "Using executable from nativeLibraryDir: ${nativeDirFile.absolutePath}")
                 nativeDirFile
             }
+            // The engine ships for ARM only, and Android won't run the copy in the app's own folder.
+            Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true -> {
+                return StartResult(false,
+                    "Making pictures needs an ARM processor, and this device has an Intel or AMD one.")
+            }
             runtimeDirFile.exists() -> {
                 Log.d(TAG, "Using executable from runtime_libs: ${runtimeDirFile.absolutePath}")
                 if (!runtimeDirFile.setExecutable(true, true)) {
