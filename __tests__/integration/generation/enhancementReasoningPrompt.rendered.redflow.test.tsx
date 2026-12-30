@@ -33,7 +33,7 @@ describe('T072 (rendered) — enhancement reasoning must not become the image pr
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.render();
 
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
      
     const { activeModelService } = require('../../../src/services/activeModelService');
     await activeModelService.loadImageModel('sd');

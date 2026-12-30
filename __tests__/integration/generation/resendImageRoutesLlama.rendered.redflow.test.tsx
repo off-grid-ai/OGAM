@@ -22,7 +22,7 @@ describe('T062 (llama) — resend of an image request re-draws on the llama engi
   it('re-runs the IMAGE pipeline on resend of "draw a dog" with a llama (GGUF) model active', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
      
     const { activeModelService } = require('../../../src/services/activeModelService');
     await activeModelService.loadImageModel('sd');

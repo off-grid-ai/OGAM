@@ -10,7 +10,6 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -20,7 +19,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import ai.offgridmobile.SafePromise
-import ai.offgridmobile.video.VideoGenerationService
+import ai.offgrid.ogai.media.MediaService
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CompletableFuture
@@ -49,7 +48,6 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         private const val TAG = "LocalDreamModule"
         private const val MODULE_NAME = "LocalDreamModule"
         private const val EXECUTABLE_NAME = "libstable_diffusion_core.so"
-        private const val RUNTIME_DIR = "runtime_libs"
         private const val SERVER_PORT = 18081
 
         private const val MNN_OPENCL_TUNING_MODE = "WIDE"
@@ -241,44 +239,13 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             return env
         }
 
-        /** The Hexagon libraries the app ships, unpacked where a process can load them. ONNX Runtime uses them too. */
-        @Synchronized
-        fun prepareQnnLibraries(context: Context): File {
-            val runtimeDir = File(context.filesDir, RUNTIME_DIR).apply {
-                if (!exists()) mkdirs()
-            }
-
-            try {
-                val qnnLibs = context.assets.list("qnnlibs")
-                qnnLibs?.forEach { fileName ->
-                    val targetLib = File(runtimeDir, fileName)
-
-                    val needsCopy = !targetLib.exists() || run {
-                        val assetInputStream = context.assets.open("qnnlibs/$fileName")
-                        val assetSize = assetInputStream.use { it.available().toLong() }
-                        targetLib.length() != assetSize
-                    }
-
-                    if (needsCopy) {
-                        context.assets.open("qnnlibs/$fileName").use { input ->
-                            targetLib.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                        Log.d(TAG, "Copied $fileName to runtime directory")
-                    }
-
-                    targetLib.setReadable(true, true)
-                    targetLib.setExecutable(true, true)
-                }
-                Log.i(TAG, "QNN libraries prepared in: ${runtimeDir.absolutePath}")
-            } catch (e: IOException) {
-                Log.w(TAG, "No QNN libraries found in assets (CPU-only mode): ${e.message}")
-            }
-
-            runtimeDir.setReadable(true, true)
-            runtimeDir.setExecutable(true, true)
-            return runtimeDir
+        /**
+         * Qualcomm's NPU libraries (OGAI-E brings them) and the engine itself: Android runs a program only from here.
+         * Earlier versions unpacked their own copy, about 170 MB, which goes the first time this runs.
+         */
+        fun engineLibraries(context: Context): File {
+            File(context.filesDir, "runtime_libs").takeIf { it.exists() }?.deleteRecursively()
+            return File(context.applicationInfo.nativeLibraryDir)
         }
     }
 
@@ -313,12 +280,6 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
             .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
             .emit(eventName, params)
     }
-
-    // =====================================================================
-    // QNN Library Extraction
-    // =====================================================================
-
-    private fun prepareRuntimeDir(): File = prepareQnnLibraries(reactApplicationContext)
 
     // =====================================================================
     // Model Directory Resolution
@@ -450,36 +411,14 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         backend: String,
         isCpu: Boolean
     ): StartResult {
-        val runtimeDir = prepareRuntimeDir()
-
-        // Look for executable in nativeLibraryDir first (has execute permission),
-        // then fall back to runtime_libs (extracted from assets)
-        val nativeDir = reactApplicationContext.applicationInfo.nativeLibraryDir
-        val nativeDirFile = File(nativeDir, EXECUTABLE_NAME)
-        val runtimeDirFile = File(runtimeDir, EXECUTABLE_NAME)
-
-        val executableFile = when {
-            nativeDirFile.exists() -> {
-                Log.d(TAG, "Using executable from nativeLibraryDir: ${nativeDirFile.absolutePath}")
-                nativeDirFile
-            }
-            // The engine ships for ARM only, and Android won't run the copy in the app's own folder.
-            Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true -> {
-                return StartResult(false,
-                    "Making pictures needs an ARM processor, and this device has an Intel or AMD one.")
-            }
-            runtimeDirFile.exists() -> {
-                Log.d(TAG, "Using executable from runtime_libs: ${runtimeDirFile.absolutePath}")
-                if (!runtimeDirFile.setExecutable(true, true)) {
-                    Log.w(TAG, "Failed to set executable permission on ${runtimeDirFile.absolutePath}")
-                }
-                runtimeDirFile
-            }
-            else -> {
-                return StartResult(false,
-                    "Executable not found in nativeLibraryDir (${nativeDirFile.absolutePath}) " +
-                    "or runtime_libs (${runtimeDirFile.absolutePath})")
-            }
+        val runtimeDir = engineLibraries(reactApplicationContext)
+        val executableFile = File(runtimeDir, EXECUTABLE_NAME)
+        if (!executableFile.exists()) {
+            // The engine ships for ARM only.
+            val x86 = Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true
+            return StartResult(false,
+                if (x86) "Making pictures needs an ARM processor, and this device has an Intel or AMD one."
+                else "This build does not include the engine for this kind of picture model ($EXECUTABLE_NAME).")
         }
 
         // Build command based on backend
@@ -683,15 +622,15 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
     private val stopFromNotification: () -> Unit = {
         // A service that failed to start calls this too (and again as it is destroyed). That is not a Stop: the
         // picture is then drawn in the foreground only, as the catch below says.
-        if (!VideoGenerationService.admission.isCompletedExceptionally) stopGeneration()
+        if (!MediaService.admission.isCompletedExceptionally) stopGeneration()
     }
 
     private fun holdForegroundService(): Boolean = try {
-        VideoGenerationService.admission = CompletableFuture()
-        VideoGenerationService.cancel = stopFromNotification
+        MediaService.admission = CompletableFuture()
+        MediaService.cancel = stopFromNotification
         val context = reactApplicationContext
-        ContextCompat.startForegroundService(context, Intent(context, VideoGenerationService::class.java).putExtra("modality", "image"))
-        VideoGenerationService.admission.get(5, TimeUnit.SECONDS)
+        ContextCompat.startForegroundService(context, Intent(context, MediaService::class.java).putExtra("modality", "image"))
+        MediaService.admission.get(5, TimeUnit.SECONDS)
         true
     } catch (e: Exception) {
         // No service (a refused start, a denied notification): draw anyway, as before, in the foreground only.
@@ -701,10 +640,10 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
 
     private fun releaseForegroundService() {
         // Only ours: a video that took the service over keeps it.
-        if (VideoGenerationService.cancel !== stopFromNotification) return
-        VideoGenerationService.cancel = null
+        if (MediaService.cancel !== stopFromNotification) return
+        MediaService.cancel = null
         val context = reactApplicationContext
-        context.stopService(Intent(context, VideoGenerationService::class.java))
+        context.stopService(Intent(context, MediaService::class.java))
     }
 
     // =====================================================================

@@ -39,7 +39,7 @@ import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import { imageGenerationService } from './imageGenerationService';
 import { mobileImageSizeLimit } from './imageParameterPolicy';
 import { savedPlace } from './modalityBackends';
-import { imagePlace, imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
+import { imageRanOn } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
 import { isNpuSearchModel } from './onnxSearch';
@@ -143,8 +143,8 @@ const image: Runner = {
     if (server) return elsewhere(server.name);
     const model = activeImageModel();
     if (!model) return { missing: t('This phone has no image model chosen. Choose one in Models.') };
-    const onGpu = mnnUsesGpu(useAppStore.getState().settings.imageUseOpenCL);
-    const place = imagePlace(model.backend ?? 'mnn', onGpu) ?? imagePlace('mnn', onGpu)!;
+    // Stands in until OGAI-E has drawn: the answer carries its plan and chip (run, below).
+    const place: GatewayPlace = { runtime: 'mnn', device: 'cpu' };
     return { id: model.id, name: model.name, loaded: useAppStore.getState().loadedImageModelId === model.id, place };
   },
   run: async (body, { name, place, moved, created }) => {
@@ -156,18 +156,17 @@ const image: Runner = {
     if (size && (size.width !== size.height || size.width > limit || size.width % 64 !== 0)) {
       return refuse(t('This phone draws square pictures up to {0}x{0}, in steps of 64.', String(limit)));
     }
-    await loadPhoneFacts();
     const result = await imageGenerationService.generateImage({ prompt, negativePrompt, steps, guidanceScale: guidance, seed, size: size?.width });
     if (!result) return refuse(imageGenerationService.getState().error ?? t('The picture was stopped.'), 500);
     const base64 = await RNFS.readFile(resolveDocumentPath(result.imagePath), 'base64');
-    const drew = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl', result);
+    const drew = imageRanOn(result);
     // A chip the engine names is compared in gatewayRanOn; Core ML names none, so what it was asked for is told here.
     const askedElsewhere = drew?.device === 'unknown' ? drew.fallback_from : [];
     return {
       status: 200,
       json: gatewayMedia({
         model: name, created, base64, mimeType: 'image/png', width: result.width, height: result.height, seed: result.seed,
-        ranOn: gatewayRanOn(place, [...moved, ...askedElsewhere], drew?.device),
+        ranOn: gatewayRanOn(drew?.planned ?? place, [...moved, ...askedElsewhere], drew?.device),
       }),
     };
   },

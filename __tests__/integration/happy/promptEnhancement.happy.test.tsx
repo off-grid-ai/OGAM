@@ -26,6 +26,7 @@ describe('happy — image prompt enhancement rewrites the prompt via the text en
     await hardwareService.refreshMemoryInfo();
     await llmService.loadModel('/models/small.gguf');
     const textModel = createDownloadedModel({ id: 'llm', engine: 'llama', filePath: '/models/small.gguf' });
+    boundary.fs!.seedFile('/models/sd/unet.mnn', 5 * 1024 * 1024);
     const imageModel = createONNXImageModel({ id: 'sd', name: 'SD', modelPath: '/models/sd', backend: 'mnn' });
     useAppStore.setState({ downloadedModels: [textModel], activeModelId: 'llm', downloadedImageModels: [imageModel], activeImageModelId: 'sd' });
     useAppStore.getState().updateSettings({ imageThreads: 4, imageUseOpenCL: false, enhanceImagePrompts: true, imageSteps: 8 });

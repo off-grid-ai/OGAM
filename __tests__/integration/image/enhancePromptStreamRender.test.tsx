@@ -48,7 +48,7 @@ describe('the Enhanced prompt card renders as a card from the first token', () =
   it('shows the labelled markdown card mid-stream, never the raw <think>/__LABEL: wrapper', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
     await h.cycleImageMode(); // auto -> ON(force); also activates the downloaded image model
     await enableEnhanceViaUI(h);
 

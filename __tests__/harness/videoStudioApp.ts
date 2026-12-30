@@ -83,7 +83,7 @@ export async function launchStudioApp(
   computer: Parameters<typeof serveDesktopModelPulls>[0] = { memoryGb: 34 },
   options: {
     imageModel?: boolean;
-    /** The phone's native video engine and film composer (a phone build that has them). */
+    /** The phone makes clips itself: it has the memory, the native video engine and the film composer. */
     phoneEngine?: boolean;
     /** The phone's native background downloader, for a download started on the phone. */
     download?: boolean;
@@ -93,6 +93,8 @@ export async function launchStudioApp(
 ): Promise<StudioApp> {
   const app = await launchApp({
     release: false,
+    // Too little memory for clips of its own: this phone films on its computer.
+    ...(options.phoneEngine ? {} : { totalGb: 6 }),
     download: options.download,
     beforeApp: boundary => {
       if (options.phoneRamGb) boundary.setRam({ platform: 'android', totalBytes: options.phoneRamGb * 1024 ** 3, availBytes: 8 * 1024 ** 3 });
@@ -170,6 +172,8 @@ export async function relaunchStudioApp(
   earlierEndpoints.push(before.endpoint);
   const app = await launchApp({
     release: false,
+    // Too little memory for clips of its own: this phone films on its computer.
+    ...(options.phoneEngine ? {} : { totalGb: 6 }),
     relaunch: true,
     beforeApp: boundary => {
       for (const file of options.keptFiles ?? []) boundary.fs!.seedFile(file.path, file.size);

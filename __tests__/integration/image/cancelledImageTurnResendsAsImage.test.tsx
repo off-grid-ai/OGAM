@@ -71,7 +71,7 @@ describe('a cancelled image turn is still an image turn', () => {
   it('resending after pressing X on the progress card draws again, it does not answer in text', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
     await h.cycleImageMode(); // auto -> ON(force); also activates the downloaded image model
     await enableEnhanceViaUI(h);
     const view = h.view!;

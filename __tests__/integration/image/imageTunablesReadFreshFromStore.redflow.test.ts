@@ -16,6 +16,7 @@
  */
 import { installNativeBoundary } from '../../harness/nativeBoundary';
 import { createONNXImageModel } from '../../utils/factories';
+import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 
 describe('image tunables read FRESH from the store, not a stale caller snapshot — device 2026-07-14', () => {
   it('steps + guidance reaching native are the current store values, not the (stale) deps.settings', async () => {
@@ -25,9 +26,9 @@ describe('image tunables read FRESH from the store, not a stale caller snapshot 
     const { useAppStore } = require('../../../src/stores');
      
 
-    // A downloaded + active image model (coreml = a non-empty dir on the in-memory disk).
-    const imgModel = createONNXImageModel({ id: 'sd', name: 'SD', modelPath: '/models/sd', backend: 'coreml' });
-    boundary.fs!.seedFile('/models/sd/model.mlmodelc', 8 * 1024 * 1024);
+    // A downloaded + active image model (an MNN folder on the in-memory disk).
+    const imgModel = createONNXImageModel({ id: 'sd', name: 'SD', modelPath: '/models/sd', backend: 'mnn' });
+    for (const name of SD_MNN_PACKAGE_FILES) boundary.fs!.seedFile(`/models/sd/${name}`, 1024 * 1024);
 
     // The STORE carries the FRESH tunables (what the user just set). Enhancement OFF so no text model
     // is needed; size is small so the run is quick. This is the single source the service must read.

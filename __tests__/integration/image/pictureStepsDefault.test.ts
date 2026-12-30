@@ -8,6 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { installNativeBoundary } from '../../harness/nativeBoundary';
 import { createONNXImageModel } from '../../utils/factories';
+import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 
 const STORE = 'local-llm-app-storage';
 
@@ -20,8 +21,8 @@ async function stepsDrawnWith(saved: Record<string, unknown> | null, pick?: numb
   await useAppStore.persist.rehydrate();
   if (pick) useAppStore.getState().updateSettings({ imageSteps: pick });
 
-  const model = createONNXImageModel({ id: 'sd15', name: 'SD 1.5', modelPath: '/models/sd15', backend: 'coreml' });
-  boundary.fs!.seedFile('/models/sd15/model.mlmodelc', 8 * 1024 * 1024);
+  const model = createONNXImageModel({ id: 'sd15', name: 'SD 1.5', modelPath: '/models/sd15', backend: 'mnn' });
+  for (const name of SD_MNN_PACKAGE_FILES) boundary.fs!.seedFile(`/models/sd15/${name}`, 1024 * 1024);
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: model.id });
   useAppStore.getState().updateSettings({ enhanceImagePrompts: false });
   await handleImageGenerationFn({

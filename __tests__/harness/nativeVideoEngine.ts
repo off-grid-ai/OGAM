@@ -1,8 +1,8 @@
 /**
  * The phone's own video engine and film composer, at the native-module boundary.
  *
- * VideoGenerationModule (android/app/src/main/java/ai/offgridmobile/video/VideoGenerationModule.kt):
- * `generate(input)` emits `VideoGenerationProgress` { stage, step, total, backend? } — preparing,
+ * OgaiSdCpp (OGAI-E's SDK: SdCppModule.kt on Android, SdCppModule.mm on iPhone):
+ * `generate(input)` emits `OgaiVideoProgress` { stage, step, total, backend? } — preparing,
  * conditioning (with the backend), each sampling step, decoding, encoding — writes the MP4 at
  * `input.outputPath` and resolves { path }. `cancel()` stops it: the promise rejects with code
  * VIDEO_CANCELLED and the file is discarded. A second generate while one runs rejects VIDEO_BUSY.
@@ -20,7 +20,7 @@
  * `hold()` parks the next clip after its first sampling step, so a test can see it in flight;
  * `release()` lets it finish. `failNext(message)` makes the next clip fail as the engine reports it.
  *
- * The same module draws sd.cpp images (VideoGenerationModule.mm loadImageModel / generateImage): one
+ * The same module draws sd.cpp images (SdCppModule.mm loadImageModel / generateImage): one
  * engine, so while an image is drawn a clip is refused (VIDEO_BUSY) and while a clip runs an image is
  * refused (IMAGE_BUSY). `holdImages()` parks the images being drawn until `releaseImages()`.
  */
@@ -118,14 +118,14 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   core.fs = boundary.fs!;
   core.events = boundary.litertEvents;
   if (previous) core.jsAttached = false;
-  // VideoGenerationModule.mm `backgrounded`: an iPhone grants no background GPU
+  // SdCppModule.mm `backgrounded`: an iPhone grants no background GPU
   // (BGTaskScheduler.supportedResources has no .gpu, measured on the iPhone 17 Pro Max), so a clip
   // running when the app leaves the screen is stopped before iOS removes Metal access.
   const osAppState = boundary.emitAppStateChange;
   boundary.emitAppStateChange = state => {
     if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
       const reason = 'Video generation stopped when the app went into the background. Keep Off Grid AI open and try again.';
-      core.events.emit('VideoGenerationProgress', { interruption: reason });
+      core.events.emit('OgaiVideoProgress', { interruption: reason });
       const { running, parked } = core;
       core.parked = null;
       // sd.cpp only stops between steps, so the person can be back before the promise settles.
@@ -177,11 +177,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
     // The real file holds the latent; this one holds the step it was saved at.
     if (stage === 'generating' && step > 0 && step < total) core.fs.seedTextFile(`${checkpointDir()}/latent.bin`, String(step));
     core.status = { ...core.status, stage, step, total, ...(backend ? { backend } : {}) };
-    core.events.emit('VideoGenerationProgress', { stage, step, total, ...(backend ? { backend } : {}) });
+    core.events.emit('OgaiVideoProgress', { stage, step, total, ...(backend ? { backend } : {}) });
   };
 
-  RN.NativeModules.VideoGenerationModule = {
-    getConstants: () => ({ supportsInitImage: true, supportsUpscale: false }),
+  RN.NativeModules.OgaiSdCpp = {
     addListener: () => undefined,
     removeListeners: () => undefined,
     getVideoStatus: async (outputPath: string) => (core.status && core.status.path === outputPath ? core.status : null),
@@ -262,11 +261,11 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
           progress('generating', from, steps);
           progress('generating', from + 1, steps);
           if (core.previews) {
-            // The native preview: a PNG beside the clip, announced on the encoding stage (VideoGenerationModule.preview).
+            // The native preview: a PNG beside the clip, announced on the encoding stage (SdCppModule.preview).
             const preview = { path: `${output}.preview.png`, width: Number(input.width) || 320, height: Number(input.height) || 192 };
             core.fs.seedFile(preview.path, 2048);
             core.status = { ...core.status, stage: 'encoding', step: 0, total: 0, preview };
-            core.events.emit('VideoGenerationProgress', { stage: 'encoding', step: 0, total: 0, preview });
+            core.events.emit('OgaiVideoProgress', { stage: 'encoding', step: 0, total: 0, preview });
           }
           if (core.holdNext) {
             core.holdNext = false;

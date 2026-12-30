@@ -2,7 +2,7 @@
  * Where sd.cpp can only run on the CPU, its models are not picks, and their cards say how long an image takes.
  *
  * SPEC (OGAM user's view): on an Android phone with a Snapdragon (Adreno) GPU, sd.cpp images run on the
- * CPU (native/video/common/VideoRuntime.hpp), about 26 minutes for an SDXL image on a OnePlus SM8635. The
+ * CPU (OGAI-E, VideoRuntime.hpp), about 26 minutes for an SDXL image on a OnePlus SM8635. The
  * Image tab never makes such a model a "For this phone" pick, and each sd.cpp card says about how many
  * minutes one image takes on this phone, so nobody starts a long render by surprise. A phone whose GPU
  * runs sd.cpp keeps it among its picks.

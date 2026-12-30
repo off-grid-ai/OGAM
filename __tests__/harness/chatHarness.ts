@@ -548,7 +548,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
       const {
         id = 'sd',
         modelPath: imgModelPath = '/models/sd',
-        backend = 'coreml',
+        backend = platform === 'ios' ? 'coreml' : 'mnn', // what that phone runs
         size,
       } = imgOpts;
 
@@ -578,7 +578,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
           ].forEach(seedFile);
         else ['unet.bin', 'vae_decoder.bin', 'clip_v2.mnn'].forEach(seedFile);
       } else {
-        seedFile('model.mlmodelc'); // coreml: a non-empty dir
+        seedFile('Unet.mlmodelc'); // coreml: a non-empty dir
       }
       await this.settle(50); // let the mount's hydration finish clearing the (empty) disk list
       this.useAppStore.setState({ downloadedImageModels: [imgModel] }); // downloaded (boundary), NOT active

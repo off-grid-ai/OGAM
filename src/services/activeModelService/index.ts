@@ -420,8 +420,6 @@ class ActiveModelService {
       modelId,
       imageThreads,
       needsThreadReload,
-      cpuOnly: false,
-      preferGpu: hardwareService.preferGpuForImageGen(),
       store,
       timeoutMs,
       loadedImageModelId: this.loadedImageModelId,

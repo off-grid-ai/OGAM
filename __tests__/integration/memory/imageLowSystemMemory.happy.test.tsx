@@ -19,7 +19,7 @@ jest.unmock('@react-navigation/native');
 async function sendImagePromptOnPhoneWith(systemAvailBytes: number) {
   const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
   h.render();
-  await h.placeImageModel({ backend: 'coreml' });
+  await h.placeImageModel();
   await h.cycleImageMode();
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
   // A 12 GB iPhone: this app may still allocate 9 GB, but the whole phone has only `systemAvailBytes` to give.

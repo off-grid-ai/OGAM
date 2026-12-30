@@ -1,5 +1,6 @@
-package ai.offgridmobile.video
+package ai.offgridmobile.media
 
+import ai.offgrid.ogai.media.MediaService
 import android.app.Application
 import android.app.Service
 import org.junit.Assert.assertFalse
@@ -32,7 +33,7 @@ class MediaStaysAwakeTest {
         assertFalse("the phone is kept awake after the work ended", lock.isHeld)
     }
 
-    @Test fun clipsAndPictures() = staysAwakeWhileRunning(VideoGenerationService::class.java)
+    @Test fun clipsAndPictures() = staysAwakeWhileRunning(MediaService::class.java)
 
     @Suppress("UNCHECKED_CAST")
     @Test fun films() {

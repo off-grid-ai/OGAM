@@ -85,7 +85,7 @@ class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(
     }
 
     private fun useHexagon(options: OrtSession.SessionOptions) {
-        val libraries = LocalDreamModule.prepareQnnLibraries(reactApplicationContext)
+        val libraries = LocalDreamModule.engineLibraries(reactApplicationContext)
         Os.setenv("ADSP_LIBRARY_PATH", withLibraries(Os.getenv("ADSP_LIBRARY_PATH"), libraries.path), true)
         // The NPU compiles a graph for one size, so every text is padded to it.
         options.setSymbolicDimensionValue("batch_size", 1)

@@ -14,6 +14,9 @@ $VCEnableLocation = false
 # swift-transformers) at the same versions, which brings MLX's GPU programs into the app.
 $OgaiMLX = true
 
+# Pictures and clips through @ogai/react-native. The project lists Apple's ml-stable-diffusion package for it.
+$OgaiMedia = true
+
 prepare_react_native_project!
 
 linkage = ENV['USE_FRAMEWORKS']
@@ -26,10 +29,6 @@ target 'OffgridMobile' do
   config = use_native_modules!
   # Brand fonts (Geist, Geist Mono) copied into the bundle as resources.
   pod 'OffgridFonts', :path => '../assets/fonts'
-  # The script reuses a framework only when its pinned revision and headers match.
-  video_builder = File.expand_path('../scripts/build-video-ios.sh', __dir__)
-  raise 'Video runtime build failed' unless system('bash', video_builder)
-  pod 'OffgridVideo', :path => '../native/video'
   
   use_react_native!(
     :path => config[:reactNativePath],

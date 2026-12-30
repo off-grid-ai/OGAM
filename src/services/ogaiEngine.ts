@@ -9,13 +9,12 @@ import {
   unsizedModel,
   type EngineDevice,
   type EngineRanOn,
-  type EngineRuntime,
   type PhoneFacts,
   type RoutePlan,
 } from '@offgrid/models';
 import type { GeneratedImage, InferenceBackend } from '../types';
+import type { DrawnImage } from './localDreamGenerator';
 import { hardwareService } from './hardware';
-import { sdCppRunsOnCpu } from './sdCppPlacement';
 import logger from '../utils/logger';
 
 /**
@@ -93,61 +92,6 @@ export function chatRanOn(liteRT: boolean, setting: InferenceBackend | undefined
   return { ...ran, fallback_from: [...ran.fallback_from, { runtime: 'litert-lm', device: 'tensor-tpu', reason: facts.tensorTpuBlocked }] };
 }
 
-/** The image engines the phone app runs, as the router names them. */
-const IMAGE_ENGINES = {
-  mnn: { runtime: 'mnn', format: 'mnn' },
-  qnn: { runtime: 'qnn', format: 'qnn-bin' },
-  coreml: { runtime: 'coreml', format: 'mlpackage' },
-  sd: { runtime: 'sd.cpp', format: 'gguf' },
-} as const;
-type PhoneImageBackend = keyof typeof IMAGE_ENGINES;
-
-/**
- * Whether an MNN picture asks for the GPU: the person's setting, on a phone whose GPU is known to draw. Qualcomm
- * only: Adreno 735, 3.5 s a step on the GPU and 15.6 s on the CPU (26 Dec 2026). Other GPUs are unmeasured, so they
- * stay on the CPU. False until loadPhoneFacts() finishes. (iOS has no MNN; its setting passes through.)
- */
-export function mnnUsesGpu(setting: boolean | undefined): boolean {
-  return (setting ?? true) && (Platform.OS === 'ios' || facts?.opencl === true);
-}
-
-/** The engine and chip the app asks for when it draws with this backend: the plan every picture is held against.
- *  `mnnOnGpu` is mnnUsesGpu() for the person's setting. */
-export function imagePlace(backend: string, mnnOnGpu: boolean): { runtime: EngineRuntime; device: EngineDevice } | undefined {
-  if (!(backend in IMAGE_ENGINES)) return undefined;
-  const ask: Record<PhoneImageBackend, () => EngineDevice> = {
-    mnn: () => (mnnOnGpu ? 'opencl' : 'cpu'),
-    qnn: () => 'hexagon',
-    coreml: () => (hardwareService.preferGpuForImageGen() ? 'metal' : 'ane'),
-    sd: () => (Platform.OS === 'ios' ? 'metal' : sdCppRunsOnCpu(Platform.OS, facts?.vendor) ? 'cpu' : 'vulkan'),
-  };
-  const key = backend as PhoneImageBackend;
-  return { runtime: IMAGE_ENGINES[key].runtime, device: ask[key]() };
-}
-
-/**
- * Where one image ran, against the plan. MNN and sd.cpp name the chip that drew it, because both can move on their
- * own; MNN without OpenCL runs on the CPU and QNN on the Hexagon NPU. Core ML never says which chip it used, so it
- * stays "unknown" beside the chip it was asked for, and a load that moved from the GPU to the Neural Engine is named.
- */
-export function imageRanOn(
-  backend: string,
-  useOpenCL: boolean,
-  drawn: Pick<GeneratedImage, 'device' | 'requestedDevice'> = {},
-): EngineRanOn | undefined {
-  const place = imagePlace(backend, useOpenCL);
-  if (!facts || !place) return undefined;
-  const engine = IMAGE_ENGINES[backend as PhoneImageBackend];
-  const plan = planRoute(
-    { type: 'image', model: '', engine: engine.runtime, input: {}, provider: { allow_fallbacks: true, prefer_devices: [place.device] } },
-    { ...phoneEngines(facts), model: unsizedModel('image', '', engine.format) },
-  );
-  const step = plan.steps[0];
-  if (!step) return undefined;
-  const ran: EngineDevice | undefined =
-    drawn.device ?? (backend === 'qnn' ? 'hexagon' : backend === 'mnn' && !useOpenCL ? 'cpu' : undefined);
-  const askedElsewhere = drawn.requestedDevice && drawn.requestedDevice !== step.device
-    ? `The model did not load on ${step.device}, so ${drawn.requestedDevice} was asked for.`
-    : undefined;
-  return engineRanOn(step, undefined, ran, undefined, askedElsewhere);
-}
+/** Where one image ran and why it moved, as OGAI-E's run() said. Undefined for one made before run() drew them. */
+export const imageRanOn = (drawn: GeneratedImage | DrawnImage): EngineRanOn | undefined =>
+  'ranOn' in drawn ? drawn.ranOn : undefined;

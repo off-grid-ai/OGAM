@@ -61,7 +61,7 @@ describe('T103 / M6 (rendered) — aggressive policy over-commits a 9GB dirty im
 
     // BOUNDARY: a downloaded+extracted 9GB-dirty CoreML image model on disk. Core ML skips the mnn/qnn
     // integrity gate → straight to the memory gate. Its on-disk size drives the 2.5× estimate to 9GB dirty.
-    await h.placeImageModel({ backend: 'coreml', size: NINE_GB_DIRTY_ON_DISK_BYTES });
+    await h.placeImageModel({ size: NINE_GB_DIRTY_ON_DISK_BYTES });
 
     // GESTURE: turn image mode ON — this also activates the downloaded image model (the toggle sets
     // activeImageModelId when an image model is downloaded).

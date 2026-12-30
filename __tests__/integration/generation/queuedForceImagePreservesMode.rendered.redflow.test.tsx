@@ -43,7 +43,7 @@ describe('#510 (rendered) — a queued force-image send preserves its force flag
     const { rtl } = h;
     const view = h.view!;
 
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
 
     // ---- Turn #1 (TEXT, auto mode): holds in prefill so generation stays in-flight. ----
     // The queued force-image text is what would leak as a bubble if turn #2 misroutes to text.
@@ -84,7 +84,7 @@ describe('#510 (rendered) — a queued force-image send preserves its force flag
     h.render();
     const { rtl } = h;
     const view = h.view!;
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
 
     // Turn #1 holds in prefill → in-flight, so BOTH following sends queue behind it and coalesce.
     h.boundary.llama!.scriptCompletion({ text: QUEUED_TEXT_LEAK, holdBeforeStream: true });

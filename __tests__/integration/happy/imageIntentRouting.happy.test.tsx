@@ -19,6 +19,7 @@ jest.unmock('@react-navigation/native');
 // the send is a real gesture. (imageModeToggle covers the toggle-gesture activation for force mode.)
 async function withImageModel(h: Awaited<ReturnType<typeof setupChatScreen>>) {
   const imageModel = createONNXImageModel({ id: 'sd', name: 'SD', modelPath: '/models/sd', backend: 'coreml' as never });
+  h.boundary.fs!.seedFile('/models/sd/Unet.mlmodelc', 8 * 1024 * 1024);
   h.useAppStore.setState({ downloadedImageModels: [imageModel], activeImageModelId: 'sd' });
   h.boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(imageModel.modelPath);
 }

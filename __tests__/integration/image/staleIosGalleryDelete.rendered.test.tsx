@@ -61,19 +61,6 @@ describe('iOS Gallery deletion after an application-container change', () => {
     const outsidePath = `${documents}/attachments/outside-image.png`;
     boundary.fs!.seedFile(ownedPath, 1024);
     boundary.fs!.seedFile(outsidePath, 1024);
-    boundary.diffusion.seedGeneratedImages([
-      {
-        id: 'owned-image',
-        prompt: 'Owned generated image',
-        imagePath: ownedPath,
-        width: 512,
-        height: 512,
-        steps: 20,
-        seed: 1,
-        modelId: 'image-model',
-        createdAt: '2026-09-14T00:00:00.000Z',
-      },
-    ]);
 
     await AsyncStorage.setItem(
       'local-llm-app-storage',

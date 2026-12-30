@@ -16,7 +16,7 @@ describe('T062 (rendered) — resend of an image request re-draws, not text (DEV
   it('re-runs the IMAGE pipeline on resend of "draw a dog" (does not load the text model)', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
     await h.cycleImageMode(); // auto → ON(force): "draw a dog" routes to IMAGE deterministically
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
 

@@ -509,13 +509,13 @@ class LocalDreamModuleTest {
         val cancelled = { ReflectionHelpers.getField<java.util.concurrent.atomic.AtomicBoolean>(module, "generationCancelled").get() }
 
         // The service's error path fails its admission, then calls the hook (and again as it is destroyed).
-        ai.offgridmobile.video.VideoGenerationService.admission =
+        ai.offgrid.ogai.media.MediaService.admission =
             java.util.concurrent.CompletableFuture<Unit>().apply { completeExceptionally(IllegalStateException("no foreground")) }
         hook()
         assertFalse("the picture is drawn in the foreground instead", cancelled())
 
         // Stop from the notification of a running service.
-        ai.offgridmobile.video.VideoGenerationService.admission = java.util.concurrent.CompletableFuture.completedFuture(Unit)
+        ai.offgrid.ogai.media.MediaService.admission = java.util.concurrent.CompletableFuture.completedFuture(Unit)
         hook()
         assertTrue(cancelled())
     }

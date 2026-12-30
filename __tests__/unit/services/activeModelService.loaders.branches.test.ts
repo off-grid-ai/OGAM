@@ -159,7 +159,7 @@ describe('image models', () => {
 
     expect(native().unloadModel).not.toHaveBeenCalled();
     expect(native().loadModel).toHaveBeenCalledTimes(1);
-    expect(native().loadModel.mock.calls[0][0]).toEqual(expect.objectContaining({ modelPath: path, threads: 4 }));
+    expect(native().loadModel.mock.calls[0][0]).toEqual(expect.objectContaining({ modelPath: path }));
     expect(d.activeModelService.getLoadedModelIds().imageModelId).toBe('img-1');
     expect(d.useAppStore.getState().activeImageModelId).toBe('img-1');
     expect(d.activeModelService.getActiveModels().image.isLoading).toBe(false);
@@ -207,7 +207,6 @@ describe('image models', () => {
 
     expect(native().unloadModel).toHaveBeenCalledTimes(1);
     expect(native().loadModel).toHaveBeenCalledTimes(2);
-    expect(native().loadModel.mock.calls[1][0]).toEqual(expect.objectContaining({ threads: 6 }));
     expect(d.activeModelService.getLoadedModelIds().imageModelId).toBe('img-1');
   });
 

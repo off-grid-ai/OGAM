@@ -19,9 +19,10 @@
  */
 import { installNativeBoundary, GB, requireRTL } from '../../harness/nativeBoundary';
 import { createONNXImageModel } from '../../utils/factories';
+import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 
 async function generateWithSettings(settings: Record<string, unknown>) {
-  const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
+  const boundary = installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
 
   const React = require('react');
   const { render, fireEvent } = requireRTL();
@@ -31,7 +32,9 @@ async function generateWithSettings(settings: Record<string, unknown>) {
   const { ChatMessage } = require('../../../src/components/ChatMessage');
 
 
+  for (const name of SD_MNN_PACKAGE_FILES) boundary.fs!.seedFile(`/models/sd/${name}`, 1024 * 1024);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  await useAppStore.persist.rehydrate(); // The saved settings load first, as when the app opens.
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd' });
   useAppStore.getState().updateSettings({
     imageThreads: 4, imageUseOpenCL: false, enhanceImagePrompts: false, imageSteps: 8, ...settings,

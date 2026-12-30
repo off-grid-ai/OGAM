@@ -1005,8 +1005,8 @@ function makeLlamaFake(
 }
 
 // ---------------------------------------------------------------------------
-// Fake: diffusion native (NativeModules.LocalDreamModule / CoreMLDiffusionModule). Destructured at
-// import in src/services/localDreamGenerator.ts (DiffusionModule = Platform.select). generateImage
+// Fake: diffusion native (NativeModules.LocalDreamModule, the app's own, and OGAI-E's OgaiCoreMl), under
+// OGAI-E's real run(). generateImage
 // ECHOES the width/height/seed it was called with (native renders at the requested size), so the REAL
 // imageGenerationService's size/guidance flooring surfaces in the rendered generation-meta.
 // ---------------------------------------------------------------------------
@@ -1025,8 +1025,6 @@ export interface DiffusionFake {
   generationHeld(): boolean;
   /** How many times native cancelGeneration was asked for — the far side of the user's STOP. */
   cancelCount(): number;
-  /** Images returned by the native gallery scan. Their stored path may name an older iOS container. */
-  seedGeneratedImages(images: Array<Record<string, unknown>>): void;
 }
 
 function makeDiffusionFake(
@@ -1037,7 +1035,6 @@ function makeDiffusionFake(
   let holdNext = false;
   let held: (() => void) | null = null;
   let cancels = 0;
-  let generatedImages: Array<Record<string, unknown>> = [];
   const module: Record<string, jest.Mock> = {
     isModelLoaded: jest.fn().mockResolvedValue(true),
     getLoadedModelPath: jest.fn().mockResolvedValue(null),
@@ -1050,15 +1047,6 @@ function makeDiffusionFake(
       held?.();
       held = null;
       return Promise.resolve(true);
-    }),
-    getGeneratedImages: jest.fn(async () => generatedImages),
-    deleteGeneratedImage: jest.fn(async (imageId: string) => {
-      if (!fs) return true;
-      const path = `${fs.DocumentDirectoryPath}/generated_images/${imageId}.png`;
-      if (!(await fs.exists(path))) return false;
-      await fs.module.unlink(path);
-      generatedImages = generatedImages.filter(image => image.id !== imageId);
-      return true;
     }),
     hasOpenCLCache: jest.fn().mockResolvedValue(true),
     clearOpenCLCache: jest.fn().mockResolvedValue(0),
@@ -1079,12 +1067,8 @@ function makeDiffusionFake(
         });
       }
       seedCounter += 1;
-      // Where the real native modules save it: <documents>/generated_images/<id>.png (LocalDreamModule.kt,
-      // CoreMLDiffusionModule.swift). The app's delete checks that exact path, so a fake elsewhere would
-      // make every local image look undeletable.
-      const imagePath = fs
-        ? `${fs.DocumentDirectoryPath}/generated_images/img-${seedCounter}.png`
-        : `/generated/img-${seedCounter}.png`;
+      // OGAI-E names the file, and the real engines write it there.
+      const imagePath = String(nativeParams.outputPath ?? `/generated/img-${seedCounter}.png`);
       // The real native module writes the rendered PNG to disk — mirror that so the app's
       // downstream file reads (save-to-gallery, thumbnails) find a real file.
       fs?.seedFile(imagePath, 1024);
@@ -1112,9 +1096,6 @@ function makeDiffusionFake(
     },
     generationHeld: () => held !== null,
     cancelCount: () => cancels,
-    seedGeneratedImages: images => {
-      generatedImages = [...images];
-    },
   };
 }
 
@@ -1499,9 +1480,9 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
 
   const RN = require('react-native');
   RN.NativeModules.OgaiLiteRt = litert.module;
-  // Both platform names point at the same fake; localDreamGenerator's Platform.select picks one.
+  // Android's engine is the app's own (localDreamEngine); the iPhone's is OGAI-E's. Same shape, one fake.
   RN.NativeModules.LocalDreamModule = diffusion.module;
-  RN.NativeModules.CoreMLDiffusionModule = diffusion.module;
+  RN.NativeModules.OgaiCoreMl = diffusion.module;
   // The video player's commands (seek, pause, volume) go to the native player: they resolve, and the
   // player's props (paused, muted) stay observable.
   RN.NativeModules.VideoManager = new Proxy({}, { get: () => jest.fn(() => Promise.resolve()) });

@@ -153,6 +153,7 @@ it('draws a picture at the size asked and returns the picture itself', async () 
   const { boundary, useAppStore } = await setup();
   expect((await call('/v1/images/generations', { prompt: 'a fox' })).status).toBe(409);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  boundary.fs!.seedFile('/models/sd/unet.mnn', 5 * 1024 * 1024);
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
   useAppStore.getState().updateSettings({ imageUseOpenCL: false, enhanceImagePrompts: false });
   boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);
@@ -172,6 +173,7 @@ it.each([
 ])('a picture on $phone says which chip drew it', async ({ hardware, drewOn, asked, moved }) => {
   const { boundary, useAppStore } = await setup(hardware);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  boundary.fs!.seedFile('/models/sd/unet.mnn', 5 * 1024 * 1024);
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
   useAppStore.getState().updateSettings({ imageUseOpenCL: true, enhanceImagePrompts: false });
   boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);
