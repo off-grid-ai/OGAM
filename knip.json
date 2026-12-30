@@ -38,6 +38,8 @@
     "@babel/runtime",
     "sonar-scanner",
     "babel-plugin-istanbul",
+    "jest-runtime",
+    "@jest/transform",
     "react-native-web",
     "react-dom"
   ]
