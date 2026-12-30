@@ -8,7 +8,7 @@
  *
  * The link is made by the real sender (RecordingShareClient), so what is opened is what a desktop sends.
  */
-import { createDecipheriv, randomBytes } from 'node:crypto';
+import { createDecipheriv, scryptSync, randomBytes } from 'node:crypto';
 import type { NativeFileSystemBoundary } from './nativeFileSystem';
 
 const RELAY = 'https://getoffgridai.co';
@@ -153,6 +153,10 @@ export function installMeetingShareRelay(disk: NativeFileSystemBoundary): Meetin
       await disk.module.mkdir(piece.path.slice(0, piece.path.lastIndexOf('/')));
       await disk.module.write(piece.path, plain.toString('base64'), piece.offset, 'base64');
       return { state: 'ok', status: 206 };
+    },
+    stretchPassphrase: async (ask: { passphrase: string; salt: string; n: number; r: number; p: number; bytes: number }) => {
+      const cost = { N: ask.n, r: ask.r, p: ask.p, maxmem: 256 * ask.n * ask.r };
+      return scryptSync(Buffer.from(ask.passphrase, 'base64'), Buffer.from(ask.salt, 'base64'), ask.bytes, cost).toString('base64');
     },
   };
   return net;

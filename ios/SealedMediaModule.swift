@@ -1,3 +1,4 @@
+import CommonCrypto
 import CryptoKit
 import Foundation
 
@@ -91,7 +92,100 @@ struct SealedPiece {
   }
 }
 
-/// Takes in the pieces of a shared recording away from the JavaScript thread.
+/// scrypt (RFC 7914): the passphrase of a share, stretched to a key. iOS has none of its own, and in the
+/// app's JavaScript it takes many seconds with the screen frozen.
+enum PassphraseKey {
+  static func stretch(_ passphrase: Data, salt: Data, n: Int, r: Int, p: Int, bytes: Int) -> Data? {
+    guard n > 1, n & (n - 1) == 0, r > 0, p > 0, bytes > 0 else { return nil }
+    let block = 128 * r
+    guard var mixed = pbkdf2(passphrase, salt: salt, bytes: p * block) else { return nil }
+    // Apple's processors are little-endian, as scrypt's words are.
+    let words = 32 * r
+    let table = UnsafeMutablePointer<UInt32>.allocate(capacity: words * n)
+    let room = UnsafeMutablePointer<UInt32>.allocate(capacity: words * 2 + 16)
+    defer {
+      table.deallocate()
+      room.deallocate()
+    }
+    for part in 0..<p {
+      let range = part * block..<(part + 1) * block
+      mixed.withUnsafeBytes { UnsafeMutableRawPointer(room).copyMemory(from: $0.baseAddress! + range.lowerBound, byteCount: block) }
+      mix(room, table, words, n)
+      mixed.replaceSubrange(range, with: Data(bytes: room, count: block))
+    }
+    return pbkdf2(passphrase, salt: mixed, bytes: bytes)
+  }
+
+  private static func pbkdf2(_ passphrase: Data, salt: Data, bytes: Int) -> Data? {
+    var out = Data(count: bytes)
+    let status = out.withUnsafeMutableBytes { out in
+      passphrase.withUnsafeBytes { passphrase in
+        salt.withUnsafeBytes { salt in
+          CCKeyDerivationPBKDF(
+            CCPBKDFAlgorithm(kCCPBKDF2),
+            passphrase.bindMemory(to: CChar.self).baseAddress, passphrase.count,
+            salt.bindMemory(to: UInt8.self).baseAddress, salt.count,
+            CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 1,
+            out.bindMemory(to: UInt8.self).baseAddress, out.count)
+        }
+      }
+    }
+    return status == kCCSuccess ? out : nil
+  }
+
+  /// `x` holds the block, then as much room again, then one salsa block.
+  private static func mix(_ x: UnsafeMutablePointer<UInt32>, _ table: UnsafeMutablePointer<UInt32>, _ words: Int, _ n: Int) {
+    for i in 0..<n {
+      (table + i * words).update(from: x, count: words)
+      mixBlock(x, words)
+    }
+    for _ in 0..<n {
+      let from = table + Int(x[words - 16] & UInt32(n - 1)) * words
+      for k in 0..<words { x[k] ^= from[k] }
+      mixBlock(x, words)
+    }
+  }
+
+  private static func mixBlock(_ b: UnsafeMutablePointer<UInt32>, _ words: Int) {
+    let y = b + words
+    let x = b + words * 2
+    x.update(from: b + words - 16, count: 16)
+    let blocks = words / 16
+    for i in 0..<blocks {
+      let from = b + i * 16
+      for k in 0..<16 { x[k] ^= from[k] }
+      salsa8(x)
+      (y + (i / 2 + (i & 1) * (blocks / 2)) * 16).update(from: x, count: 16)
+    }
+    b.update(from: y, count: words)
+  }
+
+  private static func salsa8(_ b: UnsafeMutablePointer<UInt32>) {
+    withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 16) { room in
+      let x = room.baseAddress!
+      x.initialize(from: b, count: 16)
+      for _ in 0..<4 {
+        quarter(x, 0, 4, 8, 12); quarter(x, 5, 9, 13, 1); quarter(x, 10, 14, 2, 6); quarter(x, 15, 3, 7, 11)
+        quarter(x, 0, 1, 2, 3); quarter(x, 5, 6, 7, 4); quarter(x, 10, 11, 8, 9); quarter(x, 15, 12, 13, 14)
+      }
+      for i in 0..<16 { b[i] &+= x[i] }
+    }
+  }
+
+  @inline(__always)
+  private static func quarter(_ x: UnsafeMutablePointer<UInt32>, _ a: Int, _ b: Int, _ c: Int, _ d: Int) {
+    var sum = x[a] &+ x[d]
+    x[b] ^= sum << 7 | sum >> 25
+    sum = x[b] &+ x[a]
+    x[c] ^= sum << 9 | sum >> 23
+    sum = x[c] &+ x[b]
+    x[d] ^= sum << 13 | sum >> 19
+    sum = x[d] &+ x[c]
+    x[a] ^= sum << 18 | sum >> 14
+  }
+}
+
+/// Opens what someone shared, away from the JavaScript thread: a recording's pieces, a passphrase's key.
 @objc(SealedMediaModule)
 final class SealedMediaModule: NSObject {
   // Ephemeral: the pieces and their address leave no trace in a cache.
@@ -120,6 +214,27 @@ final class SealedMediaModule: NSObject {
         reject(SealedPiece.isDiskFull(error) ? "ENOSPC" : "sealed_media", "could not save the recording: \((error as NSError).code)", nil)
       }
     }.resume()
+  }
+
+  /// Resolves the passphrase's key (PassphraseKey). Everything goes in and out as base64.
+  @objc
+  func stretchPassphrase(
+    _ ask: NSDictionary,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard
+        let passphrase = (ask["passphrase"] as? String).flatMap({ Data(base64Encoded: $0) }),
+        let salt = (ask["salt"] as? String).flatMap({ Data(base64Encoded: $0) }),
+        let n = ask["n"] as? Int, let r = ask["r"] as? Int, let p = ask["p"] as? Int, let bytes = ask["bytes"] as? Int,
+        let key = PassphraseKey.stretch(passphrase, salt: salt, n: n, r: r, p: p, bytes: bytes)
+      else {
+        reject("sealed_media", "could not stretch the passphrase", nil)
+        return
+      }
+      resolve(key.base64EncodedString())
+    }
   }
 
   @objc
