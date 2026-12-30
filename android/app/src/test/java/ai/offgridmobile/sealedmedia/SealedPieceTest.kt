@@ -3,6 +3,7 @@ package ai.offgridmobile.sealedmedia
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.file.Files
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -31,7 +32,7 @@ class SealedPieceTest {
 
     @Before
     fun setUp() {
-        folder = createTempDir()
+        folder = Files.createTempDirectory("sealed").toFile()
         file = File(folder, "meetings/shared.part")
         recording.toList().chunked(chunk).forEachIndexed { i, plain ->
             val nonce = ByteArray(12) { (i + 1).toByte() }
