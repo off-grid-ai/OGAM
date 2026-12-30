@@ -106,15 +106,16 @@ runs:
     # Use the CocoaPods pinned in Gemfile.lock, so Podfile.lock is reproduced as committed. Restoring
     # a lock rewritten by another CocoaPods left Pods/Manifest.lock out of step with it, and the iOS
     # archive then stopped with "The sandbox is not in sync with the Podfile.lock". On the runner
-    # even the pinned CocoaPods still rewrites two lines of Podfile.lock. uat.sh needs the committed
-    # lock, and the build's Check Pods Manifest.lock step compares it with Pods/Manifest.lock, so
-    # print the drift, restore the lock and record it as the manifest. setup-ruby's bundler-cache
+    # even the pinned CocoaPods still rewrites two lines of Podfile.lock: checksums of pods that hold
+    # the checkout's own path. Any other change stops the build. uat.sh needs the committed lock, and
+    # the build's Check Pods Manifest.lock step compares it with Pods/Manifest.lock, so restore the
+    # lock and record it as the manifest. setup-ruby's bundler-cache
     # writes .bundle/config and can rewrite Gemfile.lock, restored for the same reason.
     - name: Install iOS dependencies
       shell: bash
       run: |
         bundle exec pod install --project-directory=ios
-        git diff -- ios/Podfile.lock
+        node scripts/check-podfile-lock.js
         git checkout -- ios/Podfile.lock
         cp ios/Podfile.lock ios/Pods/Manifest.lock
         git checkout -- .bundle/config Gemfile.lock 2>/dev/null || true
