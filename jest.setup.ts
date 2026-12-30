@@ -457,7 +457,7 @@ jest.mock(
       listDownloadedModels: jest.fn(async () => [] as string[]),
       listDownloadedFiles: jest.fn(async () => [] as string[]),
       deleteResources: jest.fn(async () => {}),
-      fetch: jest.fn(async () => {}),
+      fetch: jest.fn(async (_onProgress: unknown, ...sources: string[]) => ({ paths: sources, wasDownloaded: sources.map(() => true) })),
     },
   }),
   { virtual: true },

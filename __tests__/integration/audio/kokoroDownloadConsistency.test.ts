@@ -14,8 +14,8 @@ it('mid-download: all prior files present must not make either screen report com
   try {
     await app.voicePanel();
     app.rtl.fireEvent.press(await app.view.findByTestId('voice-model-kokoro-download'));
-    app.cache.seedVoice(); // A previous complete copy can still exist during a new transfer.
     expect(await app.view.findByText(/61%/)).toBeTruthy();
+    app.cache.seedVoice(); // Every file can be in the folder before the transfer says it is done.
     expect(app.view.queryByTestId('voice-model-kokoro-delete')).toBeNull();
     await downloads(app);
     expect(await app.view.findByText('61%')).toBeTruthy();

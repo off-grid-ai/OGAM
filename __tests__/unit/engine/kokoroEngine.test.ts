@@ -80,8 +80,9 @@ describe('what counts as downloaded', () => {
     expect(await status()).toMatchObject({ status: 'downloaded' });
   });
 
-  it('not a download that is still running, whatever is on disk, and its progress is the real one', async () => {
+  it('not a download that is still running, with only one file missing, and its progress is the real one', async () => {
     await engine.downloadAssets();
+    cache.files.delete([...cache.files].find(file => file.endsWith('lexicon.json'))!);
     const finish = cache.holdNext(0.42);
     const download = engine.downloadAssets();
     await settle();

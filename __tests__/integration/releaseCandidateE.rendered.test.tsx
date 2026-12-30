@@ -100,18 +100,11 @@ async function launch(options: {
     installLicensedPhone(mesh);
     await registerThisPhone(mesh, { name: 'This phone', platform: 'android' });
   }
-  // ResourceFetcher is the device download/cache boundary. Its completed-file list
-  // changes after a download or after the OS removes files.
+  // The device's voice folder: it changes after a download, or after the OS removes files.
   const voiceFiles = new Set<string>();
   if (options.pro) {
-    const { BareResourceFetcher } = require('react-native-executorch-bare-resource-fetcher');
-    BareResourceFetcher.listDownloadedFiles = async () => [...voiceFiles];
-    BareResourceFetcher.fetch = async (progress: (value: number) => void, ...sources: string[]) => {
-      if (options.staleVoice) throw new TypeError('Device is offline');
-      for (const source of sources) voiceFiles.add(`/cache/${source.split('/').pop()}`);
-      progress(1);
-    };
-    BareResourceFetcher.deleteResources = async () => { voiceFiles.clear(); };
+    const voices = require('../harness/kokoroResourceBoundary').installKokoroResourceBoundary(voiceFiles);
+    if (options.staleVoice) voices.failFetch(new TypeError('Device is offline'));
   }
   const React = require('react');
   const rtl = requireRTL();

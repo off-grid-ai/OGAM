@@ -197,7 +197,7 @@ describe('when a voice model is ready', () => {
     }
     expect(app.store().settings.voiceAssetsDownloaded?.kokoro).toContain('bf_emma');
 
-    const finishSwitch = app.cache.holdNext(0);
+    const finishSwitch = app.cache.holdNextRead();
     app.rtl.fireEvent.press(getByTestId('chat-tts-language'));
     await app.rtl.act(async () => { app.rtl.fireEvent.press(getByTestId('chat-tts-language-en-GB')); });
 
@@ -266,6 +266,7 @@ describe('voice-picker header status', () => {
     // and waits - the re-download of a model whose files went missing.
     await app.downloadKokoro();
     await app.rtl.act(async () => { await app.store().releaseEngine(); });
+    app.cache.files.clear();
     const finish = app.cache.holdNext(0.42);
     let download!: Promise<void>;
     await app.rtl.act(async () => { download = app.store().downloadModels(); });
