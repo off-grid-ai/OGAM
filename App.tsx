@@ -14,6 +14,7 @@ import { NavigationContainer, type NavigationState } from '@react-navigation/nat
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
 import { startDictationSetupEntry } from './src/services/dictationSetupEntry';
+import { startSharedMeetingEntry } from './src/services/sharedMeetingEntry';
 import {
   openPendingVaultAutofill,
   startVaultAutofillEntry,
@@ -198,7 +199,7 @@ function App() {
         (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
       hasRoute: (name: string) => getRegisteredScreens().some(screen => screen.name === name),
     };
-    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside), startDictationSetupEntry(outside)];
+    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside), startDictationSetupEntry(outside), startSharedMeetingEntry(outside)];
     return () => stops.forEach(stop => stop());
   }, []);
   // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.

@@ -128,6 +128,8 @@
             <data android:scheme="offgrid" android:host="share" />
             <!-- The dictation keyboard's setup steps: offgrid://dictation/mic and offgrid://dictation/model -->
             <data android:scheme="offgrid" android:host="dictation" />
+            <!-- A shared meeting: offgrid://meeting/<id>/#<key>, from the meeting page's "Open in Off Grid AI" -->
+            <data android:scheme="offgrid" android:host="meeting" />
         </intent-filter>
       </activity>
 

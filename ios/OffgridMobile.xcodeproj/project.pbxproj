@@ -19,6 +19,7 @@
 		0A7B3D072F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */; };
 		0A7B3D092F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */; };
 		CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */; };
+		127A00061F00000000000001 /* SealedPieceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127A00051F00000000000001 /* SealedPieceTests.swift */; };
 		0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */; };
 		0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */; };
 		0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */; };
@@ -54,7 +55,9 @@
 		105E04B12F48000100C11A02 /* BlobChannelModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105E04B22F48000100C11A02 /* BlobChannelModule.swift */; };
 		105E05B12F48000100C11A02 /* BlobChannelModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 105E05B22F48000100C11A02 /* BlobChannelModule.m */; };
 		116F00012F49000100C11A00 /* StreamingHashModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 116F00032F49000100C11A00 /* StreamingHashModule.m */; };
+		127A00012F49000100C11A00 /* SealedMediaModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 127A00032F49000100C11A00 /* SealedMediaModule.m */; };
 		116F00022F49000100C11A00 /* StreamingHashModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116F00042F49000100C11A00 /* StreamingHashModule.swift */; };
+		127A00022F49000100C11A00 /* SealedMediaModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127A00042F49000100C11A00 /* SealedMediaModule.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		1E6D87A794EAC55D367A5CEE /* BundledModelModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D8F1806D17F57FF05D712B /* BundledModelModule.swift */; };
 		26C9C4B7631F051FFF84BC29 /* ExtensionFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2E46A5007EE2481128997623 /* ExtensionFoundation.framework */; };
@@ -171,6 +174,7 @@
 		0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddingModelBundleTests.swift; sourceTree = "<group>"; };
 		0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManagerModuleTests.swift; sourceTree = "<group>"; };
 		CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTCacheTests.swift; sourceTree = "<group>"; };
+		127A00051F00000000000001 /* SealedPieceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedPieceTests.swift; sourceTree = "<group>"; };
 		0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DeviceMemoryModule.m; sourceTree = "<group>"; };
 		0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMemoryModule.swift; sourceTree = "<group>"; };
 		0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HardwareKeyboardModule.m; sourceTree = "<group>"; };
@@ -202,7 +206,9 @@
 		105E04B22F48000100C11A02 /* BlobChannelModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlobChannelModule.swift; sourceTree = "<group>"; };
 		105E05B22F48000100C11A02 /* BlobChannelModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BlobChannelModule.m; sourceTree = "<group>"; };
 		116F00032F49000100C11A00 /* StreamingHashModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StreamingHashModule.m; sourceTree = "<group>"; };
+		127A00032F49000100C11A00 /* SealedMediaModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SealedMediaModule.m; sourceTree = "<group>"; };
 		116F00042F49000100C11A00 /* StreamingHashModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingHashModule.swift; sourceTree = "<group>"; };
+		127A00042F49000100C11A00 /* SealedMediaModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedMediaModule.swift; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* OffgridMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OffgridMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = OffgridMobile/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = OffgridMobile/Info.plist; sourceTree = "<group>"; };
@@ -342,7 +348,9 @@
 				105E04B22F48000100C11A02 /* BlobChannelModule.swift */,
 				105E05B22F48000100C11A02 /* BlobChannelModule.m */,
 				116F00032F49000100C11A00 /* StreamingHashModule.m */,
+				127A00032F49000100C11A00 /* SealedMediaModule.m */,
 				116F00042F49000100C11A00 /* StreamingHashModule.swift */,
+				127A00042F49000100C11A00 /* SealedMediaModule.swift */,
 				0E3C00032F46000100C11A00 /* SyncScreenshotModule.m */,
 				0E3C00042F46000100C11A00 /* SyncScreenshotModule.swift */,
 				0F4D00032F47000100C11A00 /* SyncDirectorySourceModule.m */,
@@ -457,6 +465,7 @@
 				0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */,
 				0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */,
 				CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */,
+				127A00051F00000000000001 /* SealedPieceTests.swift */,
 			);
 			path = OffgridMobileTests;
 			sourceTree = "<group>";
@@ -842,7 +851,9 @@
 				105E04B12F48000100C11A02 /* BlobChannelModule.swift in Sources */,
 				105E05B12F48000100C11A02 /* BlobChannelModule.m in Sources */,
 				116F00012F49000100C11A00 /* StreamingHashModule.m in Sources */,
+				127A00012F49000100C11A00 /* SealedMediaModule.m in Sources */,
 				116F00022F49000100C11A00 /* StreamingHashModule.swift in Sources */,
+				127A00022F49000100C11A00 /* SealedMediaModule.swift in Sources */,
 				0E3C00012F46000100C11A00 /* SyncScreenshotModule.m in Sources */,
 				0E3C00022F46000100C11A00 /* SyncScreenshotModule.swift in Sources */,
 				0F4D00012F47000100C11A00 /* SyncDirectorySourceModule.m in Sources */,
@@ -868,6 +879,7 @@
 				0A7B3D072F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift in Sources */,
 				0A7B3D092F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift in Sources */,
 				CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */,
+				127A00061F00000000000001 /* SealedPieceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

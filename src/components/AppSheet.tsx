@@ -17,6 +17,7 @@ import {
   Platform,
   useWindowDimensions,
   Keyboard,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import { LiftedAboveKeyboard } from './ScrollView';
@@ -146,8 +147,13 @@ function useSheetAnalytics(visible: boolean, sheet: string | undefined): void {
  * the sheet again when the slide ends. An input that focused as the sheet opened left the sheet below
  * the screen, behind its keyboard (iOS, Extend's "What happens next?"). A change during the slide waits
  * for it to land.
+ *
+ * Android counts the height from the navigation bar, and the sheet reaches below that, to the end of the
+ * screen: the button at the foot of a form sat half behind the keyboard. There the sheet clears the
+ * keyboard's own top edge.
  */
 function useKeyboardHeight() {
+  const containerHeight = useRef(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const slidingIn = useRef(false);
   const held = useRef<number | null>(null);
@@ -161,7 +167,11 @@ function useKeyboardHeight() {
       else setKeyboardHeight(height);
     };
     const showSub = Keyboard.addListener(showEvent, e =>
-      follow(e.endCoordinates.height),
+      follow(
+        Platform.OS === 'android'
+          ? Math.max(e.endCoordinates.height, containerHeight.current - (e.endCoordinates.screenY || Infinity))
+          : e.endCoordinates.height,
+      ),
     );
     const hideSub = Keyboard.addListener(hideEvent, () => follow(0));
     return () => {
@@ -177,7 +187,10 @@ function useKeyboardHeight() {
     if (held.current !== null) setKeyboardHeight(held.current);
     held.current = null;
   }, []);
-  return { keyboardHeight, slideStarted, slideLanded };
+  const measure = useCallback((e: LayoutChangeEvent) => {
+    containerHeight.current = e.nativeEvent.layout.height;
+  }, []);
+  return { keyboardHeight, slideStarted, slideLanded, measure };
 }
 
 export const AppSheet: React.FC<AppSheetProps> = ({
@@ -205,7 +218,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
   const { height: liveHeight } = useWindowDimensions();
 
   const [modalVisible, setModalVisible] = useState(false);
-  const { keyboardHeight, slideStarted, slideLanded } = useKeyboardHeight();
+  const { keyboardHeight, slideStarted, slideLanded, measure } = useKeyboardHeight();
   const translateY = useRef(new Animated.Value(windowHeight())).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
@@ -419,7 +432,7 @@ export const AppSheet: React.FC<AppSheetProps> = ({
       statusBarTranslucent
       hardwareAccelerated
     >
-      <View style={styles.container}>
+      <View style={styles.container} onLayout={measure}>
         {/* Backdrop — gated by backdropEnabled ref so the long-press
             finger-up can't close the sheet during animate-in */}
         <TouchableWithoutFeedback onPress={handleBackdropPress}>
