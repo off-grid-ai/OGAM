@@ -84,7 +84,7 @@ async function openModelsOn(totalGB: number, npu?: { model: string; support: Rec
 }
 
 describe('curated LiteRT E4B download — device-aware memory warning (rendered)', () => {
-  it('an iPhone lists models by name, not a card named after an engine', async () => {
+  it('an iPhone lists the LiteRT models without a search, as Android does', async () => {
     installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 6 * GB } });
     serveHfModelApi({ repos: {} });
     const rtl = requireRTL();
@@ -93,7 +93,11 @@ describe('curated LiteRT E4B download — device-aware memory warning (rendered)
     const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
     await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
     await rtl.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(utils.queryByText('Gemma 4 LiteRT')).toBeNull();
+    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 LiteRT')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 LiteRT')); });
+    await rtl.waitFor(() => expect(utils.getByTestId('model-detail-screen')).toBeTruthy());
+    expect(utils.getByText('Gemma 4 E4B')).toBeTruthy();
+    expect(utils.getByText('Gemma 4 E2B')).toBeTruthy();
   });
 
   it('HIGH-RAM device (12GB): tapping Download on E4B shows NO warning sheet — it just proceeds', async () => {

@@ -496,8 +496,8 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
   // A search lists our card first when it names the card or a build in it, as it does every other curated model.
   const liteRTNamed = !hasSearched || (!hasActiveFilters && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
-  // An iPhone lists each build on its model's own page, so the card named after the engine is for people who search for it.
-  const liteRTRow = !onboarding && isLiteRTAvailable() && (Platform.OS === 'android' || hasSearched) && liteRTFits && liteRTNamed ? [liteRTModel] : [];
+  // Both phones list it: on an iPhone the builds are also on each model's own page, but nobody looks for an engine there.
+  const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
   const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
