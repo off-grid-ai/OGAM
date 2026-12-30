@@ -31,6 +31,8 @@ local.properties
 *.iml
 *.hprof
 .cxx/
+# The engine's NPU files, which its Gradle build copies here from OGAI-E's node_modules.
+android/app/src/main/assets/ggml-hexagon/
 *.keystore
 !debug.keystore
 .kotlin/
