@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import {
   freePictureMemory, load, loadedModel, pictureGpuReady, pictureModelIn, preparePictureGpuAgain, run,
@@ -54,16 +53,9 @@ class LocalDreamGeneratorService {
     const offGpu = model.endsWith('.mnn') && useAppStore.getState().settings.imageUseOpenCL === false;
     const placement: Placement = { type: 'image', model, ...(offGpu ? { device: 'cpu' } : {}), load: settings };
     this.asked = { folder: modelPath, threads, placement };
-    if (Platform.OS === 'android') await this.removeOldLibraries();
     const { ran_on } = await load(placement);
     logger.log(`[IMAGE] loaded ${JSON.stringify(ran_on)}`);
     return true;
-  }
-
-  /** Earlier versions unpacked their own copy of Qualcomm's libraries, about 170 MB. OGAI-E brings them now. */
-  private async removeOldLibraries(): Promise<void> {
-    const old = `${RNFS.DocumentDirectoryPath}/runtime_libs`;
-    if (await RNFS.exists(old)) await RNFS.unlink(old).catch(error => logger.warn('[IMAGE] old libraries stayed:', error));
   }
 
   private async mainFile(folder: string, { backend, modelId }: LoadOptions): Promise<string> {

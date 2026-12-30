@@ -10,6 +10,8 @@ buildscript {
         ogaiMedia = true
         // MNN and Qualcomm NPU pictures, drawn by Local Dream (its own licence: local-dream/NOTICE.md in the package).
         ogaiLocalDream = true
+        // Qualcomm's NPU libraries are the app's own, in app/src/main/assets/qnnlibs. OGAI-E loads them from there.
+        ogaiQualcommInApp = true
         // Document search on a Snapdragon's AI chip: ONNX Runtime.
         ogaiOnnx = true
         // react-native-inappbrowser-reborn otherwise requests dynamic `+`

@@ -137,7 +137,18 @@ it("links no Swift package that runs a model, but the three OGAI-E's podspec ask
 /** The two models the app comes with, for OGAI-E to run: search, and the check on every picture that is made. */
 const MODELS = ['all-MiniLM-L6-v2-Q8_0.gguf', 'nsfw_384_xnnpack_fp32.pte'];
 
-it('carries no engine, only the two models it comes with', () => {
+/** Qualcomm's libraries for the Snapdragon NPU, the ones 0.0.136 shipped. OGAI-E loads them; no code here does. */
+const QUALCOMM = [
+  'Htp',
+  'System',
+  ...[68, 69, 73, 75, 79, 81].flatMap(v => [
+    `HtpV${v}`,
+    `HtpV${v}Skel`,
+    `HtpV${v}Stub`,
+  ]),
+].map(name => `libQnn${name}.so`);
+
+it("carries no engine, only the two models it comes with and Qualcomm's libraries", () => {
   const carried = execFileSync(
     'git',
     ['ls-files', 'android', 'ios', 'assets'],
@@ -151,6 +162,6 @@ it('carries no engine, only the two models it comes with', () => {
     .filter(file => heavy.test(file))
     .map(file => path.basename(file));
   expect([...new Set(found)].sort()).toEqual(
-    [...MODELS, 'gradle-wrapper.jar'].sort(),
+    [...MODELS, ...QUALCOMM, 'gradle-wrapper.jar'].sort(),
   );
 });
