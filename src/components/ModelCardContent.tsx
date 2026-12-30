@@ -8,12 +8,11 @@ import { useThemedStyles, useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
 import { TEXT_SIZE, useTextSize } from '../theme/textSize';
 import { createStyles } from './ModelCard.styles';
-import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 
 import { EngineTag } from './EngineTag';
-import type { ChatEngine } from '@offgrid/models';
+import { formatFileSize, type ChatEngine } from '@offgrid/models';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const OFF_GRID_LOGO = require('../assets/logo.png');
 
@@ -123,7 +122,7 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
   // Download counts, the "Text" type and the NPU/GPU chip repeated on nearly every card; the
   // backend choice is made once in settings ("Use fastest settings").
   const facts = [...new Set([
-    fileSize > 0 ? huggingFaceService.formatFileSize(fileSize) : undefined,
+    fileSize > 0 ? formatFileSize(fileSize) : undefined,
     quantization && quantization !== 'Unknown' ? quantization : undefined,
     goodAt,
     model.paramCount ? `${model.paramCount}B params` : undefined,
@@ -348,15 +347,15 @@ export const ModelInfoBadges: React.FC<ModelInfoBadgesProps> = ({
     <View style={styles.infoRow}>
       {fileSize > 0 && (
         <View style={styles.infoBadge}>
-          <Text style={styles.infoText}>{huggingFaceService.formatFileSize(fileSize)}</Text>
+          <Text style={styles.infoText}>{formatFileSize(fileSize)}</Text>
         </View>
       )}
       {sizeRange && (
         <View style={[styles.infoBadge, styles.sizeBadge]}>
           <Text style={styles.infoText}>
             {sizeRange.min === sizeRange.max
-              ? huggingFaceService.formatFileSize(sizeRange.min)
-              : `${huggingFaceService.formatFileSize(sizeRange.min)} - ${huggingFaceService.formatFileSize(sizeRange.max)}`}
+              ? formatFileSize(sizeRange.min)
+              : `${formatFileSize(sizeRange.min)} - ${formatFileSize(sizeRange.max)}`}
           </Text>
         </View>
       )}

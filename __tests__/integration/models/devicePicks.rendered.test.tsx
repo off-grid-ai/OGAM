@@ -98,6 +98,13 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(models.queryByTestId('pick-fast-next')).toBeNull();
     expect(models.getByTestId('pick-fast-download').props.accessibilityLabel).toBe('Download LFM2.5 8B A1B');
 
+    // Tapping the tile itself opens that model's page, where its sizes are; back returns to the picks.
+    fireEvent.press(models.getByTestId('pick-balanced-open'));
+    await waitFor(() => expect(models.getByTestId('model-detail-screen')).toBeTruthy());
+    expect(models.getByText('Qwen 3.5 4B')).toBeTruthy();
+    fireEvent.press(models.getByLabelText('Back'));
+    await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
+
     fireEvent.press(models.getByTestId('pick-fast-download'));
 
     // The native download is the catalog's weights for that model.
@@ -168,6 +175,40 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     // None of the 12 GB phone's larger picks is offered to this phone.
     expect(within(models.getByTestId('device-picks')).queryByText('LFM2.5 8B A1B')).toBeNull();
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 4B')).toBeNull();
+  });
+
+  it('a pick already here in another size, or for another engine, is used and never downloaded again', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
+    restoreFetch = installHuggingFace();
+    const React = require('react');
+    const { render, fireEvent, waitFor, within } = requireRTL();
+    await clearStorage();
+    const { createDownloadedModel } = require('../../utils/factories');
+    const { useAppStore } = require('../../../src/stores');
+    const { saveModelsList } = require('../../../src/services/modelManager/storage');
+    const liteRT = createDownloadedModel({
+      id: 'litert-community/Qwen3.5-0.8B-LiteRT/model.litertlm', name: 'Qwen3.5-0.8B-LiteRT', author: 'litert-community',
+      fileName: 'model.litertlm', filePath: '/docs/models/model.litertlm', fileSize: 920 * MB, engine: 'litert',
+    });
+    const smaller = createDownloadedModel({
+      id: 'unsloth/Qwen3.5-2B-GGUF/Qwen3.5-2B-Q2_K.gguf', name: 'Qwen3.5-2B-Q2_K', author: 'unsloth',
+      fileName: 'Qwen3.5-2B-Q2_K.gguf', filePath: '/docs/models/Qwen3.5-2B-Q2_K.gguf', fileSize: 800 * MB, engine: 'llama',
+    });
+    for (const model of [liteRT, smaller]) boundary.fs!.seedFile(model.filePath, model.fileSize);
+    await saveModelsList([liteRT, smaller]);
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+
+    const models = render(React.createElement(ModelsScreen));
+    const use = await waitFor(() => models.getByTestId('pick-fast-select'));
+    // Each tile gives the size of the copy that is here, and offers it; the model that is not here still downloads.
+    expect(within(models.getByTestId('pick-fast')).getByText('920 MB')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('800 MB')).toBeTruthy();
+    expect(models.getByTestId('pick-balanced-select')).toBeTruthy();
+    expect(models.getByTestId('pick-best-download')).toBeTruthy();
+    fireEvent.press(use);
+    await waitFor(() => expect(models.getByTestId('pick-fast-next')).toBeTruthy());
+    expect(useAppStore.getState().activeModelId).toBe(liteRT.id);
+    expect(boundary.download!.active()).toHaveLength(0);
   });
 
   it('Image: two variants of one model are one pick, named in plain words', async () => {

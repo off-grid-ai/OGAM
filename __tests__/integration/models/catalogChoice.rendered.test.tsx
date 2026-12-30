@@ -87,8 +87,8 @@ describe('Model choice on the phone', () => {
       compact: true,
       recommended: { chips: ['Fast'] },
     }));
-    expect(card.getByText(/Q4_K_M.*7B params.*Fast/)).toBeTruthy();
-    expect(card.queryByText(/Text|RAM/)).toBeNull();
+    expect(card.getByText(/4-bit.*7B params.*Fast/)).toBeTruthy();
+    expect(card.queryByText(/Text|RAM|Q4_K_M/)).toBeNull();
     expect(card.queryByLabelText('Recommended')).toBeNull();
     expect(card.queryByText('Recommended')).toBeNull();
   });

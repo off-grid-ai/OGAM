@@ -4,7 +4,7 @@ import { View, Text } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useThemedStyles, useTheme } from '../theme';
-import { bitsLabel, CHAT_ENGINE_NAMES, isOffGridHfRepo, isRawModelName, modelDisplayName, type ChatEngine } from '@offgrid/models';
+import { bitsLabel, CHAT_ENGINE_NAMES, formatFileSize, isOffGridHfRepo, isRawModelName, modelDisplayName, type ChatEngine } from '@offgrid/models';
 import { QUANTIZATION_INFO, CREDIBILITY_LABELS } from '../constants';
 import { ModelFile, DownloadedModel, ModelCredibility } from '../types';
 import { needsVisionRepair } from '../utils/visionRepair';
@@ -21,7 +21,6 @@ import {
 } from './ModelCardContent';
 import { PAUSED_ICON, QUEUED_ICON } from '../utils/downloadStatusIcon';
 import { formatBytes } from '../utils/formatBytes';
-import { huggingFaceService } from '../services/huggingface';
 import { presentProgress } from '../utils/progressPresentation';
 
 interface ModelCardProps {
@@ -294,8 +293,8 @@ const VERTICAL_HIT_SLOP = { top: 10, bottom: 10, left: 0, right: 0 };
 
 /** One size, or "min–max" when the files differ. */
 function formatSizeRange(range: { min: number; max: number }): string {
-  const min = huggingFaceService.formatFileSize(range.min);
-  return range.min === range.max ? min : `${min}–${huggingFaceService.formatFileSize(range.max)}`;
+  const min = formatFileSize(range.min);
+  return range.min === range.max ? min : `${min}–${formatFileSize(range.max)}`;
 }
 
 export const ModelCard: React.FC<ModelCardProps> = ({
@@ -429,7 +428,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
             engine={engine}
             model={title ? { ...model, name: title } : model}
             fileSize={fileSize}
-            quantization={title ? undefined : engine ? bitsLabel(quantization) : quantization}
+            quantization={title ? undefined : bitsLabel(quantization) ?? (engine ? undefined : quantization)}
             isVisionModel={isVisionModel}
             supportsAcceleration={supportsAcceleration}
             recommended={recommended}

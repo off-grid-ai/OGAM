@@ -211,17 +211,19 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // The engine first, then that engine's sizes in words; the others wait under "All sizes". The LiteRT collection
   // is a list of models rather than one model's sizes.
   const isCollection = selectedModel.id === LITERT_PARENT_ID;
-  const isHere = (file: ModelFile) => isModelDownloaded(modelOf(file).id, file.name) || !!storeDownloads[makeModelKey(modelOf(file).id, file.name)];
+  const isDownloaded = (file: ModelFile) => isModelDownloaded(modelOf(file).id, file.name);
+  const isHere = (file: ModelFile) => isDownloaded(file) || !!storeDownloads[makeModelKey(modelOf(file).id, file.name)];
   const listed = isCollection ? [] : [
     ...[...versions].sort((a, b) => Number(b.leads) - Number(a.leads)).map(version => version.file),
     ...runnableFiles,
   ];
   const groups = engineGroups(listed, { engine: file => chatEngineOfFile(file.name), size: downloadBytes });
   const engines = groups.map(group => group.engine);
-  const enginesHere = groups.filter(group => [...group.choices.map(choice => choice.item), ...group.rest].some(isHere)).map(group => group.engine);
+  const enginesWith = (matches: (file: ModelFile) => boolean) =>
+    groups.filter(group => [...group.choices.map(choice => choice.item), ...group.rest].some(matches)).map(group => group.engine);
   // Our own LiteRT build is the one we timed as faster than the recommended GGUF.
   const recommendedEngine = versions.some(version => version.model.id === LITERT_PARENT_ID) ? 'litert' : 'llama';
-  const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : openingEngine(engines, { here: enginesHere, recommended: recommendedEngine });
+  const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
   const group = groups.find(candidate => candidate.engine === engine);
   const otherSizes = group ? group.rest.filter(file => showAllSizes || isHere(file)).sort((a, b) => downloadBytes(a) - downloadBytes(b)) : [];
   const titleOf = (file: ModelFile) =>
@@ -350,7 +352,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         </Card>
       )}
       {!isLoadingFiles && engine && (engines.length > 1 || looking) && (
-        <EngineSwitch engines={engines} current={engine} recommended={recommendedEngine} here={enginesHere} looking={looking} onChange={setPickedEngine} />
+        <EngineSwitch engines={engines} current={engine} recommended={recommendedEngine} here={enginesWith(isDownloaded)} looking={looking} onChange={setPickedEngine} />
       )}
       <View style={styles.sizesHeading}>
         <Text style={styles.sizesTitle}>{isCollection ? 'Models' : 'Sizes'}</Text>
@@ -486,6 +488,9 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     const pickIds = new Set(devicePicks(ramGB, catalog).map(pick => pick.model.id));
     return recommendedAsModelInfo.filter(model => !pickIds.has(model.id));
   }, [recommendedAsModelInfo, ramGB, catalog]);
+  // A pick is a model like any other: its page has its engines and sizes.
+  const openPick = (pick: { id: string; name: string }) => handleSelectModel(recommendedAsModelInfo.find(model => model.id === pick.id)
+    ?? { id: pick.id, name: pick.name, author: pick.id.split('/')[0] ?? '', description: '', downloads: 0, likes: 0, tags: [], lastModified: '', files: [] });
   const hasNonSortActiveFilters = hasNonSortFilters(filterState);
   const isSortActive = filterState.sort !== 'recommended';
   const sortToggleActive = isSortActive || filterState.expandedDimension === 'sort';
@@ -678,7 +683,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
-              <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} />
+              <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} />
               <BoostPromoCard surface="models" />
               {moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}
               {onboardingLiteRTCards}

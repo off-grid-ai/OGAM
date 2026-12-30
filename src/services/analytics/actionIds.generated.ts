@@ -501,6 +501,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "onboarding-screen",
   "onboarding-skip",
   "onboarding-topic",
+  "open",
   "open-clipboard-from-home",
   "open-clipboard-history",
   "open-clipboard-permission-settings",

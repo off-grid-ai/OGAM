@@ -163,7 +163,7 @@ export const ChatHeader: React.FC<{
             {isRemote && (
               <Icon name="cloud" size={12} color={colors.primary} style={styles.remoteIcon} />
             )}
-            <Icon name="layers" size={12} color={colors.textSecondary} style={styles.remoteIcon} />
+            {!engine && <Icon name="layers" size={12} color={colors.textSecondary} style={styles.remoteIcon} />}
             <Text style={styles.headerSubtitle} numberOfLines={1} testID="model-loaded-indicator">
               {modelName || 'Models'}
             </Text>
@@ -178,9 +178,10 @@ export const ChatHeader: React.FC<{
             accessibilityLabel={`Project: ${activeProject ? activeProject.name : 'Default'}. Change project`}
           >
             <Icon name="folder" size={11} color={colors.textMuted} />
-            <Text style={[styles.headerSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              {activeProject ? activeProject.name : 'Default'}
-            </Text>
+            {/* No project picked needs no words here: a name would be cut to "…" beside the model and its engine. */}
+            {activeProject && (
+              <Text style={[styles.headerSubtitle, { color: colors.textMuted }]} numberOfLines={1}>{activeProject.name}</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>

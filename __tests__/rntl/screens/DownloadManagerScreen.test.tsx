@@ -222,7 +222,7 @@ describe('DownloadManagerScreen', () => {
     expect(view.queryByText('test-model-q4.gguf')).toBeNull();
     // Cards say only what helps a choice: size and bits, no publisher name, no type label.
     // The download date joins size and quant on the one facts line ("Jan 15"), not a line of its own.
-    expect(view.getByText(/^4\.00 GB · 4-bit · [A-Z][a-z]{2} \d{1,2}$/)).toBeTruthy();
+    expect(view.getByText(/^4\.0 GB · 4-bit · [A-Z][a-z]{2} \d{1,2}$/)).toBeTruthy();
     expect(view.queryByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/)).toBeNull();
     expect(view.queryByText('test-author')).toBeNull();
     expect(view.queryByText(/· Text/)).toBeNull();
@@ -234,7 +234,7 @@ describe('DownloadManagerScreen', () => {
       await placeImageModel(ctx, { id: 'img-model-1', name: 'SD Turbo', bytes: 2 * GB });
     });
     expect(view.getByText('SD Turbo')).toBeTruthy();
-    expect(view.getByText('2.00 GB')).toBeTruthy();
+    expect(view.getByText('2.0 GB')).toBeTruthy();
     // No type label repeated on every card.
     expect(view.queryByText('Image Generation')).toBeNull();
   });
@@ -532,7 +532,7 @@ describe('DownloadManagerScreen', () => {
       await placeImageModel(ctx, { id: 'img-no-quant', name: 'No Quant Image', bytes: 1024 });
     });
     expect(view.getByText('No Quant Image')).toBeTruthy();
-    expect(view.getByText('1.00 KB')).toBeTruthy();
+    expect(view.getByText('1.0 KB')).toBeTruthy();
     expect(view.queryByText('Unknown')).toBeNull();
   });
 });

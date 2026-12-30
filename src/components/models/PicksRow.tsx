@@ -36,6 +36,8 @@ export interface PickItem {
   state: PickState;
   /** Off Grid AI built these files: its mark sits beside the size, as on the model cards. */
   madeByOffGrid?: boolean;
+  /** Opens the model's page: its engines and sizes. The tile's own button stays the one-tap answer. */
+  onOpen?: () => void;
 }
 
 export const PicksRow: React.FC<{ items: PickItem[]; testID?: string }> = ({ items, testID = 'device-picks' }) => {
@@ -71,10 +73,18 @@ const PickCard: React.FC<{ item: PickItem }> = ({ item }) => {
   }
   return (
     <View style={[styles.card, state.kind === 'active' && styles.cardActive]} testID={`pick-${slot}`}>
-      <Text style={styles.slot}>{PICK_LABELS[slot]}</Text>
-      <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
-      <View style={styles.footer}>
-        <View style={styles.meta}>
+      {/* Behind the words, not around them: a screen reader still finds the tile's own button. */}
+      {item.onOpen && (
+        <AnimatedPressable style={styles.open} onPress={item.onOpen} accessibilityRole="button" accessibilityLabel={`${item.name}, engines and sizes`} testID={tid('open')}>
+          {null}
+        </AnimatedPressable>
+      )}
+      <View style={styles.words} pointerEvents="none">
+        <Text style={styles.slot}>{PICK_LABELS[slot]}</Text>
+        <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
+      </View>
+      <View style={styles.footer} pointerEvents="box-none">
+        <View style={styles.meta} pointerEvents="none">
           {item.madeByOffGrid && <MadeByOffGrid />}
           <Text style={styles.size}>{formatFileSize(item.sizeBytes)}</Text>
         </View>
@@ -108,6 +118,8 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     flex: 1, gap: SPACING.xs, padding: SPACING.md, minHeight: 104,
   },
   cardActive: { backgroundColor: colors.selectedFill, borderColor: colors.primary },
+  open: { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 },
+  words: { flexGrow: 1, gap: SPACING.xs },
   slot: { ...TYPOGRAPHY.label, textTransform: 'uppercase' as const, color: colors.textMuted, letterSpacing: TRACKING.label },
   name: { ...TYPOGRAPHY.bodySmall, color: colors.text, flexGrow: 1 },
   footer: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
