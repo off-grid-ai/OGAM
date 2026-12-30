@@ -107,7 +107,9 @@ module.exports = {
         // `.rn` name defeats cruiser's resolver; @offgrid/pro is the private open-core submodule
         // wired via metro haste through the ONE bootstrap loader (loadProFeatures) — intentional,
         // not a phantom dep. Neither is real debt, so exclude rather than baseline.
-        pathNot: '(^whisper\\.rn(/|$)|^@offgrid/pro(/|$))',
+        // OGAI-E's packages are linked from its checkout by scripts/link-ogai-e.js until they are on npm;
+        // 'llama.rn' is the name the speech engines still ask for (metro.config.js sends it to OGAI-E's).
+        pathNot: '(^whisper\\.rn(/|$)|^@offgrid/pro(/|$)|^(node_modules/)?@ogai/(react-native|router|llama\\.rn)(/|$)|^llama\\.rn$)',
       },
     },
     {

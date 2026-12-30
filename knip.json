@@ -21,6 +21,9 @@
   "ignoreDependencies": [
     "@offgrid/pro",
     "@offgrid/film-native",
+    "@ogai/llama.rn",
+    "@ogai/react-native",
+    "@ogai/router",
     "buffer",
     "js-sha512",
     "react-compiler-runtime",
