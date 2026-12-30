@@ -51,7 +51,6 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           add(DownloadManagerPackage())
           add(PDFExtractorPackage())
-          add(ai.offgridmobile.onnx.OnnxPackage())
           add(DeviceMemoryPackage())
           add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())
           add(ProblemReportPackage())

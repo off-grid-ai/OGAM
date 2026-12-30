@@ -252,12 +252,6 @@ dependencies {
     // PDF text extraction (used by PDFExtractorModule)
     implementation("io.legere:pdfiumandroid:1.0.35")
 
-    // ONNX Runtime (used by OnnxModule). Its Hexagon libraries stay out: OGAI-E brings Qualcomm's.
-    // 1.23.2 is the newest release that accepts them (QNN 2.39); 1.24 and later want 2.42.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:1.23.2") {
-        exclude group: "com.qualcomm.qti", module: "qnn-runtime"
-    }
-
     // Download layer — Room + WorkManager + OkHttp
     def room_version = "2.8.2"
     implementation("androidx.room:room-runtime:$room_version")
