@@ -854,6 +854,11 @@ extension DownloadManagerModule {
     return list(staging, stagedPrefix) + list(temporary, partialPrefix)
   }
 
+  /// A finished file's name in the staging folder. An MLX model's files are named with their folder in front.
+  static func savedName(_ downloadId: String, _ fileName: String) -> String {
+    "download_\(downloadId)_\(fileName.replacingOccurrences(of: "/", with: "_"))"
+  }
+
   /// Gives a whole file back to the stopped download it belongs to, so nobody downloads it twice,
   /// and removes the rest. Call on `queue` with a barrier, once the restore has sorted the downloads.
   func settleLeftovers(_ files: [URL], sessionsIdle: Bool) {
@@ -863,7 +868,7 @@ extension DownloadManagerModule {
       // A transfer still running in the background may be continuing from a piece.
       if isPartial && !sessionsIdle { continue }
       if !isPartial, let id = downloadWaiting(for: file), var info = downloads[id] {
-        let saved = file.deletingLastPathComponent().appendingPathComponent("download_\(id)_\(info.fileName)")
+        let saved = file.deletingLastPathComponent().appendingPathComponent(DownloadManagerModule.savedName(id, info.fileName))
         try? fileManager.removeItem(at: saved)
         if (try? fileManager.moveItem(at: file, to: saved)) != nil {
           DownloadManagerModule.excludeFromBackup(at: saved)
@@ -1586,7 +1591,7 @@ extension DownloadManagerModule {
     // Stage the completed file in a DURABLE dir (not NSTemporaryDirectory, which iOS purges across
     // relaunch / under memory pressure) so a finalize that runs after a relaunch can still find it.
     let stagingDir = DownloadManagerModule.completedStagingDirectory()
-    let destPath = "\(stagingDir)/download_\(downloadId)_\(info.fileName)"
+    let destPath = "\(stagingDir)/\(DownloadManagerModule.savedName(downloadId, info.fileName))"
     let destURL = URL(fileURLWithPath: destPath)
     try? fileManager.removeItem(at: destURL)
 
