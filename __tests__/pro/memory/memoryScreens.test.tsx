@@ -123,7 +123,9 @@ describe('To-dos on the phone', () => {
     fireEvent.press(screen.getByTestId('todo-open-a'));
     fireEvent.press(screen.getByTestId('todo-due-pick'));
     fireEvent.press(screen.getByTestId('month-next'));
-    const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15);
+    // The calendar opens on the to-do's day, tomorrow, which on a month's last day is already the next month.
+    const due = new Date(days(1));
+    const next = new Date(due.getFullYear(), due.getMonth() + 1, 15);
     fireEvent.press(screen.getByTestId(`month-day-${dayKey(next)}`));
     fireEvent.press(screen.getByTestId('todo-save'));
     expect(todo('a')?.dueAt).toBe(endOfDay(next));
