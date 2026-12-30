@@ -140,7 +140,6 @@ describe('moving on from the quick starter', () => {
     const files = await takeOffer(h);
     const main = files.find(file => file.fileName === 'Qwen3.5-4B-Q4_K_M.gguf')!;
     await h.rtl.act(async () => {
-      h.boundary.download!.seedActive({ ...main, status: 'failed' });
       h.boundary.download!.events.emit('DownloadError', { ...main, status: 'failed', reason: 'Not enough disk space', reasonCode: 'disk_full' });
     });
     const retry = await h.rtl.waitFor(() => view.getByTestId('smarter-retry'));

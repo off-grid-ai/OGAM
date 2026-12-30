@@ -1188,6 +1188,7 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
       const row = rows.get(id);
       if (!row) throw new Error('Download not found');
       if (row.status !== 'failed') throw new Error('Download is not in a failed state');
+      rows.set(id, { ...row, status: 'running' });
     }),
     getActiveDownloads: jest.fn(async () => [...rows.values()]),
     moveCompletedDownload: jest.fn(
@@ -1202,9 +1203,18 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
     addListener: jest.fn(),
     removeListeners: jest.fn(),
   };
+  // The phone records a failure before it announces it (WorkerDownload), which is what lets a retry resume it.
+  const events: FakeEmitterHandle = {
+    ...handle,
+    emit: (event, payload) => {
+      const row = event === 'DownloadError' ? rows.get((payload as DownloadRow | undefined)?.downloadId ?? '') : undefined;
+      if (row) rows.set(row.downloadId, { ...row, status: 'failed' });
+      handle.emit(event, payload);
+    },
+  };
   return {
     module,
-    events: handle,
+    events,
     seedActive: row => rows.set(row.downloadId, { status: 'running', ...row }),
     active: () => [...rows.values()],
     simulateRelaunch: opts => {
