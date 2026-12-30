@@ -56,7 +56,7 @@ export const RemoteServersScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { servers, serverHealth, activeServerId, setActiveServerId } = useRemoteServerStore();
+  const { servers, serverHealth, discoveredModels, activeServerId, setActiveServerId } = useRemoteServerStore();
   const autoDiscover = useAppStore(
     s => s.settings.autoDiscoverRemoteModels === true,
   );
@@ -162,7 +162,9 @@ export const RemoteServersScreen: React.FC = () => {
         remoteServerManager.clearActiveRemoteTextModel();
         return;
       }
-      const textModelId = server.mediaModels?.text;
+      // A server the Wi-Fi scan added has no chosen model yet: use the first it lists.
+      const listed = discoveredModels[server.id];
+      const textModelId = server.mediaModels?.text ?? listed?.[0]?.id;
       if (textModelId) {
         try {
           await remoteServerManager.setActiveRemoteTextModel(server.id, textModelId);
@@ -173,9 +175,15 @@ export const RemoteServersScreen: React.FC = () => {
           return;
         }
       }
+      // In use with no model behind it cannot answer anything, so it says what is missing. A server set up
+      // for other work only (pictures, speech) is still put in use, as before.
+      if (serverHealth[server.id]?.isHealthy && !Object.keys(server.mediaModels ?? {}).length) {
+        setAlertState(showAlert('No models to chat with', `${server.name} is connected but lists no models. Load a model on that computer, then open this screen again.`));
+        return;
+      }
       setActiveServerId(server.id);
     },
-    [activeServerId, setActiveServerId],
+    [activeServerId, discoveredModels, serverHealth, setActiveServerId],
   );
 
   const openDesktopUrl = useCallback(() => {
@@ -335,7 +343,12 @@ export const RemoteServersScreen: React.FC = () => {
                 // Every server is checked as this screen opens, so no answer yet means it is being checked.
                 let statusText = 'Checking';
                 let statusColor = STATUS_AMBER;
-                if (health?.isHealthy === true) { statusText = 'Connected'; statusColor = theme.colors.primary; }
+                if (health?.isHealthy === true) {
+                  // Connected alone reads as ready. With nothing to pick, the row says so.
+                  const empty = !discoveredModels[server.id]?.length && !Object.keys(server.mediaModels ?? {}).length;
+                  statusText = empty ? 'Connected, no chat models' : 'Connected';
+                  statusColor = empty ? STATUS_AMBER : theme.colors.primary;
+                }
                 else if (health?.isHealthy === false) { statusText = 'Not answering'; statusColor = theme.colors.error; }
 
                 return (

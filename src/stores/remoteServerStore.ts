@@ -23,6 +23,7 @@ import {
   testEndpointAndGetModels,
   fetchModelsFromServer,
 } from './remoteServerHelpers';
+import { keepLastKnown } from './remoteModelCapabilities';
 
 interface RemoteServerState {
   /** Configured remote servers */
@@ -271,7 +272,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
           set(state => ({
             discoveredModels: {
               ...state.discoveredModels,
-              [serverId]: models,
+              [serverId]: keepLastKnown(state.discoveredModels[serverId], models),
             },
             isLoading: false,
             discoveringServerId: null,
@@ -331,7 +332,7 @@ export const useRemoteServerStore = create<RemoteServerState>()(
             set(state => ({
               discoveredModels: {
                 ...state.discoveredModels,
-                [serverId]: result.models!,
+                [serverId]: keepLastKnown(state.discoveredModels[serverId], result.models!),
               },
             }));
           }

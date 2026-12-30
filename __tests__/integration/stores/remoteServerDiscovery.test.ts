@@ -178,7 +178,8 @@ describe('remoteServerDiscovery integration', () => {
       expect(models).toHaveLength(1);
       expect(models[0].id).toBe('llama3.2:8b');
       expect(models[0].capabilities.supportsVision).toBe(false);
-      expect(models[0].capabilities.maxContextLength).toBe(4096);
+      // The server did not say, so no size is stored: 4096 here compacted chats that fit.
+      expect(models[0].capabilities.maxContextLength).toBeUndefined();
     });
 
     it('falls back to /api/tags when /v1/models returns 404, then detects vision', async () => {

@@ -23,3 +23,34 @@ export function configuredContextTokens(): number {
     APP_CONFIG.maxContextLength
   );
 }
+
+/** Is the active text model on a server that has not said how much it can hold? */
+export function remoteContextUnknown(): boolean {
+  const remote = useRemoteServerStore.getState();
+  return !!remote.activeServerId && !remote.getActiveRemoteTextModel()?.capabilities.maxContextLength;
+}
+
+/** How a server names its limit when a chat does not fit: OpenAI and vLLM, llama.cpp, LM Studio. */
+const STATED_LIMIT =
+  /(?:maximum context length (?:is|of)|available context size \(|context length of only)\s*(\d+)/i;
+
+/**
+ * Keep the size a server named when it refused a chat for being too long, so the next chat is fitted to it
+ * before it is sent. Returns that size.
+ */
+export function learnRemoteContextLimit(error: unknown): number | undefined {
+  const message = error instanceof Error ? error.message : String(error);
+  const limit = Number(STATED_LIMIT.exec(message)?.[1]) || undefined;
+  const store = useRemoteServerStore.getState();
+  const model = store.activeServerId ? store.getActiveRemoteTextModel() : null;
+  if (!limit || !model) return undefined;
+  store.setDiscoveredModels(
+    model.serverId,
+    (store.discoveredModels[model.serverId] ?? []).map(candidate =>
+      candidate.id === model.id
+        ? { ...candidate, capabilities: { ...candidate.capabilities, maxContextLength: limit } }
+        : candidate,
+    ),
+  );
+  return limit;
+}

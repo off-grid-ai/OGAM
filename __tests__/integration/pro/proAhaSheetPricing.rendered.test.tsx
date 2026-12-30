@@ -16,7 +16,7 @@ import { setupChatScreen } from '../../harness/chatHarness';
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-const OFFER_HEADLINE = 'It already knows what you did today.';
+const OFFER_HEADLINE = 'Everything on your computer, from your phone.';
 // The chat offer appears a moment after the reply finishes; give it more than that moment.
 const OFFER_SETTLE_MS = 2_000;
 const PRICE_OR_YEARLY = [/\$\s?\d/, /\/yr/i, /year/i];

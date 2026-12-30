@@ -7,6 +7,7 @@
  */
 
 import logger from '../utils/logger';
+import type { RemoteModel, RemoteModelCapabilities } from '../types';
 import { templateEmitsReasoning, REASONING_DELIMITERS } from '../utils/messageContent';
 import {
   remoteAuthorizationHeaders,
@@ -29,9 +30,11 @@ function isAuthRejection(status: number): boolean {
 }
 
 export interface RemoteModelInfo {
-  contextLength: number;
+  /** Left out when the server did not say. Never a guess: a guess stored as an answer compacts chats that fit. */
+  contextLength?: number;
   supportsVision: boolean;
   supportsToolCalling?: boolean;
+  /** Left out when nobody could say yet. */
   supportsThinking?: boolean;
   /** Server honors chat_template_kwargs.enable_thinking to toggle reasoning per request. */
   acceptsThinkingKwarg?: boolean;
@@ -63,9 +66,7 @@ function parseNumCtx(parameters: string): number {
 }
 
 function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelInfo {
-  // null means model_info did not report a context length. 4096 is a real
-  // Llama context, so it cannot double as the "missing" signal.
-  let contextLength: number | null = null;
+  let contextLength: number | undefined;
   let supportsVision = false;
 
   // Newer Ollama versions expose a top-level `capabilities` array (e.g. ["vision", "tools"]).
@@ -89,7 +90,7 @@ function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelIn
     supportsVision = projectorKeys.some(k => k.includes('vision') || k.includes('clip'));
   }
 
-  if (contextLength === null && typeof data.parameters === 'string') {
+  if (contextLength === undefined && typeof data.parameters === 'string') {
     const numCtx = parseNumCtx(data.parameters);
     if (numCtx > 0) contextLength = numCtx;
   }
@@ -109,7 +110,7 @@ function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelIn
   const thinkingLevelsOnly = supportsThinking && details?.family === 'gptoss';
 
   return {
-    contextLength: contextLength ?? 4096,
+    contextLength,
     supportsVision,
     supportsToolCalling,
     supportsThinking,
@@ -121,7 +122,7 @@ function extractOllamaCapabilities(data: Record<string, unknown>): RemoteModelIn
  * Fetches model capabilities for an Ollama model via POST /api/show.
  * Vision is detected by inspecting model_info keys for "vision" or "clip" —
  * Ollama populates these for multimodal models (e.g. clip.vision.block_count).
- * Falls back to contextLength=4096, supportsVision=false on any failure.
+ * Any failure returns no context length and supportsVision=false.
  */
 export async function fetchRemoteModelInfo(
   endpoint: string,
@@ -147,7 +148,7 @@ export async function fetchRemoteModelInfo(
     clearTimeout(timeoutId);
 
     if (isAuthRejection(response.status)) throw new RemoteAuthenticationError(response.status);
-    if (!response.ok) return { contextLength: 4096, supportsVision: false };
+    if (!response.ok) return { supportsVision: false };
 
     const data = await response.json();
     return extractOllamaCapabilities(data);
@@ -156,13 +157,13 @@ export async function fetchRemoteModelInfo(
     // Timeout, network error, parse error
   }
 
-  return { contextLength: 4096, supportsVision: false };
+  return { supportsVision: false };
 }
 
 /**
  * Fetches model capabilities for an LM Studio server via GET /api/v1/models.
  * LM Studio's native endpoint exposes vision and tool-use capability per model.
- * Falls back to contextLength=4096, supportsVision=false on any failure.
+ * Any failure returns no context length and supportsVision=false.
  */
 export async function fetchLmStudioModelInfo(
   endpoint: string,
@@ -183,7 +184,7 @@ export async function fetchLmStudioModelInfo(
     clearTimeout(timeoutId);
 
     if (isAuthRejection(response.status)) throw new RemoteAuthenticationError(response.status);
-    if (!response.ok) return { contextLength: 4096, supportsVision: false };
+    if (!response.ok) return { supportsVision: false };
 
     const data = await response.json();
     // LM Studio /api/v1/models returns { models: [...] } with each entry keyed by "key" field
@@ -194,7 +195,7 @@ export async function fetchLmStudioModelInfo(
         typeof m === 'object' && m !== null && (m as Record<string, unknown>).key === modelId,
     );
 
-    if (!model) return { contextLength: 4096, supportsVision: false };
+    if (!model) return { supportsVision: false };
 
     // LM Studio capabilities: { vision: bool, trained_for_tool_use: bool }
     // Note: type is always "llm" even for VL models — use capabilities.vision instead
@@ -212,11 +213,15 @@ export async function fetchLmStudioModelInfo(
       loadedContext ??
       (typeof model.max_context_length === 'number' && model.max_context_length > 0
         ? model.max_context_length
-        : 4096);
+        : undefined);
 
-    // LM Studio doesn't expose thinking capability in /api/v1/models.
-    // Probe via a 1-token streaming request to learn whether THIS model thinks.
-    const supportsThinking = await probeLmStudioThinking(endpoint, modelId, apiKey);
+    // LM Studio 0.4+ declares reasoning. Without that, only a request to the model can tell, and a request
+    // to a model that is not loaded makes the computer load it (and can push out the one in use). So a
+    // check of the server asks loaded models only; the one a person picks is asked when they pick it.
+    const notLoaded = Array.isArray(model.loaded_instances) && loaded.length === 0;
+    const supportsThinking =
+      declaredReasoning(caps) ??
+      (notLoaded ? undefined : await probeLmStudioThinking(endpoint, modelId, apiKey));
 
     return {
       contextLength,
@@ -236,7 +241,13 @@ export async function fetchLmStudioModelInfo(
     // Timeout, network error, parse error
   }
 
-  return { contextLength: 4096, supportsVision: false };
+  return { supportsVision: false };
+}
+
+/** What LM Studio declares about reasoning; undefined when it does not say. */
+function declaredReasoning(caps: Record<string, unknown>): boolean | undefined {
+  const options = asObject(caps.reasoning)?.allowed_options;
+  return Array.isArray(options) ? options.some(option => option !== 'off') : undefined;
 }
 
 /**
@@ -250,6 +261,8 @@ export async function fetchLmStudioModelInfo(
  * LM Studio may return thinking in different ways:
  * - Inline `<think>` tags in message.content
  * - Separate message.reasoning_content field
+ *
+ * Undefined when the server did not answer: that is not a no.
  */
 function deltaHasThinking(delta: Record<string, unknown>): boolean {
   // Inline reasoning emitted in `content` (no reasoning_content field) is detected through the
@@ -267,11 +280,11 @@ function deltaHasThinking(delta: Record<string, unknown>): boolean {
   return false;
 }
 
-async function probeLmStudioThinking(
+export async function probeLmStudioThinking(
   endpoint: string,
   modelId: string,
   apiKey?: string,
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -294,7 +307,7 @@ async function probeLmStudioThinking(
 
     clearTimeout(timeoutId);
     if (isAuthRejection(response.status)) throw new RemoteAuthenticationError(response.status);
-    if (!response.ok) return false;
+    if (!response.ok) return undefined;
 
     // response.text() collects the full SSE stream as a string
     const text = await response.text();
@@ -315,7 +328,7 @@ async function probeLmStudioThinking(
     // Timeout, network error, model not loaded
     logger.warn('[probeLmStudioThinking] Failed to probe for thinking support:', error);
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -420,7 +433,7 @@ function parsePropsCapabilities(data: unknown): RemoteModelInfo | null {
 
   // n_ctx lives on default_generation_settings (not on .params) for this build.
   const nCtx = genSettings?.n_ctx;
-  const contextLength = typeof nCtx === 'number' && nCtx > 0 ? nCtx : 4096;
+  const contextLength = typeof nCtx === 'number' && nCtx > 0 ? nCtx : undefined;
 
   // Thinking is a CAPABILITY, not the current default. `supports_preserve_reasoning`
   // and `reasoning_format` describe how the server formats reasoning by default —
@@ -453,29 +466,49 @@ function parsePropsCapabilities(data: unknown): RemoteModelInfo | null {
 }
 
 /**
- * Does this stored record actually KNOW anything about the model?
- *
- * A probe that timed out or could not be parsed falls back to "4096 context and nothing else", which
- * is indistinguishable from a real model with no features. Stored, it becomes a permanent no: the
- * thinking toggle never appears, the kwarg is never sent, and nothing ever asks the server again.
- * A record shaped like a failed probe is treated as UNKNOWN, not as an answer.
+ * Does this stored record actually KNOW anything about the model? A probe that timed out or could not be
+ * parsed leaves nothing behind, and that is UNKNOWN, not a no. (Records saved before the context could be
+ * left out hold 4096 for a failed probe.)
  */
-export function capabilitiesUnknown(caps: {
-  supportsVision?: boolean;
-  supportsToolCalling?: boolean;
-  supportsThinking?: boolean;
-  contextLength?: number;
-}): boolean {
-  return !hasRealData({
-    contextLength: caps.contextLength ?? 4096,
-    supportsVision: caps.supportsVision === true,
-    supportsToolCalling: caps.supportsToolCalling,
-    supportsThinking: caps.supportsThinking,
-  });
+export function capabilitiesUnknown(caps: RemoteModelCapabilities): boolean {
+  return !hasRealData({ ...caps, contextLength: knownContext(caps.maxContextLength) });
+}
+
+/** 4096 was once stored for "the server did not say", so a saved 4096 proves nothing. */
+function knownContext(stored?: number): number | undefined {
+  return stored === 4096 ? undefined : stored;
 }
 
 function hasRealData(info: RemoteModelInfo): boolean {
-  return info.supportsVision || info.contextLength !== 4096 || info.supportsToolCalling === true || info.supportsThinking === true;
+  return (
+    info.supportsVision ||
+    info.contextLength !== undefined ||
+    info.supportsToolCalling === true ||
+    info.supportsThinking === true
+  );
+}
+
+/**
+ * A re-check that learned nothing about a model keeps what an earlier one learned. A computer busy
+ * answering a chat misses the short deadline of a check, and that must not take the model's size, thinking
+ * or vision away in the middle of the chat.
+ */
+export function keepLastKnown(previous: RemoteModel[] | undefined, next: RemoteModel[]): RemoteModel[] {
+  return next.map(model => {
+    const before = previous?.find(candidate => candidate.id === model.id)?.capabilities;
+    if (!before) return model;
+    const now = model.capabilities;
+    const silent = now.maxContextLength === undefined && now.supportsThinking === undefined;
+    return {
+      ...model,
+      capabilities: {
+        ...(silent ? { ...before, maxContextLength: undefined } : now),
+        maxContextLength: now.maxContextLength ?? knownContext(before.maxContextLength),
+        // A saved no may be an old check that got no answer, so only a yes is carried over.
+        supportsThinking: now.supportsThinking ?? (before.supportsThinking || undefined),
+      },
+    };
+  });
 }
 
 /**
@@ -520,7 +553,6 @@ export async function fetchModelCapabilities(
 
   // No API returned real data — fall back to name-based detection
   return {
-    contextLength: 4096,
     supportsVision: nameBasedDetect.vision(modelId),
     supportsToolCalling: nameBasedDetect.toolCalling(modelId),
   };
