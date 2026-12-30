@@ -722,6 +722,11 @@ class LiteRTService {
     return this.loaded ? this.requestedBackend : null;
   }
 
+  /** A new reply starts: the last one's figures and cut-off mark are not its own. */
+  clearLastBenchmarkStats(): void {
+    this._lastBenchmarkStats = undefined;
+  }
+
   getLastBenchmarkStats(): LiteRTBenchmarkStats | undefined {
     return this._lastBenchmarkStats;
   }

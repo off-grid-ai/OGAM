@@ -59,6 +59,8 @@ export interface GenerateImageParams {
   /** Pixels on each side. Absent: the size the person chose. */
   size?: number;
   previewInterval?: number;
+  /** A retry: when the picture first failed, so failing again still belongs to the question that asked for it. */
+  firstFailedAt?: number;
 }
 
 export interface ActiveImageModel {

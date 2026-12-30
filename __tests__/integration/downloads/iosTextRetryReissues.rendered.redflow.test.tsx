@@ -138,6 +138,27 @@ describe('iOS text retry (rendered, red-flow)', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ url }));
   });
 
+  it('a fresh download after a failed pinned one retries from its own address, not the pinned one', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { modelDownloadService } = require('../../../src/services/modelDownloadService');
+    const { startModelDownload } = require('../../../src/services/startModelDownload');
+    registerCoreDownloadProviders();
+    const base = 'https://huggingface.co/org/repo/resolve/';
+    const start = boundary.download!.module.startDownload;
+    for (const revision of ['abc123', 'main']) {
+      await startModelDownload('org/repo', { name: 'm-Q8_0.gguf', size: 1024, quantization: 'Q8_0', downloadUrl: `${base}${revision}/m-Q8_0.gguf` });
+      expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ url: `${base}${revision}/m-Q8_0.gguf` }));
+      const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
+      useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+    }
+    start.mockClear();
+    const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
+    await modelDownloadService.retry(`text:${row.modelKey}`);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ url: `${base}main/m-Q8_0.gguf` }));
+  });
+
   it('retries the vision projector with the model in the same session (the queued row had no details of it)', async () => {
     const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
     const { useDownloadStore } = require('../../../src/stores/downloadStore');

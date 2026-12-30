@@ -59,10 +59,12 @@ async function liteRTOn(backend: 'gpu' | 'npu' | 'cpu', model: Record<string, un
 }
 
 /** Answer one LiteRT turn token by token, ending with what native reports on litert_complete. */
-async function liteRTReply(dev: GenerationDevice, tokens: string[], complete: Record<string, unknown> = {}) {
+async function liteRTReply(dev: GenerationDevice, tokens: string[], complete: Record<string, unknown> = {}, tools = false) {
   dev.boundary.litert.scriptHang();
   const before = nativeSends(dev);
-  const reply = dev.generationService.generateResponse(dev.conversationId, dev.ask('hi'));
+  const reply = tools
+    ? dev.generationService.generateWithTools(dev.conversationId, dev.ask('hi'), { enabledToolIds: ['calculator'] })
+    : dev.generationService.generateResponse(dev.conversationId, dev.ask('hi'));
   await until(() => nativeSends(dev) === before + 1, 'the native send');
   for (const t of tokens) {
     dev.boundary.litertEvents.emit('litert_token', t);
@@ -173,9 +175,15 @@ describe('speed details — LiteRT', () => {
     expect((await liteRTReply(d, ['Done'], { finishReason: 'stop', contextTokens: 4095 }))?.generationMeta?.truncated).toBeUndefined();
   });
 
-  it('a reply you stop is not marked cut off because the one before it was', async () => {
+  it('a reply with tools carries its own cut-off mark, not that of the reply without them before it', async () => {
     d = await liteRTOn('gpu');
-    expect((await liteRTReply(d, ['Cut'], { contextTokens: 4096 }))?.generationMeta?.truncated).toBe(true);
+    expect((await liteRTReply(d, ['Done'], { finishReason: 'stop' }))?.generationMeta?.truncated).toBeUndefined();
+    expect((await liteRTReply(d, ['Cut'], { finishReason: 'max_tokens' }, true))?.generationMeta?.truncated).toBe(true);
+  });
+
+  it.each([['without tools', false], ['with tools', true]])('a reply you stop is not marked cut off because the one before it, %s, was', async (_name, tools) => {
+    d = await liteRTOn('gpu');
+    expect((await liteRTReply(d, ['Cut'], { contextTokens: 4096 }, tools))?.generationMeta?.truncated).toBe(true);
     d.boundary.litert.scriptHang();
     const before = nativeSends(d);
     const reply = d.generationService.generateResponse(d.conversationId, d.ask('again'));

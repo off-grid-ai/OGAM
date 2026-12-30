@@ -63,6 +63,8 @@ export interface ReportFailureContext {
   id?: string;
   /** The chat it happened in: its card shows there only. */
   conversationId?: string | null;
+  /** A retry that failed again: when it first failed. None: now. */
+  reportedAt?: number;
 }
 
 /**
@@ -99,6 +101,7 @@ export function reportModelFailure(
     onLoadAnyway: overridable ? ctx.onLoadAnyway : undefined,
     onDismiss: ctx.onDismiss,
     conversationId: ctx.conversationId ?? null,
+    reportedAt: ctx.reportedAt ?? Date.now(),
   };
 
   // [FAIL-SM] trace (kept forever): every model failure, its derived reason and

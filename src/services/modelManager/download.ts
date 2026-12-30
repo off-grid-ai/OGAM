@@ -432,8 +432,9 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
         await backgroundDownloadService.cancelDownload(existing.mmProjDownloadId).catch(() => {});
       }
     }
-    // The queued row was written before these details existed; a Retry in this same session needs them.
-    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId, metadataJson);
+    // The queued row was written before these details existed; a Retry in this same session needs them. None of its
+    // own clears an earlier attempt's, whose pinned address is not this download's.
+    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId, metadataJson ?? '{}');
   } else {
     useDownloadStore.getState().add({
       modelKey,

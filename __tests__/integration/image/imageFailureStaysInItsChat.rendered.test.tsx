@@ -67,4 +67,16 @@ it('sits under the picture that failed, not under a question asked after it', as
   });
   await h.rtl.waitFor(() => expect(h.view!.queryByText('[test] what do foxes eat?')).not.toBeNull());
   expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
+
+  // Trying that picture again, and failing again, is still the first question's failure.
+  const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
+  const first = useModelFailureStore.getState().failures[0];
+  h.boundary.diffusion.module.generateImage.mockRejectedValueOnce(
+    nativeReject('SERVER_CRASHED', 'The image server stopped while drawing.'),
+  );
+  await h.rtl.act(async () => { await first.onRetry(); });
+  const again = useModelFailureStore.getState().failures[0];
+  expect(again).not.toBe(first);
+  expect(again.title).toBe("Image model: Couldn't make the image");
+  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
 });
