@@ -1,7 +1,7 @@
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import logger from '../utils/logger';
-import { INFERENCE_BACKENDS } from '../types';
+import { INFERENCE_BACKENDS, runsInLiteRTService } from '../types';
 import { videoSeam } from '../bootstrap/videoSeam';
 import { useAppStore } from '../stores/appStore';
 import { isActiveStatus, useDownloadStore } from '../stores/downloadStore';
@@ -32,7 +32,7 @@ function hardwareWasPicked(): boolean {
 function modelToTest() {
   const { downloadedModels, activeModelId, measuredChips } = useAppStore.getState();
   const model = downloadedModels.find(item => item.id === activeModelId);
-  if (!model || model.engine === 'litert' || measuredChips[model.id] || hardwareWasPicked()) return null;
+  if (!model || runsInLiteRTService(model.engine) || measuredChips[model.id] || hardwareWasPicked()) return null;
   return model;
 }
 

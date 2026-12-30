@@ -3,7 +3,7 @@ import { configuredContextTokens } from './contextWindow';
 import { llmService } from './llm';
 import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
-import { isLiteRTModel, type DownloadedModel, type Message } from '../types';
+import { isLiteRTModel, runsInLiteRTService, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
 import { parseParamCount } from '@offgrid/models';
 import logger from '../utils/logger';
@@ -60,7 +60,7 @@ export function deriveEngineCapabilities(i: CapabilityInputs): EngineCapabilitie
       audio: false, // remote audio capability is not tracked today
     };
   }
-  if (i.engine === 'litert') {
+  if (runsInLiteRTService(i.engine)) {
     return {
       vision: !!i.liteRTVision, // from the model flag — shown before load (matches state-sync)
       audio: !!i.liteRTAudio,
@@ -165,7 +165,7 @@ export function isModelReady(model: { engine?: string; filePath?: string } | nul
   if (!model) return false;
   // Both engines: ready means THIS model's file is the one loaded. "Any LiteRT model loaded" kept
   // answering with the previous LiteRT model after the person picked another one.
-  return model.engine === 'litert'
+  return runsInLiteRTService(model.engine)
     ? liteRTService.isModelLoaded() && liteRTService.getLoadedModelPath() === model.filePath
     // llama: a context that stopped answering (backend fault) is not ready — the load replaces it.
     : llmService.isContextUsable() && llmService.getLoadedModelPath() === model.filePath;
@@ -195,14 +195,14 @@ function liteRTAcceptsImages(model: { liteRTVision?: boolean; filePath: string }
  * load result, so only the llama engine carries this verdict. Null = nothing to report.
  */
 export function backendFallbackNotice(model: { engine?: string } | null | undefined): string | null {
-  if (!model || model.engine === 'litert') return null;
+  if (!model || runsInLiteRTService(model.engine)) return null;
   return llmService.getBackendFallbackNotice();
 }
 
 /** The notice when a just-loaded chat model runs in low-memory mode (mapped, because a copy would
  *  not fit in free RAM). Null = loaded at full speed. */
 export function lowMemoryNotice(model: { engine?: string } | null | undefined): string | null {
-  if (!model || model.engine === 'litert' || !llmService.isLowMemoryMode()) return null;
+  if (!model || runsInLiteRTService(model.engine) || !llmService.isLowMemoryMode()) return null;
   return 'Running in low-memory mode. Close other apps for full speed.';
 }
 
@@ -287,7 +287,7 @@ export function getActiveEngineService(): typeof llmService | typeof liteRTServi
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const model = downloadedModels.find(m => m.id === activeModelId);
   if (!model) return null;
-  return model.engine === 'litert' ? liteRTService : llmService;
+  return isLiteRTModel(model) ? liteRTService : llmService;
 }
 
 /**

@@ -206,7 +206,7 @@ describe('Advanced Setup', () => {
 
       await rtl.act(async () => { await device.finishDownload(row.downloadId, 4 * GB); });
 
-      // The downloaded model is picked for chats, so its row says In use where On phone would sit.
+      // The downloaded model is picked for chats, so its row says In use where the phone icon would sit.
       await rtl.waitFor(() =>
         expect(rtl.within(view.getByTestId('model-card-0')).getByTestId('model-in-use')).toHaveTextContent('In use'),
       );

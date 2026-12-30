@@ -6,7 +6,7 @@ import { TouchableOpacity } from '../Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { GodIcon } from '../GodIcon';
 import { useTheme, useThemedStyles } from '../../theme';
-import { ImageModeState, MediaAttachment } from '../../types';
+import { ImageModeState, isLiteRTModel, MediaAttachment } from '../../types';
 import { VoiceRecordButton, type VoiceRecordInteractionMode } from '../VoiceRecordButton';
 import { RecordingHint } from './RecordingHint';
 import { LiveWords } from './LiveWords';
@@ -556,7 +556,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       setBlocked(modelReadiness({
         need: 'vision',
         ready: false,
-        canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (m.engine === 'litert' ? m.liteRTVision : m.isVisionModel)),
+        canChoose: !!onChooseModel && useAppStore.getState().downloadedModels.some(m => (isLiteRTModel(m) ? m.liteRTVision : m.isVisionModel)),
       }));
   };
 

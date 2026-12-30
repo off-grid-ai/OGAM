@@ -6,7 +6,7 @@ import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines }
 import { activeModelService } from './activeModelService';
 import { remoteServerManager } from './remoteServerManager';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
-import { Message, GenerationMeta, MediaAttachment } from '../types';
+import { isLiteRTModel, Message, GenerationMeta, MediaAttachment } from '../types';
 import type { MediaStyleKind } from '@offgrid/models';
 
 /** A turn's picture and clip styles, fixed when it was sent. */
@@ -297,7 +297,7 @@ class GenerationService {
         model =>
           model.id !== selectedId &&
           (!needsVision ||
-            (model.engine === 'litert'
+            (isLiteRTModel(model)
               ? model.liteRTVision
               : model.isVisionModel)),
       )

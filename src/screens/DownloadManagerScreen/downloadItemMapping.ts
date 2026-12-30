@@ -3,7 +3,7 @@ import { jobBytesDownloaded } from '../../utils/downloadStatus';
 import { hardwareService } from '../../services';
 import { DownloadedModel, ONNXImageModel } from '../../types';
 import type { VideoModel } from '../../services/videoModelFiles';
-import { videoModelDisplayName } from '../../utils/modelHelpers';
+import { videoModelDisplayName, modelFileLabel } from '../../utils/modelHelpers';
 import { DownloadItem } from './items';
 import { parseEntryMetadata } from './retryHandlers';
 import { imageBackendLabel } from '../../utils/imageBackend';
@@ -40,7 +40,7 @@ function getActiveItemFileName(
 ): string {
   return isImage && metadata?.imageModelName
     ? metadata.imageModelName
-    : entry.fileName;
+    : modelFileLabel(entry.fileName);
 }
 
 function getImageAuthor(backend?: string): string {
@@ -84,7 +84,7 @@ export function queuedToActiveItem(q: {
     // Match getActiveItemModelId: text routes/dedups on the modelKey (repo/file), the
     // same id the finished model carries; other types pass the modelId through.
     modelId: q.modelType === 'text' ? q.modelKey : q.modelId,
-    fileName: q.fileName,
+    fileName: modelFileLabel(q.fileName),
     author: '',
     quantization: '',
     fileSize: q.totalBytes,
@@ -141,7 +141,7 @@ export function modelStoreCompletedItems(
         type: 'completed',
         modelType: 'text',
         modelId: model.id,
-        fileName: model.fileName,
+        fileName: modelFileLabel(model.fileName),
         author: model.author,
         quantization: model.quantization,
         fileSize: totalSize,

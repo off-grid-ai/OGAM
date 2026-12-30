@@ -16,7 +16,7 @@
  * on load) rather than promising a capability we cannot honor.
  */
 
-import type { DownloadedModel } from '../types';
+import { isLiteRTModel, type DownloadedModel } from '../types';
 
 /** Model families whose GGUF chat templates emit native reasoning (thinking). */
 export const GGUF_THINKING_NAME_PATTERNS: readonly string[] = [
@@ -54,5 +54,5 @@ export function predictGgufCapabilities(
  *  reader inside the one file, so its own flag says whether it sees; tools and thinking go by family. */
 export function predictModelCapabilities(model: DownloadedModel): PredictedGgufCapabilities {
   const predicted = predictGgufCapabilities(model);
-  return model.engine === 'litert' ? { ...predicted, vision: model.liteRTVision } : predicted;
+  return isLiteRTModel(model) ? { ...predicted, vision: model.liteRTVision } : predicted;
 }

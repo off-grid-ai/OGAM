@@ -16,7 +16,7 @@ import {
   selectedTextModelIdOf,
 } from './selectedTextModel';
 import { activeModelSnapshot } from './snapshot';
-import type { DownloadedModel, ONNXImageModel } from '../../types';
+import { isLiteRTModel, type DownloadedModel, type ONNXImageModel } from '../../types';
 import type {
   ActiveModelInfo,
   ResourceUsage,
@@ -115,7 +115,7 @@ class ActiveModelService {
     const store = useAppStore.getState();
     const model = store.downloadedModels.find(m => m.id === store.activeModelId);
     if (!model) return false;
-    if (model.engine === 'litert') {
+    if (isLiteRTModel(model)) {
       return liteRTService.supportsAudio();
     }
     return llmService.isModelLoaded() && !!llmService.getMultimodalSupport()?.audio;
@@ -180,7 +180,7 @@ class ActiveModelService {
   private isTextModelCurrent(modelId: string): boolean {
     if (this.loadedTextModelId !== modelId) return false;
     const model = useAppStore.getState().downloadedModels.find(m => m.id === modelId);
-    return model?.engine === 'litert'
+    return model && isLiteRTModel(model)
       ? liteRTService.isModelLoaded()
       : llmService.isContextUsable(); // a context that stopped answering is reloaded, not reused
   }
@@ -241,7 +241,7 @@ class ActiveModelService {
     const textSizeMB = await estimateTextModelMemoryMB(model);
     // LiteRT weights + KV are dirty/accelerator memory → gated on REAL free RAM (mmap GGUF
     // stays clean/physical-cap). Derived once so makeRoomFor and register agree.
-    const textIsDirty = model.engine === 'litert';
+    const textIsDirty = isLiteRTModel(model);
     const prefersCopy = await textPrefersCopy(model);
     const textSpec = {
       key: 'text', type: 'text' as const, modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty, readsKernelMemory: textIsDirty, prefersCopy,

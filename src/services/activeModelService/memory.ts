@@ -16,6 +16,7 @@ import {
   MemoryCheckResult,
   MemoryCheckSeverity,
   liteRTIPhoneMemoryMB,
+  mlxMemoryMB,
   LITERT_ANDROID_OVERHEAD_MULTIPLIER,
   textOverheadMultiplier,
   IMAGE_MODEL_OVERHEAD_MULTIPLIER,
@@ -48,6 +49,7 @@ const getMemoryWarningThresholdGB = async (): Promise<number> => {
 
 /** What a text model takes going by its file size alone: the answer until its header is read, and the only one for LiteRT. */
 export function flatTextModelMemoryMB(model: DownloadedModel, inferenceBackend?: string): number {
+  if (model.engine === 'mlx') return mlxMemoryMB(model.fileSize);
   if (model.engine === 'litert' && Platform.OS === 'ios') return liteRTIPhoneMemoryMB(model.fileSize);
   const multiplier = model.engine === 'litert' ? LITERT_ANDROID_OVERHEAD_MULTIPLIER : textOverheadMultiplier(inferenceBackend);
   return Math.ceil(hardwareService.estimateModelRam(model, multiplier) / (1024 * 1024));

@@ -17,6 +17,8 @@ export interface HfRepoFile {
 export interface HfModelApi {
   /** Repos by id, each with its files at every revision. */
   repos?: Record<string, HfRepoFile[]>;
+  /** What Hugging Face knows of a repo besides its files. Copies in another format are found by their tags. */
+  about?: Record<string, { tags: string[]; modelType?: string }>;
   /** Every request answers this HTTP status instead. */
   status?: number;
 }
@@ -46,8 +48,19 @@ export function serveHfModelApi(initial: HfModelApi = {}): HfModelApiServer {
     const parsed = new URL(url);
     const rest = decodeURIComponent(parsed.pathname.replace(/^\/api\/models\/?/, ''));
 
+    const details = (id: string) => ({
+      id,
+      author: id.split('/')[0],
+      siblings: repos[id].map(f => ({ rfilename: f.path, size: f.size, lfs: { size: f.size } })),
+      ...(api.about?.[id] ? { tags: api.about[id].tags, config: { model_type: api.about[id].modelType } } : {}),
+    });
+
     if (rest === '') {
       const query = (parsed.searchParams.get('search') ?? '').toLowerCase();
+      const filters = parsed.searchParams.getAll('filter');
+      if (filters.length > 0 && query === '') {
+        return json(Object.keys(repos).filter(id => filters.every(tag => api.about?.[id]?.tags.includes(tag))).map(details));
+      }
       const ids = Object.keys(repos).filter(id => id.toLowerCase().includes(query));
       return json(ids.map(id => ({ id, modelId: id, author: id.split('/')[0], downloads: 1, likes: 0, tags: ['gguf'] })));
     }
@@ -59,11 +72,7 @@ export function serveHfModelApi(initial: HfModelApi = {}): HfModelApiServer {
     if (tree) {
       return json(files.map(f => ({ type: 'file', path: f.path, size: 134, lfs: { oid: 'sha', size: f.size, pointerSize: 134 } })));
     }
-    return json({
-      id: repoId,
-      author: repoId!.split('/')[0],
-      siblings: files.map(f => ({ rfilename: f.path, size: f.size, lfs: { size: f.size } })),
-    });
+    return json(details(repoId!));
   }) as typeof fetch;
 
   return {

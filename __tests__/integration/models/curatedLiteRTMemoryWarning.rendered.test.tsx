@@ -238,3 +238,60 @@ describe('the LiteRT build on the model\'s own page', () => {
     expect(utils.queryByText('gemma-4-E4B-it')).toBeNull();
   }, 30000);
 });
+
+// "When I click on Qwen 3.5 0.8B, why don't I see the MLX and LiteRT versions of it?" (30 Dec 2026)
+describe('every version of a model on its own page', () => {
+  const GGUF = 'unsloth/Qwen3.5-0.8B-GGUF';
+  const LITERT = 'litert-community/Qwen3.5-0.8B-LiteRT';
+  const MLX = 'mlx-community/Qwen3.5-0.8B-MLX-4bit';
+  const ODD = 'mlx-community/Qwen3.5-0.8B-MLX-8bit';
+  const of = 'base_model:quantized:Qwen/Qwen3.5-0.8B';
+  const repos = {
+    [GGUF]: [{ path: 'Qwen3.5-0.8B-Q4_K_M.gguf', size: 530_000_000 }],
+    [LITERT]: [{ path: 'Qwen3.5-0.8B_int8.litertlm', size: 960_000_000 }],
+    [MLX]: [{ path: 'model.safetensors', size: 640_000_000 }, { path: 'config.json', size: 3000 }, { path: 'tokenizer.json', size: 11_000_000 }],
+    [ODD]: [{ path: 'model.safetensors', size: 990_000_000 }, { path: 'config.json', size: 3000 }],
+  };
+  const about = {
+    [GGUF]: { tags: ['gguf', of] },
+    [LITERT]: { tags: ['litert-lm', of] },
+    [MLX]: { tags: ['mlx', '4-bit', of], modelType: 'qwen3_5' },
+    [ODD]: { tags: ['mlx', '8-bit', of], modelType: 'a_kind_this_app_cannot_run' },
+  };
+
+  async function openQwen(platform: 'ios' | 'android') {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform, totalBytes: 12 * GB, availBytes: 6 * GB } });
+    const hf = serveHfModelApi({ repos, about });
+    const rtl = requireRTL();
+    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
+    await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), 'Qwen3.5-0.8B-GGUF'); });
+    await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
+    await rtl.waitFor(() => expect(utils.getAllByTestId(/^model-card-\d+$/).length).toBeGreaterThan(0));
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('model-card-0')); });
+    await rtl.waitFor(() => expect(utils.getByText(/LiteRT · INT8/)).toBeTruthy());
+    return { rtl, utils, boundary, hf };
+  }
+
+  it('an iPhone lists LiteRT and MLX beside the GGUF, and only the MLX kinds it can run', async () => {
+    const { utils } = await openQwen('ios');
+    expect(utils.getByText(/MLX · 4-bit/)).toBeTruthy();
+    expect(utils.queryByText(/MLX · 8-bit/)).toBeNull();
+    // Nothing else to show, so there is no "All files" holding it back either.
+    expect(utils.queryByTestId('all-files-toggle')).toBeNull();
+  }, 30000);
+
+  it('an Android phone lists LiteRT and no MLX', async () => {
+    const { utils } = await openQwen('android');
+    expect(utils.queryByText(/MLX/)).toBeNull();
+  }, 30000);
+
+  it('tapping Download on the MLX version starts the first file of its folder, from its own repo', async () => {
+    const { rtl, utils, boundary } = await openQwen('ios');
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-1-download')); });
+    await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining(MLX), fileName: 'mlx-community_Qwen3.5-0.8B-MLX-4bit/config.json' })));
+  }, 30000);
+});

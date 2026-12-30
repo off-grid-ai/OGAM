@@ -6,6 +6,7 @@ import RNFS from 'react-native-fs';
 import { DownloadedModel, ModelFile, PersistedDownloadInfo } from '../../types';
 import { backgroundDownloadService } from '../backgroundDownloadService';
 import { buildDownloadedModel, persistDownloadedModel } from './storage';
+import { useDownloadStore } from '../../stores/downloadStore';
 import { sizeToBytes } from '../../utils/fileSize';
 import { mtpHeadForPrimaryFile } from '@offgrid/models';
 
@@ -49,6 +50,14 @@ export async function getOrphanedTextFiles(
   for (const model of models) {
     for (const name of filesOfModel(fileName(model.filePath))) trackedNames.add(name);
     if ('mmProjPath' in model && model.mmProjPath) trackedNames.add(fileName(model.mmProjPath));
+  }
+
+  // An MLX model is a folder. One that belongs to no model, and to no download under way, is left over.
+  const inUse = [...models.map(model => model.fileName), ...Object.values(useDownloadStore.getState().downloads).map(row => row.fileName)];
+  for (const folder of files.filter(entry => entry.isDirectory() && entry.name.includes('_') && !inUse.some(name => name?.startsWith(`${entry.name}/`)))) {
+    if (await RNFS.exists(`${folder.path}/config.json`) || await RNFS.exists(`${folder.path}/tokenizer.json`)) {
+      orphaned.push({ name: folder.name, path: folder.path, size: await calculateDirectorySize(folder.path) });
+    }
   }
 
   for (const file of files) {

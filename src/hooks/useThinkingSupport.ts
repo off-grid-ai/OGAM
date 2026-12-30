@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { thinkingSupportOf, type ThinkingSupport } from '@offgrid/models';
 import { useAppStore, useRemoteServerStore } from '../stores';
 import { activeTextCapabilities } from '../services/engines';
-import type { DownloadedModel, RemoteModel } from '../types';
+import { isLiteRTModel, type DownloadedModel, type RemoteModel } from '../types';
 import { useActiveTextModel } from './useActiveTextModel';
 
 const OLLAMA_PORT = ':11434';
@@ -40,7 +40,7 @@ export function useThinkingSupport(): { support: ThinkingSupport; modelName: str
     }
     const local = active.model as DownloadedModel;
     if (!activeTextCapabilities({ isRemote: false, model: local }).thinking) return { kind: 'none' };
-    return thinkingSupportOf('enable-thinking', { tokenBudget: local.engine !== 'litert' });
+    return thinkingSupportOf('enable-thinking', { tokenBudget: !isLiteRTModel(local) });
     // isLoadingModel / loadedTextModelId: llama reports thinking once the model is loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active.model, active.isRemote, servers, isLoadingModel, loadedTextModelId]);

@@ -5,7 +5,7 @@
 
 import { Platform, ToastAndroid } from 'react-native';
 import { useAppStore } from '../../stores';
-import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS } from '../../types';
+import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS, isLiteRTModel } from '../../types';
 import { llmService } from '../llm';
 import { liteRTService } from '../litert';
 import { getCuratedLiteRTContextLimit } from '../curatedLiteRTRegistry';
@@ -105,7 +105,7 @@ export interface TextLoadContext {
 }
 
 async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
-  if (ctx.model.engine !== 'litert') {
+  if (!isLiteRTModel(ctx.model)) {
     throw new Error('doLoadLiteRTModel called with non-LiteRT model');
   }
   const liteRTModel = ctx.model;
@@ -119,7 +119,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
 
     // A curated build's own limit wins over a larger setting: native would clamp silently (the
     // Tensor TPU build's KV cache is fixed at 4096) while JS kept the larger budget for compaction.
-    const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? Infinity);
+    const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? liteRTModel.maxContextTokens ?? Infinity);
     const contextScalar = Math.max(1, maxTokens / 4096);
     const baseTimeoutMs = 90_000;
     const timeoutMs = Math.min(Math.ceil(baseTimeoutMs * contextScalar), 180_000);
@@ -193,7 +193,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
 
 export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
   // Route LiteRT models to the LiteRT loader — existing llama path is untouched below
-  if (ctx.model.engine === 'litert') {
+  if (isLiteRTModel(ctx.model)) {
     return doLoadLiteRTModel(ctx);
   }
 
@@ -268,7 +268,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
   } catch (error) {
     // A refused switch can leave the previous llama model loaded: it stays the active model.
     const previous = ctx.store.downloadedModels.find(m => m.id === ctx.loadedTextModelId);
-    if (previous && previous.engine !== 'litert' && llmService.isModelLoaded() && llmService.getLoadedModelPath() === previous.filePath) {
+    if (previous && !isLiteRTModel(previous) && llmService.isModelLoaded() && llmService.getLoadedModelPath() === previous.filePath) {
       recordSelection(ctx)(previous.id);
       throw error;
     }

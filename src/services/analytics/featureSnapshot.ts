@@ -3,6 +3,7 @@
  * Core reads its own stores; Pro adds its features through HOOKS.analyticsProFeatures.
  */
 import { useAppStore } from '../../stores/appStore';
+import { isLiteRTModel } from '../../types';
 import { useRemoteServerStore } from '../../stores/remoteServerStore';
 import { useWhisperStore } from '../../stores/whisperStore';
 import { callHook, HOOKS } from '../../bootstrap/hookRegistry';
@@ -11,7 +12,7 @@ export function featureSnapshot(): Record<string, boolean> {
   const app = useAppStore.getState();
   const tools = app.settings.enabledTools;
   const active = app.downloadedModels.find(model => model.id === app.activeModelId);
-  const visionFlag = active?.engine === 'litert' ? active.liteRTVision : active?.isVisionModel;
+  const visionFlag = active && isLiteRTModel(active) ? active.liteRTVision : active?.isVisionModel;
   const vision = !!visionFlag;
   return {
     voice_input: !!useWhisperStore.getState().downloadedModelId,

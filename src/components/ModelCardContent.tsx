@@ -450,13 +450,12 @@ function DownloadedActions({ modelName, isActive, testID, colors, styles, onSele
   onSelect?: () => void; onDelete?: () => void; onRepairVision?: () => void; isRepairingVision?: boolean;
 }>) {
   const tid = (s: string) => testID ? `${testID}-${s}` : undefined;
-  // Downloaded is a fact, said in words: a tick beside the verified mark read as two checks on one
-  // row (screen review). Emerald stays for "In use" (one accent).
-  // In use or On phone, said in the one place at the row's end so the two line up (hand test 76).
+  // Already on this phone is a phone icon: a tick beside the verified mark read as two checks on one row (screen
+  // review). Emerald stays for "In use" (one accent), said in the same place at the row's end (hand test 76).
   if (!onSelect && !onDelete && !onRepairVision) {
     return isActive
       ? <Text style={styles.denseInUse} testID="model-in-use">In use</Text>
-      : <Text style={styles.downloadedLabel} testID={tid('downloaded')}>On phone</Text>;
+      : <Icon name="smartphone" size={16} color={colors.textMuted} testID={tid('downloaded')} accessibilityLabel="On this phone" />;
   }
   return (
     <>

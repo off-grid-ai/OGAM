@@ -38,10 +38,12 @@ import { SORT_OPTIONS } from './constants';
 import { formatNumber, getTextModelCompatibility, modelFactChips, modelSpeedBadges } from './utils';
 import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRTEntry, LITERT_PARENT_ID, useCuratedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
+import { useModelVersions } from '../../services/modelVersions';
+import { modelFileLabel } from '../../utils/modelHelpers';
 import { liteRTFileMeta, liteRTRecommendedModel, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
 import { modelManager } from '../../services';
 import { isLiteRTAvailable } from '../../services/engines';
-import { liteRtBaseKey, liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
+import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
 import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
@@ -130,21 +132,11 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
   const liteRtPhone = useLiteRtPhone();
-  // The same model built for the phone's other chat engine, offered on the model's own page: that is where a person
-  // who picked the model looks for it. It belongs to our LiteRT parent, so one copy is one download everywhere.
-  const twin = useMemo(() => {
-    if (selectedModel.id === LITERT_PARENT_ID || !isLiteRTAvailable()) return null;
-    const parent = liteRTRecommendedModel(liteRTEntries);
-    for (const file of parent.files) {
-      const entry = getCuratedLiteRTEntry(file.name);
-      if (entry && liteRtBaseKey(entry.displayName) === liteRtBaseKey(selectedModel.name)
-        && liteRtFileRunsHere(file.name, liteRtPhone) && !fileExceedsBudget(file.size, ramGB, textModelBudget(ramGB))) {
-        return { entry, file, model: { ...parent, name: entry.displayName } };
-      }
-    }
-    return null;
-  }, [selectedModel, liteRTEntries, liteRtPhone, ramGB]);
-  const modelOf = (file: ModelFile): ModelInfo => (file === twin?.file ? twin.model : selectedModel);
+  // The same model for the phone's other chat engines, on the model's own page: that is where a person who picked the
+  // model looks for them. Each belongs to the repo that holds it, so one copy is one download everywhere.
+  const versions = useModelVersions(selectedModel, ramGB, liteRtPhone);
+  const versionOf = (file: ModelFile) => versions.find(version => version.file.name === file.name);
+  const modelOf = (file: ModelFile): ModelInfo => versionOf(file)?.model ?? selectedModel;
   // A build for THIS phone's NPU is listed.
   const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
   const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
@@ -215,23 +207,28 @@ const ModelDetailView: React.FC<DetailProps> = ({
       return rank(a) === preferred.length ? a.size - b.size : b.size - a.size;
     });
   // Three sizes in words; the raw file list sits behind "All files".
-  // LiteRT wrote E4B 1.6x as fast as the recommended GGUF (iPhone 17 Pro Max, 30 Dec 2026). When it is also the smaller
+  // Our own LiteRT build wrote E4B 1.6x as fast as the recommended GGUF (iPhone 17 Pro Max, 30 Dec 2026). When it is also the smaller
   // file, a "Smaller" GGUF gives up quality for nothing, so that one waits under "All files" unless it is on the phone or on its way.
+  const ours = versions.find(version => version.model.id === LITERT_PARENT_ID);
   const choices = sizeChoices(runnableFiles).filter(c =>
-    !(twin && c.label === 'Smaller' && downloadBytes(c.file) >= downloadBytes(twin.file) 
+    !(ours && c.label === 'Smaller' && downloadBytes(c.file) >= downloadBytes(ours.file)
       && !isModelDownloaded(selectedModel.id, c.file.name) && !storeDownloads[makeModelKey(selectedModel.id, c.file.name)]));
-  const sizeLabelOf = (file: ModelFile) => file === twin?.file ? 'Faster · LiteRT' : (showAllFiles ? undefined : choices.find(c => c.file === file)?.label);
+  const sizeLabelOf = (file: ModelFile) => {
+    const version = versionOf(file);
+    if (version) return version === ours ? 'Faster · LiteRT' : file.quantization.replace(' ', ' · ');
+    return showAllFiles ? undefined : choices.find(c => c.file === file)?.label;
+  };
 
   const renderFileItem = ({ item, index }: { item: ModelFile; index: number }) => {
     const s = getFileCardState(item);
-    const isTwin = item === twin?.file;
+    const version = versionOf(item);
     const proceedDownload = () => {
       handleDownload(modelOf(item), item);
     };
     const onDownload = buildFileDownloadHandler({ s, fileName: item.name, sizeBytes: item.size, ramGB, proceedDownload, setAlertState });
-    const liteRTMeta = isTwin ? undefined : liteRTMetaByFile[item.name];
+    const liteRTMeta = version ? undefined : liteRTMetaByFile[item.name];
     // A split model is named once, without its part number.
-    const displayName = liteRTMeta?.displayName ?? splitGgufModelName(item.name).replace(/\.(gguf|litertlm)$/, '');
+    const displayName = liteRTMeta?.displayName ?? splitGgufModelName(modelFileLabel(item.name)).replace(/\.(gguf|litertlm)$/, '');
     const recommended = liteRTMeta ? { pillLabel: 'Recommended', highlightText: liteRTMeta.highlight } : undefined;
     const storeEntry = storeDownloads[s.downloadKey];
     // Retry routes through the single owner (modelDownloadService → textProvider): Android resumes the
@@ -248,14 +245,14 @@ const ModelDetailView: React.FC<DetailProps> = ({
       }
       : undefined;
     return <ModelCard
-        model={{ id: selectedModel.id, name: displayName, author: selectedModel.author, credibility: selectedModel.credibility }}
+        model={{ id: selectedModel.id, name: displayName, author: modelOf(item).author, credibility: modelOf(item).credibility }}
         file={item} downloadedModel={s.downloadedModel} isDownloaded={s.downloaded}
-        capabilities={isTwin || item.name.toLowerCase().endsWith('.gguf') ? {
+        capabilities={version || item.name.toLowerCase().endsWith('.gguf') ? {
           ...predictGgufCapabilities({ id: selectedModel.id, name: selectedModel.name, fileName: item.name }),
-          vision: isTwin ? twin.entry.liteRTVision : !!item.mmProjFile,
+          vision: version ? !!item.liteRTVision : !!item.mmProjFile,
           predicted: true,
           // The speed badges are facts about the GGUF.
-          ...(isTwin ? {} : modelSpeedBadges(selectedModel)),
+          ...(version ? {} : modelSpeedBadges(selectedModel)),
         } : undefined}
         isDownloading={!!s.progress && !s.hasFailed && s.progress.status !== 'paused' && !isQueuedStatus(s.progress.status)}
         isQueued={isQueuedStatus(s.progress?.status ?? 'completed')}
@@ -287,7 +284,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         } : undefined}
         compact
         recommended={recommended}
-        supportsAcceleration={isAccelerableQuant(item.quantization) || isTwin || !!liteRTMeta}
+        supportsAcceleration={isAccelerableQuant(item.quantization) || !!version || !!liteRTMeta}
         failedState={failedState}
       />;
   };
@@ -342,7 +339,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   );
 
   const shownFiles = [
-    ...(twin ? [twin.file] : []),
+    ...versions.filter(version => version.leads || showAllFiles || getFileCardState(version.file).downloaded || storeDownloads[makeModelKey(version.model.id, version.file.name)]).map(version => version.file),
     ...(showAllFiles || selectedModel.id === LITERT_PARENT_ID ? runnableFiles : choices.map(c => c.file)),
   ];
   const noFiles = filesUnreachable ? (
@@ -370,7 +367,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         keyExtractor={item => item.name}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={emptyList}
-        ListFooterComponent={!isLoadingFiles && selectedModel.id !== LITERT_PARENT_ID && runnableFiles.length > choices.length ? (
+        ListFooterComponent={!isLoadingFiles && selectedModel.id !== LITERT_PARENT_ID && (runnableFiles.length > choices.length || versions.some(version => !version.leads)) ? (
           <TouchableOpacity onPress={() => setShowAllFiles(v => !v)} testID="all-files-toggle">
             <Text style={styles.sectionSubtitle}>{showAllFiles ? 'Fewer sizes' : 'All files'}</Text>
           </TouchableOpacity>

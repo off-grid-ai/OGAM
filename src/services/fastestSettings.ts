@@ -22,7 +22,7 @@ import logger from '../utils/logger';
 import { useAppStore, waitForAppStateSaved } from '../stores/appStore';
 import { appBuildLabel } from '../utils/appVersion';
 import { chipsMeasuredFor } from '../utils/measuredChips';
-import type { DownloadedModel, InferenceBackend } from '../types';
+import { isLiteRTModel, type DownloadedModel, type InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
 import { buildModelParams, engineLoadParams, HTP_DEVICES } from './llmHelpers';
 import { readModelFileType } from './modelHeader';
@@ -421,7 +421,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     speculativeDraftMax: plan.mtpDraftTokens,
   });
   // The same model as a LiteRT GPU build, when it is downloaded: chat moves to it only where it answered right and wrote faster.
-  const litert = opts.modelPath && active && active.engine !== 'litert' ? await measureLiteRtGpuTwin(active, plan.backend, opts.signal) : null;
+  const litert = opts.modelPath && active && !isLiteRTModel(active) ? await measureLiteRtGpuTwin(active, plan.backend, opts.signal) : null;
   if (opts.signal?.aborted) return { backend: plan.backend, applied: false, placements: [] };
   if (litert?.gpuWins) {
     useAppStore.getState().updateSettings({ liteRTBackend: 'gpu' });

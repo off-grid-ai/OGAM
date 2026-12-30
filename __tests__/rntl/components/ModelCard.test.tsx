@@ -764,7 +764,7 @@ describe('ModelCard', () => {
       expect(treeStr).toContain('In use'); // the In use badge is shown instead
     });
 
-    it('says "On phone" when downloaded and no action handlers are provided', () => {
+    it('shows a phone icon when downloaded and no action handlers are provided', () => {
       const { getByTestId } = render(
         <ModelCard
           model={baseModel}
@@ -772,10 +772,10 @@ describe('ModelCard', () => {
           testID="card"
         />
       );
-      expect(getByTestId('card-downloaded')).toHaveTextContent('On phone');
+      expect(getByTestId('card-downloaded').props.accessibilityLabel).toBe('On this phone');
     });
 
-    it('says "In use" where On phone sits, in the same Mono meta face, when the model is active and has no handlers', () => {
+    it('says "In use" where the phone icon sits, in the same Mono meta face, when the model is active and has no handlers', () => {
       const { getByTestId, queryByTestId } = render(
         <ModelCard
           model={baseModel}

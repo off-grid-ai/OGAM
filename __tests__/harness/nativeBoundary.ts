@@ -237,6 +237,8 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   };
 
   const module: Record<string, jest.Mock> = {
+    // The kinds an iPhone's MLX runs, of those asked about.
+    supportedMLXTypes: jest.fn(async (types: string[]) => types.filter(type => /^(?:qwen|gemma|lfm|llama)/.test(type))),
     loadModel: jest.fn((...args: unknown[]) => {
       calls.loadModel.push(args);
       return Promise.resolve({ backend: 'gpu', maxNumTokens: 4096 });

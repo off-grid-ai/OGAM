@@ -73,9 +73,11 @@ export interface ModelFile {
   // LiteRT-specific: whether this .litertlm file accepts audio input directly
   // (e.g. Gemma 4 E2B/E4B). Same plumbing as liteRTVision.
   liteRTAudio?: boolean;
+  /** The context a LiteRT file was built for, where its publisher says. */
+  contextTokens?: number;
 }
 
-export type ModelEngine = 'llama' | 'litert';
+export type ModelEngine = 'llama' | 'litert' | 'mlx';
 
 /**
  * Where a model's files actually came from, recorded at the moment we fetched them.
@@ -125,18 +127,24 @@ export interface LlamaDownloadedModel extends DownloadedModelBase {
   mmProjFileSize?: number;
 }
 
+/** A model litert.ts runs: a LiteRT file, or on an iPhone an MLX folder (`filePath` is its first weights file). */
 export interface LiteRTDownloadedModel extends DownloadedModelBase {
-  engine: 'litert';
+  engine: 'litert' | 'mlx';
   liteRTVision: boolean;
   // Whether this model accepts audio input directly (no Whisper STT needed).
   // Optional: absent for locally-imported models where capability is unknown.
   liteRTAudio?: boolean;
+  /** The context the file was built for, when known. A larger setting is cut to it. */
+  maxContextTokens?: number;
 }
 
 export type DownloadedModel = LlamaDownloadedModel | LiteRTDownloadedModel;
 
+/** The engines behind litert.ts. Everything else, a record with no engine too, runs in llama.cpp. */
+export const runsInLiteRTService = (engine: string | undefined): boolean => engine === 'litert' || engine === 'mlx';
+
 export function isLiteRTModel(m: DownloadedModel): m is LiteRTDownloadedModel {
-  return m.engine === 'litert';
+  return runsInLiteRTService(m.engine);
 }
 
 export interface PersistedDownloadInfo {

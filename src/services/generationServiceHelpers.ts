@@ -4,7 +4,7 @@ import { llmService } from './llm';
 import { liteRTService } from './litert';
 import { getActiveEngineService, prepareActiveConversation } from './engines';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
-import type { Message, GenerationMeta } from '../types';
+import { isLiteRTModel, type Message, type GenerationMeta } from '../types';
 import { buildLiteRTHistory } from './generationToolLoop';
 import { effectiveCacheType } from './llmHelpers';
 import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
@@ -361,7 +361,7 @@ function assertLiteRTImageSupport(
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const activeModel = downloadedModels.find((m: any) => m.id === activeModelId);
   const liteRTActiveModel =
-    activeModel?.engine === 'litert' ? activeModel : null;
+    activeModel && isLiteRTModel(activeModel) ? activeModel : null;
   if (!liteRTActiveModel?.liteRTVision) {
     chatStore.clearStreamingMessage();
     svc.resetState('error');

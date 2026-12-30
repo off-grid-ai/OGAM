@@ -68,5 +68,9 @@ export const LITERT_ANDROID_OVERHEAD_MULTIPLIER = 1.5;
 export function liteRTIPhoneMemoryMB(fileBytes: number): number {
   return Math.ceil(2048 + fileBytes / (1024 * 1024) / 10);
 }
+/** What an MLX model holds: all its weights, plus its engine and a 4,096-token context (ios/MLXChat.swift). */
+export function mlxMemoryMB(fileBytes: number): number {
+  return Math.ceil(1024 + fileBytes / (1024 * 1024));
+}
 // Core ML is more efficient than ONNX runtime
 export const IMAGE_MODEL_OVERHEAD_MULTIPLIER = Platform.OS === 'ios' ? 1.5 : 1.8;

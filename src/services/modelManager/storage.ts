@@ -10,7 +10,7 @@ import { parseHuggingFaceUrl } from '../../utils/modelOrigin';
 import { collapseDuplicateFileRows, collapseDuplicateImageRows } from './collapseDuplicateFileRows';
 import { reconcilePrimaryPaths, resolveStoredPath } from './reconcileStoredPaths';
 import { useAppStore } from '../../stores';
-import { isLiteRTFileName } from '../../utils/modelHelpers';
+import { isLiteRTFileName, isMLXFileName, modelFileLabel } from '../../utils/modelHelpers';
 import { CATALOG, splitGgufPartNames } from '@offgrid/models';
 
 const MODELS_STORAGE_KEY = '@local_llm/downloaded_models';
@@ -127,6 +127,7 @@ export async function loadDownloadedModels(modelsDir: string): Promise<Downloade
     // was being set correctly. Locally-imported .litertlm files aren't in the
     // registry and keep whatever flag they were saved with.
     models = (JSON.parse(stored) as any[]).map((m): DownloadedModel => {
+      if (m.engine === 'mlx') return m as LiteRTDownloadedModel;
       if (m.engine === 'litert') {
         const curated = getCuratedLiteRTEntry(m.fileName);
         const liteRTVision = curated?.liteRTVision ?? m.liteRTVision ?? false;
@@ -256,6 +257,7 @@ function resolveDisplayName(
   curatedDisplayName: string | undefined,
 ): string {
   if (curatedDisplayName) return curatedDisplayName;
+  if (isMLXFileName(file.name)) return modelFileLabel(file.name);
   if (isLiteRTFileName(file.name)) return file.name.replace(/\.litertlm$/i, '');
   const curated = withRemoteCatalog('text', RECOMMENDED_MODELS).find(model => model.id === modelId)
     ?? CATALOG.find(entry => entry.id === modelId);
@@ -272,8 +274,10 @@ export async function buildDownloadedModel(opts: BuildModelOpts): Promise<Downlo
   // A missing file is now a size of 0 - the model reads as present-but-empty, which the caller already
   // handles - instead of taking the process down. See utils/fileStat.
   // A split model is all of its parts; its size is theirs together.
-  const partStats = await Promise.all(splitGgufPartNames(resolvedLocalPath).map(part => statFile(part)));
-  const fileSize = partStats.reduce((total, stat) => total + (stat?.size ?? 0), 0);
+  const isMLX = isMLXFileName(file.name);
+  const mlxFolder = isMLX ? await RNFS.readDir(resolvedLocalPath.slice(0, resolvedLocalPath.lastIndexOf('/'))).catch(() => []) : [];
+  const partStats = isMLX ? mlxFolder : await Promise.all(splitGgufPartNames(resolvedLocalPath).map(part => statFile(part)));
+  const fileSize = partStats.reduce((total, stat) => total + Number(stat?.size ?? 0), 0);
   const author = modelId.split('/')[0] || 'Unknown';
   const isLiteRT = isLiteRTFileName(file.name);
   const mmProjFile = file.mmProjFile;
@@ -302,14 +306,21 @@ export async function buildDownloadedModel(opts: BuildModelOpts): Promise<Downlo
     ...(origin ? { origin } : {}),
   };
 
+  if (isMLX) {
+    // The folder itself says whether it reads pictures, so a download restored after a restart knows too.
+    const liteRTVision = mlxFolder.some(entry => /^(?:pre)?processor_config\.json$/.test(entry.name));
+    return { ...commonFields, engine: 'mlx', liteRTVision, liteRTAudio: false };
+  }
+
   if (isLiteRT) {
-    const liteRTVision = curatedLiteRT?.liteRTVision ?? file.liteRTVision ?? false;
+    const liteRTVision = curatedLiteRT?.liteRTVision ?? file.liteRTVision ?? /[-_]VL[-_.]/i.test(file.name);
     const liteRTAudio = curatedLiteRT?.liteRTAudio ?? file.liteRTAudio ?? false;
     const liteRTModel: LiteRTDownloadedModel = {
       ...commonFields,
       engine: 'litert',
       liteRTVision,
       liteRTAudio,
+      ...(file.contextTokens ? { maxContextTokens: file.contextTokens } : {}),
     };
     return liteRTModel;
   }
