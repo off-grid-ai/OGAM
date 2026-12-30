@@ -1,7 +1,7 @@
 import { NativeModules, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { appleChip, gpuVerdict, hexagonArch, phone, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
+import { appleChip, gpuVerdict, hexagonArch, phone, qualcommPictureBuild, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
 import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
 import {
@@ -24,25 +24,6 @@ const gpuName = (device: string | undefined): 'opencl' | 'vulkan' => (/^vulkan/i
 /** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
 const SD_CPP_RAM_MULTIPLIER = 1.3;
 
-/**
- * QNN variant tiers — mirrors local-dream's chipsetModelSuffixes map exactly.
- * Source: https://github.com/xororz/local-dream — Model.kt getChipsetSuffix()
- *
- * - 8gen2: SM8550, SM8650, SM8735, SM8750, SM8845, SM8850
- * - 8gen1: SM8450, SM8475
- * - min:   any other SM-prefixed chip (fallback, same as local-dream), except NPU_TOO_OLD
- */
-const FLAGSHIP_8GEN2 = new Set([8550, 8650, 8735, 8750, 8845, 8850]);
-const FLAGSHIP_8GEN1 = new Set([8450, 8475]);
-/**
- * Snapdragons whose NPU cannot run picture models at all: the QNN libraries the app ships (2.39) start at Hexagon
- * v68, and Local Dream's README asks for v68 or newer. On a Galaxy S20 FE (8250) and a OnePlus Nord CE 2 Lite (6375)
- * the engine stops with "Unsupported SnapdragonModel by HTP backend" (Test Lab, 29 Dec 2026).
- * Older than v68 in Qualcomm's "Supported Snapdragon devices" table (docs.qualcomm.com, 80-63442-10) or LiteRT's
- * litert/vendors/qualcomm/supported_soc.csv; Qualcomm lists no Hexagon version for 4450. A chip in neither list
- * keeps its models.
- */
-const NPU_TOO_OLD = new Set([8250, 8150, 7250, 7225, 7150, 7125, 6375, 6350, 6225, 6150, 6125, 6115, 4450, 4350, 4250]);
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
   /** Android's `MemAvailable`, read together with availableMemory; null on iOS. */
@@ -378,7 +359,7 @@ class HardwareService {
       return this.cachedSoCInfo;
     }
     const qnnVariant =
-      vendor === 'qualcomm' ? this.classifySmNumber(identity.socModel ?? '') : undefined;
+      vendor === 'qualcomm' ? qualcommPictureBuild(identity.socModel) : undefined;
     this.cachedSoCInfo = {
       vendor,
       hasNPU: vendor === 'qualcomm' && !!qnnVariant,
@@ -397,20 +378,6 @@ class HardwareService {
   }
   private async fetchSoCModel(): Promise<string> {
     return (await this.identity()).socModel ?? '';
-  }
-  private classifySmNumber(
-    socModel: string,
-  ): '8gen2' | '8gen1' | 'min' | undefined {
-    const base = socModel.split('-')[0].toUpperCase();
-    // Must start with SM — matches local-dream's getChipsetSuffix fallback
-    if (!base.startsWith('SM')) return undefined;
-    const smMatch = /^SM(\d+)/.exec(base);
-    if (!smMatch) return undefined;
-    const num = Number.parseInt(smMatch[1], 10);
-    if (NPU_TOO_OLD.has(num)) return undefined;
-    if (FLAGSHIP_8GEN2.has(num)) return '8gen2';
-    if (FLAGSHIP_8GEN1.has(num)) return '8gen1';
-    return 'min';
   }
   private getIosImageRec(chip: SoCInfo['appleChip'], ramGB: number): ImageModelRecommendation {
     const coreml = 'coreml';
