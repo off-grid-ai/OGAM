@@ -18,17 +18,6 @@ const ANDROID_GPU_LAYERS_FALLBACK = 24;
  */
 const GPU_RESERVE_BYTES = 1.6 * BYTES_PER_GB;
 
-/**
- * Names the chip for an Android load: the CPU when no layers go elsewhere, otherwise the GPU, or the CPU
- * where there is no GPU driver. With no chip named, llama.rn also hands the model the NPU: it leaves the NPU
- * out only when the app was built on a machine with Qualcomm's Hexagon SDK. 0.0.136 was not: on a OnePlus
- * 10T the NPU crashed and no text model loaded, and on a Galaxy S23 GPU replies used the NPU too.
- */
-export function loadDevices(gpuLayers: number, gpuDevice = 'GPUOpenCL'): { devices?: string[] } {
-  if (Platform.OS !== 'android') return {};
-  return { devices: gpuLayers <= 0 ? ['CPU'] : [gpuDevice, 'CPU'] };
-}
-
 /** Safe GPU layer count for the device + model. Skips GPU on ≤4 GB to prevent abort();
  *  caps iOS Metal offload to what fits free RAM so the buffer alloc can't overflow. */
 export function getGpuLayersForDevice(
