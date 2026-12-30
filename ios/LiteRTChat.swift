@@ -48,6 +48,7 @@ actor LiteRTChat {
   private var stopped = false
   private var seesImages = false
   private var hearsAudio = false
+  private var isGemma = false
   private var maxTokens = 0
   /// The loaded model's saved GPU files while this load has still to vouch for them, and the screen count it began at.
   private var unproven: (cache: LiteRTCache, leaves: Int)?
@@ -77,6 +78,7 @@ actor LiteRTChat {
         engine = try await start(path, on: chip, vision: vision, audio: audio, maxTokens: fits)
         backend = chip.rawValue
         (maxTokens, seesImages, hearsAudio) = (fits, vision, audio)
+        isGemma = (path as NSString).lastPathComponent.lowercased().contains("gemma")
         return Loaded(backend: backend, maxTokens: fits, vision: vision, audio: audio)
       } catch {
         if (error as? Failure)?.code == Self.unloaded.code { throw error }
@@ -159,16 +161,27 @@ actor LiteRTChat {
     await closeConversation()
     let tools = LiteRTTool.parse(toolsJson, calls: toolCalls)
     let sampler = try SamplerConfig(topK: topK, topP: Float(topP), temperature: Float(temperature))
+    let (system, thinking) = Self.thinking(system, gemma: isGemma)
     let config = { (turns: [Message]) in
       ConversationConfig(
         systemMessage: system.isEmpty ? nil : Message(system, role: .system),
         initialMessages: turns,
         tools: tools,
         samplerConfig: sampler,
+        thinkingConfig: thinking,
         automaticToolCalling: !tools.isEmpty)
     }
     let turns = Self.history(historyJson)
     chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, turns: turns)
+  }
+
+  /// The app starts the system prompt with Gemma's thinking mark when thinking is on (engines.ts wantsLeadingThinkToken).
+  /// Any other model gets the engine's own switch in its place: the mark is only words to it.
+  static func thinking(_ system: String, gemma: Bool) -> (system: String, config: ThinkingConfig?) {
+    guard !gemma else { return (system, nil) }
+    let mark = "<|think|>\n"
+    let on = system.hasPrefix(mark)
+    return (on ? String(system.dropFirst(mark.count)) : system, ThinkingConfig(enableThinking: on))
   }
 
   func useSideConversation(_ on: Bool) async -> Bool {
@@ -340,13 +353,13 @@ actor LiteRTChat {
     return Message(contents: parts)
   }
 
-  private static func file(_ uri: String) -> URL {
+  static func file(_ uri: String) -> URL {
     guard uri.hasPrefix("file://") else { return URL(fileURLWithPath: uri) }
     return URL(string: uri) ?? URL(fileURLWithPath: String(uri.dropFirst("file://".count)))
   }
 
   /// Any photo iOS can open (HEIC too) as an upright PNG no larger than the model needs.
-  private static func png(_ url: URL) throws -> Data {
+  static func png(_ url: URL) throws -> Data {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,

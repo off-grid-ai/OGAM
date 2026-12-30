@@ -1,14 +1,19 @@
 import Foundation
 import React
 
-/// LiteRT-LM on the iPhone, with the same methods, results and events as Android's LiteRTModule.kt, so
-/// src/services/litert.ts drives both. The engine itself lives in LiteRTChat.swift.
+/// LiteRT-LM and MLX on the iPhone, with the same methods, results and events as Android's LiteRTModule.kt, so
+/// src/services/litert.ts drives them all. A .litertlm file runs in LiteRTChat.swift; an MLX model, named by the
+/// first weights file in its folder, in MLXChat.swift.
 @objc(LiteRTModule)
 class LiteRTModule: RCTEventEmitter {
   private var hasListeners = false
-  private lazy var chat = LiteRTChat { [weak self] event, body in
-    guard let self, self.hasListeners else { return }
-    self.sendEvent(withName: event.rawValue, body: body)
+  private lazy var liteRT = LiteRTChat { [weak self] in self?.send($0, $1) }
+  private lazy var mlx = MLXChat { [weak self] in self?.send($0, $1) }
+  /// The engine of the loaded model. Changed only on this module's own queue, where React Native calls every method.
+  private lazy var chat: any PhoneChat = liteRT
+
+  private func send(_ event: LiteRTChat.Event, _ body: String) {
+    if hasListeners { sendEvent(withName: event.rawValue, body: body) }
   }
 
   override static func requiresMainQueueSetup() -> Bool { false }
@@ -24,7 +29,7 @@ class LiteRTModule: RCTEventEmitter {
 
   /// Runs the work off the calling thread and settles the promise with its result, or with `code` when it throws.
   private func settle(_ resolve: @escaping RCTPromiseResolveBlock, _ reject: @escaping RCTPromiseRejectBlock,
-                      code: String, _ work: @escaping (LiteRTChat) async throws -> Any?) {
+                      code: String, _ work: @escaping (any PhoneChat) async throws -> Any?) {
     let chat = chat
     Task {
       do {
@@ -39,10 +44,18 @@ class LiteRTModule: RCTEventEmitter {
 
   @objc func loadModel(_ modelPath: String, backend: String, vision: Bool, audio: Bool, maxNumTokens: Int,
                        resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let last = chat
+    chat = modelPath.hasSuffix(".safetensors") ? mlx : liteRT
     settle(resolve, reject, code: "LITERT_LOAD_ERROR") {
+      if last !== $0 { await last.unload() }  // two models never share the phone's memory
       let loaded = try await $0.load(path: modelPath, gpu: backend != "cpu", vision: vision, audio: audio, maxTokens: maxNumTokens)
       return ["backend": loaded.backend, "maxNumTokens": loaded.maxTokens, "vision": loaded.vision, "audio": loaded.audio]
     }
+  }
+
+  /// Of these MLX model kinds (config.json's model_type), the ones this app runs.
+  @objc func supportedMLXTypes(_ types: [String], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
+    Task { resolve(await MLXChat.supported(types)) }
   }
 
   @objc func resetConversation(_ systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String,
