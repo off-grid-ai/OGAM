@@ -33,6 +33,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33], application = Application::class)
 class DownloadManagerModuleTest {
 
+    // ── WorkerDownload.isWifiOnly ─────────────────────────────────────────────
+
+    @Test
+    fun wifiOnlyIsReadFromTheSavedDetails() {
+        assertTrue(WorkerDownload.isWifiOnly("""{"wifiOnly":true}"""))
+        assertFalse(WorkerDownload.isWifiOnly("""{"wifiOnly":false}"""))
+    }
+
+    @Test
+    fun aDownloadWithoutTheChoiceRunsOnAnyNetwork() {
+        assertFalse(WorkerDownload.isWifiOnly(null))
+        assertFalse(WorkerDownload.isWifiOnly("""{"skipSizeValidation":true}"""))
+        assertFalse(WorkerDownload.isWifiOnly("not json"))
+    }
+
     // ── WorkerDownload.isHostAllowed ──────────────────────────────────────────
 
     @Test

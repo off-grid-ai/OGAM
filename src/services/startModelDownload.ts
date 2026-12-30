@@ -35,7 +35,7 @@ async function onDisk(path: string, sizeBytes: number): Promise<boolean> {
  * model's one progress bar. A file already on disk is not fetched again. Removing the row (cancel)
  * stops the transfer under way. Rejects when a file fails, so the model never registers incomplete.
  */
-async function fetchCompanions(modelId: string, modelKey: string, companions: CompanionFile[]): Promise<void> {
+async function fetchCompanions(modelId: string, modelKey: string, companions: CompanionFile[], wifiOnly?: boolean): Promise<void> {
   if (companions.length === 0) return;
   const dir = modelManager.getModelsDirectory();
   const present = await Promise.all(companions.map(c => onDisk(`${dir}/${c.name}`, c.sizeBytes)));
@@ -54,6 +54,7 @@ async function fetchCompanions(modelId: string, modelKey: string, companions: Co
         modelId,
         file: companion,
         localPath,
+        wifiOnly,
         onDownloadIdReady: id => { transferId = id; },
         onBytes: bytes => useDownloadStore.getState().setCompanionBytes(modelKey, done + bytes),
       });
@@ -178,7 +179,7 @@ export async function startModelDownload(
   };
 
   try {
-    await fetchCompanions(modelId, modelKey, companions);
+    await fetchCompanions(modelId, modelKey, companions, file.wifiOnly);
   } catch (e) {
     // Cancelled (the row is gone) stops quietly. A failed file clears the row and says so; the next
     // tap fetches only what is still missing.

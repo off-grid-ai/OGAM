@@ -77,6 +77,8 @@ export interface ModelFile {
   liteRTAudio?: boolean;
   /** The context a LiteRT file was built for, where its publisher says. */
   contextTokens?: number;
+  /** The person agreed to this download on Wi-Fi only. Saved with the download, so a retry keeps it. */
+  wifiOnly?: boolean;
 }
 
 export type ModelEngine = 'llama' | 'litert' | 'mlx';
