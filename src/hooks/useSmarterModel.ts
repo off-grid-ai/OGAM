@@ -17,7 +17,7 @@ import { startModelDownload } from '../services/startModelDownload';
 import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { makeModelKey } from '../utils/modelKey';
 
-export type SmarterStep =
+type SmarterStep =
   /** On the phone: one tap switches to it. */
   | { kind: 'ready'; name: string; modelId: string }
   /** Not here yet. */
