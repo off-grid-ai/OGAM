@@ -12,5 +12,6 @@ export const chatCardStyles = (colors: ThemeColors) => ({
   leadIcon: { marginRight: SPACING.sm },
   title: { ...TYPOGRAPHY.h3, color: colors.text, flex: 1 },
   actions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: SPACING.sm, marginTop: SPACING.md },
-  action: { flexGrow: 1 },
+  // Two buttons share the row evenly; one fills it.
+  action: { flexGrow: 1, flexBasis: '40%' as const },
 });

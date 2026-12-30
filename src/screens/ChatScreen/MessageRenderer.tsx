@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, ChatMessage } from '../../components';
+import Icon from 'react-native-vector-icons/Feather';
 import { ThinkingIndicator } from '../../components/ThinkingIndicator';
 import { SPACING, TYPOGRAPHY } from '../../constants';
 import { useTheme } from '../../theme';
@@ -193,7 +194,7 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
         {message}
         {onTrySmarter ? (
           <View style={styles.smarter}>
-            <Button title="Try this with a smarter model" variant="ghost" size="small" onPress={() => onTrySmarter(msg)} testID="try-smarter" />
+            <Button title="Try this with a smarter model" variant="ghost" size="small" icon={<Icon name="trending-up" size={16} color={colors.primary} />} onPress={() => onTrySmarter(msg)} testID="try-smarter" />
           </View>
         ) : null}
       </>
