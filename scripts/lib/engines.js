@@ -11,18 +11,10 @@
 
 const semver = require('semver');
 
-/** Every native engine in the app, and where its version is pinned. */
+/** Every native engine the app itself pins, and where. */
 const ENGINES = [
-  { id: 'whisper.rn', what: 'speech to text (whisper.cpp)', source: 'npm', pkg: 'whisper.rn' },
-  {
-    id: 'react-native-executorch',
-    what: 'Kokoro voice (ExecuTorch)',
-    source: 'npm',
-    pkg: 'react-native-executorch',
-    // Released in step with the engine; moves with it.
-    with: ['react-native-executorch-bare-resource-fetcher'],
-  },
-  // llama.cpp, LiteRT and MLX are pinned in @ogai/react-native, which brings them in.
+  // llama.cpp, whisper.cpp, ExecuTorch, LiteRT and MLX are pinned in @ogai/react-native, which brings them in and
+  // moves them (OGAI-E's .github/dependabot.yml).
   {
     id: 'stable-diffusion.cpp',
     what: 'video (stable-diffusion.cpp, built from source with local patches)',
