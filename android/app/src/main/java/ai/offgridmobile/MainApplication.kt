@@ -56,7 +56,6 @@ class MainApplication : Application(), ReactApplication {
           add(PDFExtractorPackage())
           add(ai.offgridmobile.onnx.OnnxPackage())
           add(DeviceMemoryPackage())
-          add(ai.offgridmobile.systemspeech.SystemSpeechPackage())
           add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())
           add(ProblemReportPackage())
           add(MediaSharePackage())
