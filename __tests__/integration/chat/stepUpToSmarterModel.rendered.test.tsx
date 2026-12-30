@@ -7,6 +7,7 @@
  */
 import { setupChatScreen, renderedThread } from '../../harness/chatHarness';
 import { GB } from '../../harness/nativeBoundary';
+import { QUICK_STARTER_PROMPTS } from '../../../src/screens/ChatScreen/ChatScreenComponents';
 
 jest.unmock('@react-navigation/native');
 
@@ -63,6 +64,14 @@ describe('moving on from the quick starter', () => {
     const { h, view } = await starterChat();
     await h.rtl.waitFor(() => expect(view.getByTestId('empty-chat-hint').props.children).toMatch(/quick starter/));
     expect(view.queryByTestId('smarter-model')).toBeNull();
+  });
+
+  it('suggests first questions the small model answers well, and sends the one they tap', async () => {
+    const { h, view } = await starterChat();
+    const starter = await h.rtl.waitFor(() => view.getByRole('button', { name: QUICK_STARTER_PROMPTS[0] }));
+    h.boundary.llama!.scriptCompletion({ text: 'Thank you so much.' });
+    h.rtl.fireEvent.press(starter);
+    await h.rtl.waitFor(() => expect(renderedThread(view).some(l => l.includes('Thank you so much.'))).toBe(true), { timeout: 8000 });
   });
 
   it('offers a smarter model after the first answer, and downloads every file of it on Wi-Fi only', async () => {

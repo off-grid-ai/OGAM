@@ -94,6 +94,14 @@ export const STARTER_PROMPTS = [
   'Write a short, kind thank-you note',
 ] as const;
 
+/** The same for the small first model: short writing and ideas, which it does well. It got the compound interest maths
+ *  wrong on an iPhone (30 Dec 2026), and a first answer that is wrong is the one people review. */
+export const QUICK_STARTER_PROMPTS = [
+  'Write a short, kind thank-you note',
+  'Give me five easy dinner ideas',
+  'Help me say no to an invite, politely',
+] as const;
+
 /** What an empty chat suggests: questions, pictures (image mode on) or clips (video mode on). */
 export type StarterMode = 'chat' | 'image' | 'video';
 
@@ -237,6 +245,7 @@ export const EmptyChat: React.FC<{
   onRetryArriving?: () => void;
 }> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, quickStarter, onRetryArriving }) => {
   const starters = STARTERS[mode];
+  const prompts = mode === 'chat' && quickStarter ? QUICK_STARTER_PROMPTS : starters.prompts;
   return (
   // Taller than the room left above the keyboard, it scrolls: centred in a plain view, its icon was drawn
   // over the model's name in the header (OnePlus, 30 Dec 2026).
@@ -283,10 +292,10 @@ export const EmptyChat: React.FC<{
       <AnimatedEntry index={3} staggerMs={60}>
         {/* A new person sees what they can ask: one tap sends it. */}
         <View style={styles.starterList} testID="chat-starters">
-          {starters.prompts.map((prompt, index) => (
+          {prompts.map((prompt, index) => (
             <TouchableOpacity
               key={prompt}
-              style={[styles.starterChip, index === starters.prompts.length - 1 && styles.starterChipLast]}
+              style={[styles.starterChip, index === prompts.length - 1 && styles.starterChipLast]}
               onPress={() => onStarter(prompt)}
               accessibilityRole="button"
               accessibilityLabel={prompt}
