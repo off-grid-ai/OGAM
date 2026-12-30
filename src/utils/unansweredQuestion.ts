@@ -1,9 +1,13 @@
+import { PROMPT_ENHANCEMENT_REASONING_LABEL } from '@offgrid/sync';
 import type { Message } from '../types';
+
+/** The card with your rewritten picture prompt comes before the picture: on its own it answers nothing. */
+const PROMPT_CARD = `<think>__LABEL:${PROMPT_ENHANCEMENT_REASONING_LABEL}__`;
 
 /** A reply the person can see: words, a picture or video, or tool work still on screen. */
 function hasVisibleReply(message: Message): boolean {
   return Boolean(
-    message.content?.trim() ||
+    (message.content?.trim() && !message.content.startsWith(PROMPT_CARD)) ||
       message.attachments?.length ||
       message.toolArtifacts?.length ||
       message.isStreaming ||
