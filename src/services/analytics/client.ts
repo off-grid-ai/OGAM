@@ -33,6 +33,8 @@ export interface AnalyticsClient {
   capture(event: string, properties?: Properties, at?: number): void;
   screen(name: string, properties?: Properties): void;
   register(properties: Properties): void;
+  /** Send what is queued now, and keep going. */
+  flush(): void;
   /** Send what is queued and stop. The anonymous ID is kept. */
   close(): Promise<void>;
   /** Opt-out: drop what is queued, reset the anonymous ID and stop. */
@@ -86,6 +88,9 @@ export function createAnalyticsClient(options: AnalyticsClientOptions): Analytic
     },
     register: properties => {
       posthog.register(properties as never).catch(ignore);
+    },
+    flush: () => {
+      posthog.flush().catch(ignore);
     },
     close: () => posthog.shutdown(),
     dropQueued: keep => {

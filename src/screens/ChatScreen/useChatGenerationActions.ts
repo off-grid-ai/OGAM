@@ -67,6 +67,7 @@ import logger from '../../utils/logger';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import {
   featureUsed,
+  messageBlocked,
   messageSent,
   track,
 } from '../../services/analytics/analytics';
@@ -1444,6 +1445,7 @@ async function sendTurn(
     return 'queued';
   }
   if (!deps.hasActiveModel) {
+    messageBlocked('no_model');
     deps.setAlertState(
       readinessAlert(
         modelReadiness({ need: 'chat', ready: false }),
@@ -1453,7 +1455,10 @@ async function sendTurn(
     return 'sent';
   }
   // Vision gate (shared with resend): never send an image to a model that can't do vision.
-  if (blockedImageForNonVisionModel(deps, attachments)) return 'sent';
+  if (blockedImageForNonVisionModel(deps, attachments)) {
+    messageBlocked('no_vision');
+    return 'sent';
+  }
   // Asked to add a connector Pro knows: the card shows at once, beside the reply.
   offerConnectorFromMessage(text)
     .then(done => {

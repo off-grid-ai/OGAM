@@ -6,7 +6,7 @@ import logger from '../utils/logger';
 // existing `from '../stores/downloadStore'` importer of these keeps working unchanged.
 import { DownloadStatus, DownloadEntry, isActiveStatus, isLetGoId } from '../utils/downloadStatus';
 import { sampleProgressRate } from '@offgrid/ui';
-import { downloadDropped, downloadEnded, downloadStarted } from '../services/analytics/analytics';
+import { downloadDropped, downloadEnded, downloadFoundFailed, downloadStarted } from '../services/analytics/analytics';
 import { modelRef } from '../services/analytics/values';
 
 export type { DownloadStatus, DownloadEntry };
@@ -130,7 +130,8 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
   // is ahead of the native row. Avoids foreground-resume hydration blowing
   // away in-flight progress that listeners have already advanced past the
   // native snapshot.
-  hydrate: (entries) => set(state => {
+  hydrate: (entries) => {
+    set(state => {
     const downloads: Record<ModelKey, DownloadEntry> = {};
     const downloadIdIndex: Record<string, ModelKey> = {};
     for (const next of entries) {
@@ -160,7 +161,11 @@ export const useDownloadStore = create<DownloadStoreState>((set, get) => ({
       }
     }
     return { downloads, downloadIdIndex };
-  }),
+    });
+    for (const entry of entries) {
+      if (entry.status === 'failed') downloadFoundFailed(entry.modelKey, entry.errorCode);
+    }
+  },
 
   // Adds a new entry. Refuses if any entry already exists for this modelKey,
   // active or otherwise. Failed/stuck/retrying entries must be restarted via

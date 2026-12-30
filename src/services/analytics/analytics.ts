@@ -20,8 +20,10 @@ import { analyticsBuildAllowed, createAnalyticsClient, sendOneEvent, type Analyt
 import { scrubExceptionProperties } from './scrub';
 import { markForeground, markStageEnded, markStageStarted, takeUncleanExit } from './uncleanExit';
 import { maybePromptAfterFailure, maybePromptAfterFirstChat } from './consentPrompt';
-import type { BoostPromoSurface } from '@offgrid/models';
+import type { BoostPromoSurface, HelperLevel } from '@offgrid/models';
 import { SessionTally, type ScrollBucket, type SummaryCounter } from './sessionTally';
+import { ReplyWait, type MissedReply } from './replyWait';
+import { readOpenDownloads, saveOpenDownloads, type OpenDownload } from './openDownloads';
 import { countScribe, setInteractionSink, setScreenSink, type ScribeAct, type ScribeOrigin } from './interactions';
 import {
   batteryPct,
@@ -148,12 +150,22 @@ async function applyConsent(): Promise<void> {
     const previous = client;
     client = null;
     clientUsage = false;
+    replyWait.forget();
+    downloads.clear();
+    foundFailed.clear();
+    saveOpenDownloads(downloads);
     if (previous) await previous.forget();
     return;
   }
   // Usage withdrawn with Crash reports kept: usage events already queued must not upload later.
   // Crash events, the client and the anonymous ID stay (forget() is for a full opt-out).
   if (client && clientUsage && !usage) client.dropQueued(event => CRASH_EVENTS.has(event));
+  if (!usage) {
+    replyWait.forget();
+    downloads.clear();
+    foundFailed.clear();
+    saveOpenDownloads(downloads);
+  }
   clientUsage = usage;
   if (!analyticsBuildAllowed() || (client && clientCrashes === crashes)) return;
   if (client) {
@@ -258,6 +270,7 @@ export function startAnalytics(
   syncClient()
     .then(async () => {
       await reportPreviousSession();
+      await resumeDownloads();
       capture('app_opened', { cold_start_ms: ms(Date.now() - moduleLoadedAt) });
       const unclean = await takeUncleanExit(appVersion());
       if (unclean) {
@@ -346,6 +359,12 @@ function appBackgrounded(): void {
   session?.background(now);
   cancelPersist();
   persist();
+  // Sent now, not kept for the next launch: someone who gives up on a first reply may never come back.
+  const missed = usageOn() ? replyWait.left(now, chatModelDownloading()) : null;
+  if (missed) {
+    captureMissedReply(missed);
+    client?.flush();
+  }
 }
 
 /** Show a view: the route, a tab inside it (`models:text`) or a sheet over it (`chat:model-selector`). */
@@ -468,6 +487,7 @@ function endSession(ended: SessionTally, at: number): void {
   session = null;
   usedThisSession.clear();
   promoShownThisSession.clear();
+  stepUpShownThisSession.clear();
   // Both are usage events: with Anonymous stats off, beforeSend drops them.
   capture('app_backgrounded', { session_ms: ended.sessionMs(at) }, at);
   capture('session_summary', ended.summary(at), at);
@@ -661,6 +681,21 @@ export function boostPromo(action: 'shown' | 'clicked' | 'dismissed', surface: B
 }
 const promoShownThisSession = new Set<BoostPromoSurface>();
 
+/** Why a smarter model was offered: a photo for a small model, the person asked, their first answer, one on its way, one that arrived, or a small model's own page. */
+export type StepUpMoment = 'photo' | 'asked' | 'first_answer' | 'coming' | 'ready' | 'model_page';
+export type StepUpAction = 'shown' | 'get' | 'retry' | 'switch' | 'open' | 'computer' | 'boost' | 'close';
+
+/** The offer of a smarter model: shown (once per session per moment), or what the person chose. `fromLevel` is the
+ * level of the model they are on, never its name. */
+export function stepUp(moment: StepUpMoment, action: StepUpAction, fromLevel: HelperLevel): void {
+  if (action === 'shown') {
+    if (!usageLive() || stepUpShownThisSession.has(moment)) return;
+    stepUpShownThisSession.add(moment);
+  }
+  capture('step_up', { moment, action, from_level: fromLevel });
+}
+const stepUpShownThisSession = new Set<StepUpMoment>();
+
 /** A Scribe fix applied or dismissed, a word learned, or an Improve run: counted, and the feature
  * reported once per session. Never the text or the word. */
 export function scribeUsed(origin: ScribeOrigin, act: ScribeAct): void {
@@ -674,9 +709,26 @@ export function messageSent(facts: { hasImage: boolean; hasDocument: boolean; to
     has_document: facts.hasDocument,
     tools_enabled: facts.toolsEnabled,
   });
+  if (usageOn()) replyWait.sent(Date.now());
   noteFirstMessage();
+  // Setup ends at the first reply (`first_reply`), not here: a message can wait on a model that never comes.
   flowStep('onboarding', 'first_message');
-  flowFinished('onboarding', 'done');
+}
+
+const replyWait = new ReplyWait();
+
+function captureMissedReply(missed: MissedReply): void {
+  capture('reply_missed', { ...missed, waited_ms: ms(missed.waited_ms) });
+}
+
+/** The app would not take the message: there is no chat model, or the one in use can't read the picture. */
+export function messageBlocked(errorCodeFixed: 'no_model' | 'no_vision'): void {
+  capture('reply_missed', { stage: 'waiting', end: 'blocked', waited_ms: 0, error_code: errorCodeFixed });
+}
+
+/** The first words of a reply are on the screen. */
+export function replyWordsShown(): void {
+  replyWait.wordsShown();
 }
 
 let firstMessageNoted = false;
@@ -689,7 +741,10 @@ function noteFirstMessage(): void {
   (async () => {
     const before = await AsyncStorage.getItem(FIRST_MESSAGE_KEY).catch(ignore);
     const firstEver = !before;
-    if (firstEver) await AsyncStorage.setItem(FIRST_MESSAGE_KEY, '1').catch(ignore);
+    if (firstEver) {
+      replyWait.firstEver();
+      await AsyncStorage.setItem(FIRST_MESSAGE_KEY, '1').catch(ignore);
+    }
     const installedAt = firstEver
       ? await Promise.resolve()
           .then(() => DeviceInfo.getFirstInstallTime())
@@ -775,6 +830,7 @@ export async function trackModelLoad<T>(
   const startedAt = Date.now();
   const free = freeRamGb();
   markStageStarted({ stage: 'load', ...facts, free_ram_gb: free, startedAt, appVersion: appVersion() });
+  replyWait.loadStarted();
   const report = (event: string, extra: Properties) => {
     socLabel()
       .then(soc => capture(event, { ...facts, soc, free_ram_gb: free, load_ms: ms(Date.now() - startedAt), ...extra }))
@@ -783,11 +839,13 @@ export async function trackModelLoad<T>(
   try {
     const result = await run();
     markStageEnded('load');
+    replyWait.loadEnded();
     report('model_loaded', loadedFacts());
     flowStep('onboarding', 'model_loaded');
     return result;
   } catch (error) {
     markStageEnded('load');
+    replyWait.loadEnded(errorCode(error));
     report('model_load_failed', { error_code: errorCode(error) });
     maybePromptAfterFailure();
     throw error;
@@ -822,13 +880,21 @@ export function generationStarted(modality: Modality, facts: ModelFacts): Genera
   const startedAt = Date.now();
   const marked = MARKED_MODALITIES.has(modality);
   if (marked) {
+    replyWait.generationStarted();
     markStageStarted({ stage: 'generate', ...facts, free_ram_gb: freeRamGb(), startedAt, appVersion: appVersion() });
   }
   let ended = false;
   return (outcome, metrics = {}) => {
     if (ended) return;
     ended = true;
-    if (marked) markStageEnded('generate');
+    if (marked) {
+      markStageEnded('generate');
+      replyWait.answered();
+      if (outcome === 'done' && flows.get('onboarding')?.steps.some(({ step }) => step === 'first_message')) {
+        flowStep('onboarding', 'first_reply');
+        flowFinished('onboarding', 'done');
+      }
+    }
     DeviceInfo.getPowerState()
       .catch(() => ({}) as { batteryLevel?: number; batteryState?: string })
       .then(power => {
@@ -865,7 +931,56 @@ export interface DownloadFacts {
   modelType: 'text' | 'image' | 'video' | 'stt' | 'tts';
 }
 
-const downloads = new Map<string, { facts: DownloadFacts; startedAt: number; base: Promise<Properties> }>();
+const downloads = new Map<string, OpenDownload<DownloadFacts>>();
+/** Attempts begun before this launch: their time includes the app being closed, so no speed is worked out. */
+const resumedDownloads = new Set<string>();
+/** Each start being sent, so an end that comes at once still follows it with the same facts. */
+const startSent = new WeakMap<OpenDownload<DownloadFacts>, Promise<void>>();
+
+function captureEnd(event: string, entry: OpenDownload<DownloadFacts>, facts: Properties): void {
+  (startSent.get(entry) ?? Promise.resolve()).then(() => capture(event, { ...entry.props, ...facts })).catch(ignore);
+}
+
+function chatModelDownloading(): boolean {
+  return [...downloads.values()].some(entry => entry.facts.modelType === 'text');
+}
+
+/** On launch: pick up the downloads the last launch left open, and end the ones whose model has arrived. */
+async function resumeDownloads(): Promise<void> {
+  if (!usageOn()) return;
+  for (const [key, entry] of await readOpenDownloads<DownloadFacts>(Date.now())) {
+    if (downloads.has(key)) continue;
+    downloads.set(key, entry);
+    resumedDownloads.add(key);
+  }
+  const { downloadedModels, downloadedImageModels } = useAppStore.getState();
+  reportArrivedDownloads(downloadedModels, downloadedImageModels);
+  for (const [key, code] of foundFailed) endFoundFailed(key, code);
+  foundFailed.clear();
+}
+
+/** Downloads the phone says failed while the app was closed, read before the open ones were. */
+const foundFailed = new Map<string, string | undefined>();
+
+function endFoundFailed(key: string, code: string | undefined): void {
+  if (!downloads.has(key)) return;
+  if (code === 'user_cancelled') downloadDropped(key);
+  else downloadEnded(key, 'failed', { code });
+}
+
+/** A download whose row came back failed: it ended while nobody was watching. */
+export function downloadFoundFailed(key: string, code: string | undefined): void {
+  if (downloads.has(key)) endFoundFailed(key, code);
+  else if (usageOn()) foundFailed.set(key, code);
+}
+
+function closeDownload(key: string): OpenDownload<DownloadFacts> | undefined {
+  const entry = downloads.get(key);
+  if (!entry) return undefined;
+  downloads.delete(key);
+  saveOpenDownloads(downloads);
+  return entry;
+}
 
 function setupFlow(modelType: DownloadFacts['modelType']): Flow | null {
   if (modelType === 'image') return 'image_setup';
@@ -876,24 +991,32 @@ function setupFlow(modelType: DownloadFacts['modelType']): Flow | null {
 
 export function downloadStarted(key: string, facts: DownloadFacts): void {
   // Not opted in: no disk read, nothing kept.
-  if (!client) return;
+  if (!client || !usageOn()) return;
   // One start per attempt. A queued row that gets its native id reports again while its attempt is
   // still open, which counted every download twice; a real retry comes after the attempt ended.
   if (downloads.has(key)) return;
-  const base = Promise.resolve()
+  const props: Properties = {
+    model: facts.model,
+    quant: facts.quant,
+    size_bucket: sizeBucket(facts.sizeBytes),
+    // No connection-type reader is installed; see docs/ANALYTICS.md `network`.
+    network: 'unknown',
+  };
+  const entry = { facts, startedAt: Date.now(), props };
+  downloads.set(key, entry);
+  resumedDownloads.delete(key);
+  saveOpenDownloads(downloads);
+  const sent = Promise.resolve()
     .then(() => RNFS.getFSInfo())
     .then(info => bytesToGb(info.freeSpace))
     .catch(ignore)
-    .then(free => ({
-      model: facts.model,
-      quant: facts.quant,
-      size_bucket: sizeBucket(facts.sizeBytes),
-      // No connection-type reader is installed; see docs/ANALYTICS.md `network`.
-      network: 'unknown',
-      free_storage_gb: free,
-    }));
-  downloads.set(key, { facts, startedAt: Date.now(), base });
-  base.then(props => capture('model_download_started', props)).catch(ignore);
+    .then(free => {
+      props.free_storage_gb = free;
+      if (downloads.get(key) === entry) saveOpenDownloads(downloads);
+      capture('model_download_started', props);
+    })
+    .catch(ignore);
+  startSent.set(entry, sent);
   const flow = setupFlow(facts.modelType);
   if (flow) flowStep(flow, 'model_picked');
 }
@@ -916,32 +1039,35 @@ function reportArrivedDownloads(
   }
 }
 
-/** A download that stopped without finishing or failing (cancelled, removed): forget its attempt. */
+/** The person cancelled or removed a download. Its own event, never a failure. */
 export function downloadDropped(key: string): void {
-  downloads.delete(key);
+  const entry = closeDownload(key);
+  if (!entry) return;
+  const resumed = resumedDownloads.delete(key);
+  captureEnd('model_download_cancelled', entry, { duration_ms: ms(Date.now() - entry.startedAt), resumed });
 }
 
 export function downloadEnded(key: string, outcome: 'done' | 'failed', error?: unknown): void {
   // Before the early return: a person who has not opted in has no download entry, and they are
   // the ones the failure prompt is for.
   if (outcome === 'failed') maybePromptAfterFailure();
-  const entry = downloads.get(key);
+  const entry = closeDownload(key);
   if (!entry) return;
-  downloads.delete(key);
+  const resumed = resumedDownloads.delete(key);
   const durationMs = Date.now() - entry.startedAt;
-  entry.base
-    .then(props => {
-      if (outcome === 'done') {
-        // A same-millisecond finish (a resumed file already on disk) counts as one millisecond.
-        const mbPerSec = entry.facts.sizeBytes
-          ? entry.facts.sizeBytes / MB / (Math.max(durationMs, 1) / 1000)
-          : undefined;
-        capture('model_download_finished', { ...props, duration_ms: ms(durationMs), mb_per_sec: oneDecimal(mbPerSec) });
-      } else {
-        capture('model_download_failed', { ...props, duration_ms: ms(durationMs), error_code: errorCode(error) });
-      }
-    })
-    .catch(ignore);
+  if (entry.facts.modelType === 'text') replyWait.failed(outcome === 'failed' ? errorCode(error) : undefined);
+  if (outcome === 'done') {
+    // A same-millisecond finish (a resumed file already on disk) counts as one millisecond.
+    const mbPerSec =
+      entry.facts.sizeBytes && !resumed ? entry.facts.sizeBytes / MB / (Math.max(durationMs, 1) / 1000) : undefined;
+    captureEnd('model_download_finished', entry, {
+      duration_ms: ms(durationMs),
+      mb_per_sec: oneDecimal(mbPerSec),
+      resumed,
+    });
+  } else {
+    captureEnd('model_download_failed', entry, { duration_ms: ms(durationMs), error_code: errorCode(error), resumed });
+  }
   const flow = setupFlow(entry.facts.modelType);
   if (flow && outcome === 'done') {
     flowStep(flow, 'downloaded');
