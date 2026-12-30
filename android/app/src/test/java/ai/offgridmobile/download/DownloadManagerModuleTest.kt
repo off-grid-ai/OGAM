@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Environment
+import androidx.lifecycle.LiveData
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import com.facebook.react.bridge.BridgeReactContext
 import java.io.File
 import kotlin.io.path.createTempFile
 import org.junit.Assert.assertEquals
@@ -393,5 +397,32 @@ class DownloadManagerModuleTest {
         assertTrue(failure.isFailure)
         assertEquals(setOf("download.tmp"), dir.list()!!.toSet())
         assertEquals("whole model", source.readText())
+    }
+
+    // ── Work watchers ─────────────────────────────────────────────────────────
+
+    /** Resuming a download watches it again. The first watcher stayed on, progress came in twice and the speed read 0 B/s. */
+    @Test
+    fun watchingADownloadAgainLetsTheFirstWatcherGo() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runCatching { WorkManager.initialize(context, Configuration.Builder().build()) }
+        val module = DownloadManagerModule(BridgeReactContext(context))
+        val watch = DownloadManagerModule::class.java
+            .getDeclaredMethod("registerObserver", String::class.java, String::class.java, String::class.java)
+            .apply { isAccessible = true }
+        val watchers = DownloadManagerModule::class.java.getDeclaredField("workObservers").apply { isAccessible = true }
+        fun watched() = ((watchers.get(module) as Map<*, *>)["dl-1"] as Pair<*, *>).first as LiveData<*>
+
+        watch.invoke(module, "dl-1", "model.gguf", "org/model")
+        val first = watched()
+        assertTrue(first.hasObservers())
+
+        watch.invoke(module, "dl-1", "model.gguf", "org/model")
+        val second = watched()
+        assertFalse(first.hasObservers())
+        assertTrue(second.hasObservers())
+
+        module.stopProgressPolling()
+        assertFalse(second.hasObservers())
     }
 }
