@@ -1,6 +1,5 @@
-import { forgetChat, hasLiteRt, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
+import { forgetChat, hasLiteRt, liteRtNpuSocOf, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import logger from '../utils/logger';
-import { liteRtNpuSocOf } from '@offgrid/models';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
 import { loadPhoneFacts } from './ogaiEngine';
 

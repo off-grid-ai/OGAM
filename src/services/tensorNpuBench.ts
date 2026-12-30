@@ -1,4 +1,5 @@
-import { BENCH_QUESTION, fastestBenchedBackend, liteRtBaseKey, liteRtCpuTwin, wrongBenchedBackends, type BackendBenchResult } from '@offgrid/models';
+import { liteRtBaseKey, liteRtCpuTwin } from './liteRtTwins';
+import { BENCH_QUESTION, fastestBenchedBackend, wrongBenchedBackends, type BackendBenchResult } from '@offgrid/models';
 import logger from '../utils/logger';
 import type { DownloadedModel } from '../types';
 import { getCuratedLiteRTEntry } from './curatedLiteRTRegistry';
@@ -40,7 +41,7 @@ const GREEDY = { temperature: 0, topK: 1, topP: 1 };
 /**
  * The same base model in a file the CPU can run, among the person's downloads: a GGUF first
  * (llama.cpp is the app's CPU engine), else a portable LiteRT build. Null when they have neither;
- * it is never downloaded for them (@offgrid/models liteRtCpuTwin).
+ * it is never downloaded for them (liteRtCpuTwin).
  */
 export function cpuTwinOf(model: DownloadedModel, downloaded: readonly DownloadedModel[]): DownloadedModel | null {
   const name = getCuratedLiteRTEntry(model.fileName)?.displayName;

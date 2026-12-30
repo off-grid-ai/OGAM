@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { canMeasureApart, forgetChat, load, measure, run, unload, type EngineDevice, type LoadSettings, type Measurement, type ChatResult } from '@ogai/react-native';
+import { canMeasureApart, forgetChat, liteRtNpuSocOf, load, measure, run, unload, type ChatResult, type EngineDevice, type LoadSettings, type Measurement } from '@ogai/react-native';
+import { liteRtBaseKey, liteRtGpuTwin } from './liteRtTwins';
 import {
   AGREEMENT_READS,
   AGREEMENT_STEPS,
@@ -10,9 +11,6 @@ import {
   classifyMobileDevice,
   compareWithCpu,
   fastestBenchedBackend,
-  liteRtBaseKey,
-  liteRtGpuTwin,
-  liteRtNpuSocOf,
   planMobileFastestSettings,
   unmeasuredBenchedBackends,
   wrongBenchedBackends,

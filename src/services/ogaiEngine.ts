@@ -1,11 +1,6 @@
 import { Platform } from 'react-native';
-import {
-  liteRtNpuChipFor,
-  liteRtNpuDriverSentence,
-  type EngineDevice,
-  type EngineRanOn,
-  type PhoneFacts,
-} from '@offgrid/models';
+import { liteRtNpuDriverSentence } from '@ogai/react-native';
+import type { EngineDevice, EngineRanOn, PhoneFacts } from '@offgrid/models';
 import type { GeneratedImage, InferenceBackend } from '../types';
 import type { DrawnImage } from './localDreamGenerator';
 import { hardwareService } from './hardware';
@@ -26,10 +21,9 @@ export function loadPhoneFacts(): Promise<PhoneFacts> {
     const soc = await hardwareService.getSoCInfo();
     const os = Platform.OS === 'ios' ? 'ios' : 'android';
     const gpu = os === 'android' ? (await hardwareService.getGpuCapability()).device ?? '' : '';
-    const npu = os === 'android' ? await hardwareService.getLiteRtPhone() : null;
-    const tensorTpu = !!npu?.npuUsable && liteRtNpuChipFor(npu.soc)?.vendor === 'google-tensor';
-    facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl: /opencl/i.test(gpu), vulkan: /vulkan/i.test(gpu), tensorTpu };
-    const blocked = npu ? liteRtNpuDriverSentence(npu) : null;
+    const npu = await hardwareService.getLiteRtNpu();
+    facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl: /opencl/i.test(gpu), vulkan: /vulkan/i.test(gpu), tensorTpu: !!npu?.usable };
+    const blocked = npu && liteRtNpuDriverSentence(npu);
     if (blocked) facts.tensorTpuBlocked = blocked;
     logger.log(`[OGAI-E] phone facts ${JSON.stringify(facts)}`);
     return facts;

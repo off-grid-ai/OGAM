@@ -56,7 +56,7 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
     },
   },
   // Builds compiled ahead of time for one Google Tensor generation's NPU (TPU). Each is listed only on
-  // a phone with that chip (@offgrid/models liteRtFileRunsHere) and loads on the NPU only (litert.ts
+  // a phone with that chip (OGAI-E's liteRtRefusal) and loads on the NPU only (litert.ts
   // resolveLiteRTBackend): no CPU or GPU tier can run TPU bytecode. Their KV cache is compiled in at
   // 4096 tokens.
   //

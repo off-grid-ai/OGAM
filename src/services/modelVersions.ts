@@ -4,10 +4,11 @@
  */
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { supportedMlxTypes } from '@ogai/react-native';
+import { liteRtNpuSocOf, liteRtRefusal, supportedMlxTypes, type LiteRtNpu } from '@ogai/react-native';
+import { liteRtBaseKey } from './liteRtTwins';
 import {
-  bestEngine, findModelVersions, liteRtBaseKey, liteRtFileRunsHere, liteRtNpuSocOf, modelFamilyKey,
-  timedFastest, type LiteRtPhone, type ModelVersion, type VersionFormat,
+  bestEngine, findModelVersions, modelFamilyKey,
+  timedFastest, type ModelVersion, type VersionFormat,
 } from '@offgrid/models';
 import { isLiteRTModel, type DownloadedModel, type ModelFile, type ModelInfo } from '../types';
 import { useAppStore } from '../stores/appStore';
@@ -65,7 +66,7 @@ export function versionFormatsHere(): VersionFormat[] {
 
 async function modelVersionChoices(
   model: Pick<ModelInfo, 'id' | 'name' | 'description'>,
-  phone: { ramGB: number; liteRt: LiteRtPhone },
+  phone: { ramGB: number; liteRt: LiteRtNpu | undefined },
 ): Promise<ModelVersionChoice[]> {
   const ios = Platform.OS === 'ios';
   const formats = versionFormatsHere();
@@ -74,7 +75,7 @@ async function modelVersionChoices(
   const mlxTypes = await mlxTypesHere(versions.flatMap(version => (version.modelType ? [version.modelType] : [])));
   const usable = versions.filter(version =>
     !fileExceedsBudget(version.sizeBytes, phone.ramGB, textModelBudget(phone.ramGB))
-    && (version.format === 'mlx' ? mlxTypes.has(version.modelType ?? '') : liteRtFileRunsHere(version.name, phone.liteRt)));
+    && (version.format === 'mlx' ? mlxTypes.has(version.modelType ?? '') : !liteRtRefusal(version.name, phone.liteRt)));
   // One of each format leads: the size its publisher names, with pictures where the model has them.
   const leads = formats.map(format => usable.filter(version => version.format === format)
     .sort((a, b) => Number(b.recommended) - Number(a.recommended) || Number(b.readsImages) - Number(a.readsImages) || a.sizeBytes - b.sizeBytes)[0]);
@@ -96,11 +97,11 @@ export const curatedLiteRTOf = (name: string, entries: readonly CuratedLiteRTEnt
 };
 
 /** The LiteRT builds we picked and timed ourselves, which stand in for the ones the lookup finds. This phone's NPU build leads. */
-function curatedLiteRTChoices(model: Pick<ModelInfo, 'name'>, entries: readonly CuratedLiteRTEntry[], { ramGB, liteRt }: { ramGB: number; liteRt: LiteRtPhone }): ModelVersionChoice[] {
+function curatedLiteRTChoices(model: Pick<ModelInfo, 'name'>, entries: readonly CuratedLiteRTEntry[], { ramGB, liteRt }: { ramGB: number; liteRt: LiteRtNpu | undefined }): ModelVersionChoice[] {
   if (!isLiteRTAvailable()) return [];
   const parent = liteRTRecommendedModel(entries);
   return curatedLiteRTOf(model.name, entries)
-    .filter(entry => liteRtFileRunsHere(entry.fileName, liteRt) && !fileExceedsBudget(entry.sizeBytes, ramGB, textModelBudget(ramGB)))
+    .filter(entry => !liteRtRefusal(entry.fileName, liteRt) && !fileExceedsBudget(entry.sizeBytes, ramGB, textModelBudget(ramGB)))
     .sort((a, b) => Number(liteRtNpuSocOf(b.fileName) !== null) - Number(liteRtNpuSocOf(a.fileName) !== null))
     .flatMap((entry, index) => {
       const file = parent.files.find(candidate => candidate.name === entry.fileName);
@@ -117,7 +118,7 @@ const LOOKUP_MS = 6000;
  */
 export async function asBestVersion(pick: DevicePick): Promise<DevicePick> {
   const ramGB = hardwareService.getTotalMemoryGB();
-  const liteRt = await hardwareService.getLiteRtPhone();
+  const liteRt = await hardwareService.getLiteRtNpu();
   const ours = curatedLiteRTChoices(pick.model, curatedLiteRTEntries(), { ramGB, liteRt }).filter(choice => choice.leads);
   const device = hardwareService.timedPhone;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -162,7 +163,7 @@ function versionOnPhone(record: DownloadedModel & { liteRTVision?: boolean }, mo
 }
 
 /** Every version of the open model, ours first. `looking` until Hugging Face answers; its GGUF sizes never wait for it. */
-export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): { versions: ModelVersionChoice[]; looking: boolean } {
+export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRtNpu | undefined): { versions: ModelVersionChoice[]; looking: boolean } {
   const curated = curatedLiteRTChoices(model, useCuratedLiteRTEntries(), { ramGB, liteRt });
   const downloadedModels = useAppStore(state => state.downloadedModels);
   const [found, setFound] = useState<{ id: string; choices: ModelVersionChoice[] }>({ id: '', choices: [] });

@@ -13,9 +13,9 @@ const MODALITY_LABEL: Record<ModalityPlacement['modality'], string> = {
   grounding: 'Grounding', decision: 'Decision',
 };
 import { createTextGenAdvancedStyles } from './textGenAdvancedStyles';
-import { liteRtBenchLegs, liteRtNpuSocOf } from '@offgrid/models';
+import { liteRtNpuSocOf, liteRtRefusal } from '@ogai/react-native';
 import { cpuTwinOf } from '../../services/tensorNpuBench';
-import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
+import { useLiteRtNpu } from '../../hooks/useLiteRtNpu';
 
 const SUMMARY_GAP = { marginTop: SPACING.sm };
 
@@ -30,13 +30,11 @@ export const FastestSettingsButton: React.FC = () => {
   const activeModel = useAppStore(s => s.downloadedModels.find(m => m.id === s.activeModelId));
   const modelPath = activeModel?.filePath;
   const downloadedModels = useAppStore(s => s.downloadedModels);
-  const liteRtPhone = useLiteRtPhone();
-  // An NPU build is measured on its NPU against a CPU twin the person already has. Any other LiteRT
-  // model is not measured here yet (gpuUsable: false), so the button shows only with two legs to compare.
-  const tensorBuild = activeModel ? liteRtNpuSocOf(activeModel.fileName) !== null : false;
-  const liteRtLegs = activeModel && tensorBuild
-    ? liteRtBenchLegs(activeModel.fileName, liteRtPhone, { cpuTwinDownloaded: cpuTwinOf(activeModel, downloadedModels) !== null, gpuUsable: false })
-    : null;
+  const liteRtNpu = useLiteRtNpu();
+  // A LiteRT model is measured only when it was made for this phone's NPU and the person has the same model in a file
+  // the CPU runs: nothing is downloaded to compare with.
+  const comparable = !!activeModel && liteRtNpuSocOf(activeModel.fileName) !== null
+    && !liteRtRefusal(activeModel.fileName, liteRtNpu) && cpuTwinOf(activeModel, downloadedModels) !== null;
   const [running, setRunning] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -58,13 +56,13 @@ export const FastestSettingsButton: React.FC = () => {
     }
   };
 
-  if (isLiteRT && liteRtLegs === null) return null;
+  if (isLiteRT && !comparable) return null;
   return (
     <View style={styles.container}>
       <View style={styles.info}>
         <Text style={styles.label}>Fastest settings</Text>
         <Text style={styles.desc}>
-          {tensorBuild
+          {isLiteRT
             ? 'Measures the NPU against the CPU with this model in about 2 minutes.'
             : 'Measures this phone with your model in a minute or two. You can still change each setting.'}
         </Text>

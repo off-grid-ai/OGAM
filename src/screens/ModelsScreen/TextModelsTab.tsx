@@ -38,8 +38,8 @@ import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRT
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { curatedLiteRTOf, useModelVersions } from '../../services/modelVersions';
 import { modelManager } from '../../services';
-import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
-import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
+import { liteRtNpuDriverSentence, liteRtNpuSocOf, liteRtRefusal } from '@ogai/react-native';
+import { useLiteRtNpu } from '../../hooks/useLiteRtNpu';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { fetchModelFiles, preferredDownloadQuants } from '../../services/modelCatalogFiles';
@@ -146,15 +146,15 @@ const ModelDetailView: React.FC<DetailProps> = ({
     filterState.engine === 'all' ? undefined : filterState.engine,
   );
   const name = readableModelName(selectedModel.name, selectedModel.id);
-  const liteRtPhone = useLiteRtPhone();
+  const liteRtNpu = useLiteRtNpu();
   const catalog = useWithRemoteCatalog('models', CATALOG);
   // The same model for the phone's other chat engines, on the model's own page: that is where a person who picked the
   // model looks for them. Each belongs to the repo that holds it, so one copy is one download everywhere.
-  const { versions, looking } = useModelVersions(selectedModel, ramGB, liteRtPhone);
+  const { versions, looking } = useModelVersions(selectedModel, ramGB, liteRtNpu);
   const versionOf = (file: ModelFile) => versions.find(version => version.file.name === file.name);
   const modelOf = (file: ModelFile): ModelInfo => versionOf(file)?.model ?? selectedModel;
   // A build for THIS phone's NPU is listed.
-  const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
+  const npuDriverIssue = liteRtNpu && liteRtNpuDriverSentence(liteRtNpu);
   const ownLiteRT = versions.filter(version => version.model.id === LITERT_PARENT_ID);
   const tpuBuildListed = ownLiteRT.some(version => liteRtNpuSocOf(version.file.name) !== null);
 
@@ -222,7 +222,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Every file this phone can run, best first for this phone (the recommended quant leads). A vision
   // file's projector downloads and loads with it, so the fit counts both, as the picks and load check do.
   const runnableFiles = modelFiles
-    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && liteRtFileRunsHere(f.name, liteRtPhone) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
+    .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && !liteRtRefusal(f.name, liteRtNpu) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
     .sort((a, b) => {
       // Tier: the preferred download quant (Q4_0 on Android CPU/NPU, else Q4_K_M) → GPU/NPU
       // Q4_0/Q8_0 → rest (CPU fallback). Accelerable tier small-first; others size desc.
@@ -525,7 +525,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const { wide, width } = useWideLayout();
   // A tile is at least ~380pt wide, so a DeX window or an iPad in landscape gets three or more.
   const modelColumns = Math.max(2, Math.floor(width / MODEL_TILE_MIN));
-  const liteRtPhone = useLiteRtPhone();
+  const liteRtNpu = useLiteRtNpu();
 
   const downloadRecommendedFile = async (item: ModelInfo) => {
     const files = await fetchModelFiles([item]);
@@ -559,7 +559,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   };
 
   const onboardingLiteRTCards = onboarding && Platform.OS === 'android'
-    ? buildCuratedLiteRTFiles(liteRTEntries).filter(file => liteRtFileRunsHere(file.name, liteRtPhone)).map((file, index) => {
+    ? buildCuratedLiteRTFiles(liteRTEntries).filter(file => !liteRtRefusal(file.name, liteRtNpu)).map((file, index) => {
         const entry = getCuratedLiteRTEntry(file.name);
         const model = { ...liteRTModel, name: entry?.displayName ?? file.name };
         const proceedDownload = () => { handleDownload(model, file); };
