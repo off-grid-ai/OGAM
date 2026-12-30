@@ -152,13 +152,13 @@ describe('Download buttons say which model they download', () => {
     await waitFor(() => expect(models.getByTestId('file-card-1')).toBeTruthy());
     const cards = downloadCards(models.toJSON(), /^file-card-\d+$/);
     expect(cards).toHaveLength(2);
-    expect(cards.map(c => c.shows).sort()).toEqual(['Best quality', 'Recommended']);
+    expect(cards.map(c => c.shows).sort()).toEqual(['Higher quality', 'Recommended']);
     for (const { shows, says } of cards) expect(says).toBe(`Download ${TEXT_NAME}, ${shows}`);
     expect(models.queryAllByRole('button', { name: 'Download model' })).toHaveLength(0);
 
     // BEFORE: nothing downloading.
     expect(boundary.download!.active()).toHaveLength(0);
-    fireEvent.press(models.getByLabelText(`Download ${TEXT_NAME}, Best quality`));
+    fireEvent.press(models.getByLabelText(`Download ${TEXT_NAME}, Higher quality`));
 
     // The device is asked for exactly that file.
     await waitFor(() => expect(boundary.download!.active().map(row => row.fileName)).toEqual(['Qwen3.5-2B-Q8_0.gguf']));

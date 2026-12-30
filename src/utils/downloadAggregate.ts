@@ -22,18 +22,19 @@ export interface AggregatedDownload {
   bytes?: { downloaded: number; total: number; bytesPerSecond?: number };
 }
 
-/** All active download entries whose modelKey belongs to `modelId` (its files). */
-function entriesForModel(downloads: Record<string, DownloadEntry>, modelId: string): DownloadEntry[] {
+/** All active download entries whose modelKey belongs to `modelId` (its files), plus those named in `also`. */
+function entriesForModel(downloads: Record<string, DownloadEntry>, modelId: string, also: readonly string[]): DownloadEntry[] {
   return Object.values(downloads).filter(
-    e => e.modelKey.startsWith(`${modelId}/`) && isActiveStatus(e.status),
+    e => (e.modelKey.startsWith(`${modelId}/`) || also.includes(e.modelKey)) && isActiveStatus(e.status),
   );
 }
 
 export function aggregateActiveDownloads(
   downloads: Record<string, DownloadEntry>,
   modelId: string,
+  also: readonly string[] = [],
 ): AggregatedDownload {
-  const active = entriesForModel(downloads, modelId);
+  const active = entriesForModel(downloads, modelId, also);
   if (active.length === 0) {
     return { downloading: false, queued: false, count: 0, progress: 0 };
   }

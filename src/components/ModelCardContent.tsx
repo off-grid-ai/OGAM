@@ -115,7 +115,8 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
   // The badge's own height, at the text size set on the phone and the one set in the app.
   const { fontScale } = useWindowDimensions();
   const badgeLine = (TYPOGRAPHY.meta.lineHeight * useTextSize() * fontScale) / TEXT_SIZE.normal + 2 * SPACING.xxs;
-  const description = cardDescription(model.description, recommended?.highlightText);
+  // An upload with no words of its own is described by its kind, which the Vision badge already says.
+  const description = cardDescription(model.description === 'Vision' && capabilities?.vision ? undefined : model.description, recommended?.highlightText);
   // "Code" says what a model is good at; "Text" and "Vision" repeat what the icons already say.
   const goodAt = model.modelType === 'code' ? 'Code' : undefined;
   // Only what differs between cards and helps a choice: size, the model's own facts, and the fit.

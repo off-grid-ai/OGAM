@@ -57,146 +57,82 @@ jest.mock('@react-native-documents/picker', () => ({
 
 const WARNING_MESSAGE = /may exceed your device's memory/;
 
-/**
- * An Android phone with `totalGB` of RAM (the curated LiteRT parent only appears in the recommended
- * list on Android), Hugging Face recommending nothing, and the Models screen open.
- */
-async function openModelsOn(totalGB: number, npu?: { model: string; support: Record<string, unknown> }) {
+const GEMMA = 'unsloth/gemma-4-E2B-it-GGUF';
+
+/** The Models screen on an Android phone with `totalGB` of RAM, searched for `query`. */
+async function searchOn(totalGB: number, query: string, npu?: { model: string; support: Record<string, unknown> }) {
   const boundary = installNativeBoundary({
     download: true, fs: true, ram: { platform: 'android', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB },
   });
-  serveHfModelApi({ repos: {} });
+  const file = { path: 'model-Q4_K_M.gguf', size: 1_000_000_000 };
+  serveHfModelApi({ repos: { [GEMMA]: [{ path: 'gemma-4-E2B-it-Q4_K_M.gguf', size: 3_100_000_000 }], 'someone/Gemma 4 LiteRT upload': [file], 'someone/Qwen upload': [file] } });
   if (npu) {
     boundary.litert.module.getNpuSupport.mockResolvedValue(npu.support);
     require('react-native-device-info').getModel.mockReturnValue(npu.model);
   }
-  const React = require('react');
   const rtl = requireRTL();
   await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
   const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
-  const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
-
-  // The curated LiteRT parent recommended card → its detail view.
-  await rtl.waitFor(() => expect(utils.getByText('Gemma 4 for phones')).toBeTruthy());
-  await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 for phones')); });
-  await rtl.waitFor(() => expect(utils.getByTestId('model-detail-screen')).toBeTruthy());
+  const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
+  await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
+  await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), query); });
+  await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
+  await rtl.waitFor(() => expect(utils.getAllByTestId(/^model-card-\d+$/).length).toBeGreaterThan(0));
   return { rtl, utils, boundary };
 }
+const names = (utils: any): string[] => utils.getAllByTestId(/^model-card-\d+$/).map((card: any) => card.props.accessibilityLabel);
 
-describe('curated LiteRT E4B download — device-aware memory warning (rendered)', () => {
-  it('an iPhone lists the LiteRT models without a search, as Android does', async () => {
-    installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 6 * GB } });
-    serveHfModelApi({ repos: {} });
-    const rtl = requireRTL();
-    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
-    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
-    const utils = rtl.render(withNavigator(require('react').createElement(ModelsScreen)));
-    await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
-    await rtl.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 for phones')).toBeTruthy());
-    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 for phones')); });
-    await rtl.waitFor(() => expect(utils.getByTestId('model-detail-screen')).toBeTruthy());
-    expect(utils.getByText('Gemma 4 E4B')).toBeTruthy();
-    expect(utils.getByText('Gemma 4 E2B')).toBeTruthy();
-  });
-
-  it('HIGH-RAM device (12GB): tapping Download on E4B shows NO warning sheet — it just proceeds', async () => {
-    // E4B 3.4GB < 12 * 0.70 = 8.4GB → compatible
-    const { rtl, utils, boundary } = await openModelsOn(12);
-    const { getByText, queryByText, getByTestId } = utils;
-
-    // The E4B file card renders (it fits) and its Download control is present.
-    await rtl.waitFor(() => expect(getByText('Gemma 4 E4B')).toBeTruthy());
-    // Precondition: the warning is NOT already on screen before we tap.
-    expect(queryByText(WARNING_MESSAGE)).toBeNull();
-
-    // The E4B card is second (E2B sorts first, small-first). Its download control:
-    await rtl.act(async () => { rtl.fireEvent.press(getByTestId('file-card-1-download')); });
-
-    // Terminal artifact: no warning sheet appeared — the capable device downloads directly.
-    await rtl.waitFor(() => expect(queryByText(WARNING_MESSAGE)).toBeNull());
-    // And Cancel / Download anyway (the warning's buttons) are absent.
-    expect(queryByText('Download anyway')).toBeNull();
-    // The download reached the phone's downloader.
-    await rtl.waitFor(() => expect(boundary.download!.active().length).toBeGreaterThan(0));
-  });
-
-  it('LOW-RAM device (4GB): the LiteRT card is not listed, so it never opens onto "No compatible files found"', async () => {
-    // At 4GB both curated files (E2B 2.4GB, E4B 3.4GB) exceed the text budget. The card used to show
-    // and open onto an empty detail with nothing to do (found on a 4 GB emulator, 2026-12-20).
-    const boundary = installNativeBoundary({
-      download: true, fs: true, ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB },
-    });
-    serveHfModelApi({ repos: {} });
-    const React = require('react');
-    const rtl = requireRTL();
-    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
-    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
-    const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
-    await rtl.waitFor(() => expect(utils.getByTestId('models-screen')).toBeTruthy());
-    await rtl.act(async () => { await new Promise(r => setTimeout(r, 50)); });
-
-    // Same screen and same curated files as the 12GB case; only the RAM changed, and the card is gone.
+// "I don't want that separate tab that is just Gemma": our LiteRT builds are on each model's own page.
+describe('our own LiteRT builds of Gemma', () => {
+  it('a search for them lists the Gemma models first, above other people\'s uploads, and no row of their own', async () => {
+    const { utils } = await searchOn(12, 'gemma 4 litert');
+    expect(names(utils).slice(0, 2).sort()).toEqual(['Gemma 4 E2B', 'Gemma 4 E4B']);
     expect(utils.queryByText('Gemma 4 for phones')).toBeNull();
-    expect(utils.queryByText('No compatible files found for this model.')).toBeNull();
-    expect(boundary.download!.active()).toHaveLength(0);
-  });
-});
-
-// Pixel 11, 28 Dec 2026: searching "Gemma 4 LiteRT" listed a stranger's upload and not our own card, which holds
-// the build for that phone's NPU.
-describe('searching for the LiteRT card', () => {
-  async function search(totalGB: number, query: string) {
-    installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: totalGB * GB, availBytes: (totalGB / 2) * GB } });
-    const file = { path: 'model-Q4_K_M.gguf', size: 1_000_000_000 };
-    serveHfModelApi({ repos: { 'someone/Gemma 4 LiteRT upload': [file], 'someone/Qwen upload': [file] } });
-    const React = require('react');
-    const rtl = requireRTL();
-    await require('../../../src/services/hardware').hardwareService.refreshMemoryInfo();
-    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
-    const utils = rtl.render(withNavigator(React.createElement(ModelsScreen)));
-    await rtl.waitFor(() => expect(utils.getByTestId('search-input')).toBeTruthy());
-    await rtl.act(async () => { rtl.fireEvent.changeText(utils.getByTestId('search-input'), query); });
-    await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
-    await rtl.waitFor(() => expect(utils.getByText(/ upload$/)).toBeTruthy());
-    return utils;
-  }
-
-  it('lists it first, above other people\'s uploads', async () => {
-    const utils = await search(12, 'gemma 4 litert');
-    const names = utils.getAllByText(/Gemma 4 (for phones|LiteRT)/).map((n: any) => [n.props.children].flat().join(''));
-    expect(names[0]).toBe('Gemma 4 for phones');
-    expect(names).toHaveLength(2);
   }, 30000);
 
-  it('leaves it out of a search for something else', async () => {
-    expect((await search(12, 'qwen')).queryByText('Gemma 4 for phones')).toBeNull();
+  it('a phone that can run it downloads it with no warning', async () => {
+    const { rtl, utils, boundary } = await searchOn(12, 'gemma 4 litert');
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 E4B')); });
+    await rtl.waitFor(() => expect(utils.getByTestId('file-card-0-download')).toBeTruthy());
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
+    await rtl.waitFor(() => expect(boundary.download!.active().length).toBeGreaterThan(0));
+    expect(utils.queryByText(WARNING_MESSAGE)).toBeNull();
   }, 30000);
 
-  it('leaves it out on a phone it does not fit', async () => {
-    expect((await search(4, 'gemma 4 litert')).queryByText('Gemma 4 for phones')).toBeNull();
+  it('a phone too small for them is not offered them', async () => {
+    const { utils } = await searchOn(4, 'gemma 4 litert');
+    expect(names(utils)).not.toContain('Gemma 4 E4B');
   }, 30000);
 });
 
-describe('the LiteRT page on a Pixel with an NPU', () => {
-  const pixel10 = (support: Record<string, unknown>) => ({ model: 'Pixel 10 Pro', support: { vendor: 'google-tensor', soc: 'Tensor G5', tensorGeneration: 5, ...support } });
+describe('Gemma on a Pixel with an NPU', () => {
+  const pixel = (model: string, support: Record<string, unknown>) => ({ model, support: { vendor: 'google-tensor', soc: 'Tensor G5', tensorGeneration: 5, ...support } });
+  const openE2B = async (npu: ReturnType<typeof pixel>) => {
+    const opened = await searchOn(16, 'gemma 4 litert', npu);
+    await opened.rtl.act(async () => { opened.rtl.fireEvent.press(opened.utils.getByText('Gemma 4 E2B')); });
+    await opened.rtl.waitFor(() => expect(opened.utils.getByTestId('file-card-0')).toBeTruthy());
+    return opened;
+  };
 
   it('says the NPU driver is too old and hides the NPU build', async () => {
-    const { rtl, utils } = await openModelsOn(16, pixel10({ supported: false, reason: 'npu_driver_too_old', driver: '0.14.0' }));
+    const { rtl, utils } = await openE2B(pixel('Pixel 10 Pro', { supported: false, reason: 'npu_driver_too_old', driver: '0.14.0' }));
     await rtl.waitFor(() => expect(utils.getByText("This phone's NPU driver is too old (0.14.0, needs 0.18). A system update brings the new one. Until then, models run on the CPU.")).toBeTruthy());
-    expect(utils.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
+    expect(utils.queryByText(/^Tensor NPU|· Tensor NPU/)).toBeNull();
   }, 30000);
 
-  it('lists the NPU build when the driver is new enough', async () => {
-    const { rtl, utils } = await openModelsOn(16, pixel10({ supported: true, reason: null, driver: '0.18.0' }));
-    await rtl.waitFor(() => expect(utils.getByText('Gemma 4 E2B (Tensor NPU)')).toBeTruthy());
+  it('leads with the NPU build when the driver is new enough, and keeps the other', async () => {
+    const { rtl, utils, boundary } = await openE2B(pixel('Pixel 10 Pro', { supported: true, reason: null, driver: '0.18.0' }));
+    await rtl.waitFor(() => expect(rtl.within(utils.getByTestId('file-card-0')).getByText(/Tensor NPU/)).toBeTruthy());
     expect(utils.queryByText(/driver is too old/)).toBeNull();
+    expect(utils.getByTestId('all-files-toggle')).toBeTruthy();
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
+    await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('gemma-4-E2B-it_Google_Tensor_G5.litertlm') })));
   }, 30000);
 
   it('says the same on a Pixel 11, known by its chip and not its name', async () => {
-    const { rtl, utils } = await openModelsOn(16, { model: 'Some Phone', support: { supported: false, vendor: 'google-tensor', soc: 'Tensor G6', tensorGeneration: 6, reason: 'npu_driver_too_old', driver: '0.17.0' } });
+    const { rtl, utils } = await openE2B(pixel('Some Phone', { supported: false, soc: 'Tensor G6', tensorGeneration: 6, reason: 'npu_driver_too_old', driver: '0.17.0' }));
     await rtl.waitFor(() => expect(utils.getByText(/NPU driver is too old \(0\.17\.0, needs 0\.18\)/)).toBeTruthy());
-    expect(utils.queryByText('Gemma 4 E2B (Tensor NPU)')).toBeNull();
   }, 30000);
 });
 

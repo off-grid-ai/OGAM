@@ -18,10 +18,12 @@ export const ModelStoryCard: React.FC<{
   /** Who published it and how many people use it: small, under the words. */
   source?: string;
   /** This phone's best model is smarter than this one: say so, one tap from it. */
-  smarter?: { name: string; onOpen: () => void };
+  smarter?: { name: string; goodAnswers?: boolean; onOpen: () => void };
   /** This is that best model. */
   bestHere?: boolean;
-}> = ({ story, readsPhotos, paramsBillion, source, smarter, bestHere }) => {
+  /** False for one whose answers don't hold together: then it says why the phone has nothing better. */
+  goodAnswers?: boolean;
+}> = ({ story, readsPhotos, paramsBillion, source, smarter, bestHere, goodAnswers }) => {
   const styles = useThemedStyles(createStyles);
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level];
   return (
@@ -31,11 +33,11 @@ export const ModelStoryCard: React.FC<{
         <Text style={styles.text}>{words.expect}</Text>
         {smarter && (
           <View style={styles.smarter} testID="model-smarter">
-            <Text style={[styles.text, styles.lead]}>{standingWords('smarter-one-runs', 'phone')}</Text>
+            <Text style={[styles.text, styles.lead]}>{standingWords('smarter-one-runs', 'phone', smarter.goodAnswers)}</Text>
             <Button title={`See ${smarter.name}`} size="small" variant="outline" onPress={smarter.onOpen} testID="model-smarter-open" />
           </View>
         )}
-        {bestHere && <Text style={[styles.text, styles.lead]} testID="model-best-here">{standingWords('best-here', 'phone')}</Text>}
+        {bestHere && <Text style={[styles.text, styles.lead]} testID="model-best-here">{standingWords('best-here', 'phone', goodAnswers)}</Text>}
         <Text style={styles.text}><Text style={styles.lead}>Good for: </Text>{(readsPhotos ? words.goodForWithPhotos : words.goodFor).toLowerCase()}</Text>
         <Text style={styles.text}><Text style={styles.lead}>Double-check: </Text>{words.checkOn.toLowerCase()}</Text>
       </>}
@@ -59,6 +61,6 @@ const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
   title: { ...TYPOGRAPHY.h2, color: colors.text },
   text: { ...TYPOGRAPHY.body, color: colors.textSecondary },
   lead: { color: colors.text },
-  smarter: { gap: SPACING.sm, marginBottom: SPACING.xs, alignItems: 'flex-start' as const },
+  smarter: { gap: SPACING.md, marginBottom: SPACING.xs },
   source: { ...TYPOGRAPHY.meta, color: colors.textMuted },
 });

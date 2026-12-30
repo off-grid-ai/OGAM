@@ -25,7 +25,7 @@ import { useChatStore, useProjectStore, useAppStore, useRemoteServerStore } from
 import { Conversation } from '../types';
 import { RootStackParamList } from '../navigation/types';
 import { SectionLabel } from '../components/SectionLabel';
-import { HeaderStatusFill } from '../components/ScreenHeader';
+import { HEADER_ICON, HeaderStatusFill } from '../components/ScreenHeader';
 import { useProjectDocumentCounts } from '../hooks/useProjectDocumentCounts';
 import { formatWhen } from '../utils/localTime';
 import { useConversationPreviewLine } from '../hooks/useConversationPreviewLine';
@@ -253,7 +253,7 @@ export const ProjectDetailScreen: React.FC = () => {
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Icon name="arrow-left" size={20} color={colors.text} />
+          <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle} numberOfLines={1}>

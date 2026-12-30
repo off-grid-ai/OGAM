@@ -12,6 +12,8 @@ import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget'
 import { useDownloadStore } from '../../stores/downloadStore';
 import { huggingFaceService, modelManager, hardwareService, activeModelService } from '../../services';
 import { startModelDownload } from '../../services/startModelDownload';
+import { curatedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
+import { curatedLiteRTOf } from '../../services/modelVersions';
 import { hfUploadNeedsNewerEngine } from '../../services/llamaEngineSupport';
 import { loadsOnPhone, phoneFit } from '../../services/devicePicks';
 import { ramFitScore } from '../../utils/recommendedModels';
@@ -77,14 +79,17 @@ function matchesCuratedFilters(model: MobileTextCatalogModel, filterState: Filte
 }
 
 /** Whether a search names something of ours by one of its texts. An empty search (filters only) names everything. */
-export function searchNames(query: string, texts: readonly string[]): boolean {
+function searchNames(query: string, texts: readonly string[]): boolean {
   const needle = query.trim().toLowerCase();
   return texts.some(text => text.toLowerCase().includes(needle));
 }
 
 /** A curated model a search names: by its name, repo, maker or description. */
 function matchesCatalogSearch(query: string, model: MobileTextCatalogModel): boolean {
-  return searchNames(query, [model.name, model.id, model.org, model.description]);
+  // "Gemma 4 LiteRT" finds the models we have our own LiteRT build of.
+  const liteRT = /litert/i.test(query) && curatedLiteRTOf(model.name, curatedLiteRTEntries()).length > 0;
+  return searchNames(query, [model.name, model.id, model.org, model.description])
+    || (liteRT && searchNames(query.replace(/lite\s?rt(?:-?lm)?/i, ''), [model.name, model.org]));
 }
 
 /** A Q4_K_M download is about 4.8 bits per weight: 0.6 GB per billion parameters. */

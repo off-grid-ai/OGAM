@@ -97,8 +97,7 @@ describe('T012 (rendered) — ModelsScreen reflects N downloaded models', () => 
 
     const view = render(React.createElement(ModelsScreen, {}));
     await waitFor(() => {
-      expect(view.getByText('Gemma 4 for phones')).toBeTruthy();
-      const at = view.getAllByTestId(/^model-card-\d+$/).findIndex(card => card.props.accessibilityLabel === 'Gemma 4 for phones');
+      const at = view.getAllByTestId(/^model-card-\d+$/).findIndex(card => card.props.accessibilityLabel === 'Gemma 4 E2B');
       expect(view.getByTestId(`model-card-${at}-downloaded`)).toBeTruthy();
     }, { timeout: 4000 });
   });

@@ -9,7 +9,7 @@ import { TouchableOpacity } from '../../components/Touchable';
 import { LIST_CLIPPING_PROPS } from '../../constants/listClipping';
 import Icon from 'react-native-vector-icons/Feather';
 import { AliveScreen } from '../../components/AliveScreen';
-import { HeaderStatusFill } from '../../components/ScreenHeader';
+import { HEADER_ICON, HeaderStatusFill } from '../../components/ScreenHeader';
 import { useNavigation, useRoute, RouteProp, type NavigationProp } from '@react-navigation/native';
 import { CustomAlert, hideAlert } from '../../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../../theme';
@@ -131,7 +131,7 @@ export const GalleryScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Exit selection"
             >
-              <Icon name="x" size={24} color={colors.text} />
+              <Icon name="x" size={HEADER_ICON} color={colors.text} />
             </TouchableOpacity>
             <Text style={styles.title}>{selectedIds.size} selected</Text>
             <TouchableOpacity style={styles.headerButton} onPress={selectAll}>
@@ -146,7 +146,7 @@ export const GalleryScreen: React.FC = () => {
             >
               <Icon
                 name="trash-2"
-                size={20}
+                size={HEADER_ICON}
                 color={selectedIds.size === 0 ? colors.textMuted : colors.error}
               />
             </TouchableOpacity>
@@ -160,7 +160,7 @@ export const GalleryScreen: React.FC = () => {
               style={styles.closeButton}
               onPress={() => navigation.goBack()}
             >
-              <Icon name="arrow-left" size={24} color={colors.text} />
+              <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
             </TouchableOpacity>
             <Text style={styles.title}>{screenTitle}</Text>
             {/* Select mode picks images only, so it is offered on the Images tab alone. */}
@@ -172,7 +172,7 @@ export const GalleryScreen: React.FC = () => {
                 accessibilityLabel="Select images"
                 testID="gallery-select"
               >
-                <Icon name="check-square" size={20} color={colors.text} />
+                <Icon name="check-square" size={HEADER_ICON} color={colors.text} />
               </TouchableOpacity>
             )}
           </>

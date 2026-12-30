@@ -37,7 +37,7 @@ import {
   guideTurnsToSend,
 } from '@offgrid/models';
 import { AliveScreen } from '../../components/AliveScreen';
-import { ScreenHeader } from '../../components/ScreenHeader';
+import { HEADER_ICON, ScreenHeader } from '../../components/ScreenHeader';
 import { UnderlineTabs } from '../../components/UnderlineTabs';
 import { SectionLabel } from '../../components/SectionLabel';
 import { Button } from '../../components/Button';
@@ -123,7 +123,7 @@ export const GuideScreen: React.FC = () => {
                 accessibilityLabel="New question"
                 testID="guide-new"
               >
-                <Icon name="edit" size={20} color={colors.text} />
+                <Icon name="edit" size={HEADER_ICON} color={colors.text} />
               </TouchableOpacity>
             ) : undefined
           }

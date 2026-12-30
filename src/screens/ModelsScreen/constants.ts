@@ -65,8 +65,8 @@ export const BACKEND_OPTIONS: { key: BackendFilter; label: string }[] = [
 ];
 
 export const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = [
-  { key: 'recommended', label: 'Smartest', icon: 'award' },
-  { key: 'bestfit', label: 'Best fit', icon: 'smartphone' },
+  { key: 'recommended', label: 'Recommended', icon: 'award' },
+  { key: 'bestfit', label: 'Fits well', icon: 'smartphone' },
   { key: 'size', label: 'Size', icon: 'database' },
   { key: 'downloads', label: 'Downloads', icon: 'download' },
   { key: 'recency', label: 'Newest', icon: 'clock' },

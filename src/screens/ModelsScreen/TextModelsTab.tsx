@@ -10,9 +10,8 @@ import { LIST_CLIPPING_PROPS } from '../../constants/listClipping';
 import { LoadingDots } from '../../components/LoadingDots';
 import DeviceInfo from 'react-native-device-info';
 import Icon from 'react-native-vector-icons/Feather';
-import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStanding, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
+import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, givesGoodAnswers, HELPER_WORDS, modelStanding, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
 import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
@@ -24,7 +23,6 @@ import { ModelInfo, ModelFile } from '../../types';
 import { createStyles } from './styles';
 import { useWideLayout } from '../../hooks/useWideLayout';
 import { ModelsScreenViewModel } from './useModelsScreen';
-import { searchNames } from './useTextModels';
 import { useDownloadStore, isActiveStatus, isQueuedStatus } from '../../stores/downloadStore';
 import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
@@ -38,10 +36,8 @@ import { SORT_OPTIONS } from './constants';
 import { catalogDownloadBytes, formatNumber, getTextModelCompatibility, modelFactChips, modelSpeedBadges } from './utils';
 import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRTEntry, LITERT_PARENT_ID, liteRTRecommendedModel, useCuratedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
-import { useModelVersions } from '../../services/modelVersions';
-import { liteRTFileMeta, LITERT_PARENT_RECOMMENDED } from './litertRecommended';
+import { curatedLiteRTOf, useModelVersions } from '../../services/modelVersions';
 import { modelManager } from '../../services';
-import { isLiteRTAvailable } from '../../services/engines';
 import { liteRtFileRunsHere, liteRtNpuDriverSentence, liteRtNpuSocOf } from '@offgrid/models';
 import { useLiteRtPhone } from '../../hooks/useLiteRtPhone';
 import { modelDownloadService } from '../../services/modelDownloadService';
@@ -150,8 +146,6 @@ const ModelDetailView: React.FC<DetailProps> = ({
     filterState.engine === 'all' ? undefined : filterState.engine,
   );
   const name = readableModelName(selectedModel.name, selectedModel.id);
-  const liteRTEntries = useCuratedLiteRTEntries();
-  const liteRTMetaByFile = useMemo(() => liteRTFileMeta(liteRTEntries), [liteRTEntries]);
   const liteRtPhone = useLiteRtPhone();
   const catalog = useWithRemoteCatalog('models', CATALOG);
   // The same model for the phone's other chat engines, on the model's own page: that is where a person who picked the
@@ -161,7 +155,8 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const modelOf = (file: ModelFile): ModelInfo => versionOf(file)?.model ?? selectedModel;
   // A build for THIS phone's NPU is listed.
   const npuDriverIssue = liteRtNpuDriverSentence(liteRtPhone);
-  const tpuBuildListed = modelFiles.some(f => liteRtNpuSocOf(f.name) !== null && liteRtFileRunsHere(f.name, liteRtPhone));
+  const ownLiteRT = versions.filter(version => version.model.id === LITERT_PARENT_ID);
+  const tpuBuildListed = ownLiteRT.some(version => liteRtNpuSocOf(version.file.name) !== null);
 
   // Pre-set the next pending (Download Manager icon) so it fires regardless of
   // how the user dismisses step 9 (button or backdrop tap).
@@ -229,7 +224,6 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const runnableFiles = modelFiles
     .filter(f => f.size > 0 && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)) && liteRtFileRunsHere(f.name, liteRtPhone) && (filterState.quant === 'all' || f.name.includes(filterState.quant)))
     .sort((a, b) => {
-      if (selectedModel.id === LITERT_PARENT_ID) return a.size - b.size; // curated: small-first
       // Tier: the preferred download quant (Q4_0 on Android CPU/NPU, else Q4_K_M) → GPU/NPU
       // Q4_0/Q8_0 → rest (CPU fallback). Accelerable tier small-first; others size desc.
       const preferred = preferredDownloadQuants();
@@ -241,12 +235,10 @@ const ModelDetailView: React.FC<DetailProps> = ({
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       return rank(a) === preferred.length ? a.size - b.size : b.size - a.size;
     });
-  // The engine first, then that engine's sizes in words; the others wait under "All sizes". The LiteRT collection
-  // is a list of models rather than one model's sizes.
-  const isCollection = selectedModel.id === LITERT_PARENT_ID;
+  // The engine first, then that engine's sizes in words; the others wait under "All sizes".
   const isDownloaded = (file: ModelFile) => isModelDownloaded(modelOf(file).id, file.name);
   const isHere = (file: ModelFile) => isDownloaded(file) || !!storeDownloads[makeModelKey(modelOf(file).id, file.name)];
-  const listed = isCollection ? [] : [
+  const listed = [
     ...[...versions].sort((a, b) => Number(b.leads) - Number(a.leads)).map(version => version.file),
     ...runnableFiles,
   ];
@@ -257,7 +249,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Our own LiteRT build is the one we timed as faster than the recommended GGUF.
   const fastest = timedFastest(selectedModel.id, hardwareService.timedPhone);
   const recommendedEngine = fastest && engines.includes(fastest) ? fastest
-    : versions.some(version => version.model.id === LITERT_PARENT_ID) ? 'litert' : 'llama';
+    : ownLiteRT.length > 0 ? 'litert' : 'llama';
   const opening = openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
   const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : opening;
   const group = groups.find(candidate => candidate.engine === engine);
@@ -291,8 +283,6 @@ const ModelDetailView: React.FC<DetailProps> = ({
       handleDownload(modelOf(item), item);
     };
     const onDownload = buildFileDownloadHandler({ s, fileName: item.name, sizeBytes: item.size, ramGB, proceedDownload, setAlertState });
-    const liteRTMeta = version ? undefined : liteRTMetaByFile[item.name];
-    const recommended = liteRTMeta ? { pillLabel: 'Recommended', highlightText: liteRTMeta.highlight } : undefined;
     const storeEntry = storeDownloads[s.downloadKey];
     // Retry routes through the single owner (modelDownloadService → textProvider): Android resumes the
     // native row, iOS re-issues from the entry's metadata. The provider owns the platform decision AND
@@ -308,7 +298,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
       }
       : undefined;
     return <ModelCard
-        model={{ id: selectedModel.id, name: liteRTMeta?.displayName ?? name, author: modelOf(item).author, credibility: modelOf(item).credibility }}
+        model={{ id: selectedModel.id, name, author: modelOf(item).author, credibility: modelOf(item).credibility }}
         file={item} downloadedModel={s.downloadedModel} isDownloaded={s.downloaded}
         capabilities={version || item.name.toLowerCase().endsWith('.gguf') ? {
           ...predictGgufCapabilities({ id: selectedModel.id, name: selectedModel.name, fileName: item.name }),
@@ -328,8 +318,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
         } : undefined}
         isRepairingVision={s.repairingVision}
         isCompatible={!fileExceedsBudget(downloadBytes(item), ramGB, textModelBudget(ramGB))} testID={`file-card-${index}`}
-        title={isCollection ? undefined : titleOf(item)}
-        engine={isCollection ? chatEngineOfFile(item.name) : undefined}
+        title={titleOf(item)}
         // "Runs well" is the default and goes unsaid; only a tight fit is worth a word on the card.
         facts={factsOf(item)}
         onDownload={onDownload}
@@ -347,8 +336,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
           );
         } : undefined}
         compact
-        recommended={recommended}
-        supportsAcceleration={isAccelerableQuant(item.quantization) || !!version || !!liteRTMeta}
+        supportsAcceleration={isAccelerableQuant(item.quantization) || !!version}
         failedState={failedState}
       />;
   };
@@ -356,41 +344,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
   // Scrolls with the sizes: fixed above them, it left the list a 30-pixel strip in landscape.
   const intro = (
     <View style={styles.detailIntro}>
-      {!isCollection && <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} bestHere={standing === 'best-here'}
-        smarter={best && standing === 'smarter-one-runs' ? { name: best.name, onOpen: () => onOpenModel(best) } : undefined} />}
-      {isCollection && <Card style={styles.modelInfoCard}>
-        <View style={styles.authorRow}>
-          {selectedModel.author !== 'Unknown' && <Text style={styles.modelAuthor}>{selectedModel.author}</Text>}
-          {selectedModel.credibility && (selectedModel.credibility.source === 'official' || selectedModel.credibility.source === 'verified-quantizer') && (
-            <MaterialIcon
-              name="verified"
-              size={14}
-              color={colors.primary}
-              accessibilityLabel={CREDIBILITY_LABELS[selectedModel.credibility.source].label}
-            />
-          )}
-          {selectedModel.credibility?.source === 'lmstudio' && (
-            <View style={[styles.credibilityBadge, { backgroundColor: `${CREDIBILITY_LABELS[selectedModel.credibility.source].color}25` }]}>
-              {selectedModel.credibility.source === 'lmstudio' && <Text style={[styles.credibilityIcon, { color: CREDIBILITY_LABELS[selectedModel.credibility.source].color }]}>★</Text>}
-              <Text style={[styles.credibilityText, { color: CREDIBILITY_LABELS[selectedModel.credibility.source].color }]}>
-                {CREDIBILITY_LABELS[selectedModel.credibility.source].label}
-              </Text>
-            </View>
-          )}
-        </View>
-        <Text style={styles.modelDescription}>{selectedModel.description}</Text>
-        {(selectedModel.downloads > 0 || selectedModel.likes > 0) && (
-          <View style={styles.modelStats}>
-            {selectedModel.downloads > 0 && (
-              <Text style={styles.statText}>{formatNumber(selectedModel.downloads)} downloads</Text>
-            )}
-            {selectedModel.likes > 0 && (
-              <Text style={styles.statText}>{formatNumber(selectedModel.likes)} {selectedModel.likes === 1 ? 'like' : 'likes'}</Text>
-            )}
-          </View>
-        )}
-      </Card>}
-      {selectedModel.id === LITERT_PARENT_ID && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
+      <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} source={source} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
+        smarter={best && standing === 'smarter-one-runs' ? { name: best.name, goodAnswers: givesGoodAnswers(best.id), onOpen: () => onOpenModel(best) } : undefined} />
+      {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
           <Text style={styles.deviceBannerText}>{npuDriverIssue
@@ -404,13 +360,13 @@ const ModelDetailView: React.FC<DetailProps> = ({
         <EngineSwitch stickers={stickers} current={engine} here={enginesWith(isDownloaded)} looking={looking} onChange={setPickedEngine} />
       )}
       <View style={styles.sizesHeading}>
-        <Text style={styles.sizesTitle}>{isCollection ? 'Models' : showAllSizes ? 'Every version' : 'Your download'}</Text>
+        <Text style={styles.sizesTitle}>{showAllSizes ? 'Every version' : 'Your download'}</Text>
         {!isLoadingFiles && !looking && engine && engines.length === 1 && <EngineTag engine={engine} />}
       </View>
     </View>
   );
 
-  const shownFiles = isCollection ? runnableFiles : sizes.filter(file => showAllSizes || isFirstLook(file));
+  const shownFiles = sizes.filter(file => showAllSizes || isFirstLook(file));
   const noFiles = filesUnreachable ? (
     <Card style={styles.emptyCard}>
       <Text style={styles.emptyText}>Couldn't reach Hugging Face to list this model's sizes. Check your connection.</Text>
@@ -449,7 +405,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
 
 /** The quick filter that matches the filters in use, or none once someone has set up their own. */
 function quickFilterOf({ sort, type }: FilterState): QuickFilter | undefined {
-  if (type === 'all') return sort === 'recommended' ? 'smartest' : sort === 'size' ? 'small' : undefined;
+  if (type === 'all') return sort === 'recommended' ? 'recommended' : sort === 'size' ? 'small' : undefined;
   return type === 'vision' && sort === 'recommended' ? 'photos' : undefined;
 }
 
@@ -468,33 +424,31 @@ interface ModelListItemProps {
 /** A model card as a row of the grouped list: no box of its own (the group draws the surface). */
 const ModelListItem: React.FC<ModelListItemProps> = ({ item, index, focusTrigger, isDownloaded, isActive, isTrending, sharesName, onPress, onDownload, rowStyle }) => {
   const { isCompatible, incompatibleReason } = getTextModelCompatibility(item);
-  const isLiteRTParent = item.id === LITERT_PARENT_ID;
-  const recommended = isLiteRTParent ? LITERT_PARENT_RECOMMENDED : undefined;
   // Aggregate ALL in-flight entries for this model (main+mmproj / grouped LiteRT) into
   // cumulative progress/bytes + a download count, so the card shows total, not one entry.
   const downloads = useDownloadStore(s => s.downloads);
-  const agg = React.useMemo(() => aggregateActiveDownloads(downloads, item.id), [downloads, item.id]);
-  // Strip files for the LiteRT parent so ModelCard skips the size-range / "N files"
-  // badges (curated chips cover it); the original item still flows through onPress.
+  // Our LiteRT builds download under their own id, whichever model they are a build of.
+  const liteRTEntries = useCuratedLiteRTEntries();
+  const agg = React.useMemo(() => aggregateActiveDownloads(downloads, item.id,
+    curatedLiteRTOf(item.name, liteRTEntries).map(entry => makeModelKey(LITERT_PARENT_ID, entry.fileName))), [downloads, item.id, item.name, liteRTEntries]);
   // A model we can speak for says what it is good at; the badges are on its page. One we can't keeps its facts.
-  const story = isLiteRTParent ? undefined : modelStory(item.id, item.madeFrom);
-  const words = story && story.kind !== 'unknown' ? HELPER_WORDS[story.level] : undefined;
+  const story = modelStory(item.id, item.madeFrom);
+  const words = story.kind !== 'unknown' ? HELPER_WORDS[story.level] : undefined;
   const readsPhotos = item.modelType === 'vision' || item.tags.includes('vision');
   const speed = modelSpeedBadges(item);
   // A smarter model listed under this phone's best one says why it isn't the best.
-  const tight = !isLiteRTParent && phoneFit(item.id, hardwareService.getTotalMemoryGB()) === 'tight';
-  const cardWords = !story || !words ? undefined : story.kind === 'changed'
+  const tight = phoneFit(item.id, hardwareService.getTotalMemoryGB()) === 'tight';
+  const cardWords = !words ? undefined : story.kind === 'changed'
     ? { description: `Based on ${story.original}`, facts: [] }
     : { description: readsPhotos ? words.goodForWithPhotos : words.goodFor, facts: [words.name, ...(speed.mtp || speed.moeActiveB ? ['Faster replies'] : [])] };
-  const capabilities = isLiteRTParent || cardWords ? undefined : {
+  const capabilities = cardWords ? undefined : {
     ...predictGgufCapabilities({ id: item.id, name: item.name }),
     vision: item.modelType === 'vision',
     predicted: true,
     ...speed,
   };
-  const cardModel = isLiteRTParent ? { ...item, files: undefined }
-    : cardWords ? { ...item, description: cardWords.description, paramCount: undefined, modelType: undefined } : item;
-  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(cardWords?.facts ?? []), ...(tight ? ['Tight on this phone'] : []), ...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={isLiteRTParent ? undefined : catalogDownloadBytes(item.id)} isTrending={isTrending} recommended={recommended} supportsAcceleration={!isLiteRTParent && modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
+  const cardModel = cardWords ? { ...item, description: cardWords.description, paramCount: undefined, modelType: undefined } : item;
+  return <AnimatedEntry index={index} staggerMs={30} trigger={focusTrigger}><ModelCard model={cardModel} isDownloaded={isDownloaded} isActive={isActive} isDownloading={agg.downloading} isQueued={agg.queued} downloadProgress={agg.progress} downloadBytes={agg.bytes} downloadCount={agg.count} isCompatible={isCompatible} incompatibleReason={incompatibleReason} onPress={isCompatible ? onPress : undefined} onDownload={isCompatible ? onDownload : undefined} testID={`model-card-${index}`} compact facts={[...(cardWords?.facts ?? []), ...(tight ? ['Tight on this phone'] : []), ...(sharesName ? [`From ${item.author}`] : []), ...modelFactChips(item)]} downloadSizeBytes={catalogDownloadBytes(item.id)} isTrending={isTrending} supportsAcceleration={modelSupportsNpuGpu(item)} capabilities={capabilities} style={rowStyle} /></AnimatedEntry>;
 };
 
 function applyBackNavigation(setSelectedModel: (m: ModelInfo | null) => void, setModelFiles: (f: ModelFile[]) => void): void {
@@ -542,7 +496,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const catalog = useWithRemoteCatalog('models', CATALOG);
   // Asked for the smallest or the ones that read photos, the list answers that alone, picks included.
   const quickFilter: QuickFilter | undefined = quickFilterOf(filterState);
-  const picksShown = quickFilter === 'smartest' || quickFilter === undefined;
+  const picksShown = quickFilter === 'recommended' || quickFilter === undefined;
   const pickQuickFilter = (choice: QuickFilter) => {
     setSortOption(choice === 'small' ? 'size' : 'recommended');
     setTypeFilter(choice === 'photos' ? 'vision' : 'all');
@@ -578,18 +532,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     await handleDownload(item, file);
   };
 
-  // The LiteRT card shows only when one of its files fits this phone: on a 4 GB phone both are too big,
-  // and the card opened onto "No compatible files found" with nothing to do there.
-  const liteRTFits = liteRTModel.files.some(f => f.size > 0 && liteRtFileRunsHere(f.name, liteRtPhone) && !fileExceedsBudget(downloadBytes(f), ramGB, textModelBudget(ramGB)));
-  // A search lists our card first when it names the card or a build in it, as it does every other curated model.
-  // Filtering by LiteRT names it too; any other filter is about models it is not.
-  const onlyLiteRT = filterState.engine === 'litert' && !hasNonSortFilters({ ...filterState, engine: 'all' });
-  const liteRTNamed = !hasSearched || ((!hasActiveFilters || onlyLiteRT) && searchNames(searchQuery, [liteRTModel.name, 'Gemma 4 LiteRT', liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
-  // Both phones list it: on an iPhone the builds are also on each model's own page, but nobody looks for an engine there.
-  const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
-  const found = hasSearched ? filteredResults : moreModels;
-  // The LiteRT card holds several models, so it has no place of its own in a sorted list.
-  const listData = hasSearched && picksShown ? [...liteRTRow, ...found] : [...found, ...liteRTRow];
+  const listData = hasSearched ? filteredResults : moreModels;
   const sharedNames = new Set(listData.map(model => model.name).filter((name, at, all) => all.indexOf(name) !== at));
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
@@ -598,7 +541,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     // A disk scan can restore a file under a recovered_ id. The detail rows
     // recognize it by filename, so the family row must use those same files.
     const isFamilyFile = (model: { id: string; fileName: string }) =>
-      model.id.startsWith(`${item.id}/`) || item.files.some(file => file.name === model.fileName);
+      model.id.startsWith(`${item.id}/`) || item.files.some(file => file.name === model.fileName) || curatedLiteRTOf(item.name, liteRTEntries).some(entry => entry.fileName === model.fileName);
     const isDownloaded = downloadedModels.some(isFamilyFile);
     // The model you talk to is marked "In use" on its row, the same way every other kind marks it.
     const isActive = downloadedModels.some(model => model.id === activeTextModelId && isFamilyFile(model));

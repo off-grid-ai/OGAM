@@ -309,7 +309,7 @@ class HardwareService {
     let warning: string | undefined;
     if (totalRamGB < 4) {
       warning =
-        'Your device has limited memory. Only the smallest models will work well.';
+        'Your device has limited memory. Only small models will work well.';
     } else if (this.cachedDeviceInfo?.isEmulator) {
       warning = 'Running in emulator. Performance may be significantly slower.';
     }
@@ -487,7 +487,7 @@ class HardwareService {
       // SDXL is NOT recommended (nor offered) on iOS \u2014 its ~7 GB dirty Core ML footprint jetsams
       // even top-tier devices (see coreMLModelBrowser). SD 2.1 Palettized (6-bit, ANE) is the
       // best-quality model that loads safely, so big devices get it as the top pick.
-      return { recommendedBackend: coreml, recommendedModels: ['2-1-base-palettized', 'v1-5-palettized'], bannerText: 'SD 2.1 Palettized recommended \u2014 best quality for your device', compatibleBackends: [coreml] };
+      return { recommendedBackend: coreml, recommendedModels: ['2-1-base-palettized', 'v1-5-palettized'], bannerText: 'SD 2.1 Palettized recommended \u2014 high quality for your device', compatibleBackends: [coreml] };
     if ((chip === 'A15' || chip === 'A16') && ramGB >= 6)
       return { recommendedBackend: coreml, recommendedModels: ['v1-5-palettized', '2-1-base-palettized'], bannerText: 'SD 1.5 or SD 2.1 Palettized recommended', compatibleBackends: [coreml] };
     return { recommendedBackend: coreml, recommendedModels: ['v1-5-palettized', '2-1-base-palettized'], bannerText: 'SD 1.5 or SD 2.1 Palettized recommended for your device', compatibleBackends: [coreml] };
@@ -499,7 +499,7 @@ class HardwareService {
     else label = 'lightweight ';
 
     let suffix: string;
-    if (socInfo.qnnVariant === '8gen2') suffix = 'NPU models for fastest inference';
+    if (socInfo.qnnVariant === '8gen2') suffix = 'NPU models for quick pictures';
     else if (socInfo.qnnVariant === '8gen1') suffix = 'NPU models supported';
     else suffix = 'lightweight NPU models recommended';
     return { recommendedBackend: 'qnn', qnnVariant: socInfo.qnnVariant, bannerText: `Snapdragon ${label}\u2014 ${suffix}`, compatibleBackends: ['qnn', 'mnn'] };

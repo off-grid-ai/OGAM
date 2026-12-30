@@ -16,7 +16,7 @@ import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModelSelectorModal } from '../../components';
-import { HeaderStatusFill } from '../../components/ScreenHeader';
+import { HEADER_ICON, HeaderStatusFill } from '../../components/ScreenHeader';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { createStyles } from './styles';
 import { SPACING } from '../../constants';
@@ -50,7 +50,7 @@ export const NoModelScreen: React.FC<{
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Icon name="arrow-left" size={20} color={colors.text} />
+          <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>New chat</Text>
@@ -155,7 +155,7 @@ export const ChatHeader: React.FC<{
         accessibilityRole="button"
         accessibilityLabel="Back"
       >
-        <Icon name="arrow-left" size={20} color={colors.text} />
+        <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
       </TouchableOpacity>
       <View style={styles.headerLeft}>
         <Text style={styles.headerTitle} numberOfLines={1}>

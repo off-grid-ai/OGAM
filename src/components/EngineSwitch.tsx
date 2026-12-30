@@ -9,8 +9,7 @@ import type { ThemeColors } from '../theme';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 
 /**
- * The ways to run one model, each said as what it gets you ("Fastest", "Smallest"), with the engine's name small
- * underneath. The best one for this phone is already chosen. A phone marks a way the model is already here in.
+ * The ways to run one model, each said as what it gets you and what it costs. The engine's name is small, beside the size. The best one for this phone is already chosen. A phone marks a way the model is already here in.
  * `looking` holds a place while Hugging Face is asked for more.
  */
 export const EngineSwitch: React.FC<{
@@ -24,9 +23,9 @@ export const EngineSwitch: React.FC<{
   const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container} testID="engine-switch">
-      <Text style={styles.heading}>Ways to run it</Text>
+      <Text style={styles.heading}>Pick the one that suits you</Text>
       <View style={styles.list} accessibilityRole="radiogroup">
-        {stickers.map(({ engine, title, maker, bytes }) => {
+        {stickers.map(({ engine, title, line, name, bytes }) => {
           const active = engine === current;
           return (
             <TouchableOpacity
@@ -36,14 +35,17 @@ export const EngineSwitch: React.FC<{
               testID={`engine-option-${engine}`}
               accessibilityRole="radio"
               accessibilityState={{ selected: active, checked: active }}
-              accessibilityLabel={[title, maker, bytes ? formatFileSize(bytes) : '', here.includes(engine) ? 'on this phone' : ''].filter(Boolean).join(', ')}
+              accessibilityLabel={[title, line, name, bytes ? formatFileSize(bytes) : '', here.includes(engine) ? 'on this phone' : ''].filter(Boolean).join(', ')}
             >
               <View style={styles.words}>
                 <Text style={[styles.title, active && styles.titleActive]}>{title}</Text>
-                <Text style={styles.maker}>{maker}</Text>
+                <Text style={styles.line}>{line}</Text>
               </View>
               {here.includes(engine) && <Icon name="smartphone" size={16} color={active ? colors.primary : colors.textMuted} />}
-              {!!bytes && <Text style={styles.size}>{formatFileSize(bytes)}</Text>}
+              <View style={styles.facts}>
+                {!!bytes && <Text style={styles.size}>{formatFileSize(bytes)}</Text>}
+                <Text style={styles.name}>{name}</Text>
+              </View>
             </TouchableOpacity>
           );
         })}
@@ -63,7 +65,7 @@ const createStyles = (colors: ThemeColors) => ({
     alignItems: 'center' as const,
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.md,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -72,6 +74,8 @@ const createStyles = (colors: ThemeColors) => ({
   words: { flex: 1 },
   title: { ...TYPOGRAPHY.body, color: colors.text },
   titleActive: { color: colors.primary },
-  maker: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
+  line: { ...TYPOGRAPHY.bodySmall, color: colors.textSecondary },
+  facts: { alignItems: 'flex-end' as const },
   size: { ...TYPOGRAPHY.meta, color: colors.textSecondary },
+  name: { ...TYPOGRAPHY.meta, color: colors.textMuted },
 });

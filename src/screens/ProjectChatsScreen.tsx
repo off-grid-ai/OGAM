@@ -26,7 +26,7 @@ import { RootStackParamList } from '../navigation/types';
 import { byRecentActivity } from '../utils/conversationOrdering';
 import { useConversationPreviewLine } from '../hooks/useConversationPreviewLine';
 import { chatTitle } from '../utils/chatTitle';
-import { ScreenHeader } from '../components/ScreenHeader';
+import { HEADER_ICON, ScreenHeader } from '../components/ScreenHeader';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, 'ProjectChats'>;
@@ -242,7 +242,7 @@ export const ProjectChatsScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="New chat"
           >
-            <Icon name="plus" size={20} color={hasModels ? colors.text : colors.textMuted} />
+            <Icon name="plus" size={HEADER_ICON} color={hasModels ? colors.text : colors.textMuted} />
           </TouchableOpacity>
         }
       />

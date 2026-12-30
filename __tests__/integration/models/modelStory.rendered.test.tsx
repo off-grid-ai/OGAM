@@ -63,7 +63,7 @@ describe("A model's page in plain words", () => {
     // The smaller one says so. Nobody timed this phone, so nothing claims to be the fastest.
     const llama = await waitFor(() => models.getByTestId('engine-option-llama'));
     await waitFor(() => expect(models.getByTestId('engine-option-litert')).toBeTruthy());
-    expect(llama.props.accessibilityLabel).toContain('Smallest');
+    expect(llama.props.accessibilityLabel).toContain('Takes less space');
     expect(models.queryByText(/Fastest/)).toBeNull();
     // One download to start with; the other sizes are one tap away.
     expect(models.getAllByTestId(/^file-card-\d+$/)).toHaveLength(1);
@@ -91,7 +91,7 @@ describe("A model's page in plain words", () => {
     expect(models.queryByTestId('model-smarter-open')).toBeNull();
   });
 
-  it('opens on the smartest that runs well here, then the smallest or the ones that read photos in one tap', async () => {
+  it('opens on the recommended ones, smarter first, then the smaller or the ones that read photos in one tap', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB } });
     restoreFetch = installHuggingFace();
     const React = require('react');
@@ -127,7 +127,7 @@ describe("A model's page in plain words", () => {
     await waitFor(() => expect(models.queryByText('MiniCPM5 2B')).toBeNull());
     expect(models.getByText('Qwen 3.5 2B')).toBeTruthy();
 
-    fireEvent.press(models.getByTestId('quick-filter-smartest'));
+    fireEvent.press(models.getByTestId('quick-filter-recommended'));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
   });
 });

@@ -269,8 +269,8 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(models.getAllByText('Large v3')).toHaveLength(1);
     expect(models.getAllByText('Medium')).toHaveLength(1);
     expect(models.getAllByText('Medium English')).toHaveLength(1);
-    expect(models.queryByText('Fastest, 99 languages')).toBeNull();
-    expect(models.getByText('Fastest, English only')).toBeTruthy();
+    expect(models.queryByText('Fast, 99 languages')).toBeNull();
+    expect(models.getByText('Fast, English only')).toBeTruthy();
   });
 });
 
@@ -406,7 +406,7 @@ describe("A model's detail offers its sizes in words", () => {
     // Every version this phone runs: three in words, then the rest. Bits name the others, and the format tells two of the same bits apart.
     fireEvent.press(models.getByTestId('all-files-toggle'));
     await waitFor(() => expect(models.getByTestId('file-card-4')).toBeTruthy());
-    ['Small', 'Recommended', 'Best quality'].forEach((word, i) =>
+    ['Small', 'Recommended', 'Higher quality'].forEach((word, i) =>
       expect(within(models.getByTestId(`file-card-${i}`)).getByText(word)).toBeTruthy());
     expect(within(models.getByTestId('file-card-3')).getByText('3-bit')).toBeTruthy();
     expect(within(models.getByTestId('file-card-4')).getByText('5-bit')).toBeTruthy();

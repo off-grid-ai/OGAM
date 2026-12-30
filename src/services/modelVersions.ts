@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { NativeModules, Platform } from 'react-native';
 import {
-  findModelVersions, liteRtBaseKey, liteRtFileRunsHere, modelFamilyKey,
+  findModelVersions, liteRtBaseKey, liteRtFileRunsHere, liteRtNpuSocOf, modelFamilyKey,
   type LiteRtPhone, type ModelVersion, type VersionFormat,
 } from '@offgrid/models';
 import { isLiteRTModel, type DownloadedModel, type ModelFile, type ModelInfo } from '../types';
@@ -13,7 +13,7 @@ import { useAppStore } from '../stores/appStore';
 import logger from '../utils/logger';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
 import { determineCredibility } from './modelManager/storage';
-import { LITERT_PARENT_ID, liteRTRecommendedModel, useCuratedLiteRTEntries } from './curatedLiteRTRegistry';
+import { liteRTRecommendedModel, useCuratedLiteRTEntries, type CuratedLiteRTEntry } from './curatedLiteRTRegistry';
 import { isLiteRTAvailable } from './engines';
 
 /** The LiteRT-LM both apps ship (android/app/build.gradle, ios/LiteRTLM). */
@@ -87,15 +87,24 @@ async function modelVersionChoices(
   }));
 }
 
-/** The LiteRT build we picked and timed ourselves, which stands in for the ones the lookup finds. */
-function useCuratedLiteRT(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): ModelVersionChoice | null {
+/** Of our own LiteRT builds, the ones of this model. */
+export const curatedLiteRTOf = (name: string, entries: readonly CuratedLiteRTEntry[]): CuratedLiteRTEntry[] => {
+  const key = liteRtBaseKey(name.replace(/[ -](?:it|instruct)$/i, ''));
+  return key ? entries.filter(entry => entry.offered !== false && liteRtBaseKey(entry.displayName) === key) : [];
+};
+
+/** The LiteRT builds we picked and timed ourselves, which stand in for the ones the lookup finds. This phone's NPU build leads. */
+function useCuratedLiteRT(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): ModelVersionChoice[] {
   const entries = useCuratedLiteRTEntries();
-  if (model.id === LITERT_PARENT_ID || !isLiteRTAvailable()) return null;
+  if (!isLiteRTAvailable()) return [];
   const parent = liteRTRecommendedModel(entries);
-  const entry = entries.find(candidate => liteRtBaseKey(candidate.displayName) === liteRtBaseKey(model.name)
-    && liteRtFileRunsHere(candidate.fileName, liteRt) && !fileExceedsBudget(candidate.sizeBytes, ramGB, textModelBudget(ramGB)));
-  const file = entry && parent.files.find(candidate => candidate.name === entry.fileName);
-  return file ? { format: 'litert', file, model: { ...parent, name: entry.displayName }, leads: true } : null;
+  return curatedLiteRTOf(model.name, entries)
+    .filter(entry => liteRtFileRunsHere(entry.fileName, liteRt) && !fileExceedsBudget(entry.sizeBytes, ramGB, textModelBudget(ramGB)))
+    .sort((a, b) => Number(liteRtNpuSocOf(b.fileName) !== null) - Number(liteRtNpuSocOf(a.fileName) !== null))
+    .flatMap((entry, index) => {
+      const file = parent.files.find(candidate => candidate.name === entry.fileName);
+      return file ? [{ format: 'litert' as const, file, model: { ...parent, name: entry.displayName }, leads: index === 0 }] : [];
+    });
 }
 
 /** A version already on the phone, from its own record: listed at once, and with no connection. */
@@ -127,7 +136,7 @@ export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRt
     return () => { left = true; };
   }, [id, name, description, ramGB, liteRt]);
   const choices = found.id === id ? found.choices : [];
-  const listed = curated ? [curated, ...choices.filter(choice => choice.format !== 'litert')] : choices;
+  const listed = curated.length > 0 ? [...curated, ...choices.filter(choice => choice.format !== 'litert')] : choices;
   const onPhone = id.startsWith('offgrid/') ? [] : downloadedModels.filter(record => isLiteRTModel(record) && record.id.endsWith(`/${record.fileName}`)
     && modelFamilyKey(record.id.slice(0, -(record.fileName.length + 1))) === modelFamilyKey(id)
     && !listed.some(choice => choice.file.name === record.fileName));

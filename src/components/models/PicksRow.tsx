@@ -11,13 +11,13 @@ import { cardSurface } from '../../theme/surface';
 import { MadeByOffGrid } from '../ModelCardContent';
 
 /**
- * Fast, Balanced and Best for this phone, at the top of a models tab: three tiles side by side.
+ * Fast, Balanced and Quality for this phone, at the top of a models tab: three tiles side by side.
  * Three full-width rows spent a third of the screen on three names (screen review).
  */
 const PICK_LABELS: Record<PickSlot, string> = {
   fast: 'Fast',
   balanced: 'Balanced',
-  best: 'Best',
+  best: 'Quality',
 };
 
 export type PickState =
