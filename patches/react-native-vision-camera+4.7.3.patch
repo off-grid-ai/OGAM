@@ -1,0 +1,358 @@
+diff --git a/node_modules/react-native-vision-camera/android/build.gradle b/node_modules/react-native-vision-camera/android/build.gradle
+index b1d9973..7d60a9b 100644
+--- a/node_modules/react-native-vision-camera/android/build.gradle
++++ b/node_modules/react-native-vision-camera/android/build.gradle
+@@ -87,9 +87,6 @@ if (hasWorklets) {
+   enableFrameProcessors = false
+ }
+ 
+-def enableCodeScanner = safeExtGetBool('VisionCamera_enableCodeScanner', false)
+-logger.warn("[VisionCamera] VisionCamera_enableCodeScanner is set to $enableCodeScanner!")
+-
+ repositories {
+   google()
+   mavenCentral()
+@@ -199,13 +196,9 @@ dependencies {
+   // Some Coroutines extension functions
+   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+ 
+-  if (enableCodeScanner) {
+-    // User enabled code-scanner, so we bundle the 2.4 MB model in the app.
+-    implementation 'com.google.mlkit:barcode-scanning:17.3.0'
+-  } else {
+-    // Fall-back to just including the code for the CodeScanner to avoid the 2.4 MB bundle in the app.
+-    // On devices with Google Play Services, this can also download the CodeScanner model on-demand.
+-    implementation "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1"
++  // Codes are read inside the app by ZXing (Apache 2.0). Its own CameraX would replace the version chosen above.
++  implementation("io.github.zxing-cpp:android:3.0.2") {
++    exclude group: "androidx.camera"
+   }
+ 
+   if (enableFrameProcessors) {
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession+Configuration.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession+Configuration.kt
+index 1e9c0de..becc0df 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession+Configuration.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession+Configuration.kt
+@@ -2,6 +2,7 @@ package com.mrousavy.camera.core
+ 
+ import android.annotation.SuppressLint
+ import android.util.Log
++import android.util.Size
+ import androidx.annotation.OptIn
+ import androidx.camera.core.CameraSelector
+ import androidx.camera.core.CameraState
+@@ -220,7 +221,11 @@ internal fun CameraSession.configureOutputs(configuration: CameraConfiguration)
+   val codeScannerConfig = configuration.codeScanner as? CameraConfiguration.Output.Enabled<CameraConfiguration.CodeScanner>
+   if (codeScannerConfig != null) {
+     Log.i(CameraSession.TAG, "Creating CodeScanner output...")
+-    val analyzer = ImageAnalysis.Builder().build()
++    // CameraX's own 640x480 is too coarse for a dense code.
++    val resolutionSelector = ResolutionSelector.Builder()
++      .forSize(Size(1280, 720))
++      .build()
++    val analyzer = ImageAnalysis.Builder().setResolutionSelector(resolutionSelector).build()
+     val pipeline = CodeScannerPipeline(codeScannerConfig.config, callback)
+     analyzer.setAnalyzer(CameraQueues.analyzerExecutor, pipeline)
+     codeScannerOutput = analyzer
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession.kt
+index 13f6a76..ee2bb7b 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CameraSession.kt
+@@ -21,7 +21,6 @@ import androidx.lifecycle.LifecycleEventObserver
+ import androidx.lifecycle.LifecycleOwner
+ import androidx.lifecycle.LifecycleRegistry
+ import com.facebook.react.bridge.UiThreadUtil
+-import com.google.mlkit.vision.barcode.common.Barcode
+ import com.mrousavy.camera.core.extensions.await
+ import com.mrousavy.camera.core.types.Orientation
+ import com.mrousavy.camera.core.types.ShutterType
+@@ -30,6 +29,7 @@ import com.mrousavy.camera.frameprocessors.Frame
+ import java.io.Closeable
+ import kotlinx.coroutines.sync.Mutex
+ import kotlinx.coroutines.sync.withLock
++import zxingcpp.BarcodeReader
+ 
+ class CameraSession(internal val context: Context, internal val callback: Callback) :
+   Closeable,
+@@ -220,6 +220,6 @@ class CameraSession(internal val context: Context, internal val callback: Callba
+     fun onShutter(type: ShutterType)
+     fun onOutputOrientationChanged(outputOrientation: Orientation)
+     fun onPreviewOrientationChanged(previewOrientation: Orientation)
+-    fun onCodeScanned(codes: List<Barcode>, scannerFrame: CodeScannerFrame)
++    fun onCodeScanned(codes: List<BarcodeReader.Result>, scannerFrame: CodeScannerFrame)
+   }
+ }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CodeScannerPipeline.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CodeScannerPipeline.kt
+index 23d78d1..4abf854 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CodeScannerPipeline.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/CodeScannerPipeline.kt
+@@ -1,58 +1,47 @@
+ package com.mrousavy.camera.core
+ 
+ import android.util.Log
+-import androidx.annotation.OptIn
+-import androidx.camera.core.ExperimentalGetImage
+ import androidx.camera.core.ImageAnalysis.Analyzer
+ import androidx.camera.core.ImageProxy
+-import com.google.mlkit.vision.barcode.BarcodeScanner
+-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+-import com.google.mlkit.vision.barcode.BarcodeScanning
+-import com.google.mlkit.vision.common.InputImage
++import com.mrousavy.camera.core.types.CodeType
+ import java.io.Closeable
++import zxingcpp.BarcodeReader
+ 
++/** Reads codes inside the app with ZXing. No Google Play Services, and nothing leaves the phone. */
+ class CodeScannerPipeline(val configuration: CameraConfiguration.CodeScanner, val callback: CameraSession.Callback) :
+   Closeable,
+   Analyzer {
+   companion object {
+     private const val TAG = "CodeScannerPipeline"
+-  }
+-  private val scanner: BarcodeScanner
+ 
+-  init {
+-    val types = configuration.codeTypes.map { it.toBarcodeType() }
+-    val barcodeScannerOptions = BarcodeScannerOptions.Builder()
+-      .setBarcodeFormats(types[0], *types.toIntArray())
+-      .build()
+-    scanner = BarcodeScanning.getClient(barcodeScannerOptions)
++    /** Every "try" costs a little time per frame and reads codes that are small, turned, light-on-dark or blurred. */
++    fun readerFor(codeTypes: List<CodeType>): BarcodeReader =
++      BarcodeReader(
++        BarcodeReader.Options().apply {
++          formats = codeTypes.map { it.toBarcodeFormat() }.toSet()
++          tryHarder = true
++          tryRotate = true
++          tryInvert = true
++          tryDownscale = true
++          textMode = BarcodeReader.TextMode.PLAIN
++        }
++      )
+   }
++  private val reader = readerFor(configuration.codeTypes)
+ 
+-  @OptIn(ExperimentalGetImage::class)
+   override fun analyze(imageProxy: ImageProxy) {
+-    val image = imageProxy.image ?: throw InvalidImageTypeError()
+-
+     try {
+-      val inputImage = InputImage.fromMediaImage(image, imageProxy.imageInfo.rotationDegrees)
+-      scanner.process(inputImage)
+-        .addOnSuccessListener { barcodes ->
+-          if (barcodes.isNotEmpty()) {
+-            callback.onCodeScanned(barcodes, CodeScannerFrame(inputImage.width, inputImage.height))
+-          }
+-        }
+-        .addOnFailureListener { error ->
+-          Log.e(TAG, "Failed to process Image!", error)
+-          callback.onError(error)
+-        }
+-        .addOnCompleteListener {
+-          imageProxy.close()
+-        }
++      // A closed frame no longer knows its size.
++      val frame = CodeScannerFrame(imageProxy.width, imageProxy.height)
++      val barcodes = imageProxy.use { reader.read(it) }
++      if (barcodes.isNotEmpty()) {
++        callback.onCodeScanned(barcodes, frame)
++      }
+     } catch (e: Throwable) {
+       Log.e(TAG, "Failed to process Image!", e)
+-      imageProxy.close()
++      callback.onError(e)
+     }
+   }
+ 
+-  override fun close() {
+-    scanner.close()
+-  }
++  override fun close() = Unit
+ }
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/types/CodeType.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/types/CodeType.kt
+index 25983df..d8560f3 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/types/CodeType.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/core/types/CodeType.kt
+@@ -1,8 +1,8 @@
+ package com.mrousavy.camera.core.types
+ 
+-import com.google.mlkit.vision.barcode.common.Barcode
+ import com.mrousavy.camera.core.CodeTypeNotSupportedError
+ import com.mrousavy.camera.core.InvalidTypeScriptUnionError
++import zxingcpp.BarcodeReader.Format
+ 
+ enum class CodeType(override val unionValue: String) : JSUnionValue {
+   CODE_128("code-128"),
+@@ -20,40 +20,40 @@ enum class CodeType(override val unionValue: String) : JSUnionValue {
+   DATA_MATRIX("data-matrix"),
+   UNKNOWN("unknown");
+ 
+-  fun toBarcodeType(): Int =
++  fun toBarcodeFormat(): Format =
+     when (this) {
+-      CODE_128 -> Barcode.FORMAT_CODE_128
+-      CODE_39 -> Barcode.FORMAT_CODE_39
+-      CODE_93 -> Barcode.FORMAT_CODE_93
+-      CODABAR -> Barcode.FORMAT_CODABAR
+-      EAN_13 -> Barcode.FORMAT_EAN_13
+-      EAN_8 -> Barcode.FORMAT_EAN_8
+-      ITF -> Barcode.FORMAT_ITF
+-      UPC_E -> Barcode.FORMAT_UPC_E
+-      UPC_A -> Barcode.FORMAT_UPC_A
+-      QR -> Barcode.FORMAT_QR_CODE
+-      PDF_417 -> Barcode.FORMAT_PDF417
+-      AZTEC -> Barcode.FORMAT_AZTEC
+-      DATA_MATRIX -> Barcode.FORMAT_DATA_MATRIX
++      CODE_128 -> Format.CODE_128
++      CODE_39 -> Format.CODE_39
++      CODE_93 -> Format.CODE_93
++      CODABAR -> Format.CODABAR
++      EAN_13 -> Format.EAN_13
++      EAN_8 -> Format.EAN_8
++      ITF -> Format.ITF
++      UPC_E -> Format.UPC_E
++      UPC_A -> Format.UPC_A
++      QR -> Format.QR_CODE
++      PDF_417 -> Format.PDF_417
++      AZTEC -> Format.AZTEC
++      DATA_MATRIX -> Format.DATA_MATRIX
+       UNKNOWN -> throw CodeTypeNotSupportedError(this.unionValue)
+     }
+ 
+   companion object : JSUnionValue.Companion<CodeType> {
+-    fun fromBarcodeType(barcodeType: Int): CodeType =
+-      when (barcodeType) {
+-        Barcode.FORMAT_CODE_128 -> CODE_128
+-        Barcode.FORMAT_CODE_39 -> CODE_39
+-        Barcode.FORMAT_CODE_93 -> CODE_93
+-        Barcode.FORMAT_CODABAR -> CODABAR
+-        Barcode.FORMAT_EAN_13 -> EAN_13
+-        Barcode.FORMAT_EAN_8 -> EAN_8
+-        Barcode.FORMAT_ITF -> ITF
+-        Barcode.FORMAT_UPC_E -> UPC_E
+-        Barcode.FORMAT_UPC_A -> UPC_A
+-        Barcode.FORMAT_QR_CODE -> QR
+-        Barcode.FORMAT_PDF417 -> PDF_417
+-        Barcode.FORMAT_AZTEC -> AZTEC
+-        Barcode.FORMAT_DATA_MATRIX -> DATA_MATRIX
++    fun fromBarcodeFormat(format: Format): CodeType =
++      when (format) {
++        Format.CODE_128 -> CODE_128
++        Format.CODE_39 -> CODE_39
++        Format.CODE_93 -> CODE_93
++        Format.CODABAR -> CODABAR
++        Format.EAN_13 -> EAN_13
++        Format.EAN_8 -> EAN_8
++        Format.ITF -> ITF
++        Format.UPC_E -> UPC_E
++        Format.UPC_A -> UPC_A
++        Format.QR_CODE -> QR
++        Format.PDF_417 -> PDF_417
++        Format.AZTEC -> AZTEC
++        Format.DATA_MATRIX -> DATA_MATRIX
+         else -> UNKNOWN
+       }
+ 
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView+Events.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView+Events.kt
+index aacb5c7..d3db5b0 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView+Events.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView+Events.kt
+@@ -6,13 +6,13 @@ import com.facebook.react.bridge.ReactContext
+ import com.facebook.react.bridge.WritableMap
+ import com.facebook.react.uimanager.UIManagerHelper
+ import com.facebook.react.uimanager.events.Event
+-import com.google.mlkit.vision.barcode.common.Barcode
+ import com.mrousavy.camera.core.CameraError
+ import com.mrousavy.camera.core.CodeScannerFrame
+ import com.mrousavy.camera.core.UnknownCameraError
+ import com.mrousavy.camera.core.types.CodeType
+ import com.mrousavy.camera.core.types.Orientation
+ import com.mrousavy.camera.core.types.ShutterType
++import zxingcpp.BarcodeReader
+ 
+ fun CameraView.invokeOnInitialized() {
+   Log.i(CameraView.TAG, "invokeOnInitialized()")
+@@ -125,33 +125,32 @@ fun CameraView.invokeOnAverageFpsChanged(averageFps: Double) {
+   this.sendEvent(event)
+ }
+ 
+-fun CameraView.invokeOnCodeScanned(barcodes: List<Barcode>, scannerFrame: CodeScannerFrame) {
++fun CameraView.invokeOnCodeScanned(barcodes: List<BarcodeReader.Result>, scannerFrame: CodeScannerFrame) {
+   val codes = Arguments.createArray()
+   barcodes.forEach { barcode ->
+     val code = Arguments.createMap()
+-    val type = CodeType.fromBarcodeType(barcode.format)
++    val type = CodeType.fromBarcodeFormat(barcode.format)
+     code.putString("type", type.unionValue)
+-    code.putString("value", barcode.rawValue)
+-
+-    barcode.boundingBox?.let { rect ->
+-      val frame = Arguments.createMap()
+-      frame.putInt("x", rect.left)
+-      frame.putInt("y", rect.top)
+-      frame.putInt("width", rect.right - rect.left)
+-      frame.putInt("height", rect.bottom - rect.top)
+-      code.putMap("frame", frame)
+-    }
+-
+-    barcode.cornerPoints?.let { points ->
+-      val corners = Arguments.createArray()
+-      points.forEach { point ->
+-        val pt = Arguments.createMap()
+-        pt.putInt("x", point.x)
+-        pt.putInt("y", point.y)
+-        corners.pushMap(pt)
+-      }
+-      code.putArray("corners", corners)
++    code.putString("value", barcode.text)
++
++    val points = barcode.position.run { listOf(topLeft, topRight, bottomRight, bottomLeft) }
++    val left = points.minOf { it.x }
++    val top = points.minOf { it.y }
++    val frame = Arguments.createMap()
++    frame.putInt("x", left)
++    frame.putInt("y", top)
++    frame.putInt("width", points.maxOf { it.x } - left)
++    frame.putInt("height", points.maxOf { it.y } - top)
++    code.putMap("frame", frame)
++
++    val corners = Arguments.createArray()
++    points.forEach { point ->
++      val pt = Arguments.createMap()
++      pt.putInt("x", point.x)
++      pt.putInt("y", point.y)
++      corners.pushMap(pt)
+     }
++    code.putArray("corners", corners)
+     codes.pushMap(code)
+   }
+ 
+diff --git a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView.kt b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView.kt
+index 64a751e..e0141a6 100644
+--- a/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView.kt
++++ b/node_modules/react-native-vision-camera/android/src/main/java/com/mrousavy/camera/react/CameraView.kt
+@@ -7,7 +7,6 @@ import android.view.Gravity
+ import android.view.ScaleGestureDetector
+ import android.widget.FrameLayout
+ import androidx.camera.view.PreviewView
+-import com.google.mlkit.vision.barcode.common.Barcode
+ import com.mrousavy.camera.core.CameraConfiguration
+ import com.mrousavy.camera.core.CameraSession
+ import com.mrousavy.camera.core.CodeScannerFrame
+@@ -28,6 +27,7 @@ import com.mrousavy.camera.react.extensions.installHierarchyFitter
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import zxingcpp.BarcodeReader
+ 
+ //
+ // TODOs for the CameraView which are currently too hard to implement either because of CameraX' limitations, or my brain capacity.
+@@ -343,7 +343,7 @@ class CameraView(context: Context) :
+     invokeOnPreviewOrientationChanged(previewOrientation)
+   }
+ 
+-  override fun onCodeScanned(codes: List<Barcode>, scannerFrame: CodeScannerFrame) {
++  override fun onCodeScanned(codes: List<BarcodeReader.Result>, scannerFrame: CodeScannerFrame) {
+     invokeOnCodeScanned(codes, scannerFrame)
+   }
+ 
