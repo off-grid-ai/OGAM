@@ -252,7 +252,9 @@ const ModelDetailView: React.FC<DetailProps> = ({
   const enginesWith = (matches: (file: ModelFile) => boolean) =>
     groups.filter(group => [...group.choices.map(choice => choice.item), ...group.rest].some(matches)).map(group => group.engine);
   // Our own LiteRT build is the one we timed as faster than the recommended GGUF.
-  const recommendedEngine = versions.some(version => version.model.id === LITERT_PARENT_ID) ? 'litert' : 'llama';
+  const fastest = timedFastest(selectedModel.id, hardwareService.timedPhone);
+  const recommendedEngine = fastest && engines.includes(fastest) ? fastest
+    : versions.some(version => version.model.id === LITERT_PARENT_ID) ? 'litert' : 'llama';
   const opening = openingEngine(engines, { here: enginesWith(isHere), recommended: recommendedEngine });
   const engine = pickedEngine && engines.includes(pickedEngine) ? pickedEngine : opening;
   const group = groups.find(candidate => candidate.engine === engine);
@@ -265,7 +267,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length };
   });
   // The one the page opens on leads the list, and stays there while the person looks at the others.
-  const stickers = engineStickers(leads, { recommended: recommendedEngine, fastest: timedFastest(selectedModel.id, hardwareService.timedPhone) })
+  const stickers = engineStickers(leads, { recommended: recommendedEngine, fastest })
     .map(sticker => ({ ...sticker, bytes: leads.find(lead => lead.engine === sticker.engine)?.bytes }))
     .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening));
   const titleOf = (file: ModelFile) =>
