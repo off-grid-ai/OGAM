@@ -110,32 +110,49 @@ it('the fresh copy comes from the revision the model came from', async () => {
   expect(hf.requests.every(url => url.includes('abc123'))).toBe(true);
 });
 
-it('the projector stays and is linked to the fresh copy when the repo no longer ships one', async () => {
-  hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
-  const { installModelManagerDevice } = require('../../harness/modelManagerDevice');
-  const phone = await installModelManagerDevice();
+/** A phone holding one damaged model, driven to the finished download. */
+async function phoneWith({ file = FILE, record = (_dir: string) => ({}) }: { file?: string; record?: (modelsDir: string) => object } = {}) {
+  const phone = await require('../../harness/modelManagerDevice').installModelManagerDevice();
   const { createDownloadedModel } = require('../../utils/factories');
-  const projector = `${phone.modelsDir}/Qwen3-4B-mmproj-F16.gguf`;
   const model = createDownloadedModel({
-    id: `${REPO}/${FILE}`, name: 'Qwen3 4B', filePath: `${phone.modelsDir}/${FILE}`, fileName: FILE, fileSize: 500 * 1024 * 1024,
-    mmProjPath: projector, mmProjFileName: 'mmproj-F16.gguf', mmProjFileSize: 1024 * 1024,
+    id: `${REPO}/${file}`, name: 'Qwen3 4B', filePath: `${phone.modelsDir}/${file}`, fileName: file, fileSize: 500 * 1024 * 1024, ...record(phone.modelsDir),
   });
   phone.fs.seedFile(model.filePath, 500 * 1024 * 1024);
-  phone.fs.seedFile(projector, 1024 * 1024);
   await phone.seedRegistry([model]);
   const { useAppStore } = require('../../../src/stores');
   useAppStore.getState().setDownloadedModels([model]);
+  require('../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
+  return {
+    phone, model,
+    tapDownloadAgain: (code: string) => {
+      const sheet = require('../../../src/services/brokenModel').brokenModelAlert({ code }, model, { setAlertState: () => {} });
+      sheet.buttons.find((b: any) => b.text === 'Download again').onPress();
+    },
+    retry: () => require('../../../src/services/modelDownloadService').modelDownloadService.retry(`text:${model.id}`),
+    row: () => require('../../../src/stores/downloadStore').useDownloadStore.getState().downloads[model.id],
+    listed: () => useAppStore.getState().downloadedModels.find((m: any) => m.id === model.id),
+  };
+}
 
-  const { brokenModelAlert } = require('../../../src/services/brokenModel');
-  const sheet = brokenModelAlert({ code: 'model_file_damaged' }, model, { setAlertState: () => {} });
-  sheet.buttons.find((b: any) => b.text === 'Download again').onPress();
+it.each([['at once', false], ['after a Retry', true]])('the projector stays and is linked to the fresh copy when the repo no longer ships one (%s)', async (_name, failsFirst) => {
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
+  const { phone, model, tapDownloadAgain, retry, row, listed } = await phoneWith({
+    record: dir => ({ mmProjPath: `${dir}/Qwen3-4B-mmproj-F16.gguf`, mmProjFileName: 'mmproj-F16.gguf', mmProjFileSize: 1024 * 1024 }),
+  });
+  phone.fs.seedFile(model.mmProjPath, 1024 * 1024);
+  tapDownloadAgain('model_file_damaged');
   await until(() => phone.nativeRows().length > 0);
   expect(await phone.fs.exists(model.filePath)).toBe(false);
+  if (failsFirst) {
+    await phone.failDownload(phone.nativeRows()[0].downloadId, 'The network connection was lost.');
+    await until(() => row()?.status === 'failed');
+    await retry();
+    await until(() => row()?.status !== 'failed');
+  }
 
-  await phone.finishDownload(phone.nativeRows()[0].downloadId, 600 * 1024 * 1024);
-  const listed = () => useAppStore.getState().downloadedModels.find((m: any) => m.id === model.id);
-  await until(() => listed()?.mmProjPath === projector);
-  expect(await phone.fs.exists(projector)).toBe(true);
+  await phone.finishDownload(row().downloadId, 600 * 1024 * 1024);
+  await until(() => listed()?.mmProjPath === model.mmProjPath);
+  expect(await phone.fs.exists(model.mmProjPath)).toBe(true);
 });
 
 it('a damaged file that cannot be removed is not taken for the new copy: the model stays and the sheet says so', async () => {
@@ -146,4 +163,29 @@ it('a damaged file that cannot be removed is not taken for the new copy: the mod
   await until(() => /couldn't be removed/.test(chat.seen.alert?.message ?? ''));
   expect(chat.listed()).toEqual([`${REPO}/${FILE}`]);
   expect(chat.row()).toBeUndefined();
+});
+
+it('of two files with one name in the repo, the fresh copy is the one the model came from', async () => {
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: `small/${FILE}`, size: 100 * 1024 * 1024 }, { path: `big/${FILE}`, size: 600 * 1024 * 1024 }] } });
+  const chat = await openChat(DAMAGED, { record: { origin: { repoId: REPO, revision: 'main', path: `big/${FILE}` } } });
+  chat.press('Download again');
+  await until(() => chat.row());
+  expect(chat.row().totalBytes).toBe(600 * 1024 * 1024);
+});
+
+it('when a later part of the fresh copy fails, its row stays with Retry: the old model is already gone', async () => {
+  const first = 'Qwen3-4B-Q4_K_M-00001-of-00002.gguf';
+  const size = 600 * 1024 * 1024;
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: first, size }, { path: first.replace('00001-of', '00002-of'), size }] } });
+  const { phone, model, tapDownloadAgain, retry, row, listed } = await phoneWith({ file: first });
+  tapDownloadAgain('model_file_damaged');
+  await until(() => phone.nativeRows().length > 0);
+  await phone.failDownload(phone.nativeRows()[0].downloadId, 'The network connection was lost.');
+  await until(() => row()?.status === 'failed');
+  expect(listed()).toBeUndefined();
+
+  const before = phone.nativeRows().map((r: any) => r.downloadId);
+  await retry();
+  await until(() => phone.nativeRows().some((r: any) => !before.includes(r.downloadId)));
+  expect(row().modelKey).toBe(model.id);
 });

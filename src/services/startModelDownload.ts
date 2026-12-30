@@ -90,6 +90,9 @@ export interface StartModelDownloadOpts {
   /** Screen-specific error UI (e.g. an alert). The in-flight entry's 'failed' status
    *  is already set when this fires. */
   onError?: (error: Error) => void;
+  /** This download replaces a model that is already gone, so when one of its other files fails the row stays,
+   *  with Retry: without it the person would have neither the model nor a way to get it back. */
+  keepFailedRow?: boolean;
 }
 
 /**
@@ -182,7 +185,7 @@ export async function startModelDownload(
     const cancelled = (e as Error & { cancelled?: boolean }).cancelled || !useDownloadStore.getState().downloads[modelKey];
     // A failure is recorded first (with its code, disk_full from the space check), then the row clears.
     if (!cancelled) fail(e as Error);
-    useDownloadStore.getState().remove(modelKey);
+    if (cancelled || !opts.keepFailedRow) useDownloadStore.getState().remove(modelKey);
     return;
   }
 

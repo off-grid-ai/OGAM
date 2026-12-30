@@ -36,6 +36,12 @@ const failedTextEntry = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** The phone reports the transfer failed, as its downloader does. */
+async function failOnPhone(boundary: ReturnType<typeof installNativeBoundary>, downloadId: string): Promise<void> {
+  boundary.download!.events.emit('DownloadError', { downloadId, status: 'failed', reason: 'The network connection was lost.' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+}
+
 describe('iOS text retry (rendered, red-flow)', () => {
   it('re-issues the download on retry even when the store entry lost its downloadId (app-kill)', async () => {
     const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 8 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
@@ -126,7 +132,7 @@ describe('iOS text retry (rendered, red-flow)', () => {
     expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ url }));
 
     const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
-    useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+    await failOnPhone(boundary, row.downloadId);
     start.mockClear();
     await modelDownloadService.retry(`text:${row.modelKey}`);
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ url }));
@@ -148,9 +154,34 @@ describe('iOS text retry (rendered, red-flow)', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ url: projector }));
 
     const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
-    useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+    await failOnPhone(boundary, row.downloadId);
     start.mockClear();
     await modelDownloadService.retry(`text:${row.modelKey}`);
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ url: projector }));
+  });
+
+  it('keeps the projector with the model over several retries once it is on the phone, and a kept one too', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { modelDownloadService } = require('../../../src/services/modelDownloadService');
+    const { modelManager } = require('../../../src/services/modelManager');
+    const { mmProjLocalName } = require('../../../src/services/modelManager/download');
+    const { startModelDownload } = require('../../../src/services/startModelDownload');
+    registerCoreDownloadProviders();
+    boundary.fs!.seedFile(`${modelManager.getModelsDirectory()}/${mmProjLocalName('m-Q8_0.gguf', 'mmproj-m-F16.gguf')}`, 512);
+    await startModelDownload('org/repo', {
+      name: 'm-Q8_0.gguf', size: 1024, quantization: 'Q8_0', downloadUrl: 'https://huggingface.co/org/repo/resolve/main/m-Q8_0.gguf',
+      mmProjFile: { name: 'mmproj-m-F16.gguf', size: 512, downloadUrl: 'https://huggingface.co/org/repo/resolve/main/mmproj-m-F16.gguf' },
+      keptProjectorFileName: 'kept-mmproj.gguf',
+    });
+    const row = () => Object.values(useDownloadStore.getState().downloads)[0] as any;
+    for (let i = 0; i < 2; i++) {
+      await failOnPhone(boundary, row().downloadId);
+      await modelDownloadService.retry(`text:${row().modelKey}`);
+      expect(JSON.parse(row().metadataJson)).toMatchObject({
+        mmProjDownloadUrl: 'https://huggingface.co/org/repo/resolve/main/mmproj-m-F16.gguf', keptProjectorFileName: 'kept-mmproj.gguf',
+      });
+    }
   });
 });

@@ -2,7 +2,8 @@ import RNFS from 'react-native-fs';
 import { AlertState, hideAlert, showAlert } from '../utils/alertState';
 import logger from '../utils/logger';
 import { useAppStore } from '../stores';
-import type { DownloadedModel } from '../types';
+import type { DownloadedModel, ModelFile } from '../types';
+import { parseHuggingFaceUrl } from '../utils/modelOrigin';
 import { huggingFaceService } from './huggingface';
 import { canKeepMmProjLink } from './mmproj';
 import { modelManager } from './modelManager';
@@ -26,13 +27,22 @@ async function linkProjector(modelId: string, path: string): Promise<void> {
   useAppStore.getState().setDownloadedModels(await modelManager.getDownloadedModels());
 }
 
+/** The same file in the repo's list: by its recorded path, since two folders can each hold one of this name. */
+function sameFile(files: ModelFile[], model: DownloadedModel): ModelFile | undefined {
+  const named = files.filter(f => f.name.split('/').pop() === model.fileName);
+  const path = model.origin?.path;
+  const atPath = path ? named.find(f => parseHuggingFaceUrl(f.downloadUrl)?.path === path) : undefined;
+  // Moved to another folder since: taken only when there is no doubt which one it is.
+  return atPath ?? (path && named.length > 1 ? undefined : named[0]);
+}
+
 /**
  * Replaces a model's files with a fresh copy, as one download row. The old files go only once the repo
  * answers with the same file, so with no connection nothing is lost.
  */
 async function downloadModelAgain(model: DownloadedModel, repoId: string, onError: (error: Error) => void): Promise<void> {
   const revision = model.engine === 'llama' ? model.origin?.revision : undefined;
-  const file = (await huggingFaceService.getModelFiles(repoId, revision)).find(f => f.name.split('/').pop() === model.fileName);
+  const file = sameFile(await huggingFaceService.getModelFiles(repoId, revision), model);
   if (!file) throw new Error('This model is no longer published. Choose another model.');
   // The repo no longer ships the projector this model sees with: the one on the phone stays and is linked again.
   const projector = model.engine === 'llama' ? model.mmProjPath : undefined;
@@ -44,8 +54,9 @@ async function downloadModelAgain(model: DownloadedModel, repoId: string, onErro
     if (await RNFS.exists(model.filePath)) throw new Error("The old copy couldn't be removed. Try again.");
   });
   useAppStore.getState().removeDownloadedModel(model.id);
-  await startModelDownload(repoId, file, {
+  await startModelDownload(repoId, kept ? { ...file, keptProjectorFileName: kept.split('/').pop() } : file, {
     autoSelectIfEmpty: true,
+    keepFailedRow: true,
     onError,
     ...(kept ? { onRegistered: fresh => { linkProjector(fresh.id, kept).catch(err => logger.error('[BrokenModel] projector not linked', err)); } } : {}),
   });
