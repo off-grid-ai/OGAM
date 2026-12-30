@@ -356,6 +356,8 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
   }
   // A restart rebuilds the job from this: a split model's parts make it whole again.
   if (file.parts) metadataObj.parts = file.parts;
+  // A pinned revision, or a file in a folder of its repo: its address cannot be built again from the names.
+  if (downloadUrl !== huggingFaceService.getDownloadUrl(modelId, file.name)) metadataObj.downloadUrl = downloadUrl;
   if (skipSizeValidation) metadataObj.skipSizeValidation = true;
   const metadataJson = Object.keys(metadataObj).length > 0 ? JSON.stringify(metadataObj) : undefined;
 
@@ -428,7 +430,8 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
         await backgroundDownloadService.cancelDownload(existing.mmProjDownloadId).catch(() => {});
       }
     }
-    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId);
+    // The queued row was written before these details existed; a Retry in this same session needs them.
+    useDownloadStore.getState().retryEntry(modelKey, downloadInfo.downloadId, metadataJson);
   } else {
     useDownloadStore.getState().add({
       modelKey,

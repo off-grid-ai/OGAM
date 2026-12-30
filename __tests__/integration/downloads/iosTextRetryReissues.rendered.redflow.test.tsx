@@ -112,4 +112,45 @@ describe('iOS text retry (rendered, red-flow)', () => {
     await waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringContaining('/litert-community/gemma-4-E4B-it-litert-lm/') })));
   });
+
+  it('retries a file from the exact address it was first asked from (a pinned revision, a folder in the repo)', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { modelDownloadService } = require('../../../src/services/modelDownloadService');
+    const { startModelDownload } = require('../../../src/services/startModelDownload');
+    registerCoreDownloadProviders();
+    const url = 'https://huggingface.co/org/repo/resolve/abc123/Q8_0/m-Q8_0.gguf';
+    await startModelDownload('org/repo', { name: 'm-Q8_0.gguf', size: 1024, quantization: 'Q8_0', downloadUrl: url });
+    const start = boundary.download!.module.startDownload;
+    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ url }));
+
+    const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
+    useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+    start.mockClear();
+    await modelDownloadService.retry(`text:${row.modelKey}`);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ url }));
+  });
+
+  it('retries the vision projector with the model in the same session (the queued row had no details of it)', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * 1024 ** 3, availBytes: 6 * 1024 ** 3 } });
+    const { useDownloadStore } = require('../../../src/stores/downloadStore');
+    const { registerCoreDownloadProviders } = require('../../../src/services/modelDownloadService/registerProviders');
+    const { modelDownloadService } = require('../../../src/services/modelDownloadService');
+    const { startModelDownload } = require('../../../src/services/startModelDownload');
+    registerCoreDownloadProviders();
+    const projector = 'https://huggingface.co/org/repo/resolve/main/mmproj-m-F16.gguf';
+    await startModelDownload('org/repo', {
+      name: 'm-Q8_0.gguf', size: 1024, quantization: 'Q8_0', downloadUrl: 'https://huggingface.co/org/repo/resolve/main/m-Q8_0.gguf',
+      mmProjFile: { name: 'mmproj-m-F16.gguf', size: 512, downloadUrl: projector },
+    });
+    const start = boundary.download!.module.startDownload;
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ url: projector }));
+
+    const row = Object.values(useDownloadStore.getState().downloads)[0] as any;
+    useDownloadStore.getState().setStatus(row.downloadId, 'failed', { message: 'stopped' });
+    start.mockClear();
+    await modelDownloadService.retry(`text:${row.modelKey}`);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ url: projector }));
+  });
 });
