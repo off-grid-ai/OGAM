@@ -72,6 +72,7 @@ class MainApplication : Application(), ReactApplication {
           add(SyncScreenshotPackage())
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
+          add(ai.offgridmobile.sealedmedia.SealedMediaPackage())
           add(EnginePackPackage())
           add(ai.offgridmobile.enginehost.EngineHostPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
