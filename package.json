@@ -62,7 +62,6 @@
     "@react-native-community/slider": "^5.1.2",
     "@react-native-documents/picker": "^12.0.1",
     "@react-native-documents/viewer": "^3.0.1",
-    "@react-native-voice/voice": "^3.2.4",
     "@react-navigation/bottom-tabs": "^7.10.1",
     "@react-navigation/native": "^7.1.28",
     "@react-navigation/native-stack": "^7.11.0",
@@ -83,8 +82,6 @@
     "react-native-calendar-events": "^2.2.0",
     "react-native-device-info": "^15.0.1",
     "react-native-edge-to-edge": "^1.8.1",
-    "react-native-executorch": "^0.11.1",
-    "react-native-executorch-bare-resource-fetcher": "^0.11.0",
     "react-native-gesture-handler": "^2.30.0",
     "react-native-get-random-values": "^1.11.0",
     "react-native-haptic-feedback": "^2.3.3",
@@ -112,7 +109,6 @@
     "text-encoding-polyfill": "^0.6.7",
     "tweetnacl": "^1.0.3",
     "tweetnacl-util": "^0.15.1",
-    "whisper.rn": "^0.7.4",
     "zustand": "^5.0.10"
   },
   "devDependencies": {
@@ -166,20 +162,8 @@
   "op-sqlite": {
     "fts5": true
   },
-  "react-native-executorch": {
-    "backends": [
-      "xnnpack"
-    ],
-    "libs": [
-      "phonemis",
-      "opencv"
-    ]
-  },
   "overrides": {
     "react": "19.2.0",
-    "linkify-it": "^5.0.2",
-    "@expo/plist": {
-      "xmldom": "npm:@xmldom/xmldom@0.8.15"
-    }
+    "linkify-it": "^5.0.2"
   }
 }
