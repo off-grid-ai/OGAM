@@ -83,8 +83,16 @@ const elsewhere = (server: string | undefined): GatewayModel => ({
 });
 const media = (type: 'image' | 'transcription' | 'voice') => useRemoteServerStore.getState().getActiveRemoteMediaServer(type);
 
-/** Where the phone's search model runs. */
+/** OGAI-E's own record of a run, after the chips the request asked for and did not get. */
+function asRan(ran: EngineRanOn, moved: EngineRanOn['fallback_from']): EngineRanOn {
+  const [first] = moved;
+  return first ? { ...ran, planned: { runtime: first.runtime, device: first.device }, fallback_from: [...moved, ...ran.fallback_from] } : ran;
+}
+
+/** Where the phone's search model runs: OGAI-E's word once it is loaded, before that where it is set to load. */
 function searchPlace(): GatewayPlace {
+  const ran = embeddingService.ranOn();
+  if (ran && ran.device !== 'unknown') return { runtime: ran.runtime, device: ran.device };
   if (embeddingService.usesNpu()) return { runtime: 'onnxruntime', device: 'hexagon' };
   if (isNpuSearchModel(activeEmbeddingModel()?.id) || savedPlace('embeddings') !== 'gpu') return { runtime: 'llama.cpp', device: 'cpu' };
   return { runtime: 'llama.cpp', device: Platform.OS === 'ios' ? 'metal' : 'opencl' };
@@ -105,9 +113,9 @@ const embed: Runner = {
     await embeddingService.load();
     const vectors = await embeddingService.embedBatch(input.value);
     // The NPU can refuse at load or stop partway; the CPU then answers, and the reply says so.
-    const ran = searchPlace();
-    const stopped = place.device === 'hexagon' && ran.device !== 'hexagon' ? [...moved, { ...place, reason: 'The NPU did not run it.' }] : moved;
-    return { status: 200, json: gatewayEmbeddings(name, vectors, gatewayRanOn(stopped === moved ? place : ran, stopped)) };
+    const ran = embeddingService.ranOn();
+    const stopped = place.device === 'hexagon' && ran?.device !== 'hexagon' ? [...moved, { ...place, reason: 'The NPU did not run it.' }] : moved;
+    return { status: 200, json: gatewayEmbeddings(name, vectors, ran ? asRan(ran, stopped) : gatewayRanOn(place, stopped)) };
   },
 };
 
@@ -160,13 +168,11 @@ const image: Runner = {
     if (!result) return refuse(imageGenerationService.getState().error ?? t('The picture was stopped.'), 500);
     const base64 = await RNFS.readFile(resolveDocumentPath(result.imagePath), 'base64');
     const drew = imageRanOn(result);
-    // A chip the engine names is compared in gatewayRanOn; Core ML names none, so what it was asked for is told here.
-    const askedElsewhere = drew?.device === 'unknown' ? drew.fallback_from : [];
     return {
       status: 200,
       json: gatewayMedia({
         model: name, created, base64, mimeType: 'image/png', width: result.width, height: result.height, seed: result.seed,
-        ranOn: gatewayRanOn(drew?.planned ?? place, [...moved, ...askedElsewhere], drew?.device),
+        ranOn: drew ? asRan(drew, moved) : gatewayRanOn(place, moved),
       }),
     };
   },

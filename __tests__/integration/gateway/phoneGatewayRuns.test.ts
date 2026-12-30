@@ -130,6 +130,20 @@ it('a search model on the AI chip says so, and says when the CPU answered in its
   expect(moved.json().ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', fallback_from: [{ runtime: 'onnxruntime', device: 'hexagon' }] });
 });
 
+it('a search model set to the graphics chip says the processor answered when the chip could not load it', async () => {
+  await setup('qcom');
+  const llama = require('llama.rn');
+  require('../../../src/services/modalityBackends').savePlacements([{ modality: 'embeddings', place: 'gpu', engine: 'llama.cpp' }]);
+  const open = llama.initLlama;
+  llama.initLlama = jest.fn(async (params: any) => {
+    if (params.embedding && params.n_gpu_layers) throw new Error('OpenCL ran out of memory');
+    return open(params);
+  });
+  const { ran_on: ranOn } = (await call('/v1/embeddings', { input: 'a fox' })).json();
+  expect(ranOn).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', planned: { device: 'opencl' } });
+  expect(ranOn.fallback_from[0]).toMatchObject({ device: 'opencl', reason: expect.stringContaining('OpenCL ran out of memory') });
+});
+
 it('names the reranker to get, then ranks with it once it is imported', async () => {
   const { useAppStore, fs, docs } = await setup();
   const ask = { query: 'what do foxes eat', documents: ['tax forms are due', 'foxes eat mice', 'foxes nap'], top_n: 2 };

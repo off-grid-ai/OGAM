@@ -1,5 +1,5 @@
 import { savedPlace } from '../modalityBackends';
-import { load, OgaiError, run, unload, type LoadedModel } from '@ogai/react-native';
+import { load, loadedModel, OgaiError, run, unload, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import { Platform } from 'react-native';
 import { sha256 } from 'js-sha256';
 import RNFS from 'react-native-fs';
@@ -397,6 +397,11 @@ class EmbeddingService {
   /** Whether vectors come from the NPU: known once loaded, else what the chosen model asks for. */
   usesNpu(): boolean {
     return this.loadedPath ? this.npuTwin !== null : isNpuSearchModel(activeEmbeddingModel()?.id);
+  }
+
+  /** Where the search model runs, as OGAI-E says. Undefined while none is loaded on this phone. */
+  ranOn(): EngineRanOn | undefined {
+    return this.loadedPath ? loadedModel('embed')?.ran_on : undefined;
   }
 
   async embedBatch(texts: string[]): Promise<number[][]> {
