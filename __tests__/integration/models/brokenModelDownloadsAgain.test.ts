@@ -32,6 +32,7 @@ async function openChat(
   const model = createDownloadedModel({ id, name: 'Qwen3 4B', filePath, fileName: file, fileSize: 500 * 1024 * 1024 });
   Object.assign(model, record);
   d.useAppStore.getState().addDownloadedModel(model);
+  await require('@react-native-async-storage/async-storage').setItem('@local_llm/downloaded_models', JSON.stringify([model]));
   d.activeModelService.selectTextModel(id);
   d.boundary.llama!.scriptInitFailure(true, message);
   const seen = { alert: null as any, selector: false };
@@ -135,4 +136,14 @@ it('the projector stays and is linked to the fresh copy when the repo no longer 
   const listed = () => useAppStore.getState().downloadedModels.find((m: any) => m.id === model.id);
   await until(() => listed()?.mmProjPath === projector);
   expect(await phone.fs.exists(projector)).toBe(true);
+});
+
+it('a damaged file that cannot be removed is not taken for the new copy: the model stays and the sheet says so', async () => {
+  hf = serveHfModelApi({ repos: { [REPO]: [{ path: FILE, size: 600 * 1024 * 1024 }] } });
+  const chat = await openChat(DAMAGED);
+  d.boundary.fs!.module.unlink.mockRejectedValueOnce(new Error('EBUSY'));
+  chat.press('Download again');
+  await until(() => /couldn't be removed/.test(chat.seen.alert?.message ?? ''));
+  expect(chat.listed()).toEqual([`${REPO}/${FILE}`]);
+  expect(chat.row()).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import RNFS from 'react-native-fs';
 import { AlertState, hideAlert, showAlert } from '../utils/alertState';
 import logger from '../utils/logger';
 import { useAppStore } from '../stores';
@@ -36,8 +37,12 @@ async function downloadModelAgain(model: DownloadedModel, repoId: string, onErro
   // The repo no longer ships the projector this model sees with: the one on the phone stays and is linked again.
   const projector = model.engine === 'llama' ? model.mmProjPath : undefined;
   const kept = projector && !file.mmProjFile && canKeepMmProjLink(model.fileName, projector.split('/').pop()!) ? projector : undefined;
-  // The file may already be gone; the new download registers the model again either way.
-  await modelManager.deleteModel(model.id, { keepProjector: !!kept }).catch(err => logger.log('[BrokenModel] nothing to delete', err));
+  // The file may already be gone, and then there is nothing to delete. A damaged one still there would be taken for
+  // the new download, so with that the model stays and the sheet says so.
+  await modelManager.deleteModel(model.id, { keepProjector: !!kept }).catch(async err => {
+    logger.log('[BrokenModel] the old copy was not deleted', err);
+    if (await RNFS.exists(model.filePath)) throw new Error("The old copy couldn't be removed. Try again.");
+  });
   useAppStore.getState().removeDownloadedModel(model.id);
   await startModelDownload(repoId, file, {
     autoSelectIfEmpty: true,
