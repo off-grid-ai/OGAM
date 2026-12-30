@@ -41,8 +41,8 @@ set -euo pipefail
 #
 # By default HEAD must equal origin/main. Set RELEASE_BRANCH explicitly to use another ref.
 # ../shared must be clean and at origin/main (or origin/$SHARED_BRANCH when set, for a release branch
-# whose shared changes are not on main yet), and ../ogai-e (or $OGAI_E_DIR) at origin/main or
-# origin/$OGAI_BRANCH; both commits are recorded in the beta tag.
+# whose shared changes are not on main yet), and ../ogai-e (or $OGAI_E_DIR) at the commit
+# .github/ogai-e-commit names, pushed; both commits are recorded in the beta tag.
 #
 # Build → upload → THEN commit/tag/push, so a failed build never leaves a dangling tag.
 # Credentials come from fastlane/.env (see fastlane/.env.example). On a Mac whose keychain
@@ -109,8 +109,9 @@ git fetch --no-recurse-submodules --quiet origin main || error "Could not refres
 if [ -z "${RELEASE_BRANCH:-}" ]; then
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || error "HEAD must equal origin/main. Set RELEASE_BRANCH explicitly to build another release branch."
 fi
-# The commit of a repository beside this one that the beta is built from: at the plan's commit, or at its branch.
-# sibling_sha <folder> <branch> <the plan's commit, or empty>
+# The commit of a repository beside this one that the beta is built from: at the plan's commit, or at the branch or
+# commit named here, which its origin must have.
+# sibling_sha <folder> <branch or commit> <the plan's commit, or empty>
 sibling_sha() {
   local name="../$(basename "$1")" dir="$1" branch="$2" planned="$3" sha
   if [ -n "$planned" ] && ! stage all plan; then
@@ -123,13 +124,21 @@ sibling_sha() {
   fi
   [ -e "$dir/.git" ] || error "No repository at $name"
   [ -z "$(git -C "$dir" status --porcelain)" ] || error "$name is dirty. Commit or stash its changes first."
-  git -C "$dir" fetch --no-recurse-submodules --quiet origin "$branch" || error "Could not refresh $name origin/$branch"
   sha=$(git -C "$dir" rev-parse HEAD)
-  [ "$sha" = "$(git -C "$dir" rev-parse "origin/$branch")" ] || error "$name HEAD must equal origin/$branch. Update $name before building."
+  if [[ "$branch" =~ ^[0-9a-f]{40}$ ]]; then
+    [ "$sha" = "$branch" ] || error "$name must be at the pinned commit $branch. Check it out before building."
+    git -C "$dir" fetch --no-recurse-submodules --quiet origin || error "Could not refresh $name"
+    [ -n "$(git -C "$dir" for-each-ref --contains "$sha" refs/remotes/origin)" ] || error "$name's commit $sha is not on GitHub. Push it before building."
+  else
+    git -C "$dir" fetch --no-recurse-submodules --quiet origin "$branch" || error "Could not refresh $name origin/$branch"
+    [ "$sha" = "$(git -C "$dir" rev-parse "origin/$branch")" ] || error "$name HEAD must equal origin/$branch. Update $name before building."
+  fi
   echo "$sha"
 }
 SHARED_SHA=$(sibling_sha "$ROOT_DIR/../shared" "${SHARED_BRANCH:-main}" "${UAT_SHARED_SHA:-}") || { echo "$SHARED_SHA"; exit 1; }
-OGAI_SHA=$(sibling_sha "${OGAI_E_DIR:-$ROOT_DIR/../ogai-e}" "${OGAI_BRANCH:-main}" "${UAT_OGAI_SHA:-}") || { echo "$OGAI_SHA"; exit 1; }
+# OGAI-E is built at the commit this one pins, not at a branch.
+OGAI_PIN=$(bash scripts/resolve-ogai-e-commit.sh 2>&1) || error "${OGAI_PIN#::error::}"
+OGAI_SHA=$(sibling_sha "${OGAI_E_DIR:-$ROOT_DIR/../ogai-e}" "${OGAI_PIN#commit=}" "${UAT_OGAI_SHA:-}") || { echo "$OGAI_SHA"; exit 1; }
 if stage all build; then
   [ "$DO_ANDROID" = 0 ] || { [ -f android/gradlew ] || error "android/gradlew not found"; [ -n "${ANDROID_HOME:-}" ] || error "ANDROID_HOME not set"; }
   [ "$DO_IOS" = 0 ]     || command -v xcodebuild >/dev/null || error "xcodebuild not installed"

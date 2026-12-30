@@ -35,7 +35,11 @@ jobs:
         id: pro_revision
         run: echo "sha=$(git rev-parse HEAD:pro)" >> "$GITHUB_OUTPUT"
 
-      # Pro at the commit this core commit pins, shared main, Node and node_modules: the CI setup
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh >> "$GITHUB_OUTPUT"
+
+      # Pro and OGAI-E at the commits this core commit pins, shared main, Node and node_modules: the CI setup
       # (.github/actions/setup-mobile). A release restores what main's CI saved and writes no cache.
       - name: Set up the workspace
         uses: ./.github/actions/setup-mobile
@@ -43,7 +47,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: main
-          ogai-ref: main
+          ogai-ref: ${{ steps.ogai_e.outputs.commit }}
           save-caches: 'false'
 
       - name: Set up the iOS build

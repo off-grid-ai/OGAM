@@ -4,7 +4,7 @@
  * SPEC: `--plan` names the next beta and changes nothing: the version is the next patch of package.json
  * once that version is live (its plain tag exists), else package.json's own version,
  * N is one past the last `v<version>-beta.<N>` tag, the store build number is a timestamp, and the
- * shared and OGAI-E commits are the HEADs of ../shared and ../ogai-e. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
+ * shared commit is the HEAD of ../shared, and the OGAI-E commit the one .github/ogai-e-commit pins. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
  * writes the notes where UAT_NOTES_OUT says, and pushes, commits and tags nothing. A later stage
  * without the plan's values refuses to run. The notes leave out a commit that touches only tests, CI, docs or
  * the release scripts: a tester cannot see it. A push hook's GIT_DIR never reaches the sandbox's git, so the
@@ -42,11 +42,14 @@ function repo(dir: string, files: Record<string, string>) {
 function sandbox() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'uat-plan-'));
   const mobile = path.join(base, 'mobile');
+  repo(path.join(base, 'ogai-e'), { 'README.md': 'ogai-e' });
   const remote = repo(mobile, {
     'package.json': JSON.stringify({ name: 'm', version: '0.0.119' }),
     'scripts/uat.sh': fs.readFileSync(UAT, 'utf8'),
     // uat.sh sources it to find a Ruby new enough for fastlane.
     'scripts/lib/ruby-path.sh': fs.readFileSync(path.join(path.dirname(UAT), 'lib/ruby-path.sh'), 'utf8'),
+    'scripts/resolve-ogai-e-commit.sh': fs.readFileSync(path.join(path.dirname(UAT), 'resolve-ogai-e-commit.sh'), 'utf8'),
+    '.github/ogai-e-commit': `${git(path.join(base, 'ogai-e'), 'rev-parse', 'HEAD')}\n`,
     '.gitignore': '',
   });
   // 0.0.119 is live (promote.sh pushed its plain tag), so the plan targets 0.0.120. Earlier betas of
@@ -56,7 +59,6 @@ function sandbox() {
   git(mobile, 'tag', 'v0.0.120-beta.3');
   git(mobile, 'push', '-q', 'origin', '--tags');
   repo(path.join(base, 'shared'), { 'README.md': 'shared' });
-  repo(path.join(base, 'ogai-e'), { 'README.md': 'ogai-e' });
   return { base, mobile, remote };
 }
 

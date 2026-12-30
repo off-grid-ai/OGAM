@@ -49,10 +49,6 @@ on:
         description: The shared branch the release needs (main unless its shared changes are not merged)
         type: string
         default: main
-      ogai_ref:
-        description: The OGAI-E branch the release needs (main unless its OGAI-E changes are not merged)
-        type: string
-        default: main
       publish:
         description: Publish what this run builds. Off, it stops after signed builds, and from_run publishes them later
         type: boolean
@@ -78,10 +74,9 @@ env:
   # uat.sh refuses a beta with no TestFlight external groups; locally it reads them from
   # fastlane/.env, which CI does not have. Not a secret, so it is a repo variable.
   TESTFLIGHT_EXTERNAL_GROUPS: ${{ vars.TESTFLIGHT_EXTERNAL_GROUPS }}
-  # A release branch (and its shared and OGAI-E branches) builds only when the dispatch names it; else main.
+  # A release branch (and its shared branch) builds only when the dispatch names it; else main.
   RELEASE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.release_branch || '' }}
   SHARED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.shared_ref || 'main' }}
-  OGAI_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.ogai_ref || 'main' }}
   # The run whose builds this one publishes: an earlier one when from_run names it, else this run.
   BUILDS_RUN: ${{ inputs.from_run || github.run_id }}
   FASTLANE_SKIP_UPDATE_CHECK: '1'
@@ -123,12 +118,15 @@ jobs:
           fetch-depth: 0
           # uat.sh --plan fetches shared's origin/main to check it is current; shared is private.
           persist-credentials: true
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh >> "$GITHUB_OUTPUT"
       - name: Check out OGAI-E
         uses: actions/checkout@v4
         with:
           repository: off-grid-ai/ogai-e
           path: _ogai
-          ref: ${{ env.OGAI_BRANCH }}
+          ref: ${{ steps.ogai_e.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - run: mv _shared ../shared && mv _ogai ../ogai-e

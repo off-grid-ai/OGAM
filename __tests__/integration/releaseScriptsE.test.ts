@@ -78,10 +78,12 @@ done
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
   mkdirSync(join(mobile, 'fastlane'));
   mkdirSync(join(mobile, 'ios/OffgridMobile.xcodeproj'), { recursive: true });
-  for (const name of ['promote.sh', 'uat.sh', 'check-app-engines.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
+  for (const name of ['promote.sh', 'uat.sh', 'check-app-engines.sh', 'resolve-ogai-e-commit.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
     cpSync(join(source, 'scripts', name), join(mobile, 'scripts', name));
   }
   writeFileSync(join(mobile, 'fastlane/Fastfile'), '# Native build boundary\n');
+  mkdirSync(join(mobile, '.github'));
+  writeFileSync(join(mobile, '.github/ogai-e-commit'), `${git(ogai, 'rev-parse', 'HEAD')}\n`);
   // OGAI-E's check opens the finished app; the fixture's apps are one line of text, naming what they lost.
   const engineCheck = join(mobile, 'node_modules/@ogai/react-native/scripts/check-app-engines.mjs');
   mkdirSync(join(engineCheck, '..'), { recursive: true });
@@ -319,14 +321,38 @@ it('refuses an iOS beta whose group list names no group (",,") before it builds 
   expect(existsSync(join(mobile, 'build/OffgridMobile.ipa'))).toBe(false);
 });
 
-it('refuses an OGAI-E checkout that is dirty, or not at the branch it names', () => {
-  writeFileSync(join(ogai, 'untracked.txt'), 'Uncommitted engine change');
-  expect(run('uat', ['--ios']).stdout).toContain('../ogai-e is dirty');
-  rmSync(join(ogai, 'untracked.txt'));
-  save(ogai, 'local.txt', 'Not pushed');
-  const result = run('uat', ['--ios']);
-  expect(result.status).not.toBe(0);
-  expect(result.stdout).toContain('../ogai-e HEAD must equal origin/main');
+describe('the OGAI-E commit a beta is built with', () => {
+  const pin = (commit: string) => { save(mobile, '.github/ogai-e-commit', commit); git(mobile, 'push'); };
+  const refusal = () => {
+    const result = run('uat', ['--ios']);
+    expect(result.status).not.toBe(0);
+    return result.stdout;
+  };
+
+  it('is the one the app pins: a dirty checkout, or one that moved on, stops the beta', () => {
+    writeFileSync(join(ogai, 'untracked.txt'), 'Uncommitted engine change');
+    expect(refusal()).toContain('../ogai-e is dirty');
+    rmSync(join(ogai, 'untracked.txt'));
+    const pinned = git(ogai, 'rev-parse', 'HEAD');
+    save(ogai, 'later.txt', 'A later OGAI-E');
+    git(ogai, 'push');
+    expect(refusal()).toContain(`../ogai-e must be at the pinned commit ${pinned}`);
+  });
+
+  it('has to be on GitHub', () => {
+    save(ogai, 'local.txt', 'Not pushed');
+    pin(`${git(ogai, 'rev-parse', 'HEAD')}\n`);
+    expect(refusal()).toContain('is not on GitHub');
+  });
+
+  it('has to be named, in full', () => {
+    pin('main\n');
+    expect(refusal()).toContain('must hold one full 40-character commit');
+    git(mobile, 'rm', '-q', '.github/ogai-e-commit');
+    git(mobile, 'commit', '-qm', 'No pin');
+    git(mobile, 'push');
+    expect(refusal()).toContain('.github/ogai-e-commit is missing');
+  });
 });
 
 it('M4: refuses a clean shared commit that differs from origin/main', () => {

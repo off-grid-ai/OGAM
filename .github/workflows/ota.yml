@@ -37,9 +37,9 @@ on:
         type: string
         default: main
       ogai_ref:
-        description: The OGAI-E commit the tested build used (the beta tag names it)
+        description: The OGAI-E commit the tested build used (the beta tag names it). Empty takes the one this commit pins
         type: string
-        default: main
+        default: ''
 
 permissions:
   contents: read
@@ -72,6 +72,10 @@ jobs:
         id: pro_revision
         run: echo "sha=$(git rev-parse HEAD:pro)" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh >> "$GITHUB_OUTPUT"
+
       # Pro at the commit this one pins and shared at the tested commit, Node and node_modules: the
       # CI setup, with fixed inputs so a rerun bundles the same code.
       - name: Set up the workspace
@@ -80,7 +84,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: ${{ inputs.shared_ref }}
-          ogai-ref: ${{ inputs.ogai_ref }}
+          ogai-ref: ${{ inputs.ogai_ref || steps.ogai_e.outputs.commit }}
           save-caches: 'false'
 
       - name: Deploy
