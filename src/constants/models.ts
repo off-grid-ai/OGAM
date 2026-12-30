@@ -47,6 +47,7 @@ const CATALOG_ORG_TO_FILTER_KEY: Record<string, string> = {
   Meta: 'meta-llama',
   NVIDIA: 'nvidia',
   Mistral: 'mistralai',
+  'Thinking Machines': 'thinkingmachines',
 };
 
 export const RECOMMENDED_MODELS: MobileTextCatalogModel[] = CATALOG.filter(offeredOnPhone).map(entry => ({
