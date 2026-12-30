@@ -195,7 +195,7 @@ describe('Advanced Setup', () => {
       // The model and the part that lets it see photos.
       await rtl.waitFor(() => expect(device.nativeRows()).toHaveLength(2));
       const main = device.nativeRows().find(({ fileName }) => fileName === QWEN_08B_FILE);
-      const photos = device.nativeRows().find(({ fileName }) => fileName.includes('mmproj'));
+      const photos = device.nativeRows().find(({ fileName }) => fileName?.includes('mmproj'));
       if (!main || !photos) throw new Error(`Downloading ${device.nativeRows().map(({ fileName }) => fileName).join(' and ')}`);
       return { main, photos };
     }
