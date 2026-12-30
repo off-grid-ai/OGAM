@@ -36,6 +36,7 @@ describe('unansweredQuestionId', () => {
     const { buildEnhancementCardContent } = require('../../../src/services/imageGenerationHelpers');
     const card = a('card', { content: buildEnhancementCardContent('A red fox in deep snow') });
     expect(unansweredQuestionId([q('q1'), card])).toBe('q1');
+    expect(unansweredQuestionId([q('q1'), card, { ...card, id: 'card2' }])).toBe('q1');
     expect(unansweredQuestionId([q('q1'), { ...card, isThinking: true }])).toBeUndefined();
     expect(unansweredQuestionId([q('q1'), card, a('pic', { attachments: [{ id: 'i', type: 'image', uri: 'file://x' }] as Message['attachments'] })])).toBeUndefined();
   });
