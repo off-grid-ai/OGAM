@@ -1,6 +1,6 @@
 name: Set up the mobile workspace
 description: >
-  Node, the private pro/ and shared checkouts, and node_modules: the setup every building job runs
+  Node, the private pro/ and shared checkouts, OGAI-E with its engines, and node_modules: the setup every building job runs
   first, in CI, UAT, release and the engine updates. One definition, so one Node version and one
   set of cache keys, and the jobs cannot drift apart the way the copies of these steps once did.
 
@@ -16,7 +16,7 @@ inputs:
     required: false
     default: 'true'
   shared:
-    description: Check out and build the shared monorepo beside this checkout.
+    description: Check out and build the shared monorepo, and OGAI-E, beside this checkout.
     required: false
     default: 'true'
   pro-ref:
@@ -25,6 +25,10 @@ inputs:
     default: ''
   shared-ref:
     description: The shared ref to build against. Empty takes the branch that matches this run.
+    required: false
+    default: ''
+  ogai-ref:
+    description: The OGAI-E ref to build against. Empty takes the branch that matches this run.
     required: false
     default: ''
   save-caches:
@@ -177,6 +181,67 @@ runs:
           ${{ steps.shared.outputs.dir }}/packages/*/dist
         key: ${{ steps.shared_cache.outputs.cache-primary-key }}
 
+    # OGAI-E runs every AI model: its React Native SDK and the engines it brings are linked into
+    # node_modules (scripts/link-ogai-e.js), and nothing in it needs a build. It is public, so a fork
+    # without the token gets it too. The matching branch, else the PR's base, else main.
+    - name: Pick the OGAI-E branch
+      id: ogai_ref
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' }}
+      shell: bash
+      env:
+        OGAI_REF: ${{ inputs.ogai-ref }}
+        HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        BASE_REF: ${{ github.base_ref || 'main' }}
+      run: |
+        ref=$OGAI_REF
+        for branch in "$HEAD_REF" "$BASE_REF" main; do
+          [ -z "$ref" ] || break
+          status=0
+          git ls-remote --exit-code --heads https://github.com/off-grid-ai/ogai-e.git "$branch" >/dev/null || status=$?
+          case "$status" in
+            0) ref=$branch ;;
+            2) ;;
+            *) echo "::error::Could not read off-grid-ai/ogai-e (git exit $status)"; exit 1 ;;
+          esac
+        done
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+        echo "ogai-e: $ref"
+    - name: Check out OGAI-E
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' }}
+      uses: actions/checkout@v4
+      with:
+        repository: off-grid-ai/ogai-e
+        path: _ogai
+        ref: ${{ steps.ogai_ref.outputs.ref }}
+        persist-credentials: false
+    - name: Put OGAI-E beside this checkout
+      id: ogai
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' }}
+      shell: bash
+      run: |
+        rm -rf ../ogai-e
+        mv _ogai ../ogai-e
+        echo "dir=$(cd ../ogai-e && pwd)" >> "$GITHUB_OUTPUT"
+        echo "lock=$(git hash-object ../ogai-e/package-lock.json)" >> "$GITHUB_OUTPUT"
+    # Its node_modules holds the engines' phone libraries (macOS adds the iPhone ones).
+    - name: Restore OGAI-E's packages
+      id: ogai_cache
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.ogai.outputs.dir }}/node_modules
+        key: ogai-${{ runner.os }}-${{ runner.arch }}-node26-${{ steps.ogai.outputs.lock }}
+    - name: Install OGAI-E's packages
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' && steps.ogai_cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: npm --prefix ../ogai-e ci
+    - name: Save OGAI-E's packages
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' && inputs.save-caches == 'true' && steps.ogai_cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.ogai.outputs.dir }}/node_modules
+        key: ${{ steps.ogai_cache.outputs.cache-primary-key }}
+
     # node_modules is restored whole when package-lock.json and patches/ are unchanged, so `npm ci`
     # (and its postinstall patch-package) runs only when they change. It is saved right after the
     # install, before any gate or native build writes into node_modules.
@@ -199,3 +264,9 @@ runs:
       with:
         path: node_modules
         key: ${{ steps.node_modules.outputs.cache-primary-key }}
+
+    # On every run: the links are not in the cached node_modules, and point into this run's OGAI-E.
+    - name: Link OGAI-E
+      if: ${{ inputs.workspace == 'true' && inputs.shared == 'true' }}
+      shell: bash
+      run: node scripts/link-ogai-e.js

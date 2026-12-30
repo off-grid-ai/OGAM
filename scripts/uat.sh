@@ -36,12 +36,13 @@ set -euo pipefail
 #   --build-only   apply the bump in the working tree and build; no upload, commit or tag.
 #   --upload-only  upload the artifacts a --build-only left in place; no commit or tag.
 #   --finalize     apply the bump, commit it, tag, push, create the GitHub prerelease, tell Slack.
-# Every stage after --plan takes the plan as UAT_VERSION, UAT_BETA_N, UAT_BUILD_NUMBER and
-# UAT_SHARED_SHA (and the notes as UAT_NOTES), so all of them ship the same version and build.
+# Every stage after --plan takes the plan as UAT_VERSION, UAT_BETA_N, UAT_BUILD_NUMBER,
+# UAT_SHARED_SHA and UAT_OGAI_SHA (and the notes as UAT_NOTES), so all of them ship the same version and build.
 #
 # By default HEAD must equal origin/main. Set RELEASE_BRANCH explicitly to use another ref.
 # ../shared must be clean and at origin/main (or origin/$SHARED_BRANCH when set, for a release branch
-# whose shared changes are not on main yet); its commit is recorded in the beta tag.
+# whose shared changes are not on main yet), and ../ogai-e (or $OGAI_E_DIR) at origin/main or
+# origin/$OGAI_BRANCH; both commits are recorded in the beta tag.
 #
 # Build → upload → THEN commit/tag/push, so a failed build never leaves a dangling tag.
 # Credentials come from fastlane/.env (see fastlane/.env.example). On a Mac whose keychain
@@ -66,7 +67,7 @@ done
 [ "$MODE" = all ] || [ "$RESUME_IOS" = 0 ] || error "--resume-ios runs every stage itself; it cannot be combined with a stage."
 # A stage after --plan ships the plan's numbers, never its own: the platforms run on separate machines.
 if [ "$MODE" = build ] || [ "$MODE" = upload ] || [ "$MODE" = finalize ]; then
-  for name in UAT_VERSION UAT_BETA_N UAT_BUILD_NUMBER UAT_SHARED_SHA; do
+  for name in UAT_VERSION UAT_BETA_N UAT_BUILD_NUMBER UAT_SHARED_SHA UAT_OGAI_SHA; do
     [ -n "${!name:-}" ] || error "$name is not set. Run scripts/uat.sh --plan first and pass its values."
   done
 fi
@@ -108,22 +109,27 @@ git fetch --no-recurse-submodules --quiet origin main || error "Could not refres
 if [ -z "${RELEASE_BRANCH:-}" ]; then
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || error "HEAD must equal origin/main. Set RELEASE_BRANCH explicitly to build another release branch."
 fi
-SHARED_DIR="$ROOT_DIR/../shared"
-if [ -n "${UAT_SHARED_SHA:-}" ] && ! stage all plan; then
-  # The plan pinned ../shared: a build checks it is at that commit, and the tag records it.
-  SHARED_SHA="$UAT_SHARED_SHA"
-  if stage build; then
-    [ -z "$(git -C "$SHARED_DIR" status --porcelain)" ] || error "../shared is dirty. Commit or stash its changes first."
-    [ "$(git -C "$SHARED_DIR" rev-parse HEAD)" = "$SHARED_SHA" ] || error "../shared must be at the plan's commit $SHARED_SHA."
+# The commit of a repository beside this one that the beta is built from: at the plan's commit, or at its branch.
+# sibling_sha <folder> <branch> <the plan's commit, or empty>
+sibling_sha() {
+  local name="../$(basename "$1")" dir="$1" branch="$2" planned="$3" sha
+  if [ -n "$planned" ] && ! stage all plan; then
+    # The plan pinned it: a build checks it is at that commit, and the tag records it.
+    if stage build; then
+      [ -z "$(git -C "$dir" status --porcelain)" ] || error "$name is dirty. Commit or stash its changes first."
+      [ "$(git -C "$dir" rev-parse HEAD)" = "$planned" ] || error "$name must be at the plan's commit $planned."
+    fi
+    echo "$planned"; return
   fi
-else
-[ -d "$SHARED_DIR/.git" ] || [ -f "$SHARED_DIR/.git" ] || error "Shared repository not found at ../shared"
-[ -z "$(git -C "$SHARED_DIR" status --porcelain)" ] || error "../shared is dirty. Commit or stash its changes first."
-SHARED_BRANCH="${SHARED_BRANCH:-main}"
-git -C "$SHARED_DIR" fetch --no-recurse-submodules --quiet origin "$SHARED_BRANCH" || error "Could not refresh ../shared origin/$SHARED_BRANCH"
-SHARED_SHA=$(git -C "$SHARED_DIR" rev-parse HEAD)
-[ "$SHARED_SHA" = "$(git -C "$SHARED_DIR" rev-parse "origin/$SHARED_BRANCH")" ] || error "../shared HEAD must equal origin/$SHARED_BRANCH. Update ../shared before building."
-fi
+  [ -e "$dir/.git" ] || error "No repository at $name"
+  [ -z "$(git -C "$dir" status --porcelain)" ] || error "$name is dirty. Commit or stash its changes first."
+  git -C "$dir" fetch --no-recurse-submodules --quiet origin "$branch" || error "Could not refresh $name origin/$branch"
+  sha=$(git -C "$dir" rev-parse HEAD)
+  [ "$sha" = "$(git -C "$dir" rev-parse "origin/$branch")" ] || error "$name HEAD must equal origin/$branch. Update $name before building."
+  echo "$sha"
+}
+SHARED_SHA=$(sibling_sha "$ROOT_DIR/../shared" "${SHARED_BRANCH:-main}" "${UAT_SHARED_SHA:-}") || { echo "$SHARED_SHA"; exit 1; }
+OGAI_SHA=$(sibling_sha "${OGAI_E_DIR:-$ROOT_DIR/../ogai-e}" "${OGAI_BRANCH:-main}" "${UAT_OGAI_SHA:-}") || { echo "$OGAI_SHA"; exit 1; }
 # A beta should ship the newest engines (on iOS a release is the only way one reaches people; on
 # Android it is the fallback under over-the-air engine packs). Warn, never block: the daily engine
 # PR is where they move.
@@ -268,7 +274,8 @@ if stage plan; then
   PLAN="UAT_VERSION=${TARGET_VERSION}
 UAT_BETA_N=${N}
 UAT_BUILD_NUMBER=${BUILD_NUMBER}
-UAT_SHARED_SHA=${SHARED_SHA}"
+UAT_SHARED_SHA=${SHARED_SHA}
+UAT_OGAI_SHA=${OGAI_SHA}"
   printf '%s\n' "$PLAN"
   [ -z "${GITHUB_OUTPUT:-}" ] || printf '%s\n' "$PLAN" >> "$GITHUB_OUTPUT"
   [ -z "${UAT_NOTES_OUT:-}" ] || cp "$NOTES_FILE" "$UAT_NOTES_OUT"
@@ -345,7 +352,8 @@ BUILD_LINE=$(node scripts/lib/version.js build-line "$BUILD_NUMBER") || error "C
 git tag -a "$TAG" -m "Off Grid ${BETA_VERSION}
 
 ${BUILD_LINE}
-Shared: ${SHARED_SHA}"
+Shared: ${SHARED_SHA}
+OGAI-E: ${OGAI_SHA}"
 git push && git push origin "$TAG"
 
 # Attach the installable APK (for sideload testers), the AAB (Play-store artifact) and the IPA

@@ -41,6 +41,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: main
+          ogai-ref: main
           save-caches: 'false'
 
       - name: Set up the Android build
@@ -62,7 +63,7 @@ jobs:
           bundler-cache: true
 
       - name: The published engine packs fit this release
-        run: node scripts/check-engine-packs.mjs HEAD
+        run: node node_modules/@ogai/react-native/scripts/check-engine-packs.mjs --react-native "$(node -p 'require("./package-lock.json").packages["node_modules/react-native"].version')"
 
       - name: Bump patch version
         run: |

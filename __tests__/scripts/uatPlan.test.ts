@@ -4,7 +4,7 @@
  * SPEC: `--plan` names the next beta and changes nothing: the version is the next patch of package.json
  * once that version is live (its plain tag exists), else package.json's own version,
  * N is one past the last `v<version>-beta.<N>` tag, the store build number is a timestamp, and the
- * shared commit is ../shared's HEAD. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
+ * shared and OGAI-E commits are the HEADs of ../shared and ../ogai-e. It prints them as KEY=VALUE and appends them to $GITHUB_OUTPUT,
  * writes the notes where UAT_NOTES_OUT says, and pushes, commits and tags nothing. A later stage
  * without the plan's values refuses to run. The notes leave out a commit that touches only tests, CI, docs or
  * the release scripts: a tester cannot see it. A push hook's GIT_DIR never reaches the sandbox's git, so the
@@ -56,6 +56,7 @@ function sandbox() {
   git(mobile, 'tag', 'v0.0.120-beta.3');
   git(mobile, 'push', '-q', 'origin', '--tags');
   repo(path.join(base, 'shared'), { 'README.md': 'shared' });
+  repo(path.join(base, 'ogai-e'), { 'README.md': 'ogai-e' });
   return { base, mobile, remote };
 }
 
@@ -101,6 +102,7 @@ it('--plan names the next beta, writes the notes and outputs, and changes nothin
   expect(plan.UAT_BETA_N).toBe('4');
   expect(Number(plan.UAT_BUILD_NUMBER)).toBeGreaterThan(1_700_000_000);
   expect(plan.UAT_SHARED_SHA).toBe(git(path.join(base, 'shared'), 'rev-parse', 'HEAD'));
+  expect(plan.UAT_OGAI_SHA).toBe(git(path.join(base, 'ogai-e'), 'rev-parse', 'HEAD'));
   expect(result.stdout).toContain('UAT_VERSION=0.0.120');
   expect(fs.readFileSync(notes, 'utf8')).toContain('0.0.120-beta.4');
 

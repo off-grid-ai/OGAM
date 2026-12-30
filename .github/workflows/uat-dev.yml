@@ -49,6 +49,10 @@ on:
         description: The shared branch the release needs (main unless its shared changes are not merged)
         type: string
         default: main
+      ogai_ref:
+        description: The OGAI-E branch the release needs (main unless its OGAI-E changes are not merged)
+        type: string
+        default: main
       publish:
         description: Publish what this run builds. Off, it stops after signed builds, and from_run publishes them later
         type: boolean
@@ -74,9 +78,10 @@ env:
   # uat.sh refuses a beta with no TestFlight external groups; locally it reads them from
   # fastlane/.env, which CI does not have. Not a secret, so it is a repo variable.
   TESTFLIGHT_EXTERNAL_GROUPS: ${{ vars.TESTFLIGHT_EXTERNAL_GROUPS }}
-  # A release branch (and its shared branch) builds only when the dispatch names it; else main.
+  # A release branch (and its shared and OGAI-E branches) builds only when the dispatch names it; else main.
   RELEASE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.release_branch || '' }}
   SHARED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.shared_ref || 'main' }}
+  OGAI_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.ogai_ref || 'main' }}
   # The run whose builds this one publishes: an earlier one when from_run names it, else this run.
   BUILDS_RUN: ${{ inputs.from_run || github.run_id }}
   FASTLANE_SKIP_UPDATE_CHECK: '1'
@@ -93,6 +98,7 @@ jobs:
       beta_n: ${{ steps.plan.outputs.UAT_BETA_N || steps.earlier.outputs.UAT_BETA_N }}
       build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER || steps.earlier.outputs.UAT_BUILD_NUMBER }}
       shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA || steps.earlier.outputs.UAT_SHARED_SHA }}
+      ogai_sha: ${{ steps.plan.outputs.UAT_OGAI_SHA || steps.earlier.outputs.UAT_OGAI_SHA }}
     steps:
       - name: The run builds the release branch it names
         # A named release branch turns off uat.sh's origin/main check, so a run dispatched from any
@@ -117,7 +123,15 @@ jobs:
           fetch-depth: 0
           # uat.sh --plan fetches shared's origin/main to check it is current; shared is private.
           persist-credentials: true
-      - run: mv _shared ../shared
+      - name: Check out OGAI-E
+        uses: actions/checkout@v4
+        with:
+          repository: off-grid-ai/ogai-e
+          path: _ogai
+          ref: ${{ env.OGAI_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: mv _shared ../shared && mv _ogai ../ogai-e
       - name: Set up Node
         uses: ./.github/actions/setup-mobile
         with:
@@ -129,8 +143,8 @@ jobs:
           UAT_NOTES_OUT: ${{ runner.temp }}/uat-notes.md
         run: |
           bash scripts/uat.sh --plan $UAT_PLATFORM_ARG
-          grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/uat-plan.env"
-          [ "$(wc -l < "$RUNNER_TEMP/uat-plan.env")" -eq 4 ] || { echo "::error::The plan did not name all four values"; exit 1; }
+          grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA|OGAI_SHA)=' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/uat-plan.env"
+          [ "$(wc -l < "$RUNNER_TEMP/uat-plan.env")" -eq 5 ] || { echo "::error::The plan did not name all five values"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.from_run == '' }}
         with:
@@ -161,7 +175,7 @@ jobs:
       - name: Read the earlier run's plan
         id: earlier
         if: ${{ inputs.from_run != '' }}
-        run: grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=[A-Za-z0-9.]+$' "$RUNNER_TEMP/earlier/uat-plan.env" >> "$GITHUB_OUTPUT"
+        run: grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA|OGAI_SHA)=[A-Za-z0-9.]+$' "$RUNNER_TEMP/earlier/uat-plan.env" >> "$GITHUB_OUTPUT"
 
   build-android:
     needs: plan
@@ -172,6 +186,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -196,6 +211,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_pin.outputs.sha }}
           shared-ref: ${{ needs.plan.outputs.shared_sha }}
+          ogai-ref: ${{ needs.plan.outputs.ogai_sha }}
       - name: Set up the Android build
         uses: ./.github/actions/setup-android
         with:
@@ -249,6 +265,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -268,6 +285,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_pin.outputs.sha }}
           shared-ref: ${{ needs.plan.outputs.shared_sha }}
+          ogai-ref: ${{ needs.plan.outputs.ogai_sha }}
       - name: Set up the iOS build
         id: ios
         uses: ./.github/actions/setup-ios
@@ -324,6 +342,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -363,6 +382,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -411,6 +431,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:

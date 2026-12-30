@@ -36,6 +36,10 @@ on:
         description: The shared commit the tested build used, so a rerun bundles the same code
         type: string
         default: main
+      ogai_ref:
+        description: The OGAI-E commit the tested build used (the beta tag names it)
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -76,6 +80,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ inputs.ogai_ref }}
           save-caches: 'false'
 
       - name: Deploy

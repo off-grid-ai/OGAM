@@ -35,6 +35,17 @@ it('the plan keeps credentials on the shared checkout it fetches with uat.sh --p
   expect(shared[0].with?.['persist-credentials']).not.toBe(false);
 });
 
+it('both builds take shared and OGAI-E at the commits the plan recorded, and finalize tags them', () => {
+  expect(checkouts(jobs.plan).map(step => step.with?.repository)).toEqual(expect.arrayContaining(['off-grid-ai/shared', 'off-grid-ai/ogai-e']));
+  for (const name of ['build-android', 'build-ios']) {
+    const setup = jobs[name].steps.find(step => step.uses === SETUP_MOBILE)?.with;
+    expect(setup?.['shared-ref']).toBe('${{ needs.plan.outputs.shared_sha }}');
+    expect(setup?.['ogai-ref']).toBe('${{ needs.plan.outputs.ogai_sha }}');
+  }
+  for (const name of Object.keys(jobs).filter(job => job !== 'plan'))
+    expect((jobs[name] as { env?: Record<string, string> }).env?.UAT_OGAI_SHA).toBe('${{ needs.plan.outputs.ogai_sha }}');
+});
+
 it('every build, upload and finalize job checks out the run\'s own commit, the one the plan read', () => {
   const later = Object.keys(jobs).filter(name => name !== 'plan');
   expect(later.sort()).toEqual(['build-android', 'build-ios', 'finalize', 'upload-android', 'upload-ios']);

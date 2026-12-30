@@ -43,6 +43,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: main
+          ogai-ref: main
           save-caches: 'false'
 
       - name: Set up the iOS build

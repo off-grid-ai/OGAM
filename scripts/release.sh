@@ -28,7 +28,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # The published Android engine updates must fit the engine this release carries.
-node scripts/check-engine-packs.mjs HEAD || error "The published engine packs do not fit this release (see above)."
+node node_modules/@ogai/react-native/scripts/check-engine-packs.mjs --react-native "$(node -p 'require("./package-lock.json").packages["node_modules/react-native"].version')" || error "The published engine packs do not fit this release (see above)."
 
 # ── 1. Bump version ────────────────────────────────────────────────
 info "Bumping patch version..."

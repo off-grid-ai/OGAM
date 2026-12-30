@@ -8,6 +8,7 @@ const source = resolve(__dirname, '../..');
 let root: string;
 let mobile: string;
 let shared: string;
+let ogai: string;
 let env: NodeJS.ProcessEnv;
 
 function git(cwd: string, ...args: string[]): string {
@@ -66,6 +67,7 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   writeFileSync(join(root, 'signer-dn'), 'CN=Release Fixture, O=Off Grid AI\n');
   writeFileSync(join(buildTools, 'apksigner'), `#!/bin/sh\necho "Signer #1 certificate DN: $(cat '${join(root, 'signer-dn')}')"\n`, { mode: 0o755 });
   shared = repository('shared');
+  ogai = repository('ogai-e');
   mobile = repository('mobile');
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
   mkdirSync(join(mobile, 'fastlane'));
@@ -132,6 +134,36 @@ it('refuses store notes that are a commit list, and tags nothing', () => {
   expect(result.status).not.toBe(0);
   expect(result.stdout).toContain('commit hashes');
   expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.1')).toBe('');
+});
+
+describe('the published engine packs, checked by the OGAI-E commit the beta was built with', () => {
+  /** OGAI-E at a commit whose check says what `answer` says, and a beta of the app that names that commit. */
+  function betaBuiltWith(answer: string) {
+    mkdirSync(join(ogai, 'packages/react-native/scripts'), { recursive: true });
+    save(ogai, 'packages/react-native/scripts/check-engine-packs.mjs', answer);
+    git(ogai, 'push');
+    const built = git(ogai, 'rev-parse', 'HEAD');
+    // OGAI-E moves on; the beta keeps the commit it was built with.
+    save(ogai, 'packages/react-native/scripts/check-engine-packs.mjs', 'throw new Error("a later OGAI-E");');
+    git(ogai, 'push');
+    save(mobile, 'package-lock.json', JSON.stringify({ packages: { 'node_modules/react-native': { version: '0.83.1' } } }));
+    git(mobile, 'tag', '-a', 'v0.0.1-beta.1', '-m', `Beta\n\nBuild: 100\nShared: ${built}\nOGAI-E: ${built}`);
+    git(mobile, 'push', '--tags', 'origin', 'main');
+    return run('promote', ['v0.0.1-beta.1'], { OGAI_E_REMOTE: join(root, 'ogai-e-origin.git') });
+  }
+
+  it('promotes when they fit, and tells the check which React Native the beta has', () => {
+    const result = betaBuiltWith('if (process.argv.slice(2).join(" ") !== "--react-native 0.83.1") process.exit(1); console.log("packs fit");');
+    if (result.status !== 0) throw new Error(result.stdout + result.stderr);
+    expect(result.stdout).toContain('packs fit');
+  });
+
+  it('releases nothing when they do not', () => {
+    const result = betaBuiltWith('console.error("too old"); process.exit(1);');
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain('Nothing was released');
+    expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.1')).toBe('');
+  });
 });
 
 /**
@@ -251,6 +283,16 @@ it('refuses an iOS beta whose group list names no group (",,") before it builds 
   expect(existsSync(join(mobile, 'build/OffgridMobile.ipa'))).toBe(false);
 });
 
+it('refuses an OGAI-E checkout that is dirty, or not at the branch it names', () => {
+  writeFileSync(join(ogai, 'untracked.txt'), 'Uncommitted engine change');
+  expect(run('uat', ['--ios']).stdout).toContain('../ogai-e is dirty');
+  rmSync(join(ogai, 'untracked.txt'));
+  save(ogai, 'local.txt', 'Not pushed');
+  const result = run('uat', ['--ios']);
+  expect(result.status).not.toBe(0);
+  expect(result.stdout).toContain('../ogai-e HEAD must equal origin/main');
+});
+
 it('M4: refuses a clean shared commit that differs from origin/main', () => {
   save(shared, 'unreleased.txt', 'Unreleased shared change');
   const result = run('uat', ['--ios']);
@@ -329,6 +371,7 @@ it.each(['', 'release/candidate'])('M3/M4: records shared source in the beta tag
   if (result.status !== 0) throw new Error(result.stdout + result.stderr);
   expect(result.status).toBe(0);
   const annotation = git(join(root, 'mobile-origin.git'), 'for-each-ref', 'refs/tags/v0.0.2-beta.1', '--format=%(contents)');
-  expect(annotation).toMatch(/Build: \d+\nShared: [a-f0-9]{40}/);
+  expect(annotation).toMatch(/Build: \d+\nShared: [a-f0-9]{40}\nOGAI-E: [a-f0-9]{40}/);
+  expect(annotation).toContain(`OGAI-E: ${git(ogai, 'rev-parse', 'HEAD')}`);
   expect(annotation).toContain(`Shared: ${git(shared, 'rev-parse', 'HEAD')}`);
 });

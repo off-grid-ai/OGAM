@@ -65,6 +65,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: main
           shared-ref: main
+          ogai-ref: main
 
       - name: Install CocoaPods 1.16.2
         # The version ios/Podfile.lock was written with, so the lock only changes where an engine moved.
