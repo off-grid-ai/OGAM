@@ -4,7 +4,7 @@ import { connectorOfferFor, offerConnectorFromMessage } from '../../services/sel
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
-import { mediaStyle, needsTheWeb } from '@offgrid/models';
+import { isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
   MediaStyleIds,
@@ -91,6 +91,7 @@ import {
   toolsForTurn,
 } from '../../services/documents/searchableKnowledge';
 import {
+  promptForModel,
   resolveSystemPrompt,
   withReplyLanguage,
 } from '../../utils/systemPrompt';
@@ -815,7 +816,7 @@ const applyGemma4ThinkToken = (
 function resolveToolsAndPrompt(
   deps: GenerationDeps,
   conversation: any,
-  _messageText: string,
+  messageText: string,
 ): { enabledTools: string[]; rawPrompt: string; localToolSupport: boolean } {
   const project = conversation?.projectId
     ? useProjectStore.getState().getProject(conversation.projectId)
@@ -841,11 +842,17 @@ function resolveToolsAndPrompt(
   // What the model can make this turn (pictures, clips) follows the prompt, so it never claims media
   // it cannot make nor names a control this phone lacks.
   // The reply-language line goes on when the person turned "Reply in my language" on.
-  const rawPrompt = `${withReplyLanguage(
-    resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt),
+  // A tiny model hears about pictures and clips only once the chat asks for one: told every time, it brings them up
+  // in answers that have nothing to do with them. From then on the line stays, so the prompt doesn't come and go.
+  const tiny = !activeRemoteTextModelId && isTinyLocalModelLoaded();
+  const asked = [messageText, ...(conversation?.messages ?? []).filter((m: Message) => m.role === 'user').map((m: Message) => m.content)];
+  const aboutMedia = !tiny || asked.some(text => isImageRequest(text) || isVideoRequest(text));
+  const prompt = withReplyLanguage(
+    promptForModel(resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt), tiny),
     activeLocale().code,
     useLocaleStore.getState().replyInLanguage,
-  )}\n\n${mediaPromptLine(enabledTools)}`;
+  );
+  const rawPrompt = aboutMedia ? `${prompt}\n\n${mediaPromptLine(enabledTools)}` : prompt;
   return { enabledTools, rawPrompt, localToolSupport };
 }
 const WEB_TOOLS = ['web_search', 'read_url'];

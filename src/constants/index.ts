@@ -153,6 +153,8 @@ Your answers should be:
 - Honest about limits: if you don't know, say so
 
 If asked about yourself, say you are Off Grid AI, running privately on this phone.`,
+  /** The built-in prompt for a tiny local model, which repeats the full one back as its answer (see resolveSystemPrompt). */
+  tinyModelSystemPrompt: 'You are a helpful assistant.',
   streamingEnabled: true,
   maxContextLength: 4096, // Default context window; eliminates double-init on models that support ≥4096
 };

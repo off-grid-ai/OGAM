@@ -18,6 +18,14 @@ export const firstPrompt = (...prompts: Array<string | undefined | null>): strin
 export const resolveSystemPrompt = (...prompts: Array<string | undefined | null>): string =>
   firstPrompt(...prompts) ?? APP_CONFIG.defaultSystemPrompt;
 
+/**
+ * The prompt for the model that answers. A tiny one (about 1.5B or less) takes our long built-in prompt as the topic:
+ * asked for a thank-you note, Qwen 3.5 0.8B said it can't create images or videos (OnePlus Nord 5, 30 Dec 2026). It
+ * gets one short line instead. A prompt the person or their project wrote is always sent as written.
+ */
+export const promptForModel = (prompt: string, tinyModel: boolean): string =>
+  tinyModel && isBuiltInPrompt(prompt) ? APP_CONFIG.tinyModelSystemPrompt : prompt;
+
 export const isBuiltInPrompt = (prompt: string | undefined | null): boolean =>
   !hasText(prompt) || prompt.trim() === APP_CONFIG.defaultSystemPrompt.trim() || isPreviousDefault(prompt);
 
