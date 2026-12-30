@@ -61,6 +61,12 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\nif [ "$2" = download ]; then exit 1; fi\necho "$*" >> "${join(root, 'gh-calls.log')}"\nexit 0\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'xcodebuild'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "Release fixture notes"\n', { mode: 0o755 });
+  // The fixture's apps are one line of text, so this lists the models each brings, less the ones it says it lost.
+  writeFileSync(join(bin, 'unzip'), `#!/bin/sh
+for model in nsfw_384_xnnpack_fp32.pte all-MiniLM-L6-v2-Q8_0.gguf; do
+  grep -q "without $model" "$2" || echo "assets/models/$model"
+done
+`, { mode: 0o755 });
   // apksigner is the signing boundary: it reports the release key unless a test writes another signer.
   const buildTools = join(root, 'build-tools', '36.0.0');
   mkdirSync(buildTools, { recursive: true });
@@ -105,6 +111,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 it.each([
   { app: 'Android', lost: 'stable-diffusion.cpp', file: 'android/gradlew', from: 'echo apk >' },
   { app: 'Android', lost: 'local-dream', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'Android', lost: 'nsfw_384_xnnpack_fp32.pte', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'iPhone', lost: 'nsfw_384_xnnpack_fp32.pte', file: '../bin/bundle', from: 'echo ipa >' },
   { app: 'iPhone', lost: 'stable-diffusion.cpp', file: '../bin/bundle', from: 'echo ipa >' },
   { app: 'iPhone', lost: 'core-ml-pictures', file: '../bin/bundle', from: 'echo ipa >' },
 ])('a beta whose $app app lost $lost stops before anything is uploaded or tagged', ({ app, lost, file, from }) => {
