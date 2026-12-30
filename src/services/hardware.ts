@@ -1,13 +1,9 @@
-import { Platform, NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { gpuVerdict, hexagonArch, phone, textNpuBlock, type GpuVerdict, type LlamaDeviceInfo, type PhoneIdentity } from '@ogai/react-native';
+import { gpuVerdict, hexagonArch, phone, textNpuBlock, type GpuVerdict, type LlamaDeviceInfo, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
 import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
-import type { LiteRtPhone } from '@offgrid/models';
-// Access NativeModules.LocalDreamModule dynamically (not destructured)
-// so it can be mocked in tests after module import.
-const getLocalDreamModule = () => NativeModules.LocalDreamModule;
 import {
   DeviceInfo as DeviceInfoType,
   ModelRecommendation,
@@ -58,7 +54,6 @@ class HardwareService {
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
   /** What OGAI-E's chip rules read of this phone. */
   private cachedGpuFacts: { identity: PhoneIdentity; devices: LlamaDeviceInfo[] } | null = null;
-  private cachedLiteRtPhone: Promise<LiteRtPhone> | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
     if (this.cachedDeviceInfo) {
       return this.cachedDeviceInfo;
@@ -426,12 +421,10 @@ class HardwareService {
   }
   private async fetchSoCModel(): Promise<string> {
     try {
-      const localDream = getLocalDreamModule();
-      if (localDream?.getSoCModel) return await localDream.getSoCModel();
+      return (await phone()).identity.socModel ?? '';
     } catch {
-      /* native module unavailable */
+      return ''; // The engine's own part is missing from this build.
     }
-    return '';
   }
   private classifySmNumber(
     socModel: string,
@@ -553,27 +546,10 @@ class HardwareService {
     return Platform.OS === 'android' && hexagonArch(await this.fetchSoCModel()) !== undefined;
   }
 
-  /**
-   * This phone's chip and whether a vendor NPU runtime the app ships passed its native checks, for
-   * the LiteRT NPU rules in @offgrid/models (which .litertlm runs here, where it loads). The Tensor
-   * probe checks the SoC, Android 16+, the build, that LiteRT's dispatch library shipped in the APK,
-   * and past crashes. Separate from getAccelerationCapability: llama.rn has no path to these NPUs.
-   */
-  getLiteRtPhone(): Promise<LiteRtPhone> {
-    this.cachedLiteRtPhone ??= this.probeLiteRtNpu();
-    return this.cachedLiteRtPhone;
-  }
-
-  private async probeLiteRtNpu(): Promise<LiteRtPhone> {
-    const none: LiteRtPhone = { soc: null, npuUsable: false };
-    if (Platform.OS !== 'android') return none;
-    try {
-      const npu = (await phone()).liteRtNpu;
-      logger.log(`[WIRE-TPU] ${JSON.stringify(npu ?? null)}`); // [WIRE] real NPU probe (gates the NPU model cards)
-      return npu ? { soc: npu.soc, npuUsable: npu.usable, npuReason: npu.reason ?? null, npuDriver: npu.driver ?? null } : none;
-    } catch {
-      return none;
-    }
+  /** This phone's NPU for LiteRT models, as OGAI-E's own checks found it. llama.cpp has no path to these NPUs. */
+  async getLiteRtNpu(): Promise<LiteRtNpu | undefined> {
+    if (Platform.OS !== 'android') return undefined;
+    return phone().then(facts => facts.liteRtNpu, () => undefined);
   }
 
   /** 8650 on an SM8650-AB. */

@@ -13,15 +13,12 @@ const STILL_RUNS_AN_ENGINE = [
   'src/services/onnxSearch.ts',
   // Pictures and video
   'src/services/contentSafety/imageSafety.ts',
-  'src/services/hardware.ts',
-  // Local Dream: its licence keeps it out of OGAI-E. It plugs into run() from here (Mac, 30 Dec 2026).
-  'src/services/localDreamEngine.ts',
 ];
 
 const ENGINE_PACKAGE =
   /(?:from|require\(|import\()\s*['"](?:@ogai\/llama\.rn|llama\.rn|whisper\.rn|react-native-executorch[\w-]*|onnxruntime[\w-]*|react-native-tts|@react-native-voice\/voice|@ogai\/react-native\/|@ogai\/router)[^'"]*['"]/;
 const ENGINE_MODULE =
-  /\b(?:LiteRTModule|OgaiLiteRt|MLXModule|OnnxModule|OgaiProbe|OgaiEnginePack|EngineHost|EnginePack|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|OgaiSdCpp|OgaiCoreMl|WhisperCoreML\w*)\b/;
+  /\b(?:LiteRTModule|OgaiLiteRt|MLXModule|OnnxModule|OgaiProbe|OgaiEnginePack|EngineHost|EnginePack|SystemSpeechModule|LocalDreamModule|CoreMLDiffusionModule|ImageGeneratorModule|VideoGenerationModule|OgaiSdCpp|OgaiLocalDream|OgaiCoreMl|WhisperCoreML\w*)\b/;
 
 function sources(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];

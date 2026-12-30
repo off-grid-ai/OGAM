@@ -212,7 +212,7 @@ describe('image content safety — images the Gallery could pick up later', () =
     await t.imageGenerationService.cancelGeneration();
     t.boundary.diffusion.releaseGeneration();
     await making;
-    expect(await t.fs.module.exists(outputPath)).toBe(false);
+    expect(await t.fs.module.exists(String(outputPath))).toBe(false);
     expect(t.useAppStore.getState().generatedImages).toHaveLength(0);
   });
 

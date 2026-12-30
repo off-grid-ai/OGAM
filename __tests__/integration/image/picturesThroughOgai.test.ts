@@ -46,7 +46,9 @@ it.each([
   const steps: number[] = [];
   const picture = await pictures.generateImage(ask, ({ step }) => steps.push(step));
 
-  expect(picture.ranOn).toMatchObject({ runtime, device, fallback_from: [] });
+  expect(picture.ranOn).toMatchObject({ runtime, planned: { device }, fallback_from: [] });
+  // Core ML never says which chip it used, so nobody claims one.
+  expect(picture.ranOn!.device).toBe(runtime === 'coreml' ? 'unknown' : device);
   expect(picture).toMatchObject({ prompt: 'a red fox', width: 512, height: 512, steps: 4, seed: 7 });
   expect(await native.fs!.exists(picture.imagePath)).toBe(true);
   const [sent] = native.diffusion.calls.generateImage;
@@ -93,7 +95,7 @@ it('previews and steps arrive while it draws, and Stop ends it', async () => {
   );
   const ended = drawing.then(() => 'drawn', error => error.code);
   while (!native.diffusion.generationHeld()) await new Promise(resolve => setTimeout(resolve, 0));
-  native.litertEvents.emit('LocalDreamProgress', { step: 2, totalSteps: 4, progress: 0.5, previewPath: '/cache/preview.png' });
+  native.litertEvents.emit('OgaiPictureProgress', { step: 2, totalSteps: 4, progress: 0.5, previewPath: '/cache/preview.png' });
   expect(steps).toEqual(['2/4']);
   expect(previews).toEqual(['/cache/preview.png']);
   expect(pictures.isGenerating()).toBe(true);

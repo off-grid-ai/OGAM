@@ -62,7 +62,7 @@ async function openGallery(opts: {
 } = {}): Promise<Gallery> {
   const boundary = installNativeBoundary({
     fs: true,
-    ram: { platform: opts.platform ?? 'android', totalBytes: 8 * GB, availBytes: 5 * GB },
+    ram: { platform: opts.platform ?? 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
   });
   const AsyncStorage = require('@react-native-async-storage/async-storage');
   await AsyncStorage.clear();
@@ -300,7 +300,7 @@ describe('GalleryScreen', () => {
     const { run } = await startHeldGeneration(g, 'A landscape', 'mnn');
 
     await g.rtl.act(async () => {
-      g.boundary.litertEvents.emit('LocalDreamProgress', {
+      g.boundary.litertEvents.emit('OgaiPictureProgress', {
         step: 15, totalSteps: 20, progress: 0.75, previewPath: '/tmp/preview.png',
       });
     });

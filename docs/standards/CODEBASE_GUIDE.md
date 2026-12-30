@@ -64,7 +64,7 @@ OffgridMobile is a **privacy-first, on-device AI assistant** built with React Na
 | Text LLM | `llama.rn` ^0.11 | llama.cpp (C++) — Metal (iOS), CPU (Android) |
 | Embeddings (RAG) | `llama.rn` embedding mode | llama.cpp — bundled `all-MiniLM-L6-v2-Q8_0.gguf` |
 | RAG Storage | `@op-engineering/op-sqlite` | Native SQLite |
-| Image Gen | Custom `LocalDreamModule` | `libstable_diffusion_core.so` subprocess on localhost:18081 |
+| Pictures and clips | `@ogai/react-native` `run()` | Local Dream (Android), Core ML (iPhone), stable-diffusion.cpp (both) |
 | Speech-to-Text | `whisper.rn` ^0.5 | whisper.cpp (C++) |
 | Remote LLM | `OpenAICompatibleProvider` | XHR SSE → OpenAI-compatible server |
 
@@ -360,9 +360,6 @@ OffgridMobile/
 │   └── app/src/main/java/ai/offgridmobile/
 │       ├── MainActivity.kt              # Main activity
 │       ├── MainApplication.kt           # Application entry point
-│       ├── localdream/
-│       │   ├── LocalDreamModule.kt      # Stable Diffusion native module
-│       │   └── LocalDreamPackage.kt     # Package registration
 │       ├── download/
 │       │   ├── DownloadManagerModule.kt # Background download native module
 │       │   ├── DownloadManagerPackage.kt # Package registration
@@ -778,7 +775,7 @@ Lifecycle-independent image generation manager.
 
 **Responsibilities:**
 - Orchestrate the full image generation pipeline
-- Listen to native `LocalDreamProgress` events
+- Hear progress and previews from OGAI-E's `run()`
 - Save generated images to gallery store
 - Insert generated image as assistant message in chat
 - Preview path management during generation
@@ -965,33 +962,11 @@ chunks(id, document_id, project_id, content, position, embedding TEXT)
 
 ### Android Native Modules
 
-#### LocalDreamModule (`android/.../localdream/LocalDreamModule.kt`)
+#### Pictures and clips
 
-Stable Diffusion image generation via a native subprocess.
-
-**Architecture:**
-- Spawns `libstable_diffusion_core.so` as a subprocess
-- Subprocess runs an HTTP server on `localhost:18081`
-- TypeScript layer makes HTTP POST requests for generation
-- Receives SSE (Server-Sent Events) stream with progress + base64 preview images
-
-**Backend support:**
-
-| Backend | Hardware | Model Format | Files |
-|---------|----------|-------------|-------|
-| MNN (CPU) | All Android | `.mnn` | CLIP, UNet, VAE decoder, tokenizer |
-| QNN (NPU) | Qualcomm Snapdragon | `.bin` | Same components, Hexagon DSP optimized |
-
-**Key native methods:**
-- `loadModel(path)`, `unloadModel()`, `isModelLoaded()`
-- `generateImage(prompt, negativePrompt, steps, guidanceScale, width, height, seed)`
-- `cancelGeneration()`
-- `saveRgbAsPng(base64, width, height, path)`
-- `isNpuSupported()` — checks for Qualcomm chipset
-
-**QNN runtime libraries:** Extracted from assets to `runtime_libs/`:
-- `libQnnHtp.so` (Hexagon DSP backend)
-- `libQnnSystem.so` (QNN system library)
+The app has no picture engine of its own. `localDreamGenerator.ts` asks OGAI-E's `run({ type: 'image' })`, which has
+Local Dream for MNN and Qualcomm models (`packages/react-native/local-dream`, under its own licence), Core ML on
+iPhone, and stable-diffusion.cpp on both.
 
 #### DownloadManagerModule (`android/.../download/DownloadManagerModule.kt`)
 
@@ -1328,7 +1303,7 @@ This section expands on every testable flow, grouped by feature area. Each flow 
 
 **Steps:**
 1. Memory check: `estimatedMemory = modelSize * 1.8`
-2. `LocalDreamModule.loadModel(modelPath)` → starts subprocess
+2. OGAI-E's `load({ type: 'image', model })` → puts the model on a chip
 3. Subprocess loads CLIP, UNet, VAE components
 4. Detects backend (MNN vs QNN based on file extensions)
 5. If QNN model on non-Qualcomm device → falls back to MNN
@@ -1467,12 +1442,12 @@ When `showGenerationDetails` is enabled in settings:
    - `width`, `height`: from settings
    - `seed`: random (or specified)
 5. **Progress phase:**
-   - Native module emits `LocalDreamProgress` events
+   - `run()` tells its steps and previews
    - UI shows: step counter ("Step 5/20"), progress bar, preview thumbnail
    - Preview images update every few steps (base64 → PNG → display)
 6. **Completion:**
    - Final RGB data received as base64
-   - Saved as PNG via `LocalDreamModule.saveRgbAsPng()`
+   - OGAI-E writes the PNG into the app's folder
    - `GeneratedImage` created with full metadata
    - Added to `appStore.generatedImages[]`
    - Assistant message added to conversation with image attachment
@@ -1493,7 +1468,7 @@ When `showGenerationDetails` is enabled in settings:
 **Trigger:** User taps Stop during image generation progress.
 
 **Steps:**
-1. `imageGenerationService.cancel()` → `LocalDreamModule.cancelGeneration()`
+1. `imageGenerationService.cancel()` → stops OGAI-E's `run()`
 2. Current partial image may be available (from preview)
 3. Generation state cleared
 4. No image added to gallery or conversation
@@ -1904,7 +1879,6 @@ User message
 | `services/restore.test.ts` | Download restore after app kill |
 | `services/parallelMmproj.test.ts` | Parallel mmproj download |
 | `services/backgroundDownloadService.test.ts` | Native events, polling lifecycle |
-| `services/localDreamGenerator.test.ts` | Platform routing, iOS/Android delegation |
 | `services/imageGenerator.test.ts` | Image generator helper |
 | `services/imageModelRecommendation.test.ts` | Image model recommendations |
 | `services/coreMLModelBrowser.test.ts` | Model discovery, caching, errors |
@@ -1954,7 +1928,6 @@ Tests that verify native module interfaces haven't changed:
 | `llama.rn.test.ts` | llama.rn API shape |
 | `whisper.rn.test.ts` | whisper.rn API shape |
 | `whisper.contract.test.ts` | Whisper service contracts |
-| `localDream.contract.test.ts` | LocalDream module contracts |
 | `llamaContext.contract.test.ts` | LlamaContext lifecycle |
 | `coreMLDiffusion.contract.test.ts` | iOS Core ML parity |
 | `iosDownloadManager.contract.test.ts` | iOS download parity |
@@ -2179,7 +2152,6 @@ ExternalFilesDir/
     └── (moved to Documents/models/ on completion)
 
 assets/
-└── runtime_libs/                  # QNN runtime libraries
     ├── libQnnHtp.so
     └── libQnnSystem.so
 ```

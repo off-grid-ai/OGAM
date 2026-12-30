@@ -40,7 +40,7 @@ describe('HardwareService — branch coverage', () => {
   afterEach(() => {
     Platform.OS = originalOS;
     setIosVersion(originalVersion as string);
-    delete (NativeModules as any).LocalDreamModule;
+    delete (NativeModules as any).OgaiDevice;
   });
 
   /** Force hardwareService.getTotalMemoryGB() to a fixed value via the cache. */

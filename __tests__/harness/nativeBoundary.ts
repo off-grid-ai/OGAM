@@ -1005,7 +1005,7 @@ function makeLlamaFake(
 }
 
 // ---------------------------------------------------------------------------
-// Fake: diffusion native (NativeModules.LocalDreamModule, the app's own, and OGAI-E's OgaiCoreMl), under
+// Fake: diffusion native (OGAI-E's OgaiLocalDream on Android and OgaiCoreMl on iPhone), under
 // OGAI-E's real run(). generateImage
 // ECHOES the width/height/seed it was called with (native renders at the requested size), so the REAL
 // imageGenerationService's size/guidance flooring surfaces in the rendered generation-meta.
@@ -1038,7 +1038,8 @@ function makeDiffusionFake(
   const module: Record<string, jest.Mock> = {
     isModelLoaded: jest.fn().mockResolvedValue(true),
     getLoadedModelPath: jest.fn().mockResolvedValue(null),
-    loadModel: jest.fn().mockResolvedValue(true),
+    // Local Dream says which engine it started.
+    loadModel: jest.fn(async (input?: { backend?: string }) => input?.backend ?? true),
     unloadModel: jest.fn().mockResolvedValue(true),
     // Faithful to native: cancel RELEASES an in-flight generation rather than rejecting it. The held
     // promise then settles, which is how the app's own cancel path unwinds on a device.
@@ -1393,7 +1394,7 @@ export interface InstallOpts {
   /** What react-native-device-info's getHardware() reports, e.g. 'qcom' for a Snapdragon (Adreno
    *  GPU), 'mt6989' for a MediaTek (Mali). Default: the global stub's 'unknown'. */
   deviceHardware?: string;
-  /** The SoC model the native module reports (LocalDreamModule.getSoCModel), e.g. 'SM8650' for a
+  /** The SoC model the native module reports (OgaiDevice.identity), e.g. 'SM8650' for a
    *  Snapdragon 8 Gen 3, which carries a Hexagon NPU. Default: none. */
   socModel?: string;
 }
@@ -1480,8 +1481,8 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
 
   const RN = require('react-native');
   RN.NativeModules.OgaiLiteRt = litert.module;
-  // Android's engine is the app's own (localDreamEngine); the iPhone's is OGAI-E's. Same shape, one fake.
-  RN.NativeModules.LocalDreamModule = diffusion.module;
+  // Android's engine and the iPhone's have the same shape, so one fake plays both.
+  RN.NativeModules.OgaiLocalDream = diffusion.module;
   RN.NativeModules.OgaiCoreMl = diffusion.module;
   // The video player's commands (seek, pause, volume) go to the native player: they resolve, and the
   // player's props (paused, muted) stay observable.
@@ -1537,10 +1538,6 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
       totalBytes: ram.totalBytes,
     }),
   };
-  if (opts.socModel) {
-    const socModel = opts.socModel;
-    diffusion.module.getSoCModel = jest.fn(async () => socModel);
-  }
   if (downloadFake)
     RN.NativeModules.DownloadManagerModule = downloadFake.module;
   let micPermission: 'Granted' | 'Denied' | 'Undetermined' | 'Unreadable' = 'Granted';

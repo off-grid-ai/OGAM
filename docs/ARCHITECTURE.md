@@ -104,7 +104,7 @@ Text Prompt → CLIP Tokenizer → Text Encoder (embeddings)
 **Implementation:**
 - `localDreamGeneratorService` (`src/services/localDreamGenerator.ts`) asks OGAI-E: `run({ type: 'image' })`
 - `imageGenerationService` (`src/services/imageGenerationService.ts`) provides orchestration
-- Android: `LocalDreamModule` wraps local-dream C++ lib (MNN/QNN)
+- Android: OGAI-E runs MNN and Qualcomm models with Local Dream
 - iOS: OGAI-E runs Core ML models with Apple's `StableDiffusionPipeline` (Neural Engine or Metal)
 - Both: OGAI-E runs GGUF picture models and video models with stable-diffusion.cpp
 - Progress callbacks, preview callbacks, and completion callbacks flow through singleton service
@@ -1074,7 +1074,7 @@ GGUF quantization methods and their trade-offs:
 - iOS: Metal GPU acceleration
 - Handles multimodal (vision) via mmproj
 
-**local-dream (Android only):**
+**local-dream (Android only, in `@ogai/react-native`):**
 - C++ implementation of Stable Diffusion
 - MNN backend (CPU, all ARM64 devices)
 - QNN backend (NPU, Snapdragon 8 Gen 1+)
@@ -1245,9 +1245,6 @@ OffgridMobile/
 │       │   ├── DownloadManagerPackage.kt
 │       │   ├── DownloadForegroundService.kt # Keeps downloads alive during doze/battery-saver
 │       │   └── DownloadCompleteBroadcastReceiver.kt
-│       ├── localdream/            # local-dream native module
-│       │   ├── LocalDreamModule.kt
-│       │   └── LocalDreamPackage.kt
 │       └── pdf/                   # PDF text extraction
 │           ├── PdfExtractorModule.kt
 │           └── PdfExtractorPackage.kt

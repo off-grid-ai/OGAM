@@ -1,5 +1,9 @@
+import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
-import { load, loadedModel, pictureModelIn, run, unload, type EngineRanOn, type ImageResult, type Placement } from '@ogai/react-native';
+import {
+  freePictureMemory, load, loadedModel, pictureGpuReady, pictureModelIn, preparePictureGpuAgain, run,
+  type EngineRanOn, type ImageResult, type Placement,
+} from '@ogai/react-native';
 import { ImageGenerationParams, ImageGenerationProgress, GeneratedImage } from '../types';
 import { useAppStore } from '../stores';
 import { resolveSDImagePack } from './huggingFaceModelBrowser';
@@ -7,7 +11,6 @@ import { validateImageModelDir } from './imageModelIntegrity';
 import logger from '../utils/logger';
 import { withClothing, withSafetyNegative } from './contentSafety/promptFilter';
 import { resolveOwnedDocumentPath } from '../utils/resolveDocumentPath';
-import { gpuIsPrepared, pictureMemoryIsBack, prepareGpuAgain } from './localDreamEngine';
 
 type ProgressCallback = (progress: ImageGenerationProgress) => void;
 type PreviewCallback = (preview: { previewPath: string; step: number; totalSteps: number }) => void;
@@ -51,9 +54,16 @@ class LocalDreamGeneratorService {
     const offGpu = model.endsWith('.mnn') && useAppStore.getState().settings.imageUseOpenCL === false;
     const placement: Placement = { type: 'image', model, ...(offGpu ? { device: 'cpu' } : {}), load: settings };
     this.asked = { folder: modelPath, threads, placement };
+    if (Platform.OS === 'android') await this.removeOldLibraries();
     const { ran_on } = await load(placement);
     logger.log(`[IMAGE] loaded ${JSON.stringify(ran_on)}`);
     return true;
+  }
+
+  /** Earlier versions unpacked their own copy of Qualcomm's libraries, about 170 MB. OGAI-E brings them now. */
+  private async removeOldLibraries(): Promise<void> {
+    const old = `${RNFS.DocumentDirectoryPath}/runtime_libs`;
+    if (await RNFS.exists(old)) await RNFS.unlink(old).catch(error => logger.warn('[IMAGE] old libraries stayed:', error));
   }
 
   private async mainFile(folder: string, { backend, modelId }: LoadOptions): Promise<string> {
@@ -79,7 +89,7 @@ class LocalDreamGeneratorService {
 
   async unloadModel(): Promise<boolean> {
     try {
-      return await pictureMemoryIsBack(() => unload('image'));
+      return await freePictureMemory();
     } catch (e) {
       logger.log('[IMAGE] unload failed:', e);
       return false;
@@ -220,11 +230,11 @@ class LocalDreamGeneratorService {
   }
 
   async clearOpenCLCache(modelPath: string): Promise<number> {
-    return prepareGpuAgain(modelPath);
+    return preparePictureGpuAgain(modelPath);
   }
 
   async hasKernelCache(modelPath: string): Promise<boolean> {
-    return gpuIsPrepared(modelPath);
+    return pictureGpuReady(modelPath);
   }
 }
 
