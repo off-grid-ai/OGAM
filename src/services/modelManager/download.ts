@@ -735,8 +735,11 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
           throw moveErr;
         }
       }
-      const mmProjFileExists = ctx.mmProjLocalPath ? await RNFS.exists(ctx.mmProjLocalPath) : false;
-      const finalMmProjPath = ctx.mmProjLocalPath && mmProjFileExists ? ctx.mmProjLocalPath : undefined;
+      // A projector kept from the old copy is not this download's own (a cancel leaves it on the phone), so it is read here only.
+      const projectorPath = ctx.mmProjLocalPath
+        ?? (ctx.file.keptProjectorFileName ? `${modelsDir}/${ctx.file.keptProjectorFileName}` : null);
+      const mmProjFileExists = projectorPath ? await RNFS.exists(projectorPath) : false;
+      const finalMmProjPath = projectorPath && mmProjFileExists ? projectorPath : undefined;
       logger.log('[DownloadDebug] Finalization paths resolved', {
         downloadId,
         modelId: ctx.modelId,

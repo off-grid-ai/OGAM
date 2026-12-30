@@ -91,6 +91,7 @@ function buildFileInfo(metadata: PersistedDownloadInfo): ModelFile {
     mmProjFile: metadata.mmProjFileName
       ? { name: metadata.mmProjFileName, downloadUrl: '', size: mmProjFileSize }
       : undefined,
+    ...(metadata.keptProjectorFileName ? { keptProjectorFileName: metadata.keptProjectorFileName } : {}),
   };
 }
 
@@ -129,11 +130,15 @@ function buildMetadataFromActiveDownload(
   // This is the most reliable source — the heuristic misses cases where combinedTotal
   // equals mainFileSize (already-complete sidecar counted into the delta calculation).
   let derivedMmProjFileName: string | undefined;
+  let keptProjectorFileName: string | undefined;
   if (download.metadataJson) {
     try {
       const parsed = JSON.parse(download.metadataJson) as Record<string, unknown>;
       if (typeof parsed.mmProjFileName === 'string' && parsed.mmProjFileName) {
         derivedMmProjFileName = parsed.mmProjFileName;
+      }
+      if (typeof parsed.keptProjectorFileName === 'string' && parsed.keptProjectorFileName) {
+        keptProjectorFileName = parsed.keptProjectorFileName;
       }
     } catch {
       /* non-fatal: fall through to heuristic */
@@ -156,6 +161,7 @@ function buildMetadataFromActiveDownload(
       ? `${modelsDir}/${derivedMmProjFileName}`
       : null,
     mmProjDownloadId: download.mmProjDownloadId,
+    ...(keptProjectorFileName ? { keptProjectorFileName } : {}),
   };
 }
 

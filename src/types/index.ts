@@ -150,6 +150,8 @@ export interface PersistedDownloadInfo {
   mmProjFileSize?: number;
   mmProjLocalPath?: string | null;
   mmProjDownloadId?: string;
+  // The projector "Download again" left on the phone (ModelFile.keptProjectorFileName).
+  keptProjectorFileName?: string;
   // Image model metadata (for restoring downloads after app kill)
   imageModelName?: string;
   imageModelDescription?: string;
