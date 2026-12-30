@@ -57,13 +57,13 @@ describe('fetchRemoteModelInfo', () => {
   it('returns default fallback on fetch error', async () => {
     mockFetchError(new Error('network error'));
     const result = await fetchRemoteModelInfo('http://localhost:11434', 'llama3');
-    expect(result).toEqual({ contextLength: 4096, supportsVision: false });
+    expect(result).toEqual({ supportsVision: false });
   });
 
   it('returns default fallback when response is not ok', async () => {
     mockFetch({ ok: false, json: async () => ({}) } as any);
     const result = await fetchRemoteModelInfo('http://localhost:11434', 'llama3');
-    expect(result).toEqual({ contextLength: 4096, supportsVision: false });
+    expect(result).toEqual({ supportsVision: false });
   });
 
   it('extracts contextLength from model_info', async () => {
@@ -145,13 +145,13 @@ describe('fetchLmStudioModelInfo', () => {
   it('returns default fallback on fetch error', async () => {
     mockFetchError(new Error('network error'));
     const result = await fetchLmStudioModelInfo('http://localhost:1234', 'llama3');
-    expect(result).toEqual({ contextLength: 4096, supportsVision: false });
+    expect(result).toEqual({ supportsVision: false });
   });
 
   it('returns default fallback when response is not ok', async () => {
     mockFetch({ ok: false, json: async () => ({}) } as any);
     const result = await fetchLmStudioModelInfo('http://localhost:1234', 'llama3');
-    expect(result).toEqual({ contextLength: 4096, supportsVision: false });
+    expect(result).toEqual({ supportsVision: false });
   });
 
   it('returns default fallback when model not found in list', async () => {
@@ -163,7 +163,7 @@ describe('fetchLmStudioModelInfo', () => {
       .mockRejectedValueOnce(new Error('probe failed'));
 
     const result = await fetchLmStudioModelInfo('http://localhost:1234', 'llama3');
-    expect(result).toEqual({ contextLength: 4096, supportsVision: false });
+    expect(result).toEqual({ supportsVision: false });
   });
 
   it('extracts vision and tool capabilities', async () => {
@@ -391,7 +391,7 @@ describe('fetchModelCapabilities', () => {
     const result = await fetchModelCapabilities('http://localhost:11434', 'llava-vision-tool', nameDetect);
     expect(result.supportsVision).toBe(true);
     expect(result.supportsToolCalling).toBe(true);
-    expect(result.contextLength).toBe(4096);
+    expect(result.contextLength).toBeUndefined();
   });
 
   it('returns LM Studio info when Ollama returns defaults but LM Studio has real data', async () => {
@@ -485,22 +485,22 @@ describe('fetchModelCapabilities', () => {
 // ---------------------------------------------------------------------------
 
 describe('fetchRemoteModelInfo — parseNumCtx edge cases', () => {
-  it('returns 4096 when model_info empty and parameters has no num_ctx', async () => {
+  it('leaves the context out when model_info is empty and parameters has no num_ctx', async () => {
     mockFetch({
       ok: true,
       json: async () => ({ model_info: {}, parameters: 'temperature 0.8' }),
     } as any);
     const result = await fetchRemoteModelInfo('http://localhost:11434', 'llama3');
-    expect(result.contextLength).toBe(4096);
+    expect(result.contextLength).toBeUndefined();
   });
 
-  it('returns 4096 when model_info empty and no parameters field', async () => {
+  it('leaves the context out when model_info is empty and no parameters field', async () => {
     mockFetch({
       ok: true,
       json: async () => ({ model_info: {} }),
     } as any);
     const result = await fetchRemoteModelInfo('http://localhost:11434', 'llama3');
-    expect(result.contextLength).toBe(4096);
+    expect(result.contextLength).toBeUndefined();
   });
 });
 

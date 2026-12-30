@@ -26,6 +26,7 @@ import {
   contextCompactionService,
 } from '../../services';
 import { compactionSummaryTurns } from '../../services/contextCompaction';
+import { learnRemoteContextLimit, remoteContextUnknown } from '../../services/contextWindow';
 import { getToolExtensions } from '../../services/tools/extensions';
 import {
   invalidateActiveConversation,
@@ -645,7 +646,10 @@ async function generateWithCompactionRetry(
     ).length / 4,
   );
   let messagesForFirstAttempt = opts.messages;
+  // A server that did not say how much its model holds is not held to this phone's setting: it says so
+  // itself when a chat does not fit, and the retry below fits the chat to that.
   if (
+    !remoteContextUnknown() &&
     estimatedPromptTokens >= contextWindowTokens * 0.8 &&
     opts.messages.filter(m => m.role !== 'system').length > 1
   ) {
@@ -671,6 +675,7 @@ async function generateWithCompactionRetry(
       ?.interrupted;
   } catch (error: any) {
     if (!contextCompactionService.isContextFullError(error)) throw error;
+    const learnedLimit = learnRemoteContextLimit(error);
     // Engine-level stop across EVERY engine (registry, OCP) - not llmService, which is llama only, so a
     // LiteRT turn used to compact while its native generation was still running. Deliberately NOT
     // generationService.stopGeneration(): this is mid-turn, and the owner's stop persists the partial and
@@ -686,7 +691,7 @@ async function generateWithCompactionRetry(
         systemPrompt: opts.prompt,
         allMessages: messagesForFirstAttempt,
         previousSummary,
-        contextLength: contextWindowTokens,
+        contextLength: learnedLimit ?? contextWindowTokens,
         summarize: summarizeWithActiveEngine,
       })
       .catch(async () => {

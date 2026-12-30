@@ -2,6 +2,7 @@
 /** Tool-calling generation loop. Extracted to keep generationService.ts under the max-lines limit. */
 import { llmService } from './llm';
 import { contextCompactionService } from './contextCompaction';
+import { learnRemoteContextLimit } from './contextWindow';
 import type { StreamToken } from './llm';
 import { liteRTService } from './litert';
 import { useChatStore, useRemoteServerStore, useAppStore } from '../stores';
@@ -1788,6 +1789,7 @@ export async function runToolLoop(
         compactionRetries < maxToolSteps &&
         contextCompactionService.isContextFullError(error)
       ) {
+        const learnedLimit = learnRemoteContextLimit(error);
         const systemPrompt = loopMessages.find(message => message.role === 'system')?.content;
         const beforeChars = toolPromptChars(loopMessages, effectiveSchemas);
         const conversation = chatStore.conversations.find(
@@ -1799,7 +1801,7 @@ export async function runToolLoop(
               systemPrompt,
               allMessages: loopMessages,
               previousSummary: conversation?.compactionSummary,
-              contextLength: activeLiteRTContextTokens(),
+              contextLength: activeLiteRTContextTokens() ?? learnedLimit,
               summarize: summarizeWithActiveEngine,
             }).catch(() => undefined)
           : undefined;
