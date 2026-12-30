@@ -28,7 +28,7 @@ const PROJECTOR = 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf';
 
 /** The llama.cpp build this app ships, as llama.rn reports it about itself. */
 function engineReportsShippedBuild() {
-  const src: string = require('fs').readFileSync(require.resolve('llama.rn/src/version.ts'), 'utf8');
+  const src: string = require('fs').readFileSync(require.resolve('@ogai/llama.rn/src/version.ts'), 'utf8');
   const number = /BUILD_NUMBER = '(\d+)'/.exec(src)![1];
   require('llama.rn').BuildInfo = { number, commit: 'test' };
 }

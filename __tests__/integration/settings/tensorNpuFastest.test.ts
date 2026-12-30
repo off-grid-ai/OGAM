@@ -21,8 +21,6 @@ function pixel10WithTwin() {
   const npu = createDownloadedModel({ id: 'npu', engine: 'litert', fileName: NPU_FILE, filePath: `/models/${NPU_FILE}` });
   const twin = createDownloadedModel({ id: 'twin', fileName: 'gemma-3-1b-it-Q4_0.gguf', filePath: '/models/gemma-3-1b-it-Q4_0.gguf' });
   useAppStore.setState({ downloadedModels: [npu, twin], activeModelId: 'npu' });
-  // The NPU load comes up on the NPU, as LiteRT reports it on a Pixel 10.
-  boundary.litert.module.loadModel.mockResolvedValue({ backend: 'npu', maxNumTokens: 4096 });
   const { applyFastestSettings } = require('../../../src/services/fastestSettings');
   return { boundary, applyFastestSettings };
 }

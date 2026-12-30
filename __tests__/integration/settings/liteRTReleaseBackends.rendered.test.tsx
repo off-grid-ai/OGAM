@@ -172,6 +172,7 @@ it('rebuilds the native conversation from the compacted history when the chat re
   // The native conversation still holds the refused turn, so the retry must not reuse it.
   const compacted = [{ role: 'user', content: 'Summary: two questions answered.' }, { role: 'assistant', content: 'Noted.' }];
   await liteRTService.prepareConversation('chat-1', 'sys', { history: compacted });
+  await liteRTService.sendMessage('third question', { onToken: jest.fn(), onReasoning: jest.fn(), onComplete: jest.fn(), onError: jest.fn() });
   const historyJson = boundary.litert.calls.resetConversation.at(-1)?.[5];
   expect(historyJson).toBe(JSON.stringify(compacted));
 });
