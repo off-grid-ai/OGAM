@@ -22,6 +22,7 @@ import { GB } from '../../harness/nativeBoundary';
 import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from '../../harness/analyticsApp';
 import { installNativeVideoEngine, phoneDownloads, type NativeVideoEngine, type PhoneDownloads } from '../../harness/nativeVideoEngine';
 import { pressModelSettingsBack } from '../../harness/modelSettingsBack';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 /** Wan 2.1 (1.3B), FP16: the catalog build Android runs whose files carry no published checksum. */
 const MODEL = { id: 'Comfy-Org/Wan_2.1_ComfyUI_repackaged', name: 'Wan 2.1 (1.3B), FP16', files: 3 };
@@ -201,6 +202,7 @@ it('stops a clip midway', async () => {
   await describeClipOnPhone(current, 'waves rolling onto a sandy beach');
   await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
+  await pastDoubleTap();
   rtl.fireEvent.press(view.getByTestId('stop-button'));
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull(), { timeout: 10_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();

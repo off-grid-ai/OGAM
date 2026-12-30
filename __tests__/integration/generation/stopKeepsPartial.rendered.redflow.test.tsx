@@ -17,6 +17,7 @@
  * RED on HEAD (pre-fix): after STOP the partial vanishes (clearStreamingMessage). GREEN with the fix: it stays.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -38,6 +39,7 @@ describe('Stop mid-generation keeps the shown partial (never discards output) â€
     await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
 
     // Real gesture: the user taps STOP mid-stream.
+    await pastDoubleTap();
     await rtl.act(async () => { rtl.fireEvent.press(view.getByTestId('stop-button')); });
 
     // The turn ends (input back to idle)â€¦
@@ -94,6 +96,7 @@ describe('Stop mid-generation keeps the shown partial (never discards output) â€
       },
       { timeout: 4000 },
     );
+    await pastDoubleTap();
     await h.rtl.act(async () => {
       h.rtl.fireEvent.press(h.view!.getByTestId('stop-button'));
     });
@@ -146,6 +149,7 @@ describe('Stop mid-generation keeps the shown partial (never discards output) â€
       { timeout: 4000 },
     );
 
+    await pastDoubleTap();
     await h.rtl.act(async () => {
       h.rtl.fireEvent.press(h.view!.getByTestId('stop-button'));
     });
@@ -177,6 +181,7 @@ describe('Stop mid-generation keeps the shown partial (never discards output) â€
     } as never);
     await h.rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
 
+    await pastDoubleTap();
     await h.rtl.act(async () => { h.rtl.fireEvent.press(view.getByTestId('stop-button')); });
 
     await h.rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).toBeNull(); }, { timeout: 4000 });
