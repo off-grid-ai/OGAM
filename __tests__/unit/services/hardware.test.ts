@@ -11,9 +11,18 @@ import DeviceInfo from 'react-native-device-info';
 
 const mockedDeviceInfo = DeviceInfo as jest.Mocked<typeof DeviceInfo>;
 
-/** The chip Android names, as OGAI-E's native module passes it on. */
-const onChip = (socModel: string) => {
-  NativeModules.OgaiDevice = { identity: async () => ({ os: 'android', socModel }) };
+/** OGAI-E's native module, saying what this phone says about itself. `socModel`: the chip Android names. */
+const onChip = (socModel = '') => {
+  NativeModules.OgaiDevice = {
+    identity: async () => ({
+      os: Platform.OS,
+      socModel,
+      hardware: await DeviceInfo.getHardware(),
+      model: DeviceInfo.getModel(),
+      machine: DeviceInfo.getDeviceId(),
+      totalMemoryBytes: await DeviceInfo.getTotalMemory(),
+    }),
+  };
 };
 
 describe('HardwareService', () => {
@@ -21,6 +30,7 @@ describe('HardwareService', () => {
     jest.clearAllMocks();
     // OGAI-E reads the phone again while its engine lists no chips, so each test has its own phone.
     require('@ogai/llama.rn').getBackendDevicesInfo.mockResolvedValue([]);
+    onChip();
     // Reset cached device info between tests
     (hardwareService as any).cachedDeviceInfo = null;
     (hardwareService as any).cachedSoCInfo = null;
@@ -631,6 +641,13 @@ describe('HardwareService', () => {
     });
 
     describe('iOS', () => {
+      it('detects A19 chip for iPhone18,x', async () => {
+        await setupDevice({ totalGB: 12, platform: 'ios', deviceId: 'iPhone18,2' });
+        expect((await hardwareService.getSoCInfo()).appleChip).toBe('A19');
+        // The newest phone is offered at least what the one before it is.
+        expect((await hardwareService.getImageModelRecommendation()).recommendedModels?.[0]).toBe('2-1-base-palettized');
+      });
+
       it('detects A18 chip for iPhone17,x', async () => {
         await setupDevice({
           totalGB: 8,
@@ -847,9 +864,10 @@ describe('HardwareService', () => {
         model: 'Test',
       });
       const first = await hardwareService.getSoCInfo();
+      mockedDeviceInfo.getHardware.mockClear();
       const second = await hardwareService.getSoCInfo();
+      expect(mockedDeviceInfo.getHardware).not.toHaveBeenCalled(); // the phone is asked once
       expect(first).toBe(second); // same reference
-      expect(mockedDeviceInfo.getHardware).toHaveBeenCalledTimes(1);
     });
   });
 

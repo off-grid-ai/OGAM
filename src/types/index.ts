@@ -1,4 +1,5 @@
 import type { EngineDevice } from '@offgrid/models';
+import type { appleChip, SocVendor } from '@ogai/react-native';
 import type {
   RecordProvenance,
   SyncedAssistantTimelineEntry,
@@ -183,18 +184,11 @@ export interface DownloadProgress {
 }
 
 // SoC detection types
-export type SoCVendor =
-  | 'qualcomm'
-  | 'mediatek'
-  | 'exynos'
-  | 'tensor'
-  | 'apple'
-  | 'unknown';
 export interface SoCInfo {
-  vendor: SoCVendor;
+  vendor: SocVendor;
   hasNPU: boolean;
   qnnVariant?: '8gen2' | '8gen1' | 'min';
-  appleChip?: 'A14' | 'A15' | 'A16' | 'A17Pro' | 'A18';
+  appleChip?: ReturnType<typeof appleChip>;
 }
 
 export interface ImageModelRecommendation {

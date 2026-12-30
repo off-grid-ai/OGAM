@@ -1,14 +1,13 @@
 import { NativeModules, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { gpuVerdict, hexagonArch, phone, textNpuBlock, type GpuVerdict, type LlamaDeviceInfo, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
+import { appleChip, gpuVerdict, hexagonArch, phone, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
 import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
 import {
   DeviceInfo as DeviceInfoType,
   ModelRecommendation,
   SoCInfo,
-  SoCVendor,
   ImageModelRecommendation,
 } from '../types';
 import { MODEL_RECOMMENDATIONS, RECOMMENDED_MODELS } from '../constants';
@@ -52,8 +51,6 @@ class HardwareService {
   /** The chip an Android phone reports ('SM8650-AB', 'Tensor G4'); empty until getDeviceInfo has answered. */
   chipName = '';
   private cachedImageRecommendation: ImageModelRecommendation | null = null;
-  /** What OGAI-E's chip rules read of this phone. */
-  private cachedGpuFacts: { identity: PhoneIdentity; devices: LlamaDeviceInfo[] } | null = null;
   async getDeviceInfo(): Promise<DeviceInfoType> {
     if (this.cachedDeviceInfo) {
       return this.cachedDeviceInfo;
@@ -368,63 +365,38 @@ class HardwareService {
   formatModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number }, multiplier = 1.5): string {
     return `~${(this.estimateModelRam(model, multiplier) / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   }
-  private detectAppleChip(deviceId: string): SoCInfo['appleChip'] {
-    const match = /iPhone(\d+)/.exec(deviceId);
-    if (!match) return undefined;
-    const major = Number.parseInt(match[1], 10);
-    if (major >= 17) return 'A18';
-    if (major >= 16) return 'A17Pro';
-    if (major >= 15) return 'A16';
-    if (major >= 14) return 'A15';
-    if (major >= 13) return 'A14';
-    return undefined;
-  }
   /** This phone, by the name our engine timings use: the device id on an iPhone, the chip on Android. */
   get timedPhone(): string {
     return Platform.OS === 'ios' ? DeviceInfo.getDeviceId() : this.chipName;
   }
   async getSoCInfo(): Promise<SoCInfo> {
     if (this.cachedSoCInfo) return this.cachedSoCInfo;
-    if (Platform.OS === 'ios') {
-      const ramGB = this.getTotalMemoryGB();
-      const appleChip =
-        this.detectAppleChip(DeviceInfo.getDeviceId()) ??
-        (ramGB >= 6 ? 'A15' : 'A14');
-      this.cachedSoCInfo = { vendor: 'apple', hasNPU: true, appleChip };
+    const identity = await this.identity();
+    const vendor = socVendor(identity);
+    if (vendor === 'apple') {
+      this.cachedSoCInfo = { vendor, hasNPU: true, appleChip: appleChip(identity.machine) ?? (this.getTotalMemoryGB() >= 6 ? 'A15' : 'A14') };
       return this.cachedSoCInfo;
     }
-    const hardware = await DeviceInfo.getHardware();
-    const model = DeviceInfo.getModel();
-    const hw = hardware.toLowerCase();
-    let vendor: SoCVendor = 'unknown';
-    if (hw.includes('qcom')) vendor = 'qualcomm';
-    else if (model.startsWith('Pixel')) vendor = 'tensor';
-    else if (hw.includes('mt') || hw.includes('mediatek')) vendor = 'mediatek';
-    else if (hw.includes('exynos') || hw.includes('samsungexynos'))
-      vendor = 'exynos';
     const qnnVariant =
-      vendor === 'qualcomm' ? await this.getQnnVariantFromSoC() : undefined;
+      vendor === 'qualcomm' ? this.classifySmNumber(identity.socModel ?? '') : undefined;
     this.cachedSoCInfo = {
       vendor,
       hasNPU: vendor === 'qualcomm' && !!qnnVariant,
       qnnVariant,
     };
-    logger.log(`[WIRE-DEVICE-SOC] ${JSON.stringify({ hardware, model, ...this.cachedSoCInfo })}`); // [WIRE] real SoC/NPU detection (drives qnn image-backend gate)
+    logger.log(`[WIRE-DEVICE-SOC] ${JSON.stringify({ hardware: identity.hardware, model: identity.model, ...this.cachedSoCInfo })}`); // [WIRE] real SoC/NPU detection (drives qnn image-backend gate)
     return this.cachedSoCInfo;
   }
-  private async getQnnVariantFromSoC(): Promise<
-    '8gen2' | '8gen1' | 'min' | undefined
-  > {
-    const socModel = await this.fetchSoCModel();
-    if (!socModel) return undefined;
-    return this.classifySmNumber(socModel);
+  /** What the phone says about itself, as OGAI-E reads it. */
+  private async identity(): Promise<PhoneIdentity> {
+    try {
+      return (await phone()).identity;
+    } catch {
+      return { os: Platform.OS === 'ios' ? 'ios' : 'android' }; // The engine's own part is missing from this build.
+    }
   }
   private async fetchSoCModel(): Promise<string> {
-    try {
-      return (await phone()).identity.socModel ?? '';
-    } catch {
-      return ''; // The engine's own part is missing from this build.
-    }
+    return (await this.identity()).socModel ?? '';
   }
   private classifySmNumber(
     socModel: string,
@@ -442,7 +414,7 @@ class HardwareService {
   }
   private getIosImageRec(chip: SoCInfo['appleChip'], ramGB: number): ImageModelRecommendation {
     const coreml = 'coreml';
-    if ((chip === 'A17Pro' || chip === 'A18') && ramGB >= 6)
+    if ((chip === 'A17Pro' || chip === 'A18' || chip === 'A19') && ramGB >= 6)
       // SDXL is NOT recommended (nor offered) on iOS \u2014 its ~7 GB dirty Core ML footprint jetsams
       // even top-tier devices (see coreMLModelBrowser). SD 2.1 Palettized (6-bit, ANE) is the
       // best-quality model that loads safely, so big devices get it as the top pick.
@@ -552,12 +524,6 @@ class HardwareService {
     return phone().then(facts => facts.liteRtNpu, () => undefined);
   }
 
-  /** 8650 on an SM8650-AB. */
-  private async getSnapdragonNumber(): Promise<number | undefined> {
-    const match = /^SM(\d+)/.exec((await this.fetchSoCModel()).split('-')[0].toUpperCase());
-    return match ? Number.parseInt(match[1], 10) : undefined;
-  }
-
   /**
    * The GPU chat can really run on here, by the name the engine lists it under: OpenCL on a Snapdragon, Vulkan
    * on another chip whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the
@@ -578,20 +544,11 @@ class HardwareService {
   private async gpu(matched: boolean): Promise<GpuVerdict> {
     if (Platform.OS !== 'android') return { supported: false, reason: 'not_android' };
     try {
-      const { identity, devices } = this.cachedGpuFacts ?? await this.readGpuFacts();
-      const { totalMemory } = await this.getDeviceInfo();
-      return gpuVerdict({ ...identity, totalMemoryBytes: totalMemory }, devices, matched);
+      const { identity, llamaDevices } = await phone();
+      return gpuVerdict(identity, llamaDevices, matched);
     } catch {
       return { supported: false, reason: 'detection_failed' };
     }
-  }
-
-  private async readGpuFacts(): Promise<{ identity: PhoneIdentity; devices: LlamaDeviceInfo[] }> {
-    const { llamaDevices: devices } = await phone();
-    const facts = { identity: { os: 'android' as const, socModel: await this.fetchSoCModel(), hardware: await DeviceInfo.getHardware() }, devices };
-    // An engine that listed nothing may answer next time.
-    if (devices.length) this.cachedGpuFacts = facts;
-    return facts;
   }
 
   /** The GPU to compare with the CPU here, whether or not it was compared before. */

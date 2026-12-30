@@ -1523,12 +1523,13 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     const maker = Object.entries({ QTI: /^SM/, Google: /^Tensor/ }).find(([, named]) => named.test(socModel))?.[0];
     return { socModel, socManufacturer: maker ?? '' };
   };
+  const deviceInfo = () => require('react-native-device-info');
   RN.NativeModules.OgaiDevice = {
     identity: async () => ({
       os: ram.platform,
       ...(ram.platform === 'android'
-        ? { ...(await soc()), hardware: await require('react-native-device-info').getHardware() }
-        : {}),
+        ? { ...(await soc()), hardware: await deviceInfo().getHardware(), model: deviceInfo().getModel() }
+        : { machine: deviceInfo().getDeviceId() }),
       totalMemoryBytes: ram.totalBytes,
     }),
     // Live, so letting a model go shows here as it does on a phone.

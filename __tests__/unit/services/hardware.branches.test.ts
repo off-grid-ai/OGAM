@@ -19,7 +19,6 @@ const resetCaches = () => {
   (hardwareService as any).cachedDeviceInfo = null;
   (hardwareService as any).cachedSoCInfo = null;
   (hardwareService as any).cachedImageRecommendation = null;
-  (hardwareService as any).cachedGpuFacts = null;
 };
 
 describe('HardwareService — branch coverage', () => {
@@ -156,71 +155,53 @@ describe('HardwareService — branch coverage', () => {
       });
     });
 
-    it('returns supported for qcom hardware and caches it', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockResolvedValue('qcom-adreno');
-      const first = await hardwareService.getGpuCapability();
-      expect(first).toEqual({ supported: true, device: 'GPUOpenCL' });
+    /** The app just started on this Android phone: OGAI-E reads a phone once, so each phone is its own start. */
+    const startOn = (phone: { hardware?: string; totalGB?: number; identity?: () => Promise<unknown> }) => {
+      let service!: typeof hardwareService;
+      let engine!: { getBackendDevicesInfo: jest.Mock };
+      const identity = jest.fn(phone.identity ?? (async () => ({ hardware: phone.hardware, totalMemoryBytes: (phone.totalGB ?? 8) * 1024 ** 3 })));
+      // React Native looks these two up when they are used, which is after this start: they are set in both places.
+      const android = (RN: { Platform: { OS: string }; NativeModules: Record<string, unknown> }) => {
+        RN.Platform.OS = 'android';
+        RN.NativeModules.OgaiDevice = { identity };
+      };
+      android({ Platform, NativeModules });
+      jest.isolateModules(() => {
+        android(require('react-native'));
+        engine = require('llama.rn');
+        service = require('../../../src/services/hardware').hardwareService;
+      });
+      return { service, engine, identity };
+    };
 
-      // Second call returns the cached object without re-reading hardware
-      mockedDeviceInfo.getHardware.mockClear();
-      const second = await hardwareService.getGpuCapability();
-      expect(second).toEqual(first);
-      expect(mockedDeviceInfo.getHardware).not.toHaveBeenCalled();
+    it('offers the GPU of a Snapdragon, and asks the phone once', async () => {
+      const { service, identity } = startOn({ hardware: 'qcom-adreno' });
+      expect(await service.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
+      expect(await service.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
+      expect(identity).toHaveBeenCalledTimes(1);
     });
 
-    it('has no GPU on a Mali phone whose engine lists only OpenCL (it runs on Adreno only)', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockResolvedValue('arm-mali-g78');
-      expect(await hardwareService.getGpuCapability()).toEqual({
-        supported: false,
-        reason: 'engine_has_no_gpu',
-      });
-    });
-
-    it('has no GPU on an Exynos phone whose engine lists only OpenCL', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockResolvedValue('exynos-generic');
-      expect(await hardwareService.getGpuCapability()).toEqual({
-        supported: false,
-        reason: 'engine_has_no_gpu',
-      });
+    it.each(['arm-mali-g78', 'exynos-generic'])('has no GPU on a %s phone whose engine lists only OpenCL (it runs on Adreno only)', async hardware => {
+      expect(await startOn({ hardware }).service.getGpuCapability()).toEqual({ supported: false, reason: 'engine_has_no_gpu' });
     });
 
     it('has no GPU to offer where memory allows it no layers (a 6 GB phone)', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
-      mockedDeviceInfo.getTotalMemory.mockResolvedValue(5.2 * 1024 * 1024 * 1024);
-      expect(await hardwareService.getGpuCapability()).toEqual({ supported: false, reason: 'not_enough_memory' });
+      const { service } = startOn({ hardware: 'qcom', totalGB: 5.2 });
+      expect(await service.getGpuCapability()).toEqual({ supported: false, reason: 'not_enough_memory' });
     });
 
     it('asks the engine again when it could not say which chips it has', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockResolvedValue('qcom');
-      mockedDeviceInfo.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
-      // A phone just started: the SDK has not asked its engine yet.
-      let fresh!: typeof hardwareService;
-      jest.isolateModules(() => {
-        require('react-native').Platform.OS = 'android';
-        const info = require('react-native-device-info');
-        info.getHardware.mockResolvedValue('qcom');
-        info.getTotalMemory.mockResolvedValue(8 * 1024 * 1024 * 1024);
-        require('llama.rn').getBackendDevicesInfo.mockResolvedValueOnce([]);
-        fresh = require('../../../src/services/hardware').hardwareService;
-      });
-      expect(await fresh.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
-      expect(await fresh.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
+      const { service, engine } = startOn({ hardware: 'qcom' });
+      engine.getBackendDevicesInfo.mockResolvedValueOnce([]);
+      expect(await service.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
+      expect(await service.getGpuCapability()).toEqual({ supported: true, device: 'GPUOpenCL' });
     });
 
-    it('returns detection_failed when getHardware throws', async () => {
-      Platform.OS = 'android';
-      mockedDeviceInfo.getHardware.mockRejectedValue(new Error('hw error'));
-      expect(await hardwareService.getGpuCapability()).toEqual({
-        supported: false,
-        reason: 'detection_failed',
-      });
+    it('offers no GPU when the phone will not say what it is', async () => {
+      const { service } = startOn({ identity: () => Promise.reject(new Error('hw error')) });
+      expect(await service.getGpuCapability()).toEqual({ supported: false, reason: 'detection_failed' });
     });
-  });
+    });
 
   // ── readSystemAvailableBytes via computeAvailableBytes (lines 72-82) ──────
   describe('computeAvailableBytes / readSystemAvailableBytes', () => {

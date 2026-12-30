@@ -19,7 +19,7 @@ import { APP_CONFIG } from '../../../src/constants';
 import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native';
 import { useUiModeStore } from '../../../src/stores/uiModeStore';
 import { remoteServerManager } from '../../../src/services/remoteServerManager';
-import { StyleSheet } from 'react-native';
+import { NativeModules, StyleSheet } from 'react-native';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useRemoteServerStore } from '../../../src/stores/remoteServerStore';
 import {
@@ -75,10 +75,15 @@ const renderTab = (tab: Tab) => {
   return view;
 };
 
+const engineLists = (devices: { deviceName: string; type: string }[]) =>
+  require('@ogai/llama.rn').getBackendDevicesInfo.mockResolvedValue(devices);
+
 describe('ModelSettingsScreen', () => {
   beforeEach(() => {
     // A Snapdragon phone: the only GPU the engine runs on.
     (DeviceInfo.getHardware as jest.Mock).mockResolvedValue('qcom');
+    // OGAI-E keeps the phone it read once the engine lists chips; this file is an iPhone first and an Android later.
+    engineLists([]);
     resetStores();
     jest.clearAllMocks();
   });
@@ -781,6 +786,8 @@ describe('ModelSettingsScreen', () => {
       });
 
       it('updates inferenceBackend to opencl when OpenCL button is pressed', async () => {
+        NativeModules.OgaiDevice = { identity: async () => ({ os: 'android', socModel: 'SM8650', hardware: 'qcom' }) };
+        engineLists([{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]);
         useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' });
         const { findByTestId } = renderTab('general');
 
