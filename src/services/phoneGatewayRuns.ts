@@ -210,7 +210,7 @@ async function toTranscriberWav(base64: string, extension: string, stamp: number
   const wav = `${RNFS.CachesDirectoryPath}/gateway-${stamp}-16k.wav`;
   await RNFS.writeFile(source, base64, 'base64');
   try {
-    const buffer = await decodeAudioData(source as unknown as ArrayBuffer, 16000);
+    const buffer = await decodeAudioData(`file://${source}` as unknown as ArrayBuffer, 16000);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
     const mono = channels.length === 1 ? channels[0]
       : channels[0].map((_, at) => channels.reduce((sum, channel) => sum + channel[at], 0) / channels.length);

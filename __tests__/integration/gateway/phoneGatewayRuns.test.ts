@@ -57,10 +57,13 @@ async function setup(deviceHardware?: string, llamaVision = false, realSqlite = 
   const docs = fs.module.DocumentDirectoryPath;
   fs.seedFile(`${docs}/nsfw_384_xnnpack_fp32.pte`, 23 * 1024 * 1024);
   fs.seedFile(`${docs}/all-MiniLM-L6-v2-Q8_0.gguf`, 25 * 1024 * 1024); // copied out of the app at first use
-  // The recording decoder: half a second of a stereo tone, whatever file it is given.
-  require('react-native-audio-api').decodeAudioData = jest.fn(async (_path: string, sampleRate: number) => ({
-    numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1),
-  }));
+  // The recording decoder: half a second of a stereo tone for any saved file. As in an Android release build, a
+  // path without file:// is looked up among the files packed in the app, where no recording is.
+  require('react-native-audio-api').decodeAudioData = jest.fn(async (source: string, sampleRate: number) => {
+    if (!source.startsWith('file://')) throw new Error('Failed to resolve asset for android release build.');
+    if (!(await fs.module.exists(source.slice('file://'.length)))) throw new Error(`No file at ${source}`);
+    return { numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1) };
+  });
   // A reranking context, as llama.rn behaves: the one-off rerank() aborts the app; the parallel route scores a
   // text (here: how many of the question's words it holds) once it is turned on.
   const llama = require('llama.rn');
