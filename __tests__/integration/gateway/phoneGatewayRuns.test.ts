@@ -46,10 +46,10 @@ function call(path: string, body: unknown, opts: { key?: string; method?: string
   });
 }
 
-async function setup(deviceHardware?: string, llamaVision = false, realSqlite = false) {
+async function setup(deviceHardware?: string, llamaVision = false, realSqlite = false, socModel?: string) {
   (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
   const boundary = installNativeBoundary({
-    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision,
+    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision, socModel,
   });
   fakeTcp();
   if (realSqlite) doMockRealSqlite();
@@ -114,7 +114,7 @@ it('refuses a chip the model does not run on, and moves only when told it may', 
 });
 
 it('a search model on the AI chip says so, and says when the CPU answered in its place', async () => {
-  const { boundary, fs } = await setup(undefined, false, true);
+  const { boundary, fs } = await setup('qcom', false, true, 'SM8635');
   const npu = installNpuSearch(boundary);
   const { commitEmbeddingModel } = require('../../../src/services/documents/store');
   const { embeddingService } = require('../../../src/services/rag/embedding');

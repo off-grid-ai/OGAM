@@ -9,7 +9,7 @@
  */
 import { GUIDE_KB_VECTOR_MODEL } from '@offgrid/models';
 import { embeddingService } from './rag/embedding';
-import { isNpuSearchModel } from './onnxSearch';
+import { isNpuSearchModel } from './npuSearchModel';
 import logger from '../utils/logger';
 
 /** The built-in model or its NPU copy, by the ids the search settings know it by. */

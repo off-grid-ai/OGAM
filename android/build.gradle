@@ -10,6 +10,8 @@ buildscript {
         ogaiMedia = true
         // MNN and Qualcomm NPU pictures, drawn by Local Dream (its own licence: local-dream/NOTICE.md in the package).
         ogaiLocalDream = true
+        // Document search on a Snapdragon's AI chip: ONNX Runtime.
+        ogaiOnnx = true
         // react-native-inappbrowser-reborn otherwise requests dynamic `+`
         // versions. Pin them so Gradle does not query unrelated repositories
         // for metadata during an offline/local build.

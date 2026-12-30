@@ -8,7 +8,7 @@ import { loadPhoneFacts, phoneFacts } from './ogaiEngine';
 import { videoDevice } from './phoneVideoPacks';
 import { embeddingService } from './rag/embedding';
 import { activeEmbeddingModel } from './documents/store';
-import { isNpuSearchModel } from './onnxSearch';
+import { isNpuSearchModel } from './npuSearchModel';
 import { cosine } from '../utils/cosine';
 import type { ModalityPlacement, ProcessorPlace } from './modalityBackends';
 

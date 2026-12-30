@@ -42,7 +42,7 @@ import { savedPlace } from './modalityBackends';
 import { imageRanOn } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
-import { isNpuSearchModel } from './onnxSearch';
+import { isNpuSearchModel } from './npuSearchModel';
 import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
 import { whisperService } from './whisperService';
 

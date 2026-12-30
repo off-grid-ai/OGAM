@@ -1,5 +1,5 @@
 /**
- * npuSearch — ONNX Runtime on the Hexagon NPU at the device line (OnnxModule.kt), for the search model.
+ * npuSearch — ONNX Runtime on the Hexagon NPU at the device line (OGAI-E's OnnxModule.kt), for the search model.
  * Its vectors are the ones the llama.rn fake gives for the same text, turned by `drift`, as the real
  * whole-number copy is close to the full model but not equal. Call after installNativeBoundary and
  * installDocumentEngine (both replace initLlama), before requiring any src module.
@@ -11,7 +11,7 @@ const DIMENSIONS = 384;
 export function installNpuSearch(boundary: NativeBoundary) {
   const state = { device: 'hexagon', openError: '', runError: '', wrong: false, open: 0, runs: 0 };
   const { NativeModules } = require('react-native');
-  NativeModules.OnnxModule = {
+  NativeModules.OgaiOnnx = {
     open: jest.fn(async (path: string) => {
       if (state.openError) throw new Error(state.openError);
       if (!path.endsWith('.onnx') || !(await boundary.fs!.module.exists(path))) throw new Error(`No model at ${path}`);
