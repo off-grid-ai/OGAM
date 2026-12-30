@@ -90,7 +90,7 @@ describe('Models search: chat models, with the ones that read images', () => {
     expect(models.getByText(nameOf(QWEN))).toBeTruthy();
     expect(models.getByText(nameOf(PLAIN))).toBeTruthy();
     // Both read images; the plain chat model says text.
-    expect(models.getAllByText(/photos/)).toHaveLength(2);
+    expect(models.getAllByText(/, photos$/)).toHaveLength(2);
     expect(models.getByText('Text generation · 3B')).toBeTruthy();
     // (b) Nothing that cannot chat.
     expect(models.queryByText(nameOf(TTS))).toBeNull();

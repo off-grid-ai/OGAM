@@ -81,4 +81,34 @@ describe("A model's page in plain words", () => {
     for (const words of Object.values(HELPER_WORDS) as { name: string }[]) expect(story.queryByText(words.name)).toBeNull();
     expect(story.queryByText(/ChatGPT|Good for/)).toBeNull();
   });
+
+  it('puts the smartest first, or only the ones that read photos, in one tap', async () => {
+    installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 9 * GB } });
+    restoreFetch = installHuggingFace();
+    const React = require('react');
+    const { render, fireEvent, waitFor } = requireRTL();
+    const AsyncStorage = require('@react-native-async-storage/async-storage').default ?? require('@react-native-async-storage/async-storage');
+    await AsyncStorage.clear();
+    await require('../../../src/services/hardware').hardwareService.getDeviceInfo();
+    const { modelSmarts, CATALOG } = require('@offgrid/models');
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+    const models = render(React.createElement(ModelsScreen));
+    const picks = await waitFor(() => models.getByTestId('device-picks'));
+    expect(picks).toBeTruthy();
+    const first = () => models.getByTestId('model-card-0').props.accessibilityLabel as string;
+    const smartsOf = (name: string) => Math.max(...CATALOG.filter((e: { name: string }) => e.name === name).map((e: { id: string }) => modelSmarts(e.id) ?? -1));
+
+    fireEvent.press(models.getByTestId('quick-filter-smartest'));
+    // The picks join the list, so the smartest one is never missing from it.
+    await waitFor(() => expect(models.queryByTestId('device-picks')).toBeNull());
+    const smartest = smartsOf(first());
+    expect(smartest).toBeGreaterThan(smartsOf('Qwen 3.5 2B'));
+
+    fireEvent.press(models.getByTestId('quick-filter-photos'));
+    await waitFor(() => expect(models.queryByText('MiniCPM5 2B')).toBeNull());
+    expect(models.getByText('Qwen 3.5 2B')).toBeTruthy();
+
+    fireEvent.press(models.getByTestId('quick-filter-all'));
+    await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
+  });
 });

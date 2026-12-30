@@ -418,6 +418,10 @@ class HardwareService {
     if (major >= 13) return 'A14';
     return undefined;
   }
+  /** This phone, by the name our engine timings use: the device id on an iPhone, the chip on Android. */
+  get timedPhone(): string {
+    return Platform.OS === 'ios' ? DeviceInfo.getDeviceId() : this.chipName;
+  }
   async getSoCInfo(): Promise<SoCInfo> {
     if (this.cachedSoCInfo) return this.cachedSoCInfo;
     if (Platform.OS === 'ios') {

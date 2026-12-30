@@ -1,7 +1,7 @@
 import RNFS from 'react-native-fs';
 import { guessStyle, HFImageModel } from '../../services/huggingFaceModelBrowser';
 import { ModelInfo, ImageModelRecommendation, SoCInfo } from '../../types';
-import { mtpHeadForModel } from '@offgrid/models';
+import { CATALOG, mtpHeadForModel } from '@offgrid/models';
 import { ImageModelDescriptor, ModelTypeFilter } from './types';
 import { imageBackendLabel } from '../../utils/imageBackend';
 import { looksLikeVisionModel } from '../../utils/visionModel';
@@ -197,3 +197,11 @@ export function modelFactChips(model: Pick<ModelInfo, 'newer' | 'nonCommercial' 
     model.variants?.length ? `+${model.variants.length} uploads` : undefined,
   ].filter((chip): chip is string => !!chip);
 }
+
+/** A catalog model's download, from the shared catalog's file sizes: what the phone fetches when
+ *  you tap download, before any Hugging Face details load (Mac, 2026-11-08: size on every card). */
+export const catalogDownloadBytes = (id: string): number | undefined => {
+  const files = CATALOG.find(entry => entry.id === id)?.files;
+  const total = files?.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0) ?? 0;
+  return total > 0 ? total : undefined;
+};

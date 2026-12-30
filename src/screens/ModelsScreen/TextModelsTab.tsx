@@ -12,7 +12,7 @@ import DeviceInfo from 'react-native-device-info';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStory, openingEngine, readableModelName, type ChatEngine, type ModelStory } from '@offgrid/models';
+import { bitsLabel, CATALOG, chatEngineOfFile, engineGroups, engineStickers, findModelStory, fitLabel, HELPER_WORDS, modelStory, openingEngine, readableModelName, timedFastest, type ChatEngine, type ModelStory } from '@offgrid/models';
 import { fileExceedsBudget, modelFitTier, textModelBudget } from '../../services/memoryBudget';
 import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
@@ -35,7 +35,7 @@ import { aggregateActiveDownloads } from '../../utils/downloadAggregate';
 import { TextFiltersSection } from './TextFiltersSection';
 import { FilterState, SortOption } from './types';
 import { SORT_OPTIONS } from './constants';
-import { formatNumber, getTextModelCompatibility, modelFactChips, modelSpeedBadges } from './utils';
+import { catalogDownloadBytes, formatNumber, getTextModelCompatibility, modelFactChips, modelSpeedBadges } from './utils';
 import { buildCuratedLiteRTFiles, curatedLiteRTDownloadWarning, getCuratedLiteRTEntry, LITERT_PARENT_ID, liteRTRecommendedModel, useCuratedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useModelVersions } from '../../services/modelVersions';
@@ -51,8 +51,10 @@ import { predictGgufCapabilities } from '../../utils/ggufCapabilities';
 import { DevicePicksRow } from '../../components/models/DevicePicksRow';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
 import { devicePicks } from '../../services/devicePicks';
+import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
+import { ModelQuickFilters, type QuickFilter } from '../../components/models/ModelQuickFilters';
 import { ModelStoryCard } from '../../components/models/ModelStoryCard';
 
 function hasNonSortFilters(fs: FilterState): boolean {
@@ -263,7 +265,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     return { engine: of, bytes: lead ? downloadBytes(lead) : 0, versions: choices.length + rest.length };
   });
   // The one the page opens on leads the list, and stays there while the person looks at the others.
-  const stickers = engineStickers(leads, { recommended: recommendedEngine })
+  const stickers = engineStickers(leads, { recommended: recommendedEngine, fastest: timedFastest(selectedModel.id, hardwareService.timedPhone) })
     .map(sticker => ({ ...sticker, bytes: leads.find(lead => lead.engine === sticker.engine)?.bytes }))
     .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening));
   const titleOf = (file: ModelFile) =>
@@ -439,13 +441,11 @@ const ModelDetailView: React.FC<DetailProps> = ({
   );
 };
 
-/** A catalog model's download, from the shared catalog's file sizes: what the phone fetches when
- *  you tap download, before any Hugging Face details load (Mac, 2026-11-08: size on every card). */
-const catalogDownloadBytes = (id: string): number | undefined => {
-  const files = CATALOG.find(entry => entry.id === id)?.files;
-  const total = files?.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0) ?? 0;
-  return total > 0 ? total : undefined;
-};
+/** The quick filter that matches the filters in use, or none once someone has set up their own. */
+function quickFilterOf({ sort, type }: FilterState): QuickFilter | undefined {
+  if (type === 'all') return sort === 'recommended' ? 'all' : sort === 'size' ? 'small' : sort === 'smartest' ? 'smartest' : undefined;
+  return type === 'vision' && sort === 'recommended' ? 'photos' : undefined;
+}
 
 /** What a file costs the phone: its weights plus the vision projector that comes with it. */
 const downloadBytes = (file: ModelFile): number => file.size + (file.mmProjFile?.size ?? 0);
@@ -532,12 +532,19 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTEntries = useCuratedLiteRTEntries();
   const liteRTModel = useMemo(() => liteRTRecommendedModel(liteRTEntries), [liteRTEntries]);
   const catalog = useWithRemoteCatalog('models', CATALOG);
+  // Asked for the smallest, the smartest or the ones that read photos, the list answers that alone, picks included.
+  const quickFilter: QuickFilter | undefined = quickFilterOf(filterState);
+  const picksShown = quickFilter === 'all' || quickFilter === undefined;
+  const pickQuickFilter = (choice: QuickFilter) => {
+    setSortOption(choice === 'small' ? 'size' : choice === 'smartest' ? 'smartest' : 'recommended');
+    setTypeFilter(choice === 'photos' ? 'vision' : 'all');
+  };
   // The picks are shown once, above; the list below holds the other models.
   const activeTextModelId = useAppStore(state => state.activeModelId);
   const moreModels = React.useMemo(() => {
     const pickIds = new Set(devicePicks(ramGB, catalog).map(pick => pick.model.id));
-    return recommendedAsModelInfo.filter(model => !pickIds.has(model.id));
-  }, [recommendedAsModelInfo, ramGB, catalog]);
+    return picksShown ? recommendedAsModelInfo.filter(model => !pickIds.has(model.id)) : recommendedAsModelInfo;
+  }, [recommendedAsModelInfo, ramGB, catalog, picksShown]);
   // A pick is a model like any other: its page has its engines and sizes.
   const openPick = (pick: { id: string; name: string }) => handleSelectModel(recommendedAsModelInfo.find(model => model.id === pick.id)
     ?? { id: pick.id, name: pick.name, author: pick.id.split('/')[0] ?? '', description: '', downloads: 0, likes: 0, tags: [], lastModified: '', files: [] });
@@ -572,7 +579,9 @@ export const TextModelsTab: React.FC<Props> = (props) => {
   const liteRTNamed = !hasSearched || ((!hasActiveFilters || onlyLiteRT) && searchNames(searchQuery, [liteRTModel.name, liteRTModel.description ?? '', ...liteRTEntries.map(e => e.displayName)]));
   // Both phones list it: on an iPhone the builds are also on each model's own page, but nobody looks for an engine there.
   const liteRTRow = !onboarding && isLiteRTAvailable() && liteRTFits && liteRTNamed ? [liteRTModel] : [];
-  const listData = [...liteRTRow, ...(hasSearched ? filteredResults : moreModels)];
+  const found = hasSearched ? filteredResults : moreModels;
+  // The LiteRT card holds several models, so it has no place of its own in a sorted list.
+  const listData = picksShown ? [...liteRTRow, ...found] : [...found, ...liteRTRow];
   const sharedNames = new Set(listData.map(model => model.name).filter((name, at, all) => all.indexOf(name) !== at));
   const renderModelItem = ({ item, index }: { item: ModelInfo; index: number }) => {
     const directDownload = onboarding
@@ -696,6 +705,8 @@ export const TextModelsTab: React.FC<Props> = (props) => {
         )}
       </ListSearchBar>
 
+      <ModelQuickFilters current={quickFilter} onPick={pickQuickFilter} />
+
       {filterState.expandedDimension === 'sort' && <SortPanel filterState={filterState} setSortOption={setSortOption} styles={styles} colors={colors} />}
 
       {textFiltersVisible && (
@@ -736,9 +747,9 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
-              <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} />
+              {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} />}
               <BoostPromoCard surface="models" />
-              {moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}
+              {picksShown && moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}
               {onboardingLiteRTCards}
             </>
           )}

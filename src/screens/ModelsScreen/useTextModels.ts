@@ -4,7 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { showAlert, hideAlert, AlertState } from '../../components/CustomAlert';
-import { CATALOG, CHAT_ENGINE_NAMES, modelFamilyKey, modelsWithEngine, type MobileTextCatalogModel } from '@offgrid/models';
+import { modelSmarts, CATALOG, CHAT_ENGINE_NAMES, modelFamilyKey, modelsWithEngine, type MobileTextCatalogModel } from '@offgrid/models';
 import { RECOMMENDED_MODELS, TRENDING_FAMILIES, MODEL_ORGS } from '../../constants';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useAppStore } from '../../stores';
@@ -19,7 +19,7 @@ import { modelSupportsNpuGpu } from '../../utils/acceleration';
 import { ModelInfo, ModelFile, DownloadedModel } from '../../types';
 import { EngineFilter, FilterDimension, FilterState, ModelTypeFilter, CredibilityFilter, SizeFilter, SortOption } from './types';
 import { initialFilterState, SIZE_OPTIONS, VISION_PIPELINE_TAG, CODE_FALLBACK_QUERY } from './constants';
-import { getModelType } from './utils';
+import { catalogDownloadBytes, getModelType } from './utils';
 import logger from '../../utils/logger';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { catalogModelFiles } from '../../services/modelCatalogFiles';
@@ -38,11 +38,17 @@ function bestFitScore(model: ModelInfo, ramGB: number): number {
   return ramFitScore(model.minRamGB ?? (model.paramCount ?? 0) * 0.75, ramGB);
 }
 
+/** What a model costs to download: the catalog's own size, or about 0.65 GB per billion parameters for one it doesn't list. */
+function expectedBytes(model: ModelInfo): number {
+  return catalogDownloadBytes(model.id) ?? (model.paramCount ?? parseParamCount(model) ?? 0) * 0.65e9;
+}
+
 function applySort<T extends ModelInfo>(models: T[], sort: SortOption, ramGB = 0): T[] {
   if (sort === 'recommended') return models;
   return [...models].sort((a, b) => {
     if (sort === 'bestfit') return bestFitScore(a, ramGB) - bestFitScore(b, ramGB);
-    if (sort === 'size') return (a.paramCount ?? parseParamCount(a) ?? 0) - (b.paramCount ?? parseParamCount(b) ?? 0);
+    if (sort === 'smartest') return (modelSmarts(b.id) ?? -1) - (modelSmarts(a.id) ?? -1);
+    if (sort === 'size') return expectedBytes(a) - expectedBytes(b);
     if (sort === 'downloads') return (b.downloads ?? 0) - (a.downloads ?? 0);
     const da = a.lastModified ? new Date(a.lastModified).getTime() : 0;
     const db = b.lastModified ? new Date(b.lastModified).getTime() : 0;
