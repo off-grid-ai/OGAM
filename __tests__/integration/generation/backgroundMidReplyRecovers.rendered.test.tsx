@@ -18,6 +18,7 @@
  * the device's sticky backend-error behaviour (nativeBoundary osAppStateChanged).
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -92,6 +93,7 @@ describe('switching apps during a reply (iOS Metal, rendered)', () => {
     // The person taps Stop mid-reply: the partial stays, with no cut-off note and no error card.
     await h.send('Tell me a story', { text: 'Once upon a time there was a fox who', pauseAfter: 'Once upon a time' } as never);
     await rtl.waitFor(() => { expect(h.view!.queryByText(/Once upon a time/)).not.toBeNull(); }, { timeout: 4000 });
+    await pastDoubleTap();
     await rtl.act(async () => { rtl.fireEvent.press(h.view!.getByTestId('stop-button')); });
     await rtl.waitFor(() => { expect(h.view!.queryByTestId('stop-button')).toBeNull(); }, { timeout: 4000 });
     await h.settle(100);

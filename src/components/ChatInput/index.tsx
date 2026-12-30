@@ -362,7 +362,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   // While recording the mic stays, whatever is typed: it is the only way to stop.
   const sendShown = canSend && !isRecording;
   // The mic takes Stop's or Send's place; a late tap meant for either must not start recording.
-  const { start: startRecordingGuarded, resting: micResting } = useStopTapGuard(isGenerating, startRecording, sendShown);
+  const { start: startRecordingGuarded, resting: micResting, sendJustLeft } = useStopTapGuard(isGenerating, startRecording, sendShown);
 
   const voiceProcessingState = deriveVoiceProcessingState({
     isRecording,
@@ -561,6 +561,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   const handleStop = () => {
+    // The second of a double tap on Send, now on the Stop that took its place.
+    if (sendJustLeft()) return;
     if (onStop && isGenerating) {
       triggerHaptic('impactLight');
       onStop();

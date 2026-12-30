@@ -25,6 +25,7 @@
  * reply. GREEN with the fix: no zombie output, no busy text, second reply renders.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -47,6 +48,7 @@ describe('stop mid tool-turn, then send again (rendered) — device 2026-07-13 b
 
     // Real gesture: the user taps STOP. The native fake resolves the completion interrupted:true
     // with nothing streamed — exactly what the device returned after its 9s prefill unwind.
+    await pastDoubleTap();
     await rtl.act(async () => { rtl.fireEvent.press(view.getByTestId('stop-button')); });
 
     // The turn is OVER, quietly: input back to idle…

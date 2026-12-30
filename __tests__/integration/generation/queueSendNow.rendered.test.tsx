@@ -8,6 +8,7 @@
  * only llama.rn is faked. The reply is held mid-stream (pauseAfter) so the queue is on screen while it runs.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -110,6 +111,7 @@ describe('queue and send now while a reply runs', () => {
 
     h.boundary.llama!.scriptCompletion({ text: 'Sent when asked.' });
     // The composer is empty again, so its action button is Stop.
+    await pastDoubleTap();
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => h.view!.getByTestId('stop-button')));
 
     await h.rtl.waitFor(() => expect(h.view!.getByText('Paused after Stop')).toBeTruthy());

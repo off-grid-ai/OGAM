@@ -15,6 +15,7 @@
  * is streaming (finalize persists content OR reasoning), so the thinking stays.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -35,6 +36,7 @@ describe('Stop during LiteRT thinking keeps the reasoning (device 2026-07-14)', 
     await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
 
     // Real gesture: the user taps STOP mid-thinking.
+    await pastDoubleTap();
     await rtl.act(async () => { rtl.fireEvent.press(view.getByTestId('stop-button')); });
 
     await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).toBeNull(); }, { timeout: 4000 });

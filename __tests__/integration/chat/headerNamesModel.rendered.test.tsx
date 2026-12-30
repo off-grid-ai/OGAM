@@ -1,4 +1,5 @@
 import { setupChatScreen } from '../../harness/chatHarness';
+import { pastDoubleTap } from '../../harness/pastDoubleTap';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
@@ -38,6 +39,7 @@ describe('the Stop control while a reply streams', () => {
     await h.tapSend('tell me a story');
     const stop = await h.rtl.waitFor(() => view.getByRole('button', { name: 'Stop reply' }), { timeout: 4000 });
 
+    await pastDoubleTap();
     h.rtl.fireEvent.press(stop);
 
     await h.rtl.waitFor(() => expect(view.queryByRole('button', { name: 'Stop reply' })).toBeNull(), { timeout: 4000 });
