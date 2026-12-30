@@ -8,6 +8,8 @@ buildscript {
         kotlinVersion = "2.4.0"
         // Pictures and clips on this phone: @ogai/react-native builds stable-diffusion.cpp and brings its service.
         ogaiMedia = true
+        // MNN and Qualcomm NPU pictures, drawn by Local Dream (its own licence: local-dream/NOTICE.md in the package).
+        ogaiLocalDream = true
         // react-native-inappbrowser-reborn otherwise requests dynamic `+`
         // versions. Pin them so Gradle does not query unrelated repositories
         // for metadata during an offline/local build.
