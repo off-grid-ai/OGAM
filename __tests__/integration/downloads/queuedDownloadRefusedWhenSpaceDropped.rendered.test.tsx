@@ -42,8 +42,8 @@ describe('a queued download checks free space when it starts', () => {
     const screen = rtl.render(React.createElement(ModelsScreen, {}));
     rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
     rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-    await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-    rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+    await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
     // The model opens on its recommended file; the user taps "All files" to see every file.
     await rtl.waitFor(() => expect(screen.getByTestId('all-files-toggle')).toBeTruthy());
     rtl.fireEvent.press(screen.getByTestId('all-files-toggle'));

@@ -145,19 +145,19 @@ describe('Download buttons say which model they download', () => {
       expect(models.getByTestId(`pick-${slot}-download`).props.accessibilityLabel).toBe(`Download ${name}`);
     }
 
-    // A model's detail: each size's card shows its file by name, and its download button says that
-    // name, so two sizes of one model are never announced the same.
+    // A model's detail: each size's button says the model and the size on its card, so two
+    // sizes of one model are never announced the same.
     fireEvent.press(models.getByText(TEXT_NAME));
     await waitFor(() => expect(models.getByTestId('file-card-1')).toBeTruthy());
     const cards = downloadCards(models.toJSON(), /^file-card-\d+$/);
     expect(cards).toHaveLength(2);
-    expect(cards.map(c => c.shows).sort()).toEqual(['Qwen3.5-2B-Q4_K_M', 'Qwen3.5-2B-Q8_0']);
-    for (const { shows, says } of cards) expect(says).toBe(`Download ${shows}`);
+    expect(cards.map(c => c.shows).sort()).toEqual(['Best quality', 'Recommended']);
+    for (const { shows, says } of cards) expect(says).toBe(`Download ${TEXT_NAME}, ${shows}`);
     expect(models.queryAllByRole('button', { name: 'Download model' })).toHaveLength(0);
 
     // BEFORE: nothing downloading.
     expect(boundary.download!.active()).toHaveLength(0);
-    fireEvent.press(models.getByLabelText('Download Qwen3.5-2B-Q8_0'));
+    fireEvent.press(models.getByLabelText(`Download ${TEXT_NAME}, Best quality`));
 
     // The device is asked for exactly that file.
     await waitFor(() => expect(boundary.download!.active().map(row => row.fileName)).toEqual(['Qwen3.5-2B-Q8_0.gguf']));

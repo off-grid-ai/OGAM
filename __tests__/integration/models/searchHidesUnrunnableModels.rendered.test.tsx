@@ -95,11 +95,11 @@ describe('Models search leaves out what this phone cannot run', () => {
     const models = await openModelsAndSearch('demo-chat');
 
     // The search answered: the 1B fits every phone and is listed.
-    await waitFor(() => expect(models.getByText('Demo-Chat-1B-GGUF')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Demo Chat 1B')).toBeTruthy());
     if (bigShown) {
-      expect(models.getByText('Demo-Chat-8B-GGUF')).toBeTruthy();
+      expect(models.getByText('Demo Chat 8B')).toBeTruthy();
     } else {
-      expect(models.queryByText('Demo-Chat-8B-GGUF')).toBeNull();
+      expect(models.queryByText('Demo Chat 8B')).toBeNull();
     }
   });
 
@@ -125,21 +125,21 @@ describe('Models search leaves out what this phone cannot run', () => {
 
     // A new enough engine: the search finds it (proves the search reaches it at all).
     const newer = await run(String(needsNewer.minLlamaBuild));
-    await waitFor(() => expect(newer.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
+    await waitFor(() => expect(newer.getByText('Horizon Chat 1B')).toBeTruthy());
     expect(newer.getByText('K2 Horizon 3.7B')).toBeTruthy();
     newer.unmount();
 
     // An engine one build older than the model needs: the same search does not offer it.
     const older = await run(String(needsNewer.minLlamaBuild - 1));
     const rtl = requireRTL();
-    await rtl.waitFor(() => expect(older.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
+    await rtl.waitFor(() => expect(older.getByText('Horizon Chat 1B')).toBeTruthy());
     expect(older.queryByText('K2 Horizon 3.7B')).toBeNull();
     expect(older.queryByText('K2 Horizon 7B')).toBeNull();
     older.unmount();
 
     // An engine that cannot say its build: still not offered.
     const unknown = await run(undefined);
-    await rtl.waitFor(() => expect(unknown.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
+    await rtl.waitFor(() => expect(unknown.getByText('Horizon Chat 1B')).toBeTruthy());
     expect(unknown.queryByText('K2 Horizon 3.7B')).toBeNull();
     unknown.unmount();
   });
@@ -162,10 +162,10 @@ describe('Models search leaves out what this phone cannot run', () => {
     const models = await openModelsAndSearch('diffusion');
 
     // The search answered with its chat model ...
-    await waitFor(() => expect(models.getByText('Diffusion-Chat-3B-GGUF')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Diffusion Chat 3B')).toBeTruthy());
     // ... and none of the image generators it also returned.
-    expect(models.queryByText('stable-diffusion-v1-5-GGUF')).toBeNull();
-    expect(models.queryByText('FLUX.1-schnell-gguf')).toBeNull();
-    expect(models.queryByText('sdxl-turbo-GGUF')).toBeNull();
+    expect(models.queryByText('Stable diffusion v1 5')).toBeNull();
+    expect(models.queryByText('FLUX.1 schnell')).toBeNull();
+    expect(models.queryByText('Sdxl turbo')).toBeNull();
   });
 });

@@ -46,7 +46,7 @@ describe('Download Manager rows', () => {
 
     const screen = render(withNavigator(React.createElement(DownloadManagerScreen)));
     // Both rows are there: the stored model and the one still downloading.
-    await waitFor(() => expect(screen.getAllByText(/Q4_K_M/)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/^Qwen3 VL$/i)).toHaveLength(2));
     // No tools or thinking tag on either. (The card's own vision mark, from the mmproj on disk, stays.)
     expect(screen.queryAllByLabelText(/^Tool calling/)).toHaveLength(0);
     expect(screen.queryAllByLabelText(/^Thinking/)).toHaveLength(0);

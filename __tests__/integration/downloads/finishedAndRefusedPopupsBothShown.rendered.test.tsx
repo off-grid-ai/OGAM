@@ -41,8 +41,8 @@ describe('a finished download and a refused queued download', () => {
     const screen = rtl.render(React.createElement(ModelsScreen, {}));
     rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
     rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-    await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-    rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+    await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
     // The model opens on its recommended file; the user taps "All files" to see every file.
     await rtl.waitFor(() => expect(screen.getByTestId('all-files-toggle')).toBeTruthy());
     rtl.fireEvent.press(screen.getByTestId('all-files-toggle'));
@@ -90,7 +90,7 @@ describe('a finished download and a refused queued download', () => {
     });
 
     // After: one of the two pop-ups is on screen; closing it brings the other one.
-    const ready = 'granite-4.0-micro-GGUF is ready';
+    const ready = 'Granite 4.0 micro is ready';
     const failed = 'Download Failed';
     const refusal = `Not enough space. This needs ${formatFileSize(fileBytes + 500 * MB)} and your phone has ${formatFileSize(freeNow)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`;
     await rtl.waitFor(() => expect(screen.queryByText(ready) ?? screen.queryByText(failed)).toBeTruthy());

@@ -12,6 +12,8 @@ import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 
+import { EngineTag } from './EngineTag';
+import type { ChatEngine } from '@offgrid/models';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const OFF_GRID_LOGO = require('../assets/logo.png');
 
@@ -57,6 +59,7 @@ export interface ModelCardCapabilities {
 }
 
 interface DenseModelCardContentProps {
+  engine?: ChatEngine;
   model: {
     name: string;
     author: string;
@@ -91,6 +94,7 @@ interface DenseModelCardContentProps {
  * name and outcome stay primary; technical facts share one scannable line.
  */
 export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
+  engine,
   model,
   fileSize,
   quantization,
@@ -143,6 +147,7 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
         {/* The verified mark sits right after the name, so it is in the same place on every row; at the
             row's far edge it moved with whatever the row's action was (screen review). */}
         <Text style={styles.denseName} numberOfLines={1} testID={nameTestID}>{model.name}</Text>
+        {engine && <EngineTag engine={engine} />}
         <View style={styles.denseSourceGroup}>
           {sourceBadge === 'Remote' ? <Icon name="cloud" size={14} color={colors.textMuted} accessibilityLabel="Remote model" />
             : sourceBadge ? <Text style={styles.denseSource}>{sourceBadge}</Text> : null}

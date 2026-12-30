@@ -5,10 +5,11 @@
 import { useEffect, useState } from 'react';
 import { NativeModules, Platform } from 'react-native';
 import {
-  findModelVersions, liteRtBaseKey, liteRtFileRunsHere,
+  findModelVersions, liteRtBaseKey, liteRtFileRunsHere, modelFamilyKey,
   type LiteRtPhone, type ModelVersion, type VersionFormat,
 } from '@offgrid/models';
-import type { ModelFile, ModelInfo } from '../types';
+import { isLiteRTModel, type DownloadedModel, type ModelFile, type ModelInfo } from '../types';
+import { useAppStore } from '../stores/appStore';
 import logger from '../utils/logger';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
 import { determineCredibility } from './modelManager/storage';
@@ -24,7 +25,7 @@ export interface ModelVersionChoice {
   file: ModelFile;
   /** The model the download belongs to: the repo that holds this version. */
   model: ModelInfo;
-  /** Listed with the sizes. The others wait under "All files". */
+  /** The size recommended for its engine. */
   leads: boolean;
 }
 
@@ -57,7 +58,7 @@ function versionFile(version: ModelVersion): ModelFile {
 }
 
 export async function modelVersionChoices(
-  model: Pick<ModelInfo, 'id' | 'description'>,
+  model: Pick<ModelInfo, 'id' | 'name' | 'description'>,
   phone: { ramGB: number; liteRt: LiteRtPhone },
 ): Promise<ModelVersionChoice[]> {
   const ios = Platform.OS === 'ios';
@@ -75,7 +76,7 @@ export async function modelVersionChoices(
     format: version.format,
     file: versionFile(version),
     model: {
-      id: version.repoId, name: version.name.replace(/\.litertlm$/i, ''), author: version.org, description: model.description,
+      id: version.repoId, name: model.name, author: version.org, description: model.description,
       downloads: version.downloads, likes: 0, tags: [], lastModified: '', files: [], credibility: determineCredibility(version.org),
     },
     leads: leads.includes(version),
@@ -93,19 +94,38 @@ function useCuratedLiteRT(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone):
   return file ? { format: 'litert', file, model: { ...parent, name: entry.displayName }, leads: true } : null;
 }
 
-/** Every version of the open model, ours first. Empty until Hugging Face answers; its GGUF sizes never wait for it. */
-export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): ModelVersionChoice[] {
+/** A version already on the phone, from its own record: listed at once, and with no connection. */
+function versionOnPhone(record: DownloadedModel & { liteRTVision?: boolean }, model: ModelInfo): ModelVersionChoice {
+  const repoId = record.id.slice(0, -(record.fileName.length + 1));
+  return {
+    format: record.engine === 'mlx' ? 'mlx' : 'litert',
+    file: { name: record.fileName, size: record.fileSize, quantization: record.quantization, downloadUrl: '', liteRTVision: record.liteRTVision },
+    model: { ...model, id: repoId, author: record.author, credibility: record.credibility },
+    leads: false,
+  };
+}
+
+/** Every version of the open model, ours first. `looking` until Hugging Face answers; its GGUF sizes never wait for it. */
+export function useModelVersions(model: ModelInfo, ramGB: number, liteRt: LiteRtPhone): { versions: ModelVersionChoice[]; looking: boolean } {
   const curated = useCuratedLiteRT(model, ramGB, liteRt);
+  const downloadedModels = useAppStore(state => state.downloadedModels);
   const [found, setFound] = useState<{ id: string; choices: ModelVersionChoice[] }>({ id: '', choices: [] });
-  const { id, description } = model;
+  const { id, name, description } = model;
   useEffect(() => {
     if (id.startsWith('offgrid/')) return undefined;
     let left = false;
-    modelVersionChoices({ id, description }, { ramGB, liteRt })
+    modelVersionChoices({ id, name, description }, { ramGB, liteRt })
       .then(choices => { if (!left) setFound({ id, choices }); })
-      .catch(error => logger.warn(`[ModelVersions] could not look up ${id}`, error));
+      .catch(error => {
+        logger.warn(`[ModelVersions] could not look up ${id}`, error);
+        if (!left) setFound({ id, choices: [] });
+      });
     return () => { left = true; };
-  }, [id, description, ramGB, liteRt]);
+  }, [id, name, description, ramGB, liteRt]);
   const choices = found.id === id ? found.choices : [];
-  return curated ? [curated, ...choices.filter(choice => choice.format !== 'litert')] : choices;
+  const listed = curated ? [curated, ...choices.filter(choice => choice.format !== 'litert')] : choices;
+  const onPhone = id.startsWith('offgrid/') ? [] : downloadedModels.filter(record => isLiteRTModel(record) && record.id.endsWith(`/${record.fileName}`)
+    && modelFamilyKey(record.id.slice(0, -(record.fileName.length + 1))) === modelFamilyKey(id)
+    && !listed.some(choice => choice.file.name === record.fileName));
+  return { versions: [...listed, ...onPhone.map(record => versionOnPhone(record, model))], looking: found.id !== id && !id.startsWith('offgrid/') };
 }

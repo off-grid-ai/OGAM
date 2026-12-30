@@ -50,7 +50,7 @@ describe('getModelDetails delegates to transformModelResult', () => {
       json: () => Promise.resolve({ id: 'soloname', downloads: 0, likes: 0, tags: [], siblings: [] }),
     });
     const result = await huggingFaceService.getModelDetails('soloname');
-    expect(result.name).toBe('soloname');
+    expect(result.name).toBe('Soloname');
     expect(result.author).toBe('soloname'); // id.split('/')[0]
   });
 });

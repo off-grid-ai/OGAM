@@ -48,9 +48,9 @@ async function openDetail(boundary: Boundary) {
   const screen = rtl.render(React.createElement(ModelsScreen, {}));
   rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
   rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-  rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-Q8_0')).toBeTruthy());
+  await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+  rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
+  await rtl.waitFor(() => expect(screen.getByTestId('file-card-1')).toBeTruthy());
   expect(boundary.download!.active()).toHaveLength(0);
   return { rtl, screen };
 }
@@ -84,7 +84,7 @@ describe("alerts from a model's detail view", () => {
 
     // One question, with one Delete and one Cancel.
     await rtl.waitFor(() => expect(screen.getAllByText('Delete Model')).toHaveLength(1));
-    expect(screen.getAllByText(/^Delete "granite-4\.0-micro-Q4_K_M"\?/)).toHaveLength(1);
+    expect(screen.getAllByText(/^Delete "Granite 4\.0 micro" \(llama\.cpp\)\?/)).toHaveLength(1);
     expect(screen.getAllByLabelText('Cancel')).toHaveLength(1);
     expect(screen.getAllByLabelText('Delete')).toHaveLength(1);
 
@@ -93,7 +93,7 @@ describe("alerts from a model's detail view", () => {
     await rtl.waitFor(() => expect(screen.queryByText('Delete Model')).toBeNull());
     await rtl.waitFor(() => expect(screen.queryByLabelText(/^Delete /)).toBeNull());
     expect(await boundary.fs!.exists(smallPath)).toBe(false);
-    expect(screen.getByLabelText('Download granite-4.0-micro-Q4_K_M')).toBeTruthy();
+    expect(screen.getByTestId('file-card-0-download')).toBeTruthy();
     screen.unmount();
   });
 
@@ -112,7 +112,7 @@ describe("alerts from a model's detail view", () => {
     // BEFORE: no alert.
     expect(screen.queryByText('Download Failed')).toBeNull();
 
-    rtl.fireEvent.press(screen.getByLabelText('Download granite-4.0-micro-Q8_0'));
+    rtl.fireEvent.press(screen.getByTestId('file-card-1-download'));
 
     await rtl.waitFor(() => expect(screen.getAllByText('Download Failed')).toHaveLength(1));
     const message = `Not enough space. This needs ${formatFileSize(bigBytes + 500 * MB)} and your phone has ${formatFileSize(1 * GB)} free. Free up space in Settings → Privacy & storage → Storage, then try again.`;

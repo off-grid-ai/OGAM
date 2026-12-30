@@ -177,7 +177,7 @@ describe('DownloadManagerScreen', () => {
     const none = await openManager(ctx =>
       nativeDownloads(ctx, [runningText({ status: 'failed', reason: 'unknown_error', bytesDownloaded: 0 })]),
     );
-    expect(none.view.getByText('Model file')).toBeTruthy();
+    expect(none.view.getByText('Model id')).toBeTruthy();
     expect(bars(none.view)).toEqual([]);
     // Nor an empty "0 B / 4 KB" line: nothing arrived, so there is nothing to count.
     expect(none.view.queryByText(/ \/ 4 KB$/)).toBeNull();
@@ -194,8 +194,8 @@ describe('DownloadManagerScreen', () => {
     const { view, boundary } = await openManager(async ctx => {
       const start = (name: string) =>
         ctx.backgroundDownloadService.startDownload({
-          url: `https://huggingface.co/q/resolve/main/${name}`, fileName: name, modelId: 'q/m',
-          modelKey: `q/m/${name}`, modelType: 'text', totalBytes: 5000,
+          url: `https://huggingface.co/q/resolve/main/${name}`, fileName: name, modelId: `q/${name.split('.')[0]}`,
+          modelKey: `q/${name.split('.')[0]}/${name}`, modelType: 'text', totalBytes: 5000,
         });
       for (const name of ['one.gguf', 'two.gguf', 'three.gguf']) await start(name);
       start('waiting.gguf').catch(() => {}); // resolves only when a slot frees
@@ -220,9 +220,9 @@ describe('DownloadManagerScreen', () => {
     // The model's own name, as on Models, never its file name.
     expect(view.getByText(useAppStore.getState().downloadedModels[0].name)).toBeTruthy();
     expect(view.queryByText('test-model-q4.gguf')).toBeNull();
-    // Cards say only what helps a choice: size and quant, no publisher name, no type label.
+    // Cards say only what helps a choice: size and bits, no publisher name, no type label.
     // The download date joins size and quant on the one facts line ("Jan 15"), not a line of its own.
-    expect(view.getByText(/^4\.00 GB · Q4_K_M · [A-Z][a-z]{2} \d{1,2}$/)).toBeTruthy();
+    expect(view.getByText(/^4\.00 GB · 4-bit · [A-Z][a-z]{2} \d{1,2}$/)).toBeTruthy();
     expect(view.queryByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/)).toBeNull();
     expect(view.queryByText('test-author')).toBeNull();
     expect(view.queryByText(/· Text/)).toBeNull();
@@ -248,7 +248,7 @@ describe('DownloadManagerScreen', () => {
         runningText({ downloadId: 'dl-stt', modelKey: 'w/whisper/ggml-base.en.bin', modelId: 'w/whisper', fileName: 'ggml-base.en.bin', modelType: 'stt' as never }),
       ]),
     );
-    const names = { 'dl-text': 'Model file', 'dl-video': 'Wan video', 'dl-tts': 'Kokoro voice', 'dl-stt': 'Whisper Base (English)' };
+    const names = { 'dl-text': 'Model id', 'dl-video': 'Wan video', 'dl-tts': 'Kokoro voice', 'dl-stt': 'Whisper Base (English)' };
     const shown = () => Object.entries(names).filter(([, name]) => view.queryByText(name)).map(([id]) => id);
     // The Models tabs, in the Models order; vision models live under Text there, so there is no Vision tab.
     expect(['All', 'Text', 'Documents', 'Image', 'Video', 'Voice', 'Transcription'].every(label => view.queryByText(label))).toBe(true);
@@ -274,7 +274,7 @@ describe('DownloadManagerScreen', () => {
     const { view } = await openManager(ctx =>
       nativeDownloads(ctx, [runningText({ bytesDownloaded: 2 * GB, totalBytes: 4 * GB, combinedTotalBytes: 4 * GB })]),
     );
-    expect(view.getByText('Model file')).toBeTruthy();
+    expect(view.getByText('Model id')).toBeTruthy();
     expect(view.getByText('Downloading')).toBeTruthy();
     expect(view.getByText('50%')).toBeTruthy();
   });
@@ -303,7 +303,7 @@ describe('DownloadManagerScreen', () => {
     m.rtl.fireEvent.press(m.view.getByTestId('delete-model-button'));
 
     expect(await m.view.findByText('Delete Model')).toBeTruthy();
-    expect(m.view.getByText(/"model\.gguf"/)).toBeTruthy();
+    expect(m.view.getByText(/"Model" \(llama\.cpp\)/)).toBeTruthy();
     expect(await m.boundary.fs!.exists(path)).toBe(true);
     expect(m.useAppStore.getState().downloadedModels).toHaveLength(1);
   });
@@ -394,7 +394,7 @@ describe('DownloadManagerScreen', () => {
     await confirm(m, 'Delete');
 
     expect(await m.view.findByText("Couldn't remove the model files. Try again.")).toBeTruthy();
-    expect(m.view.getByText('model')).toBeTruthy();
+    expect(m.view.getByText('Model')).toBeTruthy();
     expect(m.useAppStore.getState().downloadedModels).toHaveLength(1);
     expect(await m.boundary.fs!.exists(path)).toBe(true);
 
@@ -474,7 +474,7 @@ describe('DownloadManagerScreen', () => {
     expect(m.useDownloadStore.getState().downloads).toEqual({});
   });
 
-  it('renders an active download with its quantization and type, not its publisher', async () => {
+  it('renders an active download with its precision and type, not its publisher', async () => {
     const { view } = await openManager(ctx =>
       nativeDownloads(ctx, [runningText({
         downloadId: 'dl-bg-101', modelKey: 'author/bg-model/bg-model.gguf', modelId: 'author/bg-model',
@@ -482,7 +482,7 @@ describe('DownloadManagerScreen', () => {
       })]),
     );
     expect(view.getByText('Bg model')).toBeTruthy();
-    expect(view.getByText(/Q4_K_M · Text/)).toBeTruthy();
+    expect(view.getByText(/4-bit · Text/)).toBeTruthy();
     // The publisher name is not repeated on the card.
     expect(view.queryByText('author')).toBeNull();
   });
@@ -497,7 +497,7 @@ describe('DownloadManagerScreen', () => {
     await confirm(m, 'Cancel');
 
     await m.rtl.waitFor(() => expect(m.view.queryByText('Delete Model')).toBeNull());
-    expect(m.view.getByText('model')).toBeTruthy();
+    expect(m.view.getByText('Model')).toBeTruthy();
     expect(m.useAppStore.getState().downloadedModels).toHaveLength(1);
     expect(await m.boundary.fs!.exists(path)).toBe(true);
   });
@@ -524,7 +524,7 @@ describe('DownloadManagerScreen', () => {
       await placeTextModel(ctx, { fileName: 'zero-model.gguf', bytes: 0 });
     });
     expect(view.getByText(useAppStore.getState().downloadedModels[0].name)).toBeTruthy();
-    expect(view.queryByText(/0 B · Q4_K_M/)).toBeNull();
+    expect(view.queryByText(/0 B · 4-bit/)).toBeNull();
   });
 
   it('a completed image model shows its size without a quantization badge', async () => {

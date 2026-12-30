@@ -34,9 +34,9 @@ async function openModelFiles(freeBytes: number | 'unreadable') {
   const screen = rtl.render(React.createElement(ModelsScreen, {}));
   rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
   rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-  rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-Q8_0')).toBeTruthy());
+  await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+  rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
+  await rtl.waitFor(() => expect(screen.getByTestId('file-card-0')).toBeTruthy());
 
   // Before the tap: nothing is downloading and no failure is on screen.
   expect(boundary.download!.active()).toHaveLength(0);

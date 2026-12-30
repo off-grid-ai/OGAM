@@ -44,9 +44,8 @@ function installHuggingFace(files: typeof FILES): () => void {
 let restoreFetch: () => void = () => {};
 afterEach(() => restoreFetch());
 
-/** Search for the repo, open it, and return the file the "Recommended" size card names, and every
- *  file name in the order the "All files" list shows them. */
-async function openDetailFileOrder(opts: { platform: 'android' | 'ios'; files?: typeof FILES; pickGpu?: boolean }): Promise<{ recommended: string; order: string[] }> {
+/** Search for the repo, open it, and return a check of which format its Recommended size is. */
+async function openRecommended(opts: { platform: 'android' | 'ios'; files?: typeof FILES; pickGpu?: boolean }): Promise<(quant: string) => boolean> {
   installNativeBoundary({ download: true, fs: true, deviceHardware: 'qcom', ram: { platform: opts.platform, totalBytes: 12 * GB, availBytes: 8 * GB } });
   restoreFetch = installHuggingFace(opts.files ?? FILES);
   const React = require('react');
@@ -70,44 +69,36 @@ async function openDetailFileOrder(opts: { platform: 'android' | 'ios'; files?: 
     fireEvent(view.getByTestId('search-input'), 'submitEditing');
     await new Promise(r => setTimeout(r, 600));
   });
-  const card = await waitFor(() => view.getByText(/Qwen3-1\.7B/), { timeout: 6000 });
+  const card = await waitFor(() => view.getByText('Qwen3 1.7B'), { timeout: 6000 });
   await act(async () => { fireEvent.press(card); });
   await waitFor(() => expect(view.getByTestId('model-detail-screen')).toBeTruthy(), { timeout: 4000 });
-  // The sizes in words: the Recommended card names the preferred file.
-  const recommendedCard = await waitFor(() => {
-    const cards = view.queryAllByTestId(/^file-card-\d+$/).filter(fileCard => within(fileCard).queryByText(/· Recommended/));
-    expect(cards).toHaveLength(1);
-    return cards[0];
-  }, { timeout: 4000 });
-  const recommended = String(within(recommendedCard).getByText(/^Qwen3-1\.7B-Q/).props.children);
-  // All files: every file, in the phone's order.
-  await act(async () => { fireEvent.press(view.getByTestId('all-files-toggle')); });
-  await waitFor(() => expect(view.queryAllByText(/^Qwen3-1\.7B-Q/).length).toBe((opts.files ?? FILES).length), { timeout: 4000 });
-  return { recommended, order: view.queryAllByText(/^Qwen3-1\.7B-Q/).map(node => String(node.props.children)) };
+  // The sizes in words: one card is Recommended. "All sizes" adds each one's format, which says which file it is.
+  await act(async () => { fireEvent.press(await waitFor(() => view.getByTestId('all-files-toggle'), { timeout: 4000 })); });
+  const cards = view.queryAllByTestId(/^file-card-\d+$/);
+  expect(cards).toHaveLength((opts.files ?? FILES).length);
+  const recommended = cards.filter(fileCard => within(fileCard).queryByText('Recommended'));
+  expect(recommended).toHaveLength(1);
+  return (quant: string) => within(recommended[0]).queryByText(new RegExp(`\\b${quant}\\b`)) !== null;
 }
 
-describe('Model detail: the preferred quant is Recommended and comes first', () => {
-  it('Android on the CPU: Q4_0 first', async () => {
-    const { recommended, order } = await openDetailFileOrder({ platform: 'android' });
-    expect(recommended).toBe('Qwen3-1.7B-Q4_0');
-    expect(order[0]).toBe('Qwen3-1.7B-Q4_0');
+describe('Model detail: the preferred quant is the Recommended size', () => {
+  it('Android on the CPU: Q4_0', async () => {
+    const isRecommended = await openRecommended({ platform: 'android' });
+    expect(isRecommended('Q4_0')).toBe(true);
   }, 30000);
 
-  it('Android on the GPU: Q4_K_M first', async () => {
-    const { recommended, order } = await openDetailFileOrder({ platform: 'android', pickGpu: true });
-    expect(recommended).toBe('Qwen3-1.7B-Q4_K_M');
-    expect(order[0]).toBe('Qwen3-1.7B-Q4_K_M');
+  it('Android on the GPU: Q4_K_M', async () => {
+    const isRecommended = await openRecommended({ platform: 'android', pickGpu: true });
+    expect(isRecommended('Q4_K_M')).toBe(true);
   }, 30000);
 
-  it('iOS: Q4_K_M first', async () => {
-    const { recommended, order } = await openDetailFileOrder({ platform: 'ios' });
-    expect(recommended).toBe('Qwen3-1.7B-Q4_K_M');
-    expect(order[0]).toBe('Qwen3-1.7B-Q4_K_M');
+  it('iOS: Q4_K_M', async () => {
+    const isRecommended = await openRecommended({ platform: 'ios' });
+    expect(isRecommended('Q4_K_M')).toBe(true);
   }, 30000);
 
-  it('Android on the CPU, a repo without Q4_0: Q4_K_M first', async () => {
-    const { recommended, order } = await openDetailFileOrder({ platform: 'android', files: FILES.filter(f => !f.path.includes('Q4_0')) });
-    expect(recommended).toBe('Qwen3-1.7B-Q4_K_M');
-    expect(order[0]).toBe('Qwen3-1.7B-Q4_K_M');
+  it('Android on the CPU, a repo without Q4_0: Q4_K_M', async () => {
+    const isRecommended = await openRecommended({ platform: 'android', files: FILES.filter(f => !f.path.includes('Q4_0')) });
+    expect(isRecommended('Q4_K_M')).toBe(true);
   }, 30000);
 });

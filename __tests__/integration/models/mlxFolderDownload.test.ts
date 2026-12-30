@@ -40,7 +40,7 @@ const model = () => useAppStore.getState().downloadedModels.find(candidate => ca
 
 it('registers one MLX model with every file in its folder', async () => {
   await download();
-  expect(model()).toMatchObject({ engine: 'mlx', name: 'Qwen3.5-0.8B-MLX-4bit', liteRTVision: true, fileSize: 5_500_000 });
+  expect(model()).toMatchObject({ engine: 'mlx', name: 'Qwen 3.5 0.8B', liteRTVision: true, fileSize: 5_500_000 });
   expect(model().filePath).toBe(`${device.modelsDir}/${FILE.name}`);
   for (const { name } of FILE.parts) expect(await device.fs.module.exists(`${device.modelsDir}/${name}`)).toBe(true);
 });

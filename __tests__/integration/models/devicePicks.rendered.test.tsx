@@ -256,14 +256,14 @@ describe('Text search answers from the catalog first', () => {
     fireEvent.changeText(search, 'qwen');
     fireEvent(search, 'submitEditing');
 
-    await waitFor(() => expect(models.getByText('Qwen-Only-On-HF-GGUF')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Qwen Only On HF')).toBeTruthy());
     // The catalog model shows once, by its catalog name; its Hugging Face twin is not repeated.
     expect(models.getAllByText('Qwen 3.5 2B')).toHaveLength(1);
     expect(models.queryByText('Qwen3.5-2B-GGUF')).toBeNull();
     // Catalog first: the catalog Qwen is above the Hugging Face-only result in the list.
     const lines = screenText(models.toJSON()).split('\n');
     expect(lines.indexOf('Qwen 3.5 2B')).toBeGreaterThan(-1);
-    expect(lines.indexOf('Qwen 3.5 2B')).toBeLessThan(lines.indexOf('Qwen-Only-On-HF-GGUF'));
+    expect(lines.indexOf('Qwen 3.5 2B')).toBeLessThan(lines.indexOf('Qwen Only On HF'));
     // A catalog model too big for the phone is left out.
     expect(models.queryByText('Qwen 3.8 27B')).toBeNull();
   });
@@ -287,7 +287,7 @@ describe('Text search answers from the catalog first', () => {
     fireEvent.changeText(search, 'tiny-moe');
     fireEvent(search, 'submitEditing');
 
-    await waitFor(() => expect(models.getAllByText('Tiny-MoE-8B-A1B-GGUF')).toHaveLength(1));
+    await waitFor(() => expect(models.getAllByText('Tiny MoE 8B A1B')).toHaveLength(1));
     const text = screenText(models.toJSON());
     // Its speed shows as a badge: a mixture-of-experts model that runs like a 1B.
     expect(models.getByLabelText('Mixture of experts: runs like a 1B model')).toBeTruthy();
@@ -320,7 +320,7 @@ describe("A model's detail offers its sizes in words", () => {
   let restoreFetch: () => void = () => {};
   afterEach(() => restoreFetch());
 
-  it('shows Smaller, Recommended and Best, with every file behind All files', async () => {
+  it('shows Small, Recommended and Best quality, with the others behind All sizes, and no file name anywhere', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const MODEL_ID = 'someone/Sizes-Demo-7B-GGUF';
     const files = [
@@ -352,34 +352,33 @@ describe("A model's detail offers its sizes in words", () => {
     const search = models.getByPlaceholderText('Search models');
     fireEvent.changeText(search, 'Sizes Demo');
     fireEvent(search, 'submitEditing');
-    fireEvent.press(await waitFor(() => models.getByText('Sizes-Demo-7B-GGUF')));
+    fireEvent.press(await waitFor(() => models.getByText('Sizes Demo 7B')));
 
     await waitFor(() => expect(models.getByText('Sizes')).toBeTruthy());
     expect(models.queryByText('Available Files')).toBeNull();
     expect(models.queryByText(/Choose a quantization/)).toBeNull();
 
-    // Three sizes in words, smallest to largest; the raw quant names are not the labels.
+    // Three sizes in words, smallest to largest.
     await waitFor(() => expect(models.getByTestId('file-card-2')).toBeTruthy());
     expect(models.queryByTestId('file-card-3')).toBeNull();
-    expect(within(models.getByTestId('file-card-0')).getByText(/· Smaller/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-0')).getByText('sizes-demo-q2_k')).toBeTruthy();
-    expect(within(models.getByTestId('file-card-1')).getByText(/· Recommended/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-1')).getByText('sizes-demo-q4_k_m')).toBeTruthy();
-    expect(within(models.getByTestId('file-card-2')).getByText(/· Best/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-2')).getByText('sizes-demo-q8_0')).toBeTruthy();
-    expect(models.queryByText(/GB · Q4_K_M/)).toBeNull();
+    ['Small', 'Recommended', 'Best quality'].forEach((word, i) =>
+      expect(within(models.getByTestId(`file-card-${i}`)).getByText(word)).toBeTruthy());
+    expect(models.queryByText(/sizes-demo/i)).toBeNull();
+    expect(models.queryByText(/Q4_K_M/)).toBeNull();
 
-    // All files: every runnable file, by its quant name.
-    expect(within(models.getByTestId('all-files-toggle')).getByText('All files')).toBeTruthy();
+    // All sizes: every one this phone runs. Bits name the others, and the format tells two of the same bits apart.
+    expect(within(models.getByTestId('all-files-toggle')).getByText('All sizes')).toBeTruthy();
     fireEvent.press(models.getByTestId('all-files-toggle'));
     await waitFor(() => expect(models.getByTestId('file-card-4')).toBeTruthy());
-    expect(models.getByText(/GB · Q4_K_M/)).toBeTruthy();
-    expect(models.queryByText(/· Recommended/)).toBeNull();
+    expect(within(models.getByTestId('file-card-3')).getByText('3-bit')).toBeTruthy();
+    expect(within(models.getByTestId('file-card-4')).getByText('5-bit')).toBeTruthy();
+    expect(models.getByText(/Q4_K_M/)).toBeTruthy();
+    expect(models.queryByText(/sizes-demo|\.gguf/i)).toBeNull();
     expect(within(models.getByTestId('all-files-toggle')).getByText('Fewer sizes')).toBeTruthy();
 
     // Fewer sizes goes back to the three.
     fireEvent.press(models.getByTestId('all-files-toggle'));
     await waitFor(() => expect(models.queryByTestId('file-card-3')).toBeNull());
-    expect(within(models.getByTestId('file-card-1')).getByText(/· Recommended/)).toBeTruthy();
+    expect(within(models.getByTestId('file-card-1')).getByText('Recommended')).toBeTruthy();
   });
 });

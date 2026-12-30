@@ -390,6 +390,7 @@ export const ChatScreen: React.FC = () => {
           setShowProjectSelector={chat.setShowProjectSelector}
           isRemote={chat.activeModelInfo?.leavesPhone}
           modelName={chat.activeModelName || chat.activeModel?.name}
+          engine={chat.activeModel?.engine}
           documentCount={documents.count}
           onOpenDocuments={documents.open}
           media={

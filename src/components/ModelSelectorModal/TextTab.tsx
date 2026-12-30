@@ -137,6 +137,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                 ? activeRemoteModelInfo.model.details.quantization : undefined,
             }}
             downloadedModel={activeLocalModel}
+            engine={activeLocalModel?.engine}
             sourceBadge={activeRemoteModelInfo ? 'Remote' : undefined}
             capabilities={activeRemoteModelInfo ? {
               vision: activeRemoteModelInfo.model.capabilities.supportsVision,
@@ -256,6 +257,7 @@ export const TextTab: React.FC<TextTabProps> = ({
                 model={{ id: model.id, name: model.name, author: model.author || 'On device',
                   modelType: predictedCapabilities.vision ? 'vision' : 'text' }}
                 downloadedModel={model}
+                engine={model.engine}
                 capabilities={{ ...predictedCapabilities, predicted: true, ...speedBadges[model.id] }}
                 facts={[`${ramLabel(model)} RAM${memoryFits ? '' : ' (may not fit)'}`]}
                 note={speedNote(model.id)}

@@ -216,18 +216,23 @@ describe('the LiteRT build on the model\'s own page', () => {
     await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
     await rtl.waitFor(() => expect(utils.getByText('Gemma 4 E4B')).toBeTruthy());
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByText('Gemma 4 E4B')); });
-    await rtl.waitFor(() => expect(utils.getByText('gemma-4-E4B-it-Q4_K_M')).toBeTruthy());
+    await rtl.waitFor(() => expect(utils.getByTestId('file-card-0')).toBeTruthy());
     return { rtl, utils, boundary };
   }
 
-  it('is listed with the other sizes and downloads from its own repo', async () => {
+  const chosen = (utils: any, engine: string) => utils.getByTestId(`engine-option-${engine}`).props.accessibilityState.selected;
+
+  it('is the engine the page opens on, and downloads from its own repo', async () => {
     const { rtl, utils, boundary } = await openE4B(12);
-    expect(utils.getByText('gemma-4-E4B-it')).toBeTruthy();
-    expect(utils.getByText(/Faster · LiteRT/)).toBeTruthy();
-    // It is the smaller download too (the other comes with a picture file), so a bigger one is not called "Smaller"; it stays under All files.
-    expect(utils.queryByText(/Smaller/)).toBeNull();
-    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('all-files-toggle')); });
-    expect(utils.getByText('gemma-4-E4B-it-UD-IQ2_M')).toBeTruthy();
+    expect(chosen(utils, 'litert')).toBe(true);
+    expect(utils.queryByTestId('file-card-1')).toBeNull();
+    // The other engine keeps its own sizes, and nothing on either is named after a file.
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-llama')); });
+    expect(chosen(utils, 'llama')).toBe(true);
+    expect(rtl.within(utils.getByTestId('file-card-0')).getByText('Small')).toBeTruthy();
+    expect(rtl.within(utils.getByTestId('file-card-1')).getByText('Recommended')).toBeTruthy();
+    expect(utils.queryByText(/gemma-4|litertlm|gguf/i)).toBeNull();
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-litert')); });
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
     await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringContaining('litert-community/gemma-4-E4B-it-litert-lm') })));
@@ -235,7 +240,7 @@ describe('the LiteRT build on the model\'s own page', () => {
 
   it('is left out when the app does not carry the engine', async () => {
     const { utils } = await openE4B(12, false);
-    expect(utils.queryByText('gemma-4-E4B-it')).toBeNull();
+    expect(utils.queryByTestId('engine-option-litert')).toBeNull();
   }, 30000);
 });
 
@@ -271,26 +276,32 @@ describe('every version of a model on its own page', () => {
     await rtl.act(async () => { await new Promise(r => setTimeout(r, 900)); });
     await rtl.waitFor(() => expect(utils.getAllByTestId(/^model-card-\d+$/).length).toBeGreaterThan(0));
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('model-card-0')); });
-    await rtl.waitFor(() => expect(utils.getByText(/LiteRT · INT8/)).toBeTruthy());
+    await rtl.waitFor(() => expect(utils.getByTestId('engine-option-litert')).toBeTruthy());
     return { rtl, utils, boundary, hf };
   }
 
-  it('an iPhone lists LiteRT and MLX beside the GGUF, and only the MLX kinds it can run', async () => {
-    const { utils } = await openQwen('ios');
-    expect(utils.getByText(/MLX · 4-bit/)).toBeTruthy();
-    expect(utils.queryByText(/MLX · 8-bit/)).toBeNull();
-    // Nothing else to show, so there is no "All files" holding it back either.
+  it('an iPhone offers LiteRT, MLX and llama.cpp, and only the MLX kinds it can run', async () => {
+    const { rtl, utils } = await openQwen('ios');
+    expect(utils.getAllByTestId(/^engine-option-/).map((option: any) => option.props.testID))
+      .toEqual(['engine-option-litert', 'engine-option-mlx', 'engine-option-llama']);
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-mlx')); });
+    // The 8-bit folder is a kind this app cannot run, so 4-bit is all there is, and nothing waits behind it.
+    expect(rtl.within(utils.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
+    expect(rtl.within(utils.getByTestId('file-card-0')).getByText(/4-bit/)).toBeTruthy();
+    expect(utils.queryByTestId('file-card-1')).toBeNull();
     expect(utils.queryByTestId('all-files-toggle')).toBeNull();
   }, 30000);
 
-  it('an Android phone lists LiteRT and no MLX', async () => {
+  it('an Android phone offers LiteRT and llama.cpp, and no MLX', async () => {
     const { utils } = await openQwen('android');
-    expect(utils.queryByText(/MLX/)).toBeNull();
+    expect(utils.getByTestId('engine-option-llama')).toBeTruthy();
+    expect(utils.queryByTestId('engine-option-mlx')).toBeNull();
   }, 30000);
 
   it('tapping Download on the MLX version starts the first file of its folder, from its own repo', async () => {
     const { rtl, utils, boundary } = await openQwen('ios');
-    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-1-download')); });
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('engine-option-mlx')); });
+    await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
     await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringContaining(MLX), fileName: 'mlx-community_Qwen3.5-0.8B-MLX-4bit/config.json' })));
   }, 30000);

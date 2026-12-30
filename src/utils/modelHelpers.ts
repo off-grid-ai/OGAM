@@ -1,4 +1,4 @@
-import { CATALOG } from '@offgrid/models';
+import { CATALOG, readableModelName } from '@offgrid/models';
 import type { DownloadedModel, GeneratedVideo, GenerationMeta } from '../types';
 
 export const getMmProjFileSize = (m?: DownloadedModel): number =>
@@ -18,9 +18,17 @@ export const isLiteRTFileName = (fileName: string): boolean =>
 /** An MLX model goes by the first weights file in its folder ("lmstudio-community_Qwen3.5-0.8B-MLX-4bit/model.safetensors"). */
 export const isMLXFileName = (fileName: string): boolean => fileName.endsWith('.safetensors');
 
-/** A model file's name for people: an MLX model's is its folder's. */
-export const modelFileLabel = (fileName: string): string =>
-  isMLXFileName(fileName) ? fileName.replace(/^[^_/]*_/, '').replace(/\/[^/]*$/, '') : fileName;
+/**
+ * A chat model's name for a person, from the shared owner of names: never its file. The Hugging Face repo names it when
+ * its id has one; an imported or recovered model has only its file to go by.
+ */
+export function chatModelName(model: { id: string; fileName?: string; name?: string }): string {
+  // Records from older versions can lack a file name.
+  const fileName = model.fileName ?? '';
+  const repo = /^[\w.-]+\/[\w.-]+(?=\/|$)/.exec(model.id)?.[0];
+  const file = isMLXFileName(fileName) ? fileName.replace(/^[^_/]*_/, '').replace(/\/[^/]*$/, '') : fileName;
+  return readableModelName(model.name, repo ?? file.replace(/\.(?:pte|task|zip|tar)$/i, ''), isMLXFileName(fileName) ? undefined : fileName);
+}
 
 /** Use the catalog label without changing the repository ID or file names. */
 export const videoModelDisplayName = (id: string, fallback: string = id): string =>

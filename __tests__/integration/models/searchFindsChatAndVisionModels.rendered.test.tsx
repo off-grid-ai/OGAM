@@ -66,7 +66,7 @@ async function launch() {
   await hardwareService.getDeviceInfo();
 }
 
-const nameOf = (id: string) => id.split('/')[1];
+const nameOf = (id: string) => require('@offgrid/models').readableModelName(undefined, id);
 
 describe('Models search: chat models, with the ones that read images', () => {
   let restoreFetch: () => void = () => {};

@@ -4,7 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { showAlert, hideAlert, AlertState } from '../../components/CustomAlert';
-import { CATALOG, type MobileTextCatalogModel } from '@offgrid/models';
+import { CATALOG, CHAT_ENGINE_NAMES, type MobileTextCatalogModel } from '@offgrid/models';
 import { RECOMMENDED_MODELS, TRENDING_FAMILIES, MODEL_ORGS } from '../../constants';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useAppStore } from '../../stores';
@@ -337,7 +337,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     const sizeMB = Math.round(hardwareService.getModelTotalSize(model) / (1024 * 1024));
     setAlertState(showAlert(
       'Delete Model',
-      `Delete "${model.name}"? This will free up about ${sizeMB} MB.`,
+      `Delete "${model.name}" (${CHAT_ENGINE_NAMES[model.engine]})? This will free up about ${sizeMB} MB.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {

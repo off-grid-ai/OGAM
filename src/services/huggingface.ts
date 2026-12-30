@@ -17,6 +17,7 @@ import { isMMProjFile, pickMmProjForDownload } from './mmproj';
 import {
   searchHuggingFace,
   getModelFiles as listRepoFiles,
+  readableModelName,
   getModelType,
   isNeverOffered,
   collapseSplitGgufParts,
@@ -83,7 +84,7 @@ class HuggingFaceService {
     else if (paramMatch) parts.push(`${paramMatch[1]}B`);
     return {
       id: result.id,
-      name: result.name,
+      name: readableModelName(result.name, result.id),
       author,
       description: parts.join(' · '),
       downloads: result.downloads ?? 0,
@@ -328,7 +329,7 @@ class HuggingFaceService {
 
     return {
       id: result.id,
-      name: result.id.split('/').pop() || result.id,
+      name: readableModelName(undefined, result.id),
       author,
       description: this.extractDescription(result),
       downloads: result.downloads || 0,

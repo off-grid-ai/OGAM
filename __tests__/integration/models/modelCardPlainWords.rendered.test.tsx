@@ -61,8 +61,8 @@ describe('Model cards in plain words', () => {
     fireEvent(search, 'submitEditing');
 
     // The search result card.
-    const card = await waitFor(() => models.getByLabelText('Plainwords-7B-GGUF'));
-    expect(within(card).getByText('Plainwords-7B-GGUF')).toBeTruthy();
+    const card = await waitFor(() => models.getByLabelText('Plainwords 7B'));
+    expect(within(card).getByText('Plainwords 7B')).toBeTruthy();
     expect(within(card).getByLabelText('Verified')).toBeTruthy();
     expect(within(card).queryByText(/\bdl\b/)).toBeNull();
     expect(within(card).queryByText(/12\.3K|12345/)).toBeNull();
@@ -73,10 +73,10 @@ describe('Model cards in plain words', () => {
     expect(within(card).queryByText(/^bartowski ·|· bartowski$/)).toBeNull();
 
     // The file cards in its detail.
-    fireEvent.press(within(card).getByText('Plainwords-7B-GGUF'));
+    fireEvent.press(within(card).getByText('Plainwords 7B'));
     const fileCard = await waitFor(() => models.getByTestId('file-card-0'));
-    expect(within(fileCard).getByText(/^Plainwords-7B-Q4/)).toBeTruthy();
-    expect(within(fileCard).getByLabelText('Verified')).toBeTruthy();
+    expect(within(fileCard).getByText('Recommended')).toBeTruthy();
+    expect(within(models.getByTestId('model-detail-screen')).getAllByLabelText('Verified').length).toBeGreaterThan(0);
     expect(models.queryByText(/NPU\/GPU/)).toBeNull();
     expect(within(fileCard).queryByText(/\bdl\b/)).toBeNull();
     expect(within(fileCard).queryByText(/bartowski/i)).toBeNull();

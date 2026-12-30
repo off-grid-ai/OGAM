@@ -1,3 +1,5 @@
+import type { ChatEngine } from '@offgrid/models';
+import { EngineTag } from '../../components/EngineTag';
 import { modelReadiness } from '@offgrid/features';
 import { ReadinessCard } from '../../components/ReadinessLine';
 import { useReadinessAction } from '../../hooks/useReadinessAction';
@@ -130,9 +132,11 @@ export const ChatHeader: React.FC<{
   /** The model that answers in this chat. The selector names it, so you always see what you talk to;
    *  it still opens the manager for every kind of model. */
   modelName?: string;
+  /** The engine it runs on, when it runs on this phone. */
+  engine?: ChatEngine;
   /** The media icon: what is being made now, and the sheet about it. */
   media?: React.ReactNode;
-}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName, media }) => (
+}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName, engine, media }) => (
   <View style={styles.header}>
     <HeaderStatusFill />
     <View style={styles.headerRow}>
@@ -163,6 +167,7 @@ export const ChatHeader: React.FC<{
             <Text style={styles.headerSubtitle} numberOfLines={1} testID="model-loaded-indicator">
               {modelName || 'Models'}
             </Text>
+            {engine && <View style={styles.headerEngine}><EngineTag engine={engine} /></View>}
             <Text style={styles.modelSelectorArrow}>▼</Text>
           </TouchableOpacity>
           <Text style={styles.headerSubtitleDivider}>·</Text>

@@ -100,21 +100,21 @@ describe('Model cards say when a newer model replaces them and when the licence 
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
     // BEFORE: neither result is on screen, and no card says a newer model replaces it.
-    expect(models.queryByText('Llama-3.2-3B-Instruct-GGUF')).toBeNull();
-    expect(models.queryByText('Orbitwise-3B-Instruct-GGUF')).toBeNull();
+    expect(models.queryByText('Llama 3.2 3B Instruct')).toBeNull();
+    expect(models.queryByText('Orbitwise 3B Instruct')).toBeNull();
     expect(screenText(models.toJSON())).not.toMatch(/Newer:/);
 
     const search = models.getByPlaceholderText('Search models');
     fireEvent.changeText(search, 'instruct');
     fireEvent(search, 'submitEditing');
 
-    await waitFor(() => expect(models.getByText('Llama-3.2-3B-Instruct-GGUF')).toBeTruthy());
-    await waitFor(() => expect(models.getByText('Orbitwise-3B-Instruct-GGUF')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Llama 3.2 3B Instruct')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Orbitwise 3B Instruct')).toBeTruthy());
 
     // The old Llama names the model that replaces it.
-    expect(cardText(models, 'Llama-3.2-3B-Instruct-GGUF')).toMatch(/Newer: Qwen 3\.5/);
+    expect(cardText(models, 'Llama 3.2 3B Instruct')).toMatch(/Newer: Qwen 3\.5/);
     // A normal result says nothing about a replacement or a licence.
-    const normalCard = cardText(models, 'Orbitwise-3B-Instruct-GGUF');
+    const normalCard = cardText(models, 'Orbitwise 3B Instruct');
     expect(normalCard).not.toMatch(/Newer:/);
     expect(normalCard).not.toMatch(/Research licence/);
   });

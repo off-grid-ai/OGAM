@@ -10,7 +10,7 @@ import { parseHuggingFaceUrl } from '../../utils/modelOrigin';
 import { collapseDuplicateFileRows, collapseDuplicateImageRows } from './collapseDuplicateFileRows';
 import { reconcilePrimaryPaths, resolveStoredPath } from './reconcileStoredPaths';
 import { useAppStore } from '../../stores';
-import { isLiteRTFileName, isMLXFileName, modelFileLabel } from '../../utils/modelHelpers';
+import { isLiteRTFileName, isMLXFileName, chatModelName } from '../../utils/modelHelpers';
 import { CATALOG, splitGgufPartNames } from '@offgrid/models';
 
 const MODELS_STORAGE_KEY = '@local_llm/downloaded_models';
@@ -127,19 +127,19 @@ export async function loadDownloadedModels(modelsDir: string): Promise<Downloade
     // was being set correctly. Locally-imported .litertlm files aren't in the
     // registry and keep whatever flag they were saved with.
     models = (JSON.parse(stored) as any[]).map((m): DownloadedModel => {
-      if (m.engine === 'mlx') return m as LiteRTDownloadedModel;
+      if (m.engine === 'mlx') return { ...m, name: chatModelName(m) } as LiteRTDownloadedModel;
       if (m.engine === 'litert') {
         const curated = getCuratedLiteRTEntry(m.fileName);
         const liteRTVision = curated?.liteRTVision ?? m.liteRTVision ?? false;
         const liteRTAudio = curated?.liteRTAudio ?? m.liteRTAudio ?? false;
-        return { ...m, liteRTVision, liteRTAudio } as LiteRTDownloadedModel;
+        return { ...m, name: chatModelName(m), liteRTVision, liteRTAudio } as LiteRTDownloadedModel;
       }
       // A name that is still the raw repo basename was derived, not chosen: re-derive it so rows
       // written before curated GGUF names existed stop showing ids like "gemma-4-E4B-it-GGUF".
       const repoId = typeof m.id === 'string' ? m.id.slice(0, m.id.lastIndexOf('/')) : '';
       const name = repoId && m.name === repoId.split('/').pop()
         ? resolveDisplayName(repoId, { name: m.fileName } as ModelFile, undefined)
-        : m.name;
+        : chatModelName(m);
       return { ...m, name, engine: 'llama' as const } as LlamaDownloadedModel;
     });
   } catch (error) {
@@ -247,9 +247,8 @@ function resolveMmProjFileName(
 
 /**
  * Registry wins for curated LiteRT artifacts: the display name comes from a single source of truth
- * keyed by fileName. Falls back to the file's own name for locally-imported .litertlm files. A
- * curated GGUF repo takes its catalog name ("Gemma 4 E4B"); any other repo shows its basename
- * without the packaging suffix, so a raw id like "gemma-4-E4B-it-GGUF" never reaches the UI.
+ * keyed by fileName. A curated GGUF repo takes its catalog name ("Gemma 4 E4B"); any other repo or
+ * file goes by the shared readable name, so neither ever reaches the UI raw.
  */
 function resolveDisplayName(
   modelId: string,
@@ -257,13 +256,9 @@ function resolveDisplayName(
   curatedDisplayName: string | undefined,
 ): string {
   if (curatedDisplayName) return curatedDisplayName;
-  if (isMLXFileName(file.name)) return modelFileLabel(file.name);
-  if (isLiteRTFileName(file.name)) return file.name.replace(/\.litertlm$/i, '');
   const curated = withRemoteCatalog('text', RECOMMENDED_MODELS).find(model => model.id === modelId)
     ?? CATALOG.find(entry => entry.id === modelId);
-  if (curated) return curated.name;
-  const basename = modelId.split('/').pop() || modelId;
-  return basename.replace(/[-_]GGUF$/i, '') || basename;
+  return curated?.name ?? chatModelName({ id: modelId, fileName: file.name });
 }
 
 export async function buildDownloadedModel(opts: BuildModelOpts): Promise<DownloadedModel> {

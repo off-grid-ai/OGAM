@@ -34,9 +34,9 @@ describe('model file download controls', () => {
       const screen = rtl.render(React.createElement(ModelsScreen, {}));
       rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
       rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-      await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-      rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
-      await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-Q8_0')).toBeTruthy());
+      await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+      rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
+      await rtl.waitFor(() => expect(screen.getByTestId('file-card-0')).toBeTruthy());
       expect(screen.getByLabelText('Cancel download')).toBeTruthy();
       expect(screen.queryByText('Cancel')).toBeNull();
       expect(screen.queryByText('Pause')).toBeNull();
@@ -87,8 +87,8 @@ describe('model file download controls', () => {
       const screen = rtl.render(React.createElement(ModelsScreen, {}));
       rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
       rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-      await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-      rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+      await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+      rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
       await rtl.waitFor(() => expect(screen.getByText(/4% · 10 MB \/ 256 MB/)).toBeTruthy());
       expect(screen.getByLabelText('Retry download')).toBeTruthy();
       expect(screen.getByLabelText('Remove download')).toBeTruthy();

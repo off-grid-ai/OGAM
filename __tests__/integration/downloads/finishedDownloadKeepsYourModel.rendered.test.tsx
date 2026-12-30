@@ -36,8 +36,8 @@ async function finishADownload() {
   const screen = rtl.render(React.createElement(ModelsScreen, {}));
   rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
   rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-  rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+  await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+  rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
   await rtl.waitFor(() => expect(screen.getByTestId('file-card-0-download')).toBeTruthy());
   rtl.fireEvent.press(screen.getByTestId('file-card-0-download'));
   await rtl.waitFor(() => expect(boundary.download!.active()).toHaveLength(1));
@@ -51,7 +51,7 @@ async function finishADownload() {
     await new Promise(r => setTimeout(r, 0));
     await new Promise(r => setTimeout(r, 0));
   });
-  await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF is ready')).toBeTruthy());
+  await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro is ready')).toBeTruthy());
   return { rtl, screen, useAppStore };
 }
 
@@ -66,7 +66,7 @@ describe('a finished download and the model you chat with', () => {
     expect(useAppStore.getState().activeModelId).toBe(current.id);
 
     rtl.fireEvent.press(screen.getByLabelText('Later'));
-    await rtl.waitFor(() => expect(screen.queryByText('granite-4.0-micro-GGUF is ready')).toBeNull());
+    await rtl.waitFor(() => expect(screen.queryByText('Granite 4.0 micro is ready')).toBeNull());
     expect(useAppStore.getState().activeModelId).toBe(current.id);
     screen.unmount();
   });
@@ -100,8 +100,8 @@ describe('a finished download and the model you chat with', () => {
     const screen = rtl.render(React.createElement(ModelsScreen, {}));
     rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
     rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-    await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-    rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+    await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
     await rtl.waitFor(() => expect(screen.getByTestId('file-card-0-download')).toBeTruthy());
     rtl.fireEvent.press(screen.getByTestId('file-card-0-download'));
     await rtl.waitFor(() => expect(boundary.download!.active()).toHaveLength(1));
@@ -138,8 +138,8 @@ describe('a finished download and the model you chat with', () => {
     const screen = rtl.render(React.createElement(ModelsScreen, {}));
     rtl.fireEvent.changeText(screen.getByTestId('search-input'), 'granite');
     rtl.fireEvent(screen.getByTestId('search-input'), 'submitEditing');
-    await rtl.waitFor(() => expect(screen.getByText('granite-4.0-micro-GGUF')).toBeTruthy());
-    rtl.fireEvent.press(screen.getByText('granite-4.0-micro-GGUF'));
+    await rtl.waitFor(() => expect(screen.getByText('Granite 4.0 micro')).toBeTruthy());
+    rtl.fireEvent.press(screen.getByText('Granite 4.0 micro'));
     await rtl.waitFor(() => expect(screen.getByTestId('file-card-0-download')).toBeTruthy());
     // Found on a 4 GB emulator (2026-12-20): two sizes downloading, Cancel on one opened "Download Failed".
     await rtl.waitFor(() => expect(screen.getByTestId('file-card-1-download')).toBeTruthy());
