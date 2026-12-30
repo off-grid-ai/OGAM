@@ -7,6 +7,9 @@ NEEDS=(
   stable-diffusion.cpp # pictures and clips
   local-dream          # pictures (Android)
   core-ml-pictures     # pictures (iPhone)
+  whisper.cpp          # transcription
+  kokoro               # voices
+  phone-speech         # the phone's own transcription and voices
 )
 cd "$(dirname "$0")/.."
 exec node node_modules/@ogai/react-native/scripts/check-app-engines.mjs "$@" --needs "$(IFS=,; echo "${NEEDS[*]}")"
