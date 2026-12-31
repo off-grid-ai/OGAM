@@ -48,6 +48,7 @@ import { SPACING } from '../../constants';
 import { proGateShown } from '../../services/analytics/analytics';
 import { toolsForTurn, useHasSearchableKnowledge } from '../../services/documents/searchableKnowledge';
 import { scrollToContentEnd } from './scrollToContentEnd';
+import { useMediaLanding } from './useMediaLanding';
 import { useGetPro } from '../../hooks/useGetPro';
 import { useOtherProduct } from '../../hooks/useOtherProduct';
 
@@ -332,6 +333,15 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     requestAnimationFrame(() => scrollToContentEnd(flatListRef.current, true));
   }, [lastSentId, flatListRef]);
 
+  const mediaRow = useMediaLanding({
+    listRef: flatListRef,
+    listHeight: () => flatListHeightRef.current,
+    rows: chat.displayMessages,
+    settled,
+    following: () => !screenReaderOn && (openingRef.current || isNearBottomRef.current || !userScrolledDuringGenerationRef.current),
+    onLand: () => { openingRef.current = false; },
+  });
+
   // Bottom safe-area for the input footer. We own it here (rather than on the
   // screen's SafeAreaView) so the inset replaces — not stacks on top of — the
   // input's own bottom padding, and collapses while the keyboard is open (the
@@ -416,7 +426,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           // The rows are not measured yet, so the list cannot scroll to that index itself; the
           // content-size pin below brings it to the end instead.
           onScrollToIndexFailed={ignoreScrollToIndexFailure}
-          renderItem={renderItem}
+          renderItem={({ item, index }) => mediaRow(item, index, renderItem({ item, index }))}
           keyExtractor={rowKey}
           extraData={interfaceMode}
           ListFooterComponent={SetupAskCards}
