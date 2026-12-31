@@ -253,37 +253,10 @@ class WorkerDownload(
             TAG,
             "streamToFile complete id=$downloadId file=${download.fileName} actualBytes=$bytesWritten dbExpectedBytes=${download.totalBytes} responseExpectedBytes=$totalBytes authoritativeExpectedBytes=$authoritativeExpectedBytes shaPresent=${!download.expectedSha256.isNullOrEmpty()}",
         )
-        // Curated entries (offgrid/* namespace) opt out of strict size validation
-        // because their URLs are pinned to a commit hash — the URL itself is the
-        // integrity guarantee, matching how the Google AI Edge Gallery app handles
-        // its LiteRT models. A transient Content-Length / payload undershoot from
-        // the CDN should not be treated as corruption when no SHA is available.
-        val skipSizeValidation = parseSkipSizeValidation(download.metadataJson)
-        if (authoritativeExpectedBytes > 0L && !skipSizeValidation) {
-            val sizeDiffPercent = abs(bytesWritten - authoritativeExpectedBytes).toDouble() / authoritativeExpectedBytes
-            if (sizeDiffPercent > 0.001) {
-                // A meaningful final size mismatch is corruption unless a known SHA can
-                // explicitly prove the downloaded file is still the expected artifact.
-                val expectedSha256 = download.expectedSha256
-                if (expectedSha256.isNullOrEmpty()) {
-                    Log.w(
-                        TAG,
-                        "streamToFile size mismatch without SHA id=$downloadId file=${download.fileName} actualBytes=$bytesWritten authoritativeExpectedBytes=$authoritativeExpectedBytes dbExpectedBytes=${download.totalBytes} responseExpectedBytes=$totalBytes",
-                    )
-                    if (!targetFile.delete()) Log.w(TAG, "Failed to delete size-mismatched file: ${targetFile.path}")
-                    return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
-                }
-
-                val actual = computeFileSha256(targetFile)
-                Log.w(
-                    TAG,
-                    "streamToFile size mismatch with SHA id=$downloadId file=${download.fileName} actualBytes=$bytesWritten authoritativeExpectedBytes=$authoritativeExpectedBytes shaMatch=${actual.lowercase() == expectedSha256.lowercase()}",
-                )
-                if (actual.lowercase() != expectedSha256.lowercase()) {
-                    if (!targetFile.delete()) Log.w(TAG, "Failed to delete corrupted file: ${targetFile.path}")
-                    return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
-                }
-            }
+        if (!isWhole(targetFile, download.expectedSha256, authoritativeExpectedBytes, parseSkipSizeValidation(download.metadataJson))) {
+            Log.w(TAG, "streamToFile not the expected file id=$downloadId file=${download.fileName} actualBytes=$bytesWritten")
+            if (!targetFile.delete()) Log.w(TAG, "Failed to delete corrupted file: ${targetFile.path}")
+            return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
         }
 
         downloadDao.updateProgress(downloadId, bytesWritten, totalBytes, DownloadStatus.COMPLETED)
@@ -409,6 +382,20 @@ class WorkerDownload(
                     description = "Keeps large model downloads running in the background"
                 }
             )
+        }
+
+        /**
+         * Whether [file] is the file that was asked for. A known SHA-256 decides, also when the size is
+         * right: a damaged file of the right size was called finished, and the model then would not open.
+         *
+         * Without one the size decides, within 0.1%. Curated entries (the offgrid namespace) set
+         * [skipSize]: their URLs are pinned to a commit hash, which is the integrity guarantee, matching
+         * how the Google AI Edge Gallery app handles its LiteRT models.
+         */
+        internal fun isWhole(file: File, expectedSha256: String?, expectedBytes: Long, skipSize: Boolean): Boolean {
+            if (!expectedSha256.isNullOrEmpty()) return computeFileSha256(file).equals(expectedSha256, ignoreCase = true)
+            if (skipSize || expectedBytes <= 0L) return true
+            return abs(file.length() - expectedBytes).toDouble() / expectedBytes <= 0.001
         }
 
         internal fun computeFileSha256(file: File): String {

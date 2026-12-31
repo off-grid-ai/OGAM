@@ -156,6 +156,38 @@ class DownloadManagerModuleTest {
         assertEquals("total", WorkerDownload.KEY_TOTAL)
     }
 
+    // ── WorkerDownload.isWhole ───────────────────────────────────────────────
+
+    @Test
+    fun aDamagedFileOfTheRightSizeIsNotWhole() {
+        val good = createTempFile("whole", ".bin").toFile().apply { writeBytes(ByteArray(5000) { 1 }) }
+        val damaged = createTempFile("damaged", ".bin").toFile().apply { writeBytes(ByteArray(5000) { if (it == 4000) 2 else 1 }) }
+        try {
+            val sha = WorkerDownload.computeFileSha256(good)
+            assertTrue(WorkerDownload.isWhole(good, sha.uppercase(), 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(damaged, sha, 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(damaged, sha, 5000L, skipSize = true))
+            // The hash is the proof: a rounded size next to it does not refuse a good file.
+            assertTrue(WorkerDownload.isWhole(good, sha, 9000L, skipSize = false))
+        } finally {
+            good.delete()
+            damaged.delete()
+        }
+    }
+
+    @Test
+    fun withNoHashTheSizeDecides() {
+        val file = createTempFile("size", ".bin").toFile().apply { writeBytes(ByteArray(5000)) }
+        try {
+            assertTrue(WorkerDownload.isWhole(file, null, 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(file, "", 6000L, skipSize = false))
+            assertTrue(WorkerDownload.isWhole(file, null, 6000L, skipSize = true))
+            assertTrue(WorkerDownload.isWhole(file, null, 0L, skipSize = false))
+        } finally {
+            file.delete()
+        }
+    }
+
     // ── WorkerDownload.computeFileSha256 ──────────────────────────────────────
 
     @Test
