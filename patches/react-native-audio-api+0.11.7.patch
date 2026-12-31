@@ -93,10 +93,193 @@ index 0b26448..6645d5a 100644
    }
  }
 diff --git a/node_modules/react-native-audio-api/ios/audioapi/ios/system/AudioEngine.mm b/node_modules/react-native-audio-api/ios/audioapi/ios/system/AudioEngine.mm
-index ae0da0c..3f368d6 100644
+index ae0da0c..098e752 100644
 --- a/node_modules/react-native-audio-api/ios/audioapi/ios/system/AudioEngine.mm
 +++ b/node_modules/react-native-audio-api/ios/audioapi/ios/system/AudioEngine.mm
-@@ -264,13 +264,16 @@ static AudioEngine *_sharedInstance = nil;
+@@ -1,6 +1,8 @@
+ #import <audioapi/ios/system/AudioEngine.h>
+ #import <audioapi/ios/system/AudioSessionManager.h>
+ 
++// One lock, the engine itself, for everything that changes its nodes or its state: players and the recorder call from their
++// own threads, interruptions arrive on the main one. The same thread may take it again; the render thread never takes it.
+ @implementation AudioEngine
+ 
+ static AudioEngine *_sharedInstance = nil;
+@@ -29,17 +31,19 @@ static AudioEngine *_sharedInstance = nil;
+ 
+ - (void)cleanup
+ {
+-  if ([self.audioEngine isRunning]) {
+-    [self.audioEngine stop];
+-  }
++  @synchronized(self) {
++    if ([self.audioEngine isRunning]) {
++      [self.audioEngine stop];
++    }
+ 
+-  self.audioEngine = nil;
+-  self.sourceNodes = nil;
+-  self.sourceFormats = nil;
+-  self.inputNode = nil;
++    self.audioEngine = nil;
++    self.sourceNodes = nil;
++    self.sourceFormats = nil;
++    self.inputNode = nil;
+ 
+-  [self.sessionManager setActive:false error:nil];
+-  self.sessionManager = nil;
++    [self.sessionManager setActive:false error:nil];
++    self.sessionManager = nil;
++  }
+ }
+ 
+ - (NSString *)attachSourceNode:(AVAudioSourceNode *)sourceNode format:(AVAudioFormat *)format
+@@ -89,50 +93,54 @@ static AudioEngine *_sharedInstance = nil;
+ 
+ - (void)onInterruptionBegin
+ {
+-  if (self.state != AudioEngineState::AudioEngineStateRunning) {
+-    // If engine was not active, do nothing
+-    return;
+-  }
++  @synchronized(self) {
++    if (self.state != AudioEngineState::AudioEngineStateRunning) {
++      // If engine was not active, do nothing
++      return;
++    }
+ 
+-  // If engine was active or paused (or interrupted :)) mark as interrupted
+-  self.state = AudioEngineState::AudioEngineStateInterrupted;
++    // If engine was active or paused (or interrupted :)) mark as interrupted
++    self.state = AudioEngineState::AudioEngineStateInterrupted;
++  }
+ }
+ 
+ - (void)onInterruptionEnd:(bool)shouldResume
+ {
+-  NSError *error = nil;
++  @synchronized(self) {
++    NSError *error = nil;
+ 
+-  if (self.state != AudioEngineState::AudioEngineStateInterrupted) {
+-    // If engine was not interrupted, do nothing
+-    // Not a real condition, but better be safe than sorry :shrug:
+-    return;
+-  }
++    if (self.state != AudioEngineState::AudioEngineStateInterrupted) {
++      // If engine was not interrupted, do nothing
++      // Not a real condition, but better be safe than sorry :shrug:
++      return;
++    }
+ 
+-  // Stop just in case, reset the engine and build it from scratch
+-  [self stopIfNecessary];
+-  [self.audioEngine reset];
+-  [self rebuildAudioEngine];
++    // Stop just in case, reset the engine and build it from scratch
++    [self stopIfNecessary];
++    [self.audioEngine reset];
++    [self rebuildAudioEngine];
+ 
+-  // If shouldResume is false, mark the engine as paused and wait
+-  // for JS-side resume command
+-  // TODO: this should be notified to the user f.e. via Event Emitter
+-  if (!shouldResume) {
+-    self.state = AudioEngineState::AudioEngineStatePaused;
+-    return;
+-  }
++    // If shouldResume is false, mark the engine as paused and wait
++    // for JS-side resume command
++    // TODO: this should be notified to the user f.e. via Event Emitter
++    if (!shouldResume) {
++      self.state = AudioEngineState::AudioEngineStatePaused;
++      return;
++    }
+ 
+-  [self.audioEngine prepare];
+-  [self.audioEngine startAndReturnError:&error];
++    [self.audioEngine prepare];
++    [self.audioEngine startAndReturnError:&error];
+ 
+-  if (error != nil) {
+-    NSLog(
+-        @"Error while restarting the audio engine after interruption: %@",
+-        [error debugDescription]);
+-    self.state = AudioEngineState::AudioEngineStateIdle;
+-    return;
+-  }
++    if (error != nil) {
++      NSLog(
++          @"Error while restarting the audio engine after interruption: %@",
++          [error debugDescription]);
++      self.state = AudioEngineState::AudioEngineStateIdle;
++      return;
++    }
+ 
+-  self.state = AudioEngineState::AudioEngineStateRunning;
++    self.state = AudioEngineState::AudioEngineStateRunning;
++  }
+ }
+ 
+ - (AudioEngineState)getState
+@@ -216,34 +224,40 @@ static AudioEngine *_sharedInstance = nil;
+ 
+ - (bool)startIfNecessary
+ {
+-  if (self.state == AudioEngineState::AudioEngineStateRunning) {
+-    return true;
+-  }
++  @synchronized(self) {
++    if (self.state == AudioEngineState::AudioEngineStateRunning) {
++      return true;
++    }
+ 
+-  if (([self.sourceNodes count] > 0) || self.inputNode != nil) {
+-    return [self startEngine];
+-  }
++    if (([self.sourceNodes count] > 0) || self.inputNode != nil) {
++      return [self startEngine];
++    }
+ 
+-  return false;
++    return false;
++  }
+ }
+ 
+ - (void)pauseIfNecessary
+ {
+-  if (self.state == AudioEngineState::AudioEngineStatePaused) {
+-    return;
+-  }
++  @synchronized(self) {
++    if (self.state == AudioEngineState::AudioEngineStatePaused) {
++      return;
++    }
+ 
+-  [self.audioEngine pause];
+-  self.state = AudioEngineState::AudioEngineStatePaused;
++    [self.audioEngine pause];
++    self.state = AudioEngineState::AudioEngineStatePaused;
++  }
+ }
+ 
+ - (void)stopIfNecessary
+ {
+-  if (self.state == AudioEngineState::AudioEngineStateIdle) {
+-    return;
+-  }
++  @synchronized(self) {
++    if (self.state == AudioEngineState::AudioEngineStateIdle) {
++      return;
++    }
+ 
+-  [self stopEngine];
++    [self stopEngine];
++  }
+ }
+ 
+ - (void)stopIfPossible
+@@ -264,13 +278,16 @@ static AudioEngine *_sharedInstance = nil;
  
  - (void)restartAudioEngine
  {
