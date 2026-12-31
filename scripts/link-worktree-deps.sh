@@ -32,7 +32,7 @@ link_node_modules() {
   done
 }
 
-# Native build output (ios/build, android/app/build, .video-build) stays private to each checkout:
+# Native build output (ios/build, android/app/build, android/.video-build) stays private to each checkout:
 # two worktrees building at once would overwrite each other's outputs and intermediates.
 
 link_node_modules

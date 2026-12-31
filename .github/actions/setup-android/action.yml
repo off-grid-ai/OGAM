@@ -56,13 +56,14 @@ runs:
     # libraries built in Docker, plus the patched stable-diffusion.cpp source. Built once per
     # version of @ogai/react-native's build files; the script skips each part whose ready marker matches. The Hexagon
     # SDK and the build trees are left out: the app's compile needs only the SDK headers, which
-    # its build copies into .video-build/hexagon-runtime/sdk.
+    # its build copies into android/.video-build/hexagon-runtime/sdk.
     - name: Find the engine's build files
       id: media
       if: ${{ inputs.video == 'true' }}
       shell: bash
       run: |
-        echo "OGAI_SDCPP_BUILD_DIR=$GITHUB_WORKSPACE/.video-build" >> "$GITHUB_ENV"
+        # In android/, which the JS bundle task doesn't read. Anywhere else in the checkout the two clash, and Gradle stops.
+        echo "OGAI_SDCPP_BUILD_DIR=$GITHUB_WORKSPACE/android/.video-build" >> "$GITHUB_ENV"
         cd node_modules/@ogai/react-native/native/sdcpp/build
         echo "key=$(find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
     - name: Restore the Android video runtime
@@ -71,11 +72,11 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          .video-build
-          !.video-build/hexagon-sdk
-          !.video-build/hexagon-sdk.tar.xz
-          !.video-build/hexagon-build
-          !.video-build/shaderc-source
+          android/.video-build
+          !android/.video-build/hexagon-sdk
+          !android/.video-build/hexagon-sdk.tar.xz
+          !android/.video-build/hexagon-build
+          !android/.video-build/shaderc-source
         key: video-android-${{ runner.os }}-${{ runner.arch }}-${{ steps.media.outputs.key }}
         lookup-only: ${{ inputs.lookup-only }}
     - name: Build the Android video runtime
@@ -87,11 +88,11 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          .video-build
-          !.video-build/hexagon-sdk
-          !.video-build/hexagon-sdk.tar.xz
-          !.video-build/hexagon-build
-          !.video-build/shaderc-source
+          android/.video-build
+          !android/.video-build/hexagon-sdk
+          !android/.video-build/hexagon-sdk.tar.xz
+          !android/.video-build/hexagon-build
+          !android/.video-build/shaderc-source
         key: ${{ steps.video_cache.outputs.cache-primary-key }}
 
     # ccache for the NDK compiles (React Native's C++, stable-diffusion.cpp and ggml for each ABI).

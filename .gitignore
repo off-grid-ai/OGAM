@@ -102,7 +102,7 @@ docs/wire-captures/
 /tmp/
 
 # The video engine's build parts, kept here by CI (OGAI_SDCPP_BUILD_DIR)
-.video-build/
+android/.video-build/
 
 # Translation preview build (npm run build:preview)
 preview/dist/
