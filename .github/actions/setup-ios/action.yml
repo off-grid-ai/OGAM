@@ -39,6 +39,8 @@ runs:
         if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner image; the iOS 26 SDK is required." >&2; exit 1; fi
         sudo xcode-select -s "$xcode"
         xcodebuild -version
+        swift=$(xcrun swift --version 2>/dev/null | sed -n 's/.*Apple Swift version \([0-9]*\.[0-9]*\).*/\1/p' | head -1)
+        [ "$(printf '%s\n' 6.3 "$swift" | sort -V | head -1)" = 6.3 ] || { echo "::error::MLX needs Swift 6.3 (Xcode 26.4 or newer), and this runner has Swift ${swift:-unknown}."; exit 1; }
 
     - name: Setup Ruby for iOS dependencies
       id: ruby
