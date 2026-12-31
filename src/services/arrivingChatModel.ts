@@ -38,6 +38,9 @@ export interface ArrivingChatModel {
   heldBytes?: number;
 }
 
+/** The codes of a download the phone has no room for: the downloader's own, and Play's for a model pack. */
+const NO_ROOM: ReadonlySet<string | undefined> = new Set(['disk_full', 'pack_storage']);
+
 /** Statuses after which the model will not arrive on its own. A failed download can still be retried. */
 const GONE: ReadonlySet<DownloadStatus> = new Set(['completed', 'cancelled']);
 
@@ -63,7 +66,7 @@ export function arrivingChatModel(
     name: chatModelName({ id: entry.modelId, fileName: entry.fileName }),
     progress: Math.min(1, Math.max(0, entry.progress ?? 0)),
     failed: entry.status === 'failed',
-    ...(entry.status === 'failed' && entry.errorCode === 'disk_full'
+    ...(entry.status === 'failed' && NO_ROOM.has(entry.errorCode)
       ? { noSpace: entry.errorMessage || getUserFacingDownloadMessage(undefined, 'disk_full') } : {}),
     paused: entry.status === 'paused',
     ...(entry.status === 'paused' && entry.downloadId.startsWith(BUNDLED_ROW_PREFIX)
