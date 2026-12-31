@@ -40,7 +40,7 @@ function mapNativeStatus(status: BackgroundDownloadStatus): DownloadStatus {
   switch (status) {
     case 'running': return 'running';
     case 'paused': return 'paused';
-    case 'retrying': return 'failed';
+    case 'retrying': return 'retrying';
     case 'waiting_for_network': return 'waiting_for_network';
     case 'completed': return 'completed';
     case 'failed': return 'failed';

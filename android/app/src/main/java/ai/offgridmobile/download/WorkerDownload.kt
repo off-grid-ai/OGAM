@@ -132,7 +132,8 @@ class WorkerDownload(
         // broken endpoint still becomes a visible, manually retryable failure.
         if (DownloadReason.isRetryable(reason) && runAttemptCount < MAX_TRANSIENT_RETRIES) {
             Log.w(TAG, "Transient download failure id=$downloadId attempt=$runAttemptCount reason=$reason; retrying")
-            downloadDao.updateStatus(downloadId, DownloadStatus.QUEUED)
+            // With the reason: the row then says it is trying again, not that it is queued.
+            downloadDao.updateStatus(downloadId, DownloadStatus.QUEUED, reason)
             return Result.retry()
         }
         return failDownload(downloadId, download, reason)

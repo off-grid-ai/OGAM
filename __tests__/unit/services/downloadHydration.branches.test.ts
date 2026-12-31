@@ -26,12 +26,12 @@ async function relaunchWith(rows: Array<DownloadRow & Record<string, unknown>>) 
 const only = () => Object.values(downloads())[0];
 
 describe('mapNativeStatus arms', () => {
-  it("maps 'retrying' to 'failed'", async () => {
+  it("keeps 'retrying': the server did not answer, and it tries again by itself", async () => {
     await relaunchWith([
       { downloadId: 'r', modelId: 'a/b', fileName: 'b.gguf', status: 'retrying', bytesDownloaded: 1, totalBytes: 10, createdAt: 1 },
     ]);
     const entry = only();
-    expect(entry.status).toBe('failed');
+    expect(entry.status).toBe('retrying');
   });
 
   it("maps 'waiting_for_network' through unchanged", async () => {

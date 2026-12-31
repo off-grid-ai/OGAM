@@ -1,3 +1,5 @@
+import { t } from '@offgrid/i18n';
+
 // Code-keyed messages match the reason codes emitted by the native worker
 // (see DownloadUiState.kt). New code should always pass `code`; legacy call
 // sites that only have a free-form `reason` string fall through to fuzzy
@@ -126,9 +128,16 @@ export function getUserFacingDownloadMessage(message?: string, code?: string): s
   return toUserMessage(message, code);
 }
 
+/** What a download says while it stands still and carries on by itself, on every screen. The computer app says the same. */
+export function downloadWaitMessage(status: string): string | null {
+  if (status === 'waiting_for_network') return t('Waiting for the internet. It carries on by itself.');
+  if (status === 'retrying') return t("The download server isn't answering. It keeps trying by itself.");
+  return null;
+}
+
 export function getDownloadStatusLabel(status: string, reasonCode?: string, reason?: string): string {
-  if (status === 'retrying') return 'Retrying connection...';
-  if (status === 'waiting_for_network') return 'Waiting for network';
+  const waiting = downloadWaitMessage(status);
+  if (waiting) return waiting;
   if (status === 'pending') {
     // If a network-loss reason came along with a 'pending' status (worker is
     // queued waiting for connectivity), show that more specific copy.

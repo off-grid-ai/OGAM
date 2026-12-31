@@ -142,8 +142,9 @@ object DownloadReason {
                 reason = messageFor(NETWORK_LOST),
                 reasonCode = NETWORK_LOST,
             )
+            // Queued with a reason: the server did not answer, and it tries again by itself.
             DownloadStatus.QUEUED -> DownloadUiState(
-                status = "pending",
+                status = if (normalizedCode == null) "pending" else "retrying",
                 reason = messageFor(normalizedCode),
                 reasonCode = normalizedCode,
             )

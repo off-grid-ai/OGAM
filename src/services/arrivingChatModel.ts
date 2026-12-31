@@ -18,7 +18,7 @@ import { BUNDLED_ROW_PREFIX, WAITS_FOR_WIFI } from './bundledModel/model';
 import { isClassifierModel } from './classifierModel';
 import { modelDownloadService } from './modelDownloadService';
 import { uniformDownloadId } from './modelDownloadService/uniformId';
-import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
+import { downloadWaitMessage, getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { chatModelName } from '../utils/modelHelpers';
 
 export interface ArrivingChatModel {
@@ -34,7 +34,7 @@ export interface ArrivingChatModel {
   /** It stopped because the phone has no room: what it needs and what is free, in words. */
   noSpace?: string;
   /** The download stands still until the phone has this, then carries on by itself. */
-  waitsFor?: 'internet' | 'wifi';
+  waitsFor?: 'internet' | 'wifi' | 'server';
   /** The person paused the download: it arrives once they resume it. */
   paused: boolean;
   /** It has not started and waits for a tap: how much it downloads. */
@@ -73,6 +73,7 @@ export function arrivingChatModel(
       ? { noSpace: entry.errorMessage || getUserFacingDownloadMessage(undefined, 'disk_full') } : {}),
     ...(entry.status === 'waiting_for_network'
       ? { waitsFor: entry.errorCode === WAITS_FOR_WIFI ? 'wifi' as const : 'internet' as const } : {}),
+    ...(entry.status === 'retrying' ? { waitsFor: 'server' as const } : {}),
     paused: entry.status === 'paused',
     ...(entry.status === 'paused' && entry.downloadId.startsWith(BUNDLED_ROW_PREFIX)
       ? { heldBytes: entry.combinedTotalBytes } : {}),
@@ -82,9 +83,8 @@ export function arrivingChatModel(
 /** What the person is told while the model on its way stands still, in setup and in the chat. */
 export function waitingForConnection(model: ArrivingChatModel): string | null {
   if (!model.waitsFor) return null;
-  return model.waitsFor === 'wifi'
-    ? t('Waiting for Wi-Fi. It carries on by itself.')
-    : t('Waiting for the internet. It carries on by itself.');
+  if (model.waitsFor === 'wifi') return t('Waiting for Wi-Fi. It carries on by itself.');
+  return downloadWaitMessage(model.waitsFor === 'server' ? 'retrying' : 'waiting_for_network');
 }
 
 /** The chat model on its way, now. */
