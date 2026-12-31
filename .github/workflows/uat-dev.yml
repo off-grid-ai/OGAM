@@ -256,8 +256,8 @@ jobs:
     needs: plan
     if: ${{ inputs.platform != 'android' && inputs.from_run == '' }}
     # macOS 26 for Xcode 26.4 or newer: MLX's Swift packages need Swift 6.3, and macOS 15 stops at Xcode 26.3.
-    # The same machine CI builds the app on (macos-latest), which has the Metal tools MLX compiles with.
-    runs-on: macos-26
+    # macos-latest is that machine, and CI builds the app on it: it has the Metal tools MLX compiles with.
+    runs-on: macos-latest
     env:
       UAT_VERSION: ${{ needs.plan.outputs.version }}
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
