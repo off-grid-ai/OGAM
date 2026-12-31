@@ -5,7 +5,7 @@
  */
 
 /** What llama.cpp says when it could not get the memory it asked for. Any other refusal is not memory. */
-export const ALLOCATION_FAILURE = /failed to allocate|out of memory|\bOOM\b|cannot allocate|unable to allocate|alloc(ation)? fail/i;
+const ALLOCATION_FAILURE = /failed to allocate|out of memory|\bOOM\b|cannot allocate|unable to allocate|alloc(ation)? fail/i;
 
 /** First match wins: a file cut short can also be missing its last tensors, so damage is asked first. */
 export const LOAD_CAUSES: ReadonlyArray<readonly [RegExp, string]> = [
