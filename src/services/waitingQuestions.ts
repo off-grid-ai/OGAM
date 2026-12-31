@@ -58,9 +58,11 @@ export function keepWaitingQuestions<Q extends Question>(queue: WaitingQueue<Q>,
     steps = steps.then(step).then(() => {}, error => logger.warn('[STORAGE-SM] waiting questions:', error));
   };
   let onDisk = '[]';
+  let read = false;
 
-  then(async () => {
+  const putBack = async (): Promise<void> => {
     const saved = await AsyncStorage.getItem(WAITING_KEY);
+    read = true;
     if (!saved) return;
     onDisk = saved;
     if (!chats.persist.hasHydrated()) {
@@ -69,9 +71,12 @@ export function keepWaitingQuestions<Q extends Question>(queue: WaitingQueue<Q>,
     const entries = (JSON.parse(saved) as Q[]).filter(entry => stillWaits(entry, chats.getState().conversations));
     if (entries.length) logger.log(`[QUEUE-SM] ${entries.length} waiting question(s) put back after a restart`);
     queue.restoreWaiting(entries);
-  });
+  };
+  then(putBack);
 
   queue.subscribe(() => then(async () => {
+    // A record that could not be read at launch is read before anything replaces it.
+    if (!read) await putBack();
     // The spoken turn's floor belongs to the session that asked: it is not kept.
     const next = JSON.stringify(unanswered(queue.getState()).map(entry => ({ ...entry, voiceTurn: undefined })));
     if (next === onDisk) return;
