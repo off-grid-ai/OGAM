@@ -172,6 +172,12 @@ describe('batch2 getDisplayMessages — thinking -> streaming -> done transition
       expect(loaders(rows)).toHaveLength(1);
     });
 
+    it('adds no second loader while the last row draws its own (the prompt being improved)', () => {
+      const improving = createMessage({ role: 'assistant', content: 'Enhancing your prompt…' });
+      const rows = getDisplayMessages([userMsg, { ...improving, isThinking: true }], making);
+      expect(loaders(rows)).toHaveLength(1);
+    });
+
     it('shows the loader under words already written', () => {
       const rows = getDisplayMessages([userMsg], { ...making, streamingMessage: 'Here it comes', isStreamingForThisConversation: true }) as any[];
       expect(rows[1].content).toBe('Here it comes');

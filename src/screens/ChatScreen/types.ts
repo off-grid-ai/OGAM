@@ -466,7 +466,7 @@ function withMakingMedia(
   if (!makingMedia || rows.some(row => row.id === 'thinking')) return rows;
   // The prompt being improved is a live card with its own dots, and stays one only as the last row.
   const last = rows.at(-1);
-  if (last && isSupportingContextMessage(last)) return rows;
+  if (last && (last.isThinking || isSupportingContextMessage(last))) return rows;
   return [...rows, { id: 'making-media', role: 'assistant' as const, content: '', timestamp: Date.now(), isThinking: true }];
 }
 
