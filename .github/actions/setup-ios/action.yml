@@ -114,7 +114,11 @@ runs:
     - name: Install iOS dependencies
       shell: bash
       run: |
+        PROJECT=ios/OffgridMobile.xcodeproj/project.pbxproj
+        cp "$PROJECT" "$RUNNER_TEMP/project.pbxproj"
         bundle exec pod install --project-directory=ios
+        # uat.sh builds only a clean tree, so the project is committed the way pod install writes it.
+        cmp "$RUNNER_TEMP/project.pbxproj" "$PROJECT" || { echo "::error::pod install changed $PROJECT. Run it and commit the file."; exit 1; }
         node scripts/check-podfile-lock.js
         git checkout -- ios/Podfile.lock
         cp ios/Podfile.lock ios/Pods/Manifest.lock

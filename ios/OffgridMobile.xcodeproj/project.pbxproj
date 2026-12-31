@@ -16,17 +16,11 @@
 		0A7B3D062F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf in Resources */ = {isa = PBXBuildFile; fileRef = 0A7B3D052F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf */; };
 		0A7B3D072F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */; };
 		0A7B3D092F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */; };
-		CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */; };
-		127A00061F00000000000001 /* SealedPieceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127A00051F00000000000001 /* SealedPieceTests.swift */; };
 		0ADE3D052F3A0B1200CC5FA1 /* DeviceMemoryModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */; };
 		0ADE3D062F3A0B1200CC5FA1 /* DeviceMemoryModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */; };
 		0ADE3D0C2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */; };
 		0ADE3D0D2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D0B2F3A0B1200CC5FA1 /* HardwareKeyboardModule.swift */; };
 		0ADE3D152F3A0B1200CC5FA1 /* ProblemReportModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE3D112F3A0B1200CC5FA1 /* ProblemReportModule.m */; };
-		4D4C58C02F3A0B1200CC5FA1 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D02F3A0B1200CC5FA1 /* MLXLLM */; };
-		4D4C58C12F3A0B1200CC5FA1 /* MLXVLM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D12F3A0B1200CC5FA1 /* MLXVLM */; };
-		4D4C58C22F3A0B1200CC5FA1 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D22F3A0B1200CC5FA1 /* MLXLMCommon */; };
-		4D4C58C32F3A0B1200CC5FA1 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D32F3A0B1200CC5FA1 /* Tokenizers */; };
 		0C1A00012F44000100C11A00 /* SyncClipboardModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0C1A00032F44000100C11A00 /* SyncClipboardModule.m */; };
 		0C1A00022F44000100C11A00 /* SyncClipboardModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1A00042F44000100C11A00 /* SyncClipboardModule.swift */; };
 		0D2B00012F45000100C11A00 /* SyncProximityModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 0D2B00032F45000100C11A00 /* SyncProximityModule.m */; };
@@ -44,9 +38,10 @@
 		105E04B12F48000100C11A02 /* BlobChannelModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105E04B22F48000100C11A02 /* BlobChannelModule.swift */; };
 		105E05B12F48000100C11A02 /* BlobChannelModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 105E05B22F48000100C11A02 /* BlobChannelModule.m */; };
 		116F00012F49000100C11A00 /* StreamingHashModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 116F00032F49000100C11A00 /* StreamingHashModule.m */; };
-		127A00012F49000100C11A00 /* SealedMediaModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 127A00032F49000100C11A00 /* SealedMediaModule.m */; };
 		116F00022F49000100C11A00 /* StreamingHashModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116F00042F49000100C11A00 /* StreamingHashModule.swift */; };
+		127A00012F49000100C11A00 /* SealedMediaModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 127A00032F49000100C11A00 /* SealedMediaModule.m */; };
 		127A00022F49000100C11A00 /* SealedMediaModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127A00042F49000100C11A00 /* SealedMediaModule.swift */; };
+		127A00061F00000000000001 /* SealedPieceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127A00051F00000000000001 /* SealedPieceTests.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		1E6D87A794EAC55D367A5CEE /* BundledModelModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D8F1806D17F57FF05D712B /* BundledModelModule.swift */; };
 		26C9C4B7631F051FFF84BC29 /* ExtensionFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2E46A5007EE2481128997623 /* ExtensionFoundation.framework */; };
@@ -57,6 +52,10 @@
 		4012D00F3E3FE2964BF0C792 /* BackgroundAssets.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 78339A91E64FCE129352B94F /* BackgroundAssets.framework */; };
 		421D82F927E944B6426C893B /* VaultLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15E64E42B441F38C9B256EC8 /* VaultLocation.swift */; };
 		49B65CF0C5F48E8073A077B1 /* AutofillModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C121F8EF240CFC32A35072D /* AutofillModel.swift */; };
+		4D4C58C02F3A0B1200CC5FA1 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D02F3A0B1200CC5FA1 /* MLXLLM */; };
+		4D4C58C12F3A0B1200CC5FA1 /* MLXVLM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D12F3A0B1200CC5FA1 /* MLXVLM */; };
+		4D4C58C22F3A0B1200CC5FA1 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D22F3A0B1200CC5FA1 /* MLXLMCommon */; };
+		4D4C58C32F3A0B1200CC5FA1 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4C58D32F3A0B1200CC5FA1 /* Tokenizers */; };
 		4D55BDC40F43E06BFA9D7A7B /* VaultLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15E64E42B441F38C9B256EC8 /* VaultLocation.swift */; };
 		4F0BCC254668BCCECF1AECE8 /* VaultReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5246B42C66F73F766E0F6566 /* VaultReader.swift */; };
 		553E18B7CCC207C0885499E4 /* libPods-OffgridMobileTests.a in Frameworks */ = {isa = PBXBuildFile; fileRef = D1B1541769AADA563D6CC44E /* libPods-OffgridMobileTests.a */; };
@@ -85,6 +84,7 @@
 		AA6B365ADC22F0E7D36EB07F /* DownloaderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D221056AEEA5E7A74ED105A /* DownloaderExtension.swift */; };
 		AABB000100000000000001AA /* OffgridMobileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB000200000000000002AA /* OffgridMobileTests.swift */; };
 		AFF970BF907BFBA273707845 /* SiteMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8E0A6151D28CE0E80A8BA5 /* SiteMatch.swift */; };
+		CACEB3A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */; };
 		E29F58BAB90929BB7573C306 /* nsfw_384_xnnpack_fp32.pte in Resources */ = {isa = PBXBuildFile; fileRef = 68FDA03D378DB8834FB8D787 /* nsfw_384_xnnpack_fp32.pte */; };
 		E9233A9A2D9CA52225F7C18D /* VaultRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8F1CEC3AC9C02DC674112D /* VaultRecord.swift */; };
 		EAF6032D64B6BBFCAFA9BEF7 /* BundledModelDownloader.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 75433DF1CD3412551868F40C /* BundledModelDownloader.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -160,8 +160,6 @@
 		0A7B3D052F3A0B1200CC5FA1 /* all-MiniLM-L6-v2-Q8_0.gguf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "all-MiniLM-L6-v2-Q8_0.gguf"; sourceTree = "<group>"; };
 		0A7B3D082F3A0B1200CC5FA1 /* EmbeddingModelBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddingModelBundleTests.swift; sourceTree = "<group>"; };
 		0A7B3D0A2F3A0B1200CC5FA1 /* DownloadManagerModuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManagerModuleTests.swift; sourceTree = "<group>"; };
-		CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTCacheTests.swift; sourceTree = "<group>"; };
-		127A00051F00000000000001 /* SealedPieceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedPieceTests.swift; sourceTree = "<group>"; };
 		0ADE3D012F3A0B1200CC5FA1 /* DeviceMemoryModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DeviceMemoryModule.m; sourceTree = "<group>"; };
 		0ADE3D022F3A0B1200CC5FA1 /* DeviceMemoryModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMemoryModule.swift; sourceTree = "<group>"; };
 		0ADE3D0A2F3A0B1200CC5FA1 /* HardwareKeyboardModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HardwareKeyboardModule.m; sourceTree = "<group>"; };
@@ -185,9 +183,10 @@
 		105E04B22F48000100C11A02 /* BlobChannelModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlobChannelModule.swift; sourceTree = "<group>"; };
 		105E05B22F48000100C11A02 /* BlobChannelModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BlobChannelModule.m; sourceTree = "<group>"; };
 		116F00032F49000100C11A00 /* StreamingHashModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StreamingHashModule.m; sourceTree = "<group>"; };
-		127A00032F49000100C11A00 /* SealedMediaModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SealedMediaModule.m; sourceTree = "<group>"; };
 		116F00042F49000100C11A00 /* StreamingHashModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingHashModule.swift; sourceTree = "<group>"; };
+		127A00032F49000100C11A00 /* SealedMediaModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SealedMediaModule.m; sourceTree = "<group>"; };
 		127A00042F49000100C11A00 /* SealedMediaModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedMediaModule.swift; sourceTree = "<group>"; };
+		127A00051F00000000000001 /* SealedPieceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedPieceTests.swift; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* OffgridMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OffgridMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = OffgridMobile/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = OffgridMobile/Info.plist; sourceTree = "<group>"; };
@@ -229,6 +228,7 @@
 		BBBFF7465CC1B24AE00858B3 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/StoreKit.framework; sourceTree = DEVELOPER_DIR; };
 		BE8F1CEC3AC9C02DC674112D /* VaultRecord.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultRecord.swift; sourceTree = "<group>"; };
 		C47C2DA6EE5D7F720EA37BC6 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CACEB2A32F3A0B1200CC5FA1 /* LiteRTCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteRTCacheTests.swift; sourceTree = "<group>"; };
 		D0917E571600B3FFEDA59EF7 /* Pods-OffgridMobileTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-OffgridMobileTests.debug.xcconfig"; path = "Target Support Files/Pods-OffgridMobileTests/Pods-OffgridMobileTests.debug.xcconfig"; sourceTree = "<group>"; };
 		D1B1541769AADA563D6CC44E /* libPods-OffgridMobileTests.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-OffgridMobileTests.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB8E0A6151D28CE0E80A8BA5 /* SiteMatch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiteMatch.swift; sourceTree = "<group>"; };
@@ -1340,6 +1340,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/ml-stable-diffusion";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.1.1;
+			};
+		};
 		4D4C58B02F3A0B1200CC5FA1 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
@@ -1356,14 +1364,6 @@
 				version = 1.4.0;
 			};
 		};
-		04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/apple/ml-stable-diffusion";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.1.1;
-			};
-		};
 		5A2D31A5F39807ED7DE5F74D /* XCRemoteSwiftPackageReference "swift-sodium" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/jedisct1/swift-sodium.git";
@@ -1375,6 +1375,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		04B9D63C2F38E6C400F1A435 /* StableDiffusion */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */;
+			productName = StableDiffusion;
+		};
 		4D4C58D02F3A0B1200CC5FA1 /* MLXLLM */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4D4C58B02F3A0B1200CC5FA1 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
@@ -1394,11 +1399,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 4D4C58B12F3A0B1200CC5FA1 /* XCRemoteSwiftPackageReference "swift-transformers" */;
 			productName = Tokenizers;
-		};
-		04B9D63C2F38E6C400F1A435 /* StableDiffusion */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 04B9D63B2F38E6C400F1A435 /* XCRemoteSwiftPackageReference "ml-stable-diffusion" */;
-			productName = StableDiffusion;
 		};
 		CB5FAE4DB7209FB7C4FC7356 /* Sodium */ = {
 			isa = XCSwiftPackageProductDependency;
