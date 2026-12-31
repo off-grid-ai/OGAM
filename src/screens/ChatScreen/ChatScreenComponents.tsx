@@ -27,6 +27,7 @@ import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import { smallerArrivingModelAction } from '../../services/smallerModelOffer';
 import { QUICK_STARTER_PROMPTS, STARTER_PROMPTS } from './starterPrompts';
 import { formatBytes } from '../../utils/formatBytes';
+import { Button } from '../../components/Button';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
 
 type StylesType = ReturnType<typeof createStyles>;
@@ -269,37 +270,28 @@ export const EmptyChat: React.FC<{
       </Text>
     </AnimatedEntry>
     {smaller && (
-      <TouchableOpacity
-        style={styles.starterChip}
-        onPress={smaller.onPress}
-        accessibilityRole="button"
-        accessibilityLabel={smaller.label}
-        testID="empty-chat-smaller-model"
-      >
-        <Text style={styles.starterText}>{smaller.label}</Text>
-      </TouchableOpacity>
+      <Button title={smaller.label} size="small" style={styles.emptyChatAction} onPress={smaller.onPress} testID="empty-chat-smaller-model" />
     )}
     {arriving?.heldBytes && onRetryArriving && (
-      <TouchableOpacity
-        style={[styles.starterChip, styles.starterChipLast]}
+      <Button
+        title={t('Download ({0})', formatBytes(arriving.heldBytes))}
+        size="small"
+        style={styles.emptyChatAction}
         onPress={onRetryArriving}
-        accessibilityRole="button"
         accessibilityLabel={`Download ${arriving.name}`}
         testID="empty-chat-download"
-      >
-        <Text style={styles.starterText}>{t('Download ({0})', formatBytes(arriving.heldBytes))}</Text>
-      </TouchableOpacity>
+      />
     )}
     {arriving?.failed && onRetryArriving && (
-      <TouchableOpacity
-        style={[styles.starterChip, styles.starterChipLast]}
+      <Button
+        title="Retry download"
+        variant={smaller ? 'secondary' : 'primary'}
+        size="small"
+        style={styles.emptyChatAction}
         onPress={onRetryArriving}
-        accessibilityRole="button"
         accessibilityLabel={`Retry downloading ${arriving.name}`}
         testID="empty-chat-retry-download"
-      >
-        <Text style={styles.starterText}>Retry download</Text>
-      </TouchableOpacity>
+      />
     )}
     {onStarter && (
       <AnimatedEntry index={3} staggerMs={60}>

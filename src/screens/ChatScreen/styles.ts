@@ -129,6 +129,8 @@ const createEmptyChatStyles = (colors: ThemeColors) => ({
     borderBottomColor: colors.borderLight,
   },
   starterChipLast: { borderBottomWidth: 0 },
+  /** The one thing to tap while the first model is not here: download, retry, or a smaller one. */
+  emptyChatAction: { alignSelf: 'center' as const, marginBottom: SPACING.lg },
   starterText: { ...TYPOGRAPHY.body, color: colors.text },
   projectHint: {
     flexDirection: 'row' as const,
