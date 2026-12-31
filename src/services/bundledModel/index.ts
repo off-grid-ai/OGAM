@@ -19,7 +19,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import { useAppStore } from '../../stores';
-import { isActiveStatus, useDownloadStore } from '../../stores/downloadStore';
+import { isActiveStatus, useDownloadStore, type DownloadEntry } from '../../stores/downloadStore';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { makeModelKey } from '../../utils/modelKey';
 import logger from '../../utils/logger';
@@ -28,7 +28,7 @@ import { uniformDownloadId } from '../modelDownloadService/uniformId';
 import { modelManager } from '../modelManager';
 import { mmProjLocalName } from '../modelManager/download';
 import { buildDownloadedModel, persistDownloadedModel } from '../modelManager/storage';
-import { rememberStart, restartNeverStarted } from '../queuedStarts';
+import { queuedPlaceholderId, rememberStart, restartNeverStarted } from '../queuedStarts';
 import { selectArrivedChatModel, startModelDownload } from '../startModelDownload';
 import type { DownloadedModel } from '../../types';
 import { BUNDLED_MODEL, BUNDLED_PACKS, BUNDLED_ROW_PREFIX, WAITS_FOR_WIFI, bundledModelFile } from './model';
@@ -91,6 +91,12 @@ export async function holdBundledModel(port: BundledModelPort = bundledModelPort
   await saveHold('waiting');
   await starting;
   await stopFetching(port);
+  // It landed while the download was being stopped: there is nothing left to offer.
+  if (useAppStore.getState().downloadedModels.some(model => model.id === REGISTERED_ID)) {
+    held = false;
+    await saveHold('answered');
+    return;
+  }
   showHeld();
 }
 
@@ -108,12 +114,30 @@ function showHeld(): void {
   // Kept for the next launch too: the offer, and the questions asked meanwhile, need it.
   saveHold('waiting').catch(err => logger.warn('[BundledModel] hold not saved', err));
   showRow('paused', 0, BUNDLED_MODEL.weights.sizeBytes + BUNDLED_MODEL.mmproj.sizeBytes);
+  let last: DownloadEntry | undefined;
   const stop = useDownloadStore.subscribe(({ downloads }) => {
-    if (downloads[MODEL_KEY]?.downloadId === DOWNLOAD_ID) return;
-    stop();
+    const row = downloads[MODEL_KEY];
+    if (row?.downloadId === DOWNLOAD_ID) return;
     held = false;
-    saveHold('answered').catch(err => logger.warn('[BundledModel] hold not answered', err));
+    const before = last;
+    last = row;
+    // A tap clears the offer, then its own download takes the row. One the phone refuses (no space) never
+    // reaches the downloader, and the offer comes back with the next launch.
+    if (row?.downloadId === queuedPlaceholderId(MODEL_KEY)) return;
+    if (!row) {
+      if (before?.status !== 'failed') Promise.resolve().then(answerIfGone, () => {});
+      return;
+    }
+    answer();
   });
+  const answer = () => {
+    stop();
+    saveHold('answered').catch(err => logger.warn('[BundledModel] hold not answered', err));
+  };
+  // Still no row once the tap has run its course: the person took the offer away, or the model is in.
+  const answerIfGone = () => {
+    if (!useDownloadStore.getState().downloads[MODEL_KEY]) answer();
+  };
 }
 
 async function follow(port: BundledModelPort): Promise<void> {

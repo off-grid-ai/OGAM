@@ -426,6 +426,29 @@ describe('startBundledModel', () => {
       expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
     });
 
+    it('a Download the phone has no room for is offered again on the next launch', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      device.fs.setFreeBytes(1000);
+      await tapDownload();
+      expect(device.nativeRows()).toHaveLength(0);
+      await nextLaunch();
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('a model that lands while Skip is stopping it is not offered again', async () => {
+      const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'pending') });
+      svc.startBundledModel(play);
+      await device.settle();
+      // Play is slow to let go, and the model is registered meanwhile.
+      play.removePack = async () => { ownModel(`${BUNDLED_MODEL.modelId}/${BUNDLED_MODEL.weights.name}`); return true; };
+      await svc.holdBundledModel(play);
+      await device.settle();
+      expect(downloads().downloads[KEY]).toBeUndefined();
+    });
+
     it('on mobile data nothing downloads until the person taps Download', async () => {
       await svc.startBundledModel(noPacks(false));
       await device.settle();
@@ -588,8 +611,8 @@ describe('startBundledModel', () => {
       };
       return Object.assign(play, { asked });
     };
-    const ownModel = () => stores().useAppStore.getState().addDownloadedModel({
-      id: 'own/other.gguf', name: 'Other', author: 'own', filePath: '/models/other.gguf', fileName: 'other.gguf',
+    const ownModel = (id = 'own/other.gguf') => stores().useAppStore.getState().addDownloadedModel({
+      id, name: 'Other', author: 'own', filePath: '/models/other.gguf', fileName: 'other.gguf',
       fileSize: 5, quantization: 'Q4_K_M', downloadedAt: new Date().toISOString(), engine: 'llama',
     });
 
