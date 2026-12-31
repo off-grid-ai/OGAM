@@ -69,14 +69,6 @@ export function maxPartialTagSuffix(text: string, tags: string[]): number {
   return sharedMaxPartialTagSuffix(text, tags);
 }
 
-/**
- * LFM3 VL 2B's made-up tool call, written as text: `[use tool: search_documents]`, sometimes followed by
- * `'|end tool_call|'`. The tool loop runs it when the reply is nothing else; it is never shown.
- */
-export const BRACKET_TOOL_CALL_SOURCE = String.raw`\[use tool:\s*([A-Za-z_][\w.-]*)\s*\]`;
-/** The end mark, on its own because a reply arrives in pieces. A quoted one goes with both its quotes. */
-export const BRACKET_TOOL_CALL_END_SOURCE = String.raw`'\|end tool_call\|'|(?<!')\|end tool_call\|`;
-
 const CONTROL_TOKEN_PATTERNS: RegExp[] = [
   /<\|im_start\|>\s*(?:system|assistant|user|tool)?\s*\n?/gi,
   /<\|im_end\|>\s*\n?/gi,
@@ -88,8 +80,6 @@ const CONTROL_TOKEN_PATTERNS: RegExp[] = [
   ...TOOL_CALL_BLOCK_PATTERNS,
   // XML-style `<function=…>…</function>` tool-call blocks (the extractor's second grammar).
   XML_TOOL_CALL_BLOCK_PATTERN,
-  new RegExp(BRACKET_TOOL_CALL_SOURCE, 'gi'),
-  new RegExp(BRACKET_TOOL_CALL_END_SOURCE, 'gi'),
   // Gemma 4 string-delimiter token that may appear outside a tool block
   /<\|">/g,
 ];
