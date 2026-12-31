@@ -105,6 +105,7 @@ export const resetStores = (): void => {
     textGenerationCount: 0,
     imageGenerationCount: 0,
     hasEngagedSharePrompt: false,
+    ratingNotNowAt: null,
     loadedSettings: null,
     onboardingChecklist: {
       downloadedModel: false,

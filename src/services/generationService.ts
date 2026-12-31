@@ -19,7 +19,7 @@ import { providerRegistry } from './providers';
 import { contextCompactionService } from './contextCompaction';
 import logger from '../utils/logger';
 import { isNetworkFailure } from '../utils/networkFailure';
-import { maybeScheduleSharePrompt, noteTurnNotGood } from '../utils/sharePrompt';
+import { maybeScheduleSharePrompt, noteTurnNotGood, ratingAskAnswered } from '../utils/sharePrompt';
 import { checkProPromptForText } from './proPrompt';
 import { generationStarted, replyWordsShown, type GenerationMetrics, type Outcome } from './analytics/analytics';
 import { textModelFacts } from './analytics/modelFacts';
@@ -235,7 +235,7 @@ class GenerationService {
   private checkSharePrompt(delayMs = SHARE_PROMPT_DELAY_MS, good = true): void {
     const s = useAppStore.getState();
     s.incrementTextGenerationCount();
-    if (good && this.lastReplyAnswered()) maybeScheduleSharePrompt({ variant: 'text', hasEngaged: s.hasEngagedSharePrompt, delayMs });
+    if (good && this.lastReplyAnswered()) maybeScheduleSharePrompt({ variant: 'text', hasEngaged: ratingAskAnswered(s), delayMs });
     else noteTurnNotGood();
     checkProPromptForText(delayMs);
   }

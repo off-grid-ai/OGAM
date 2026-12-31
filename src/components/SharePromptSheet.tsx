@@ -31,6 +31,7 @@ const REVIEW_AFTER_CLOSE_MS = 600;
 export const SharePromptSheet: React.FC<SharePromptSheetProps> = ({ visible, onClose, trigger = 'text' }) => {
   const styles = useThemedStyles(createStyles);
   const setEngaged = useAppStore(s => s.setHasEngagedSharePrompt);
+  const setNotNow = useAppStore(s => s.setRatingNotNow);
   // How this showing ended. Anything that closes the sheet without a choice (swipe, tap outside,
   // Not now) counts as not_now.
   const outcome = useRef<Outcome>('not_now');
@@ -43,14 +44,18 @@ export const SharePromptSheet: React.FC<SharePromptSheetProps> = ({ visible, onC
 
   const close = (choice: Outcome) => {
     outcome.current = choice;
-    if (choice !== 'not_now') setEngaged(true);
+    if (choice === 'not_now') setNotNow();
+    else setEngaged(true);
     if (choice !== 'rate') ratingPromptDismissed(trigger, choice);
     onClose();
   };
 
   // Swipe down or tap outside: the sheet closes itself, so record it here.
   const handleSheetClose = () => {
-    if (outcome.current === 'not_now') ratingPromptDismissed(trigger, 'not_now');
+    if (outcome.current === 'not_now') {
+      setNotNow();
+      ratingPromptDismissed(trigger, 'not_now');
+    }
     onClose();
   };
 

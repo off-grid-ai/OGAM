@@ -6,7 +6,7 @@ import {
 import { useAppStore, useChatStore } from '../stores';
 import { GeneratedImage, GenerationMeta, Message } from '../types';
 import { parseModelOutput } from '../utils/messageContent';
-import { maybeScheduleSharePrompt } from '../utils/sharePrompt';
+import { maybeScheduleSharePrompt, ratingAskAnswered } from '../utils/sharePrompt';
 import { reportModelFailure } from './modelFailureHandler';
 import { imageRanOn } from './ogaiEngine';
 import { checkProPromptForImage } from './proPrompt';
@@ -54,7 +54,7 @@ export function scheduleImageSharePrompt(): void {
   const delayMs = 2000;
   maybeScheduleSharePrompt({
     variant: 'image',
-    hasEngaged: appStore.hasEngagedSharePrompt,
+    hasEngaged: ratingAskAnswered(appStore),
     delayMs,
   });
   checkProPromptForImage(delayMs);

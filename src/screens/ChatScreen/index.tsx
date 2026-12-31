@@ -17,14 +17,10 @@ import {
   CustomAlert,
   hideAlert,
   showAlert,
-  SharePromptSheet,
   ProAhaSheet,
 } from '../../components';
 import { useEjectAllModels } from '../../hooks/useEjectAllModels';
-import {
-  subscribeSharePrompt,
-  type ShareVariant,
-} from '../../utils/sharePrompt';
+import { noteTurnNotGood } from '../../utils/sharePrompt';
 import { subscribeProPrompt } from '../../services/proPrompt';
 import { voiceSession } from '../../services/voiceSession';
 import type { Message } from '../../types';
@@ -219,19 +215,6 @@ export const ChatScreen: React.FC = () => {
   // A sheet never lands on a spoken conversation: it would cover the mic of someone whose hands are
   // busy. It waits until they stop talking.
   const talking = useSyncExternalStore(voiceSession.subscribe, isTalking);
-  const [sharePromptVisible, setSharePromptVisible] = useState(false);
-  const [sharePromptTrigger, setSharePromptTrigger] =
-    useState<ShareVariant>('text');
-  // Only the chat on screen asks: chats left open beneath it stay mounted, and each one put up a sheet of
-  // its own, to be closed one by one (Nord 5, 30 Dec 2026).
-  useEffect(() => {
-    if (!isFocused) return undefined;
-    return subscribeSharePrompt(t => {
-      setSharePromptTrigger(t);
-      setSharePromptVisible(true);
-    });
-  }, [isFocused]);
-
   const [proAhaVisible, setProAhaVisible] = useState(false);
   const proAhaShownThisSession = useRef(false);
   useEffect(() => {
@@ -350,6 +333,8 @@ export const ChatScreen: React.FC = () => {
       onRetry={message => {
         const selected = assistantSelectedRef.current;
         setAssistantSelected(false);
+        // Asking again means the last answer was not it: no moment for a rating.
+        noteTurnNotGood();
         return chat.handleRetryMessage(message, selected);
       }}
       onEdit={chat.handleEditMessage}
@@ -508,11 +493,6 @@ export const ChatScreen: React.FC = () => {
         />
       </KeyboardAvoidingView>
       {alertEl}
-      <SharePromptSheet
-        visible={sharePromptVisible && !talking}
-        trigger={sharePromptTrigger}
-        onClose={() => setSharePromptVisible(false)}
-      />
       <ProAhaSheet
         visible={proAhaVisible && !talking}
         onClose={() => setProAhaVisible(false)}

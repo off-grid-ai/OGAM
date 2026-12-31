@@ -5,8 +5,8 @@
  * Row T096 (Area 14): "Trigger the rating ask → tap Rate → the sheet is dismissed (doesn't re-nag)".
  *
  * Heavy entry point: the REAL ChatScreen is mounted; the REAL generationService drives the REAL trigger
- * (checkSharePrompt emits the prompt on the 3rd good reply in a row, once per session). The REAL SharePromptSheet renders inside ChatScreen. We arrive at the
- * sheet by SENDING real messages (never store.setState / emitSharePrompt), tap Rate, and assert on the
+ * (checkSharePrompt emits the prompt on the 3rd good reply in a row, once per session). The REAL SharePromptSheet renders on Home, once the person
+ * leaves the chat: over the chat it covered the message box. We arrive at the sheet by SENDING real messages (never store.setState / emitSharePrompt), tap Rate, and assert on the
  * rendered UI and the store-dialog leaf:
  *   1. after Rate, the sheet is gone and the store's own review dialog was requested, AND
  *   2. after more generations, the sheet does NOT re-appear.
@@ -44,6 +44,10 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
 
     // GESTURE → TRIGGER: the 3rd good reply in a row; since not engaged, the prompt goes after the delay.
     await h.send('third prompt', { text: 'reply three' });
+    await h.settle(1700);
+    // Never over the chat, where it covered the message box and Send.
+    expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
+    await h.openTab('HomeTab');
     await h.rtl.waitFor(() => { expect(h.view!.getByText(SHEET_TITLE)).toBeTruthy(); }, { timeout: 15000 });
     expect(h.view!.getByText(RATE_LABEL)).toBeTruthy();
 
@@ -63,9 +67,11 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
 
     // "RETURN TO APP" + keep using it: drive generations up to the every-10th re-trigger count (10). If the
     // re-nag guard were broken, checkSharePrompt(10) would emit the prompt again and the sheet would reappear.
+    await h.openScreen('Chat', {});
     for (let i = 4; i <= 10; i++) {
       await h.send(`prompt ${i}`, { text: `reply ${i}` });
     }
+    await h.openTab('HomeTab');
     await h.settle(1700); // past the delay again — give any (erroneous) re-emit time to render the sheet
 
     // ASSERT (2): the sheet does NOT re-appear (no re-nag) — because the user already engaged.
@@ -84,6 +90,8 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
     await h.settle(400);
     await h.send('third prompt', { text: 'reply three' });
 
+    await h.settle(1700);
+    await h.openTab('HomeTab');
     const hidden = { includeHiddenElements: true };
     await h.rtl.waitFor(() => { expect(h.view!.getAllByText(SHEET_TITLE, hidden)).toHaveLength(1); }, { timeout: 15000 });
     h.rtl.fireEvent.press(h.view!.getByText('Not now'));
@@ -99,6 +107,7 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
     expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
 
     await h.send('third opt-out prompt', { text: 'reply three' });
+    await h.openTab('HomeTab');
     await h.rtl.waitFor(() => {
       expect(h.view!.getByText("Don't ask again")).toBeTruthy();
     }, { timeout: 15000 });
@@ -112,8 +121,40 @@ describe('happy — support-share sheet dismisses after rating and does not re-n
     // a later generation stays quiet, which is the exact behavior this action promises.
     const { resetSharePromptSession } = require('../../../src/utils/sharePrompt');
     resetSharePromptSession();
+    await h.openScreen('Chat', {});
     for (let i = 1; i <= 3; i++) await h.send(`new session prompt ${i}`, { text: `reply ${i}` });
+    await h.openTab('HomeTab');
     await h.settle(1700);
+    expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
+  }, 60000);
+
+  it('llama.cpp: a stopped or failed turn before leaving the chat takes the ask back, and Not now holds after a restart', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
+    h.render();
+    const { noteTurnNotGood, resetSharePromptSession } = require('../../../src/utils/sharePrompt');
+    const threeGood = async (name: string) => {
+      for (let i = 1; i <= 3; i++) await h.send(`${name} ${i}`, { text: `${name} reply ${i}` });
+      await h.settle(1700);
+    };
+
+    await threeGood('one');
+    noteTurnNotGood(); // what every failed, stopped or asked-again turn reports
+    await h.openTab('HomeTab');
+    await h.settle(400);
+    expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
+
+    await h.openScreen('Chat', {});
+    await threeGood('two');
+    await h.openTab('HomeTab');
+    await h.rtl.waitFor(() => { expect(h.view!.getByText('Not now')).toBeTruthy(); }, { timeout: 15000 });
+    h.rtl.fireEvent.press(h.view!.getByText('Not now'));
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(SHEET_TITLE)).toBeNull(); }, { timeout: 15000 });
+
+    resetSharePromptSession(); // relaunch
+    await h.openScreen('Chat', {});
+    await threeGood('three');
+    await h.openTab('HomeTab');
+    await h.settle(400);
     expect(h.view!.queryByText(SHEET_TITLE)).toBeNull();
   }, 60000);
 });

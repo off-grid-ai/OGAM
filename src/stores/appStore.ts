@@ -332,6 +332,9 @@ export interface AppState extends ProAccessSlice, UiSlice {
    * "Support Open-Source AI" sheet so earlier answers still hold.)
    */
   hasEngagedSharePrompt: boolean;
+  /** When the person last said "Not now" to the rating ask. */
+  ratingNotNowAt: number | null;
+  setRatingNotNow: () => void;
   /** The backend the "Use fastest settings" benchmark measured fastest on this device. */
   speedBenchmarkBackend: InferenceBackend | null;
   /** What measuring found for each model, by model id: a chip can be right with one model and wrong with another. */
@@ -750,6 +753,8 @@ export const useAppStore = create<AppState>()(
         return c;
       },
       hasEngagedSharePrompt: false,
+      ratingNotNowAt: null,
+      setRatingNotNow: () => set({ ratingNotNowAt: Date.now() }),
       speedBenchmarkBackend: null,
       measuredChips: {},
       measuringBackend: null,
@@ -831,6 +836,7 @@ function persistedAppState(state: AppState) {
     textGenerationCount: state.textGenerationCount,
     imageGenerationCount: state.imageGenerationCount,
     hasEngagedSharePrompt: state.hasEngagedSharePrompt,
+    ratingNotNowAt: state.ratingNotNowAt,
     pictureStepsNoteDue: state.pictureStepsNoteDue,
     screenOffHintDone: state.screenOffHintDone,
     speedBenchmarkBackend: state.speedBenchmarkBackend,
