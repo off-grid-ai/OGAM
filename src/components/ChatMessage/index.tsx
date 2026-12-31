@@ -230,7 +230,7 @@ interface MessageBubbleProps {
  *  A reply that was all thinking says so, or the person sees "Work done" and no answer (OGAM #253). */
 function cutoffNoteFor(meta: Message['generationMeta'], hasAnswer: boolean): string | null {
   if (meta?.truncated && !hasAnswer) return 'Thinking used up the whole reply. Try again with less thinking.';
-  if (meta?.truncated) return 'Reply cut off at the token limit. Retry to continue.';
+  if (meta?.truncated) return 'Reply cut off: it reached the longest length set. Retry to continue.';
   if (meta?.endedEarly) return 'Reply stopped early. Retry to continue.';
   return null;
 }

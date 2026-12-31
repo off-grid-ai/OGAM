@@ -16,7 +16,7 @@ import { pastDoubleTap } from '../../harness/pastDoubleTap';
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-const CUTOFF = /Reply cut off at the token limit/i;
+const CUTOFF = /Reply cut off/i;
 
 describe('stop is not labeled "cut off at the token limit" (rendered) — device IMG_0162', () => {
   it('a STOPPED turn shows NO truncation warning', async () => {

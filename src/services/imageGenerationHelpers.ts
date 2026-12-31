@@ -28,16 +28,19 @@ export function compilesOnFirstRun(backend: string | undefined, useOpenCL: boole
   return backend !== 'mnn' || useOpenCL;
 }
 
+/** The first picture also sets the phone up for the model. */
+export const FIRST_PICTURE_STATUS = 'Getting ready. The first picture takes a few minutes.';
+
 export function generationProgressStatus(
   displayStep: number,
   totalSteps: number,
   isFirstRun: boolean,
 ): string {
   if (displayStep <= 1 && isFirstRun) {
-    return 'Optimizing GPU for your device (a few minutes, one-time)...';
+    return FIRST_PICTURE_STATUS;
   }
-  const optimization = isFirstRun ? ' (optimizing GPU, one-time)' : '';
-  return `Generating image (${displayStep}/${totalSteps})...${optimization}`;
+  const slower = isFirstRun ? ' The first picture takes longer.' : '';
+  return `Generating image (${displayStep}/${totalSteps})...${slower}`;
 }
 
 export function reportEnhancementSkipped(reason: string): void {

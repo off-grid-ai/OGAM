@@ -63,7 +63,7 @@ it('reads the selected file before load, accepts more than 4K, and separates loa
     await liteRTService.loadModel(model.filePath, 'gpu', { maxNumTokens: 16384 });
     useAppStore.getState().setLoadedTextModelId(model.id);
   });
-  await waitFor(() => expect(screen.getByText(/Model limit: 32768 tokens. Loaded context: 4096 tokens/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/Model limit: 32768 tokens. This chat can hold 4096 tokens/)).toBeTruthy());
   expect(screen.getByText('16384')).toBeTruthy();
   screen.unmount();
 });
@@ -85,7 +85,7 @@ it('clamps old values to the file limit and never reuses a different model limit
   await waitFor(() => expect(screen.getByText('8192')).toBeTruthy());
   expect(useAppStore.getState().settings.liteRTMaxTokens).toBe(8192);
   act(() => useAppStore.getState().setActiveModelId(unknown.id));
-  await waitFor(() => expect(screen.getByText(/Model limit unavailable/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/The most this model can hold is not known/)).toBeTruthy());
   expect(screen.queryByText(/Model limit: 8192/)).toBeNull();
   screen.unmount();
 });
