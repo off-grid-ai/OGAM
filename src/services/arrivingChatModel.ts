@@ -16,6 +16,7 @@ import { activeModelService } from './activeModelService';
 import { isClassifierModel } from './classifierModel';
 import { modelDownloadService } from './modelDownloadService';
 import { uniformDownloadId } from './modelDownloadService/uniformId';
+import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { chatModelName } from '../utils/modelHelpers';
 
 export interface ArrivingChatModel {
@@ -28,6 +29,8 @@ export interface ArrivingChatModel {
   progress: number;
   /** The download stopped with an error: it needs Retry before it can arrive. */
   failed: boolean;
+  /** It stopped because the phone has no room: what it needs and what is free, in words. */
+  noSpace?: string;
   /** The person paused the download: it arrives once they resume it. */
   paused: boolean;
 }
@@ -57,6 +60,8 @@ export function arrivingChatModel(
     name: chatModelName({ id: entry.modelId, fileName: entry.fileName }),
     progress: Math.min(1, Math.max(0, entry.progress ?? 0)),
     failed: entry.status === 'failed',
+    ...(entry.status === 'failed' && entry.errorCode === 'disk_full'
+      ? { noSpace: entry.errorMessage || getUserFacingDownloadMessage(undefined, 'disk_full') } : {}),
     paused: entry.status === 'paused',
   };
 }

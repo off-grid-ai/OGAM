@@ -19,7 +19,7 @@ const FILE = { name: 'Qwen3.5-0.8B-Q4_K_M.gguf', size: 600 * MB, quantization: '
 /** No chat model chosen, the first one downloading: what a new person has after Start chatting. */
 type Row = { downloadId: string; fileName?: string; modelId?: string };
 
-async function firstModelDownloading(): Promise<{ h: Harness; row: Row }> {
+async function firstModelDownloading(modelId = 'unsloth/Qwen3.5-0.8B-GGUF', file = FILE): Promise<{ h: Harness; row: Row }> {
   const h = await setupChatScreen({ navigation: 'real', engine: 'llama', deferInitialLoad: true, download: true });
   const { activeModelService } = require('../../../src/services/activeModelService');
   const { modelDownloadService } = require('../../../src/services/modelDownloadService');
@@ -27,7 +27,7 @@ async function firstModelDownloading(): Promise<{ h: Harness; row: Row }> {
   require('../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
   await h.rtl.act(async () => {
     await activeModelService.unloadTextModel(false);
-    await modelDownloadService.start({ modelType: 'text', modelId: 'unsloth/Qwen3.5-0.8B-GGUF', file: FILE });
+    await modelDownloadService.start({ modelType: 'text', modelId, file });
   });
   // The app root's native download listeners (App.tsx), which the harness shell does not mount.
   const { useDownloadListeners } = require('../../../src/hooks/useDownloads');
@@ -209,6 +209,37 @@ describe('the first chat model on its way', () => {
       useRemoteServerStore.getState().setActiveRemoteTextModelId('qwen3:8b');
     });
     await h.rtl.waitFor(() => expect(view.queryByTestId('queue-pick-model-button')).toBeNull());
+  });
+
+  it('says a full phone is why, and gets a smaller model in one tap', async () => {
+    // New-user walk (31 Dec 2026): the chat said only "stopped downloading", Retry did nothing to see, and
+    // the reason was in Models > Downloads.
+    const { h, row } = await firstModelDownloading('LiquidAI/LFM3-VL-2B-GGUF', {
+      name: 'LFM3-VL-2B-Q4_K_M.gguf', size: 1400 * MB, quantization: 'Q4_K_M',
+      downloadUrl: 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-Q4_K_M.gguf',
+    });
+    const view = await h.openScreen('Chat', {});
+    await h.rtl.act(async () => {
+      h.boundary.download!.events.emit('DownloadError', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        status: 'failed', reason: 'No space left on device', reasonCode: 'disk_full',
+      });
+    });
+    await h.rtl.waitFor(() => expect(view.getByTestId('empty-chat-hint').props.children).toBe('Not enough storage. Free up space and retry.'));
+    // A full phone is not a fault to report: no stats question over it.
+    const { useConsentPromptStore } = require('../../../src/services/analytics/consentPrompt');
+    expect(useConsentPromptStore.getState().kind).toBeNull();
+
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/^Not enough space for /));
+
+    await h.rtl.act(async () => { h.rtl.fireEvent.press(view.getByTestId('empty-chat-smaller-model')); });
+    await h.rtl.waitFor(() => {
+      const others = h.boundary.download!.active().filter(item => item.modelId !== row.modelId);
+      expect(new Set(others.map(item => item.modelId)).size).toBe(1);
+    });
+    // The question now waits for the smaller one.
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/sends when .+ is ready$/));
   });
 
   describe('the app closes before the model lands', () => {

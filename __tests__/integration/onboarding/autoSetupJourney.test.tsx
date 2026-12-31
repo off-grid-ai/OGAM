@@ -366,6 +366,31 @@ describe('Auto Setup release journey', () => {
     expect(await modelDownloadService.list()).toEqual([]);
   });
 
+  it('on a full phone, says why the first model cannot come and offers a smaller one', async () => {
+    // New-user walk (31 Dec 2026): setup still said the model was on its way.
+    const why = 'Not enough space. This needs 1.9 GB and your phone has 1.2 GB free.';
+    useDownloadStore.getState().add({
+      modelKey: 'LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf',
+      downloadId: 'full-phone',
+      modelId: 'LiquidAI/LFM3-VL-2B-GGUF',
+      fileName: 'LFM3-VL-2B-Q4_K_M.gguf',
+      quantization: 'Q4_K_M',
+      modelType: 'text',
+      status: 'failed',
+      errorCode: 'disk_full',
+      errorMessage: why,
+      bytesDownloaded: 0,
+      totalBytes: 1_400_000_000,
+      combinedTotalBytes: 1_400_000_000,
+      progress: 0,
+      createdAt: 1,
+    } as never);
+    const ui = render(<AutoSetupScreen navigation={navigation} sessionFactory={sessionFactory} />);
+    await waitFor(() => expect(ui.getByText(why)).toBeTruthy());
+    expect(ui.queryByText(/on its way/)).toBeNull();
+    expect(ui.getByTestId('auto-setup-smaller-model')).toBeTruthy();
+  });
+
   it('chooses a chat model already on the phone and opens the chat, with no download', async () => {
     useAppStore.setState({ downloadedModels: [createDownloadedModel({ id: 'on-phone', name: 'On Phone' })], activeModelId: null });
     const ui = render(<AutoSetupScreen navigation={navigation} sessionFactory={sessionFactory} />);

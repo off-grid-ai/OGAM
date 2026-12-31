@@ -24,6 +24,7 @@ import { useTheme } from '../../theme';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { t } from '@offgrid/i18n';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
+import { smallerArrivingModelAction } from '../../services/smallerModelOffer';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
 
 type StylesType = ReturnType<typeof createStyles>;
@@ -219,6 +220,7 @@ export const ChatHeader: React.FC<{
 
 /** What an empty chat says while its first model downloads. */
 function arrivingHint(model: ArrivingChatModel): string {
+  if (model.noSpace) return model.noSpace;
   if (model.failed) return t('{0} stopped downloading.', model.name);
   const percent = Math.round(model.progress * 100);
   return model.paused
@@ -245,6 +247,7 @@ export const EmptyChat: React.FC<{
   /** Starts the first chat model's stopped download again. */
   onRetryArriving?: () => void;
 }> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, quickStarter, onRetryArriving }) => {
+  const smaller = arriving?.noSpace ? smallerArrivingModelAction(arriving) : undefined;
   const starters = STARTERS[mode];
   const prompts = mode === 'chat' && quickStarter ? QUICK_STARTER_PROMPTS : starters.prompts;
   return (
@@ -278,6 +281,17 @@ export const EmptyChat: React.FC<{
             : 'Ask anything.')}
       </Text>
     </AnimatedEntry>
+    {smaller && (
+      <TouchableOpacity
+        style={styles.starterChip}
+        onPress={smaller.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={smaller.label}
+        testID="empty-chat-smaller-model"
+      >
+        <Text style={styles.starterText}>{smaller.label}</Text>
+      </TouchableOpacity>
+    )}
     {arriving?.failed && onRetryArriving && (
       <TouchableOpacity
         style={[styles.starterChip, styles.starterChipLast]}

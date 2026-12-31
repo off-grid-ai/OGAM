@@ -4,6 +4,7 @@ import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 
 /** What a waiting message says while its model downloads, is paused, or stopped. */
 export function waitingLabel(model: ArrivingChatModel): string {
+  if (model.noSpace) return `Not enough space for ${model.name}`;
   if (model.failed) return `${model.name} stopped downloading`;
   const percent = Math.round(model.progress * 100);
   return model.paused
