@@ -168,12 +168,10 @@ export function useRemoteServerForm({
   }, []);
 
   const applySuccessfulConnection = useCallback((result: ServerTestResult) => {
-    const modelCount =
-      (result.models?.length ?? 0) +
-      Object.values(result.modelCatalog ?? {}).reduce(
-        (count, models) => count + (models?.length ?? 0),
-        0,
-      );
+    // A model can be in both lists, and in more than one kind: it counts once.
+    const modelCount = new Set(
+      [result.models, ...Object.values(result.modelCatalog ?? {})].flatMap(models => (models ?? []).map(model => model.id)),
+    ).size;
     setTestResult({
       success: true,
       message: `Connected (${result.latency}ms)${
