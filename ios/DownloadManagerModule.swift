@@ -50,6 +50,8 @@ class DownloadManagerModule: RCTEventEmitter {
     var bytesDownloaded: Int64
     var totalBytes: Int64
     var completed: Bool
+    /// The file's known SHA-256, when the catalogue or Hugging Face gives one.
+    var sha256: String?
   }
 
   struct DownloadInfo {
@@ -73,6 +75,8 @@ class DownloadManagerModule: RCTEventEmitter {
     var fileTasks: [Int: FileTask] // taskIdentifier -> FileTask
     var multiFileDestDir: String?
     var isMultiFile: Bool
+    /// A single file's known SHA-256.
+    var sha256: String?
   }
 
   struct PersistedFileTask: Codable {
@@ -83,6 +87,7 @@ class DownloadManagerModule: RCTEventEmitter {
     let bytesDownloaded: Int64
     let totalBytes: Int64
     let completed: Bool
+    var sha256: String?
   }
 
   struct PersistedDownloadInfo: Codable {
@@ -104,11 +109,12 @@ class DownloadManagerModule: RCTEventEmitter {
     let fileTasks: [PersistedFileTask]
     /// It ended only because the app was closed. Kept, so closing the app again before the restart does not lose it.
     var closedWithApp: Bool?
+    var sha256: String?
 
     enum CodingKeys: String, CodingKey {
       case downloadId, fileName, modelId, totalBytes, bytesDownloaded, status,
            startedAt, modelKey, modelType, combinedTotalBytes, metadataJson,
-           taskIdentifier, localUri, multiFileDestDir, isMultiFile, fileTasks, closedWithApp
+           taskIdentifier, localUri, multiFileDestDir, isMultiFile, fileTasks, closedWithApp, sha256
     }
 
     init(
@@ -160,6 +166,7 @@ class DownloadManagerModule: RCTEventEmitter {
       modelKey = try container.decodeIfPresent(String.self, forKey: .modelKey)
       modelType = (try container.decodeIfPresent(String.self, forKey: .modelType)) ?? "text"
       closedWithApp = try container.decodeIfPresent(Bool.self, forKey: .closedWithApp)
+      sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
       combinedTotalBytes = (try container.decodeIfPresent(Int64.self, forKey: .combinedTotalBytes)) ?? 0
       metadataJson = try container.decodeIfPresent(String.self, forKey: .metadataJson)
       taskIdentifier = try container.decodeIfPresent(Int.self, forKey: .taskIdentifier)
@@ -179,9 +186,10 @@ class DownloadManagerModule: RCTEventEmitter {
     let destinationDir: String?
     let fileSize: Int64?
     let totalBytes: Int64?
+    let sha256: String?
 
     enum CodingKeys: String, CodingKey {
-      case downloadId, fileName, modelId, isMultiFile, relativePath, destinationDir, fileSize, totalBytes
+      case downloadId, fileName, modelId, isMultiFile, relativePath, destinationDir, fileSize, totalBytes, sha256
     }
 
     init(
@@ -192,7 +200,8 @@ class DownloadManagerModule: RCTEventEmitter {
       relativePath: String?,
       destinationDir: String?,
       fileSize: Int64?,
-      totalBytes: Int64?
+      totalBytes: Int64?,
+      sha256: String?
     ) {
       self.downloadId = downloadId
       self.fileName = fileName
@@ -202,6 +211,7 @@ class DownloadManagerModule: RCTEventEmitter {
       self.destinationDir = destinationDir
       self.fileSize = fileSize
       self.totalBytes = totalBytes
+      self.sha256 = sha256
     }
 
     init(from decoder: Decoder) throws {
@@ -214,6 +224,7 @@ class DownloadManagerModule: RCTEventEmitter {
       destinationDir = try container.decodeIfPresent(String.self, forKey: .destinationDir)
       fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize)
       totalBytes = try container.decodeIfPresent(Int64.self, forKey: .totalBytes)
+      sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
     }
   }
 
@@ -588,7 +599,8 @@ class DownloadManagerModule: RCTEventEmitter {
         destinationDir: fileTask.destinationDir,
         bytesDownloaded: fileTask.bytesDownloaded,
         totalBytes: fileTask.totalBytes,
-        completed: fileTask.completed
+        completed: fileTask.completed,
+        sha256: fileTask.sha256
       )
     }
     var saved = PersistedDownloadInfo(
@@ -610,6 +622,7 @@ class DownloadManagerModule: RCTEventEmitter {
       fileTasks: persistedFileTasks
     )
     saved.closedWithApp = closedWithApp.contains(info.downloadId)
+    saved.sha256 = info.sha256
     return saved
   }
 
@@ -625,7 +638,8 @@ class DownloadManagerModule: RCTEventEmitter {
         taskIdentifier: persistedTask.taskIdentifier,
         bytesDownloaded: persistedTask.bytesDownloaded,
         totalBytes: persistedTask.totalBytes,
-        completed: persistedTask.completed
+        completed: persistedTask.completed,
+        sha256: persistedTask.sha256
       )
     }
     return DownloadInfo(
@@ -645,7 +659,8 @@ class DownloadManagerModule: RCTEventEmitter {
       localUri: persisted.localUri.map(DownloadManagerModule.currentPath),
       fileTasks: fileTasks,
       multiFileDestDir: persisted.multiFileDestDir.map(DownloadManagerModule.currentPath),
-      isMultiFile: persisted.isMultiFile
+      isMultiFile: persisted.isMultiFile,
+      sha256: persisted.sha256
     )
   }
 
@@ -713,7 +728,8 @@ class DownloadManagerModule: RCTEventEmitter {
       taskIdentifier: key,
       bytesDownloaded: downloadTask.countOfBytesReceived,
       totalBytes: totalBytes,
-      completed: false
+      completed: false,
+      sha256: desc.sha256
     )
     info.fileTasks[key] = fileTask
     info.multiFileDestDir = destinationDir
@@ -756,6 +772,7 @@ class DownloadManagerModule: RCTEventEmitter {
     } else {
       info.task = downloadTask
       info.taskIdentifier = key
+      info.sha256 = info.sha256 ?? desc.sha256
       info.bytesDownloaded = downloadTask.countOfBytesReceived
       if downloadTask.countOfBytesExpectedToReceive > 0 {
         info.totalBytes = downloadTask.countOfBytesExpectedToReceive
@@ -785,6 +802,7 @@ class DownloadManagerModule: RCTEventEmitter {
     }
     group.notify(queue: .global()) { [weak self] in
       guard let self else { return }
+      self.removeDamaged(leftovers)
       self.queue.async(flags: .barrier) {
         var maxId: Int64 = self.nextDownloadId - 1
         self.taskToDownloadId = [:]
@@ -889,10 +907,24 @@ extension DownloadManagerModule {
   /// The name a whole file waits under until it is saved. It carries its download's id, as two models can be the same size.
   static func stagedName(for downloadId: String?) -> String { "\(stagedPrefix)\(downloadId ?? "none")_\(UUID().uuidString).tmp" }
 
+  private static func stagedOwner(of file: URL) -> String {
+    String(file.lastPathComponent.dropFirst(stagedPrefix.count).prefix { $0 != "_" })
+  }
+
+  /// Removes the files whose known hash does not match: the app was closed before the check had
+  /// finished. Not on `queue`: a hash takes seconds, and the queue must stay free.
+  func removeDamaged(_ files: [URL]) {
+    for file in files where file.lastPathComponent.hasPrefix(DownloadManagerModule.stagedPrefix) {
+      let sha256 = queue.sync { downloads[DownloadManagerModule.stagedOwner(of: file)]?.sha256 }
+      guard !DownloadManagerModule.isWhole(file, sha256: sha256, sizes: []) else { continue }
+      NSLog("[DownloadManager] Removing damaged leftover %@", file.lastPathComponent)
+      try? FileManager.default.removeItem(at: file)
+    }
+  }
+
   /// The stopped download this file was named for, when the file is whole.
   private func downloadWaiting(for file: URL) -> String? {
-    let id = file.lastPathComponent.dropFirst(DownloadManagerModule.stagedPrefix.count).prefix { $0 != "_" }
-    guard let info = downloads[String(id)], !info.isMultiFile, info.status == "failed",
+    guard let info = downloads[DownloadManagerModule.stagedOwner(of: file)], !info.isMultiFile, info.status == "failed",
           let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value,
           size > 0, size == info.totalBytes else { return nil }
     return info.downloadId
@@ -922,6 +954,7 @@ extension DownloadManagerModule {
     let modelType = (params["modelType"] as? String) ?? "text"
     let combinedTotalBytes = (params["combinedTotalBytes"] as? NSNumber)?.int64Value ?? 0
     let metadataJson = params["metadataJson"] as? String
+    let sha256 = params["sha256"] as? String
     let downloadId = takeDownloadId()
 
     NSLog("[DownloadManager] Starting download #%@: url=%@, fileName=%@, modelId=%@, totalBytes=%lld, modelType=%@",
@@ -938,7 +971,8 @@ extension DownloadManagerModule {
       relativePath: nil,
       destinationDir: nil,
       fileSize: nil,
-      totalBytes: totalBytes
+      totalBytes: totalBytes,
+      sha256: sha256
     ))
     NSLog("[DownloadManager] Created URLSessionDownloadTask #%d for download #%@", task.taskIdentifier, downloadId)
 
@@ -959,7 +993,8 @@ extension DownloadManagerModule {
       localUri: nil,
       fileTasks: [:],
       multiFileDestDir: nil,
-      isMultiFile: false
+      isMultiFile: false,
+      sha256: sha256
     )
 
     queue.sync(flags: .barrier) {
@@ -1018,6 +1053,7 @@ extension DownloadManagerModule {
       }
 
       let fileSize = (fileInfo["size"] as? NSNumber)?.int64Value ?? 0
+      let sha256 = fileInfo["sha256"] as? String
       let task = owner.downloadTask(with: makeDownloadRequest(url))
       let key = taskKey(task, in: owner)
       task.taskDescription = encodeTaskDescription(TaskDescription(
@@ -1028,7 +1064,8 @@ extension DownloadManagerModule {
         relativePath: relativePath,
         destinationDir: destinationDir,
         fileSize: fileSize,
-        totalBytes: totalBytes
+        totalBytes: totalBytes,
+        sha256: sha256
       ))
 
       NSLog("[DownloadManager] File %d/%d: task#%d, relativePath=%@, size=%lld, url=%@",
@@ -1042,7 +1079,8 @@ extension DownloadManagerModule {
         taskIdentifier: key,
         bytesDownloaded: 0,
         totalBytes: fileSize,
-        completed: false
+        completed: false,
+        sha256: sha256
       )
 
       fileTasks[key] = fileTask
@@ -1462,7 +1500,7 @@ extension DownloadManagerModule {
     }
   }
 
-  fileprivate func handleCompletion(taskId: Int, location: URL, task: URLSessionDownloadTask? = nil) {
+  func handleCompletion(taskId: Int, location: URL, task: URLSessionDownloadTask? = nil) {
     NSLog("[DownloadManager] handleCompletion: task#%d, location=%@", taskId, location.path)
     queue.async(flags: .barrier) {
       // After a relaunch the background session can finish a task before restoration has mapped it.
@@ -1475,7 +1513,7 @@ extension DownloadManagerModule {
         self.taskToDownloadId[taskId] = desc.downloadId
       }
       guard let downloadId = self.taskToDownloadId[taskId],
-            var info = self.downloads[downloadId] else {
+            let info = self.downloads[downloadId] else {
         NSLog("[DownloadManager] handleCompletion: task#%d NOT FOUND in taskToDownloadId", taskId)
         return
       }
@@ -1492,21 +1530,65 @@ extension DownloadManagerModule {
         return
       }
 
-      let fileManager = FileManager.default
-      NSLog("[DownloadManager] handleCompletion for download#%@ (%@), isMultiFile=%d, hasListeners=%d",
-            downloadId, info.fileName, info.isMultiFile ? 1 : 0, self.hasListeners ? 1 : 0)
+      // The finished task must not be polled during the check: its state reads "completed".
+      self.detachTask(downloadId: downloadId, oldKey: taskId)
+      let encoded = http?.value(forHTTPHeaderField: "Content-Encoding") != nil
+      self.verify(
+        location, sha256: info.isMultiFile ? info.fileTasks[taskId]?.sha256 : info.sha256,
+        // The size counts bytes on the wire, which a packed answer does not share with its file.
+        sizes: encoded || DownloadManagerModule.skipsSizeCheck(info.metadataJson) ? [] : [expected, task?.countOfBytesExpectedToReceive ?? 0]
+      ) { whole in self.finish(taskId: taskId, location: location, whole: whole) }
+    }
+  }
 
-      if info.isMultiFile {
-        self.handleMultiFileTaskCompletion(
-          taskId: taskId, location: location, downloadId: downloadId,
-          info: &info, fileManager: fileManager
-        )
-      } else {
-        self.handleSingleFileCompletion(
-          taskId: taskId, location: location, downloadId: downloadId,
-          info: &info, fileManager: fileManager
-        )
+  /// Checks a file away from `queue` and the main thread (1-2 GB takes seconds), and answers on
+  /// `queue` with a barrier. iOS is asked for the time, as the app may be in the background; if it is
+  /// closed all the same, the next launch checks the file again (removeDamaged).
+  private func verify(_ file: URL, sha256: String?, sizes: [Int64], then done: @escaping (Bool) -> Void) {
+    let app = UIApplication.shared
+    var assertion = UIBackgroundTaskIdentifier.invalid
+    assertion = app.beginBackgroundTask(withName: "model-download-check") {
+      app.endBackgroundTask(assertion)
+      assertion = .invalid
+    }
+    DispatchQueue.global(qos: .utility).async {
+      let whole = DownloadManagerModule.isWhole(file, sha256: sha256, sizes: sizes)
+      self.queue.async(flags: .barrier) {
+        done(whole)
+        DispatchQueue.main.async {
+          if assertion != .invalid { app.endBackgroundTask(assertion) }
+        }
       }
+    }
+  }
+
+  /// Saves a checked file, or fails its download when it is not the file asked for. Call on `queue` with a barrier.
+  private func finish(taskId: Int, location: URL, whole: Bool) {
+    let fileManager = FileManager.default
+    guard let downloadId = self.taskToDownloadId[taskId], var info = self.downloads[downloadId] else {
+      NSLog("[DownloadManager] task#%d was let go while its file was checked", taskId)
+      try? fileManager.removeItem(at: location)
+      return
+    }
+    guard whole else {
+      NSLog("[DownloadManager] Download #%@ (%@) is not the expected file", downloadId, info.fileName)
+      try? fileManager.removeItem(at: location)
+      handleError(taskId: taskId, error: DownloadManagerModule.badResponse("file_corrupted", status: nil))
+      return
+    }
+    NSLog("[DownloadManager] handleCompletion for download#%@ (%@), isMultiFile=%d, hasListeners=%d",
+          downloadId, info.fileName, info.isMultiFile ? 1 : 0, self.hasListeners ? 1 : 0)
+
+    if info.isMultiFile {
+      self.handleMultiFileTaskCompletion(
+        taskId: taskId, location: location, downloadId: downloadId,
+        info: &info, fileManager: fileManager
+      )
+    } else {
+      self.handleSingleFileCompletion(
+        taskId: taskId, location: location, downloadId: downloadId,
+        info: &info, fileManager: fileManager
+      )
     }
   }
 
@@ -1655,6 +1737,27 @@ extension DownloadManagerModule {
     return code == "disk_full" ? code : "save_failed"
   }
 
+  /// Whether a finished file is the file asked for, by the rule Android uses (WorkerDownload.isWhole):
+  /// a known SHA-256 decides, also when the size is right; without one the size does, within 0.1% of
+  /// any size known for it. A file that cannot be read here is left for the save to report.
+  static func isWhole(_ file: URL, sha256: String?, sizes: [Int64]) -> Bool {
+    if let sha256, !sha256.isEmpty {
+      guard let actual = try? StreamingFileHasher.sha256Hex(at: file) else { return true }
+      return actual.caseInsensitiveCompare(sha256) == .orderedSame
+    }
+    let known = sizes.filter { $0 > 0 }
+    guard !known.isEmpty,
+          let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value else { return true }
+    return known.contains { abs(Double(size - $0)) / Double($0) <= 0.001 }
+  }
+
+  /// Curated entries opt out of the size: their links are pinned to a commit.
+  static func skipsSizeCheck(_ metadataJson: String?) -> Bool {
+    guard let data = metadataJson?.data(using: .utf8),
+          let metadata = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+    return metadata["skipSizeValidation"] as? Bool ?? false
+  }
+
   private static let badResponseDomain = "OffgridDownloadResponse"
   private static let badResponseCodeKey = "reasonCode"
 
@@ -1668,6 +1771,10 @@ extension DownloadManagerModule {
   }
 
   static func badResponse(_ code: String, status: Int?, host: String? = nil) -> NSError {
+    if code == "file_corrupted" {
+      return NSError(domain: badResponseDomain, code: 0,
+                     userInfo: [NSLocalizedDescriptionKey: "The downloaded file is not the expected one", badResponseCodeKey: code])
+    }
     let text = "\(code == "empty_response" ? "An empty file arrived" : "The server refused the file"), HTTP \(status ?? 0) from \(host ?? "?")"
     return NSError(domain: badResponseDomain, code: status ?? 0,
                    userInfo: [NSLocalizedDescriptionKey: text, badResponseCodeKey: code])

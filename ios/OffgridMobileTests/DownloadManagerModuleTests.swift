@@ -559,6 +559,101 @@ final class DownloadManagerModuleTests: XCTestCase {
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
   }
 
+  // MARK: Is it the file that was asked for
+
+  /// SHA-256 of the three bytes "abc" (FIPS 180-2).
+  private let abcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+  /// Finishes a transfer of `bytes` for a download that knows `sha256`, and waits for the check.
+  private func finishTransfer(of bytes: Data, sha256: String?, total: Int64 = 3, multi: String? = nil) throws -> (DownloadManagerModule.DownloadInfo?, URL) {
+    let arrived = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try bytes.write(to: arrived)
+    module.queue.sync(flags: .barrier) {
+      var info = self.entry("51", status: "running", total: total, key: 7)
+      if let multi {
+        info.isMultiFile = true
+        info.multiFileDestDir = multi
+        info.fileTasks = [7: DownloadManagerModule.FileTask(
+          url: arrived, relativePath: "a.bin", destinationDir: multi, task: nil, taskIdentifier: 7,
+          bytesDownloaded: 0, totalBytes: total, completed: false, sha256: sha256)]
+      } else {
+        info.sha256 = sha256
+      }
+      self.module.downloads["51"] = info
+      self.module.taskToDownloadId = [7: "51"]
+    }
+    module.handleCompletion(taskId: 7, location: arrived)
+    let settled = expectation(for: NSPredicate { _, _ in
+      self.module.queue.sync { ["completed", "failed"].contains(self.module.downloads["51"]?.status) }
+    }, evaluatedWith: nil)
+    wait(for: [settled], timeout: 10)
+    let info = module.queue.sync { self.module.downloads["51"] }
+    addTeardownBlock { if let uri = info?.localUri { try? FileManager.default.removeItem(atPath: uri) } }
+    return (info, arrived)
+  }
+
+  func testADamagedFileOfTheRightSizeIsRefusedAndRemoved() throws {
+    let (info, arrived) = try finishTransfer(of: Data("abd".utf8), sha256: abcHash)
+    XCTAssertEqual(info?.status, "failed")
+    XCTAssertNil(info?.localUri)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: arrived.path))
+  }
+
+  func testAGoodFileIsSavedWhateverTheCatalogueSaysItsSizeIs() throws {
+    let (info, _) = try finishTransfer(of: Data("abc".utf8), sha256: abcHash.uppercased(), total: 900)
+    XCTAssertEqual(info?.status, "completed")
+    // These tests run inside the app, which may already have moved the finished model to its models folder.
+    let staged = URL(fileURLWithPath: try XCTUnwrap(info?.localUri))
+    let moved = staged.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("models/m.litertlm")
+    addTeardownBlock { try? FileManager.default.removeItem(at: moved) }
+    XCTAssertEqual(try (try? Data(contentsOf: staged)) ?? Data(contentsOf: moved), Data("abc".utf8))
+  }
+
+  func testWithoutAHashTheSizeDecides() throws {
+    XCTAssertEqual(try finishTransfer(of: Data(count: 999), sha256: nil, total: 1000).0?.status, "completed")
+    XCTAssertEqual(try finishTransfer(of: Data(count: 500), sha256: nil, total: 1000).0?.status, "failed")
+    XCTAssertEqual(try finishTransfer(of: Data(count: 500), sha256: nil, total: 0).0?.status, "completed")
+  }
+
+  func testOneDamagedPartFailsAModelOfManyFiles() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    XCTAssertEqual(try finishTransfer(of: Data("abd".utf8), sha256: abcHash, multi: dir.path).0?.status, "failed")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("a.bin").path))
+    XCTAssertEqual(try finishTransfer(of: Data("abc".utf8), sha256: abcHash, multi: dir.path).0?.status, "completed")
+  }
+
+  func testAFileTheServerSizedDifferentlyThanTheCatalogueIsWhole() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Data(count: 2000).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    XCTAssertTrue(DownloadManagerModule.isWhole(file, sha256: nil, sizes: [1000, 2000]))
+    XCTAssertTrue(DownloadManagerModule.skipsSizeCheck(#"{"skipSizeValidation":true}"#))
+    XCTAssertFalse(DownloadManagerModule.skipsSizeCheck(nil))
+  }
+
+  /// The app was closed during the check: the next launch must not call a damaged file finished.
+  func testADamagedFileFromTheLastRunIsNotSaved() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data("abd".utf8).write(to: dir.appendingPathComponent("dl_task_61_a.tmp"))
+    try Data("abc".utf8).write(to: dir.appendingPathComponent("dl_task_62_b.tmp"))
+    let files = DownloadManagerModule.leftoverFiles(staging: dir.path, temporary: dir.path)
+    module.queue.sync(flags: .barrier) {
+      for id in ["61", "62"] {
+        self.module.downloads[id] = self.entry(id, status: "failed", total: 3)
+        self.module.downloads[id]?.sha256 = self.abcHash
+      }
+    }
+    module.removeDamaged(files)
+    module.queue.sync(flags: .barrier) {
+      self.module.settleLeftovers(files, sessionsIdle: true)
+      XCTAssertEqual(self.module.downloads["61"]?.status, "failed")
+      XCTAssertEqual(self.module.downloads["62"]?.status, "completed")
+    }
+  }
+
   /// Closed again before the restart: the next launch still knows why the download stopped.
   func testADownloadTheClosingStoppedStaysOneAfterASecondClose() throws {
     let saved: [String: Any] = [
