@@ -73,6 +73,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "auto-setup-start-chatting",
   "auto-setup-video-row",
   "auto-setup-voice-pro",
+  "auto-setup-waiting",
   "auto-setup-what-we-share",
   "awaiting-speech-hint",
   "back-button",

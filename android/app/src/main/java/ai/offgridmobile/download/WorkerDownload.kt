@@ -1,5 +1,6 @@
 package ai.offgridmobile.download
 
+import ai.offgridmobile.PhoneNetwork
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -87,6 +88,7 @@ class WorkerDownload(
         // worker, so WorkManager's bounded retries count stalls, not every hiccup of a long download.
         var requestStartBytes = existingBytes
         var resumes = 0
+        var offlineTries = 0
         while (true) {
             val call = client.newCall(buildRequest(download.url, requestStartBytes))
             val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
@@ -98,6 +100,14 @@ class WorkerDownload(
                 if (isStopped) return handleStoppedState(downloadId, download, download.downloadedBytes)
                 val reason = DownloadReason.fromThrowable(e)
                 val bytesNow = if (targetFile.exists()) targetFile.length() else 0L
+                if (DownloadReason.isRetryable(reason) && PhoneNetwork.isOffline(e, PhoneNetwork.isOnline(applicationContext))) {
+                    // Being offline is not a failed try: wait with no limit. WorkManager's bounded tries are
+                    // for a server that was reached. (With no network at all WorkManager stops this work itself.)
+                    if (bytesNow > requestStartBytes) offlineTries = 0
+                    waitForInternet(downloadId, offlineRetryMs(offlineTries++))
+                    requestStartBytes = bytesNow
+                    continue
+                }
                 if (!DownloadReason.resumesInPlace(reason, bytesNow > requestStartBytes, resumes)) {
                     return handleDownloadException(downloadId, download, e)
                 }
@@ -109,6 +119,14 @@ class WorkerDownload(
             }
             delay(RESUME_DELAY_MS)
         }
+    }
+
+    /** The row says it waits until bytes arrive again (handleResponse), not from one try to the next. */
+    private suspend fun waitForInternet(downloadId: String, waitMs: Long) {
+        Log.i(TAG, "Offline id=$downloadId; trying again in ${waitMs}ms")
+        downloadDao.updateStatus(downloadId, DownloadStatus.WAITING_FOR_NETWORK, DownloadReason.NETWORK_LOST)
+        downloadDao.getDownload(downloadId)?.let(DownloadEventBridge::waitingForInternet)
+        delay(waitMs)
     }
 
     /** Required by expedited work as the pre-Android-12 foreground fallback. */
@@ -306,7 +324,10 @@ class WorkerDownload(
         private const val RESUME_DELAY_MS = 1000L
         private const val WRITE_CHUNK_BYTES = 64 * 1024
 
-        val httpClient: OkHttpClient = OkHttpClient.Builder()
+        /** The wait before the next try while offline: 5 s, 15 s, 30 s, then every minute, as on the computer. */
+        internal var offlineRetryMs: (tries: Int) -> Long = { longArrayOf(5_000, 15_000, 30_000).getOrElse(it) { 60_000 } }
+
+        internal var httpClient: OkHttpClient = OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)

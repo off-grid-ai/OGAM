@@ -1,5 +1,6 @@
 package ai.offgridmobile.download
 
+import ai.offgridmobile.PhoneNetwork
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -434,19 +435,18 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                 WorkInfo.State.RUNNING -> {
                     val bytes = info.progress.getLong(WorkerDownload.KEY_PROGRESS, -1L)
                     val total = info.progress.getLong(WorkerDownload.KEY_TOTAL, -1L)
-                    if (bytes == -1L || total == -1L) {
-                        scope.launch {
-                            val d = withContext(Dispatchers.IO) { downloadDao.getDownload(downloadId) }
-                            if (d != null) {
-                                DownloadEventBridge.progress(
-                                    downloadId, fileName, modelId, d.downloadedBytes, d.totalBytes,
-                                    DownloadStatus.RUNNING.name.lowercase(),
-                                )
-                            }
+                    scope.launch {
+                        val d = withContext(Dispatchers.IO) { downloadDao.getDownload(downloadId) }
+                            ?: return@launch
+                        // The work also runs while it waits for the internet (WorkerDownload).
+                        if (d.status == DownloadStatus.WAITING_FOR_NETWORK) {
+                            DownloadEventBridge.waitingForInternet(d)
+                            return@launch
                         }
-                    } else {
+                        val known = bytes != -1L && total != -1L
                         DownloadEventBridge.progress(
-                            downloadId, fileName, modelId, bytes, total,
+                            downloadId, fileName, modelId,
+                            if (known) bytes else d.downloadedBytes, if (known) total else d.totalBytes,
                             DownloadStatus.RUNNING.name.lowercase(),
                         )
                     }
@@ -462,17 +462,11 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                         // own connection tells waiting for the internet from plain pending.
                         // Persist it so a restart while still offline restores the visible
                         // state. The work starts by itself when the internet is back.
-                        if (startsWaitingForInternet(d.status, isNetworkAvailable(reactApplicationContext))) {
+                        if (startsWaitingForInternet(d.status, PhoneNetwork.isOnline(reactApplicationContext))) {
                             withContext(Dispatchers.IO) {
                                 downloadDao.updateStatus(downloadId, DownloadStatus.WAITING_FOR_NETWORK)
                             }
-                            DownloadEventBridge.progress(
-                                downloadId, d.fileName, d.modelId,
-                                d.downloadedBytes, d.totalBytes,
-                                "waiting_for_network",
-                                "Waiting for network",
-                                "network_lost",
-                            )
+                            DownloadEventBridge.waitingForInternet(d)
                             return@launch
                         }
                         val uiState = DownloadReason.toUiState(d.status, d.error)
@@ -532,17 +526,6 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
     }
 
     // -------------------------------------------------------------------------
-
-    private fun isNetworkAvailable(context: Context): Boolean {
-        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-        if (connectivityManager != null) {
-            val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-            if (capabilities != null) {
-                return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            }
-        }
-        return false
-    }
 
     companion object {
         const val NAME = "DownloadManagerModule"

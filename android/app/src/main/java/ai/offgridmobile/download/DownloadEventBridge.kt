@@ -53,6 +53,11 @@ object DownloadEventBridge {
         }
     }
 
+    fun waitingForInternet(d: DownloadEntity) = progress(
+        d.id, d.fileName, d.modelId, d.downloadedBytes, d.totalBytes,
+        "waiting_for_network", "Waiting for network", DownloadReason.NETWORK_LOST,
+    )
+
     fun complete(downloadId: String, fileName: String, modelId: String, localUri: String, bytesDownloaded: Long, totalBytes: Long) {
         emit("DownloadComplete") {
             putString("downloadId", downloadId)
