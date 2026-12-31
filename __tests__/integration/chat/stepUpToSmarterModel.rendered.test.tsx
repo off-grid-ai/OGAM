@@ -7,7 +7,7 @@
  */
 import { setupChatScreen, renderedThread } from '../../harness/chatHarness';
 import { GB } from '../../harness/nativeBoundary';
-import { QUICK_STARTER_PROMPTS } from '../../../src/screens/ChatScreen/ChatScreenComponents';
+import { QUICK_STARTER_PROMPTS } from '../../../src/screens/ChatScreen/starterPrompts';
 
 jest.unmock('@react-navigation/native');
 
