@@ -66,8 +66,7 @@ class WorkerDownload(
         // Android-only "downloads never finish in background" bug). Best-effort: on Android
         // 12+ setForeground can be refused if the app can't start an FGS right now; the
         // worker still runs (just without the promotion), so never fail the download on it.
-        runCatching { setForeground(buildForegroundInfo(applicationContext, download.fileName, downloadId)) }
-            .onFailure { Log.w(TAG, "setForeground refused; continuing as background worker: ${it.message}") }
+        notify(download, waiting = false)
 
         if (isStopped) return handleStoppedState(downloadId, download, 0L)
 
@@ -104,7 +103,7 @@ class WorkerDownload(
                     // Being offline is not a failed try: wait with no limit. WorkManager's bounded tries are
                     // for a server that was reached. (With no network at all WorkManager stops this work itself.)
                     if (bytesNow > requestStartBytes) offlineTries = 0
-                    waitForInternet(downloadId, offlineRetryMs(offlineTries++))
+                    waitForInternet(download, offlineRetryMs(offlineTries++))
                     requestStartBytes = bytesNow
                     continue
                 }
@@ -122,11 +121,23 @@ class WorkerDownload(
     }
 
     /** The row says it waits until bytes arrive again (handleResponse), not from one try to the next. */
-    private suspend fun waitForInternet(downloadId: String, waitMs: Long) {
-        Log.i(TAG, "Offline id=$downloadId; trying again in ${waitMs}ms")
-        downloadDao.updateStatus(downloadId, DownloadStatus.WAITING_FOR_NETWORK, DownloadReason.NETWORK_LOST)
-        downloadDao.getDownload(downloadId)?.let(DownloadEventBridge::waitingForInternet)
+    private suspend fun waitForInternet(download: DownloadEntity, waitMs: Long) {
+        Log.i(TAG, "Offline id=${download.id}; trying again in ${waitMs}ms")
+        downloadDao.updateStatus(download.id, DownloadStatus.WAITING_FOR_NETWORK, DownloadReason.NETWORK_LOST)
+        downloadDao.getDownload(download.id)?.let(DownloadEventBridge::waitingForInternet)
+        notify(download, waiting = true)
         delay(waitMs)
+    }
+
+    /** What the download's notification last said; null before the first. */
+    private var notifiedWaiting: Boolean? = null
+
+    /** Shows the download's notification, which keeps the work going in the background, when its words change. */
+    private suspend fun notify(download: DownloadEntity, waiting: Boolean) {
+        if (notifiedWaiting == waiting) return
+        notifiedWaiting = waiting
+        runCatching { setForeground(buildForegroundInfo(applicationContext, download.fileName, download.id, waiting)) }
+            .onFailure { Log.w(TAG, "setForeground refused; continuing as background worker: ${it.message}") }
     }
 
     /** Required by expedited work as the pre-Android-12 foreground fallback. */
@@ -204,6 +215,7 @@ class WorkerDownload(
             "handleResponse id=$downloadId code=$code url=${download.url} existingBytes=$existingBytes currentFileBytes=$currentFileBytes contentLength=$contentLength dbExpectedBytes=${download.totalBytes} resolvedTotalBytes=$totalBytes shaPresent=${!download.expectedSha256.isNullOrEmpty()} fileName=${download.fileName}",
         )
         downloadDao.updateProgress(downloadId, currentFileBytes, totalBytes, DownloadStatus.RUNNING)
+        notify(download, waiting = false)
 
         return streamToFile(StreamParams(body.byteStream().buffered(), targetFile, code, download, downloadId, currentFileBytes, totalBytes, progressInterval))
     }
@@ -365,11 +377,16 @@ class WorkerDownload(
         /** Build the ongoing progress notification that promotes the worker to a
          *  foreground service (dataSync type). Extracted here so it's testable with a
          *  Robolectric Context without constructing the worker. */
-        internal fun buildForegroundInfo(ctx: Context, fileName: String?, downloadId: String? = null): ForegroundInfo {
+        internal fun buildForegroundInfo(
+            ctx: Context,
+            fileName: String?,
+            downloadId: String? = null,
+            waiting: Boolean = false,
+        ): ForegroundInfo {
             ensureNotificationChannel(ctx)
             val id = downloadId?.let { notificationIdFor(it) } ?: DOWNLOAD_NOTIFICATION_ID
             val notification: Notification = NotificationCompat.Builder(ctx, DOWNLOAD_CHANNEL_ID)
-                .setContentTitle("Downloading model")
+                .setContentTitle(if (waiting) "Waiting for the internet" else "Downloading model")
                 .setContentText(notificationName(fileName))
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Data
 import androidx.work.ForegroundUpdater
@@ -44,6 +45,7 @@ class OfflineDownloadTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val dao = DownloadDatabase.getInstance(context).downloadDao()
     private val file = File(context.filesDir, "m.gguf")
+    private val notified = mutableListOf<String>()
     private val client = WorkerDownload.httpClient
     private val wait = WorkerDownload.offlineRetryMs
 
@@ -91,7 +93,10 @@ class OfflineDownloadTest {
                 UUID.randomUUID(), Data.Builder().putString(WorkerDownload.KEY_DOWNLOAD_ID, "d").build(), emptyList(),
                 WorkerParameters.RuntimeExtras(), tries, 0, background, Dispatchers.Default,
                 WorkManagerTaskExecutor(background), androidx.work.DefaultWorkerFactory,
-                ProgressUpdater { _, _, _ -> done() }, ForegroundUpdater { _, _, _ -> done() },
+                ProgressUpdater { _, _, _ -> done() }, ForegroundUpdater { _, _, info ->
+                    notified += NotificationCompat.getContentTitle(info.notification).toString()
+                    done()
+                },
             ),
         )
     }
@@ -103,6 +108,8 @@ class OfflineDownloadTest {
         assertEquals("abc", file.readText())
         // From the first failed try to the last, the row says it waits for the internet.
         assertEquals(List(20) { DownloadStatus.WAITING_FOR_NETWORK }, seen.drop(1))
+        // So does its notification, until bytes arrive again.
+        assertEquals(listOf("Downloading model", "Waiting for the internet", "Downloading model"), notified)
     }
 
     @Test
