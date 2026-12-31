@@ -203,7 +203,12 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
     // Hands-free auto-arm is voice-mode only (a global setting leaves the session in `listen`, so
     // without this it armed the mic in a text/image chat too); tap-to-dictate via recordingController
     // is deliberately NOT gated. No silencing: a reply only plays while speaking, so the mic can't collide.
-    startTurn: () => { if (isInAudioInterfaceMode()) void startRef.current({ silenceAssistant: false }); },
+    // A reading that began over an open mic closed it; in a text chat nothing opens it again, so the
+    // session must not say it listens, or the next mic tap would only "stop" a recording that isn't there.
+    startTurn: afterReplay => {
+      if (isInAudioInterfaceMode()) void startRef.current({ silenceAssistant: false });
+      else if (afterReplay) voiceSession.dispatch('dictationFinished');
+    },
   });
   const silence = useSilenceEndpoint({
     isInAudioInterfaceMode,
