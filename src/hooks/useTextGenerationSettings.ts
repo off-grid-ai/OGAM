@@ -118,7 +118,7 @@ export function useTextGenerationSettings() {
   const liteRTTopP = settings.liteRTTopP ?? DEFAULT_SETTINGS.liteRTTopP;
   const liteRTKnownLimit = (headerContext?.path === selectedPath ? headerContext.max : null)
     ?? getCuratedLiteRTContextLimit(selectedModel);
-  const liteRTModelLimit = liteRTKnownLimit ?? Math.max(liteRTMaxTokens, 512);
+  const liteRTModelLimit = liteRTKnownLimit ?? Math.max(liteRTMaxTokens, UNKNOWN_MODEL_LIMIT);
   const liteRTLoadedContext = loadedModelId === selectedModelId && liteRTService.isModelLoaded()
     ? liteRTService.getContextUsage().max : null;
   const liteRTLimitDescription = liteRTKnownLimit ? `Model limit: ${liteRTKnownLimit} tokens.` : 'Model limit unavailable.';

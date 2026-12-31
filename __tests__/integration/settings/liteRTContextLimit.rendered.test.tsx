@@ -89,3 +89,41 @@ it('clamps old values to the file limit and never reuses a different model limit
   expect(screen.queryByText(/Model limit: 8192/)).toBeNull();
   screen.unmount();
 });
+
+it('a lowered max tokens can be raised again when the model does not say its limit, as with MLX', async () => {
+  installNativeBoundary({ fs: true });
+  const React = require('react');
+  const { render, fireEvent } = requireRTL();
+  const { useAppStore } = require('../../../src/stores');
+  await useAppStore.persist.rehydrate();
+  const { TextGenerationSection } = require('../../../src/screens/ModelSettingsScreen/TextGenerationSection');
+  const model = createDownloadedModel({ id: 'mlx-limit', engine: 'mlx', filePath: '/models/mlx-limit/model.safetensors' });
+  useAppStore.getState().setDownloadedModels([model]);
+  useAppStore.getState().setActiveModelId(model.id);
+  const screen = render(React.createElement(TextGenerationSection));
+  for (const typed of ['512', '2048']) {
+    fireEvent.press(screen.getByTestId('litert-max-tokens-value-button'));
+    fireEvent.changeText(screen.getByTestId('litert-max-tokens-input'), typed);
+    fireEvent(screen.getByTestId('litert-max-tokens-input'), 'submitEditing');
+    expect(useAppStore.getState().settings.liteRTMaxTokens).toBe(Number(typed));
+  }
+  screen.unmount();
+});
+
+it.each([
+  ['litert', '/models/a.litertlm', true],
+  ['mlx', '/models/a/model.safetensors', false],
+])('a %s model at %s offers a choice of chip: %s', async (engine, filePath, offered) => {
+  installNativeBoundary({ fs: true });
+  const React = require('react');
+  const { render } = requireRTL();
+  const { useAppStore } = require('../../../src/stores');
+  await useAppStore.persist.rehydrate();
+  const { GeneralGenerationControls } = require('../../../src/components/settings/GeneralGenerationControls');
+  const model = createDownloadedModel({ id: 'chip', engine: engine as 'litert' | 'mlx', filePath: String(filePath) });
+  useAppStore.getState().setDownloadedModels([model]);
+  useAppStore.getState().setActiveModelId(model.id);
+  const screen = render(React.createElement(GeneralGenerationControls));
+  expect(screen.queryByTestId('litert-backend-cpu-button') !== null).toBe(offered);
+  screen.unmount();
+});
