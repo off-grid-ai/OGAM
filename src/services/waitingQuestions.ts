@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Conversation } from '../types';
 import logger from '../utils/logger';
-import type { GenerationState, QueuedMessage } from './generationService';
 
 /**
  * Questions that wait for the first chat model outlive the app.
@@ -12,11 +11,24 @@ import type { GenerationState, QueuedMessage } from './generationService';
  */
 const WAITING_KEY = 'local-llm-waiting-questions';
 
-interface WaitingQueue {
-  getState(): GenerationState;
-  subscribe(listener: (state: GenerationState) => void): () => void;
+/** What this needs of a queued message; the queue keeps the rest. */
+interface Question {
+  id: string;
+  conversationId: string;
+  text: string;
+  waitsForModel?: boolean;
+}
+
+interface QueueState<Q> {
+  sendingTurn?: readonly Q[] | null;
+  queuedMessages: readonly Q[];
+}
+
+interface WaitingQueue<Q> {
+  getState(): QueueState<Q>;
+  subscribe(listener: () => void): () => void;
   /** Puts questions from the last launch before anything asked in this one. */
-  restoreWaiting(entries: QueuedMessage[]): void;
+  restoreWaiting(entries: Q[]): void;
 }
 
 interface Chats {
@@ -25,12 +37,12 @@ interface Chats {
 }
 
 /** Waiting, or taken from the queue and not in its chat yet. */
-function unanswered({ sendingTurn, queuedMessages }: GenerationState): QueuedMessage[] {
+function unanswered<Q extends Question>({ sendingTurn, queuedMessages }: QueueState<Q>): Q[] {
   return [...(sendingTurn ?? []), ...queuedMessages].filter(entry => entry.waitsForModel);
 }
 
 /** The chat is still here and does not hold the question yet: the app can close right after it was sent. */
-function stillWaits(entry: QueuedMessage, conversations: Conversation[]): boolean {
+function stillWaits(entry: Question, conversations: Conversation[]): boolean {
   const chat = conversations.find(({ id }) => id === entry.conversationId);
   // A queued message's id starts with the time it was asked.
   const askedAt = Number.parseInt(entry.id, 10) || 0;
@@ -39,7 +51,7 @@ function stillWaits(entry: QueuedMessage, conversations: Conversation[]): boolea
 }
 
 /** Keep the waiting questions on disk, and put back what the last launch left. */
-export function keepWaitingQuestions(queue: WaitingQueue, chats: Chats, chatsSaved: () => Promise<void>): void {
+export function keepWaitingQuestions<Q extends Question>(queue: WaitingQueue<Q>, chats: Chats, chatsSaved: () => Promise<void>): void {
   // One storage call at a time, in order: the first read is done before anything is written.
   let steps: Promise<void> = Promise.resolve();
   const then = (step: () => Promise<unknown>) => {
@@ -54,7 +66,7 @@ export function keepWaitingQuestions(queue: WaitingQueue, chats: Chats, chatsSav
     if (!chats.persist.hasHydrated()) {
       await new Promise<void>(resolve => { chats.persist.onFinishHydration(() => resolve()); });
     }
-    const entries = (JSON.parse(saved) as QueuedMessage[]).filter(entry => stillWaits(entry, chats.getState().conversations));
+    const entries = (JSON.parse(saved) as Q[]).filter(entry => stillWaits(entry, chats.getState().conversations));
     if (entries.length) logger.log(`[QUEUE-SM] ${entries.length} waiting question(s) put back after a restart`);
     queue.restoreWaiting(entries);
   });
