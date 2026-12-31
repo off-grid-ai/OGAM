@@ -323,6 +323,28 @@ platform :android do
     UI.success("Pushed Android store metadata")
   end
 
+  desc "Send the tested internal-testing build to Play open testing too (no rebuild, no re-upload)"
+  desc "Usage: fastlane android open_testing version_code:<n>  (the tested versionCode)"
+  lane :open_testing do |options|
+    require_env("PLAY_STORE_JSON_KEY_PATH")
+    version_code = options[:version_code].to_s.strip
+    UI.user_error!("android open_testing requires version_code: (the tested versionCode)") unless version_code.match?(/\A\d+\z/)
+    upload_to_play_store(
+      track: "internal",
+      track_promote_to: "beta", # Play Console "Open testing" - Google reviews it first
+      version_code: version_code.to_i,
+      json_key: ENV["PLAY_STORE_JSON_KEY_PATH"],
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true, # the internal release's own notes go with it
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      track_promote_release_status: "completed" # every open tester, once Google has reviewed it
+    )
+    UI.success("Sent build #{version_code} to Play open testing (testers get it after Google's review)")
+  end
+
   desc "Promote the tested internal-testing build to production (no rebuild, no re-upload)"
   desc "Usage: fastlane android promote version_code:<n>  (the tested versionCode)"
   lane :promote do |options|

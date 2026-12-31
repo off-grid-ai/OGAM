@@ -1,0 +1,44 @@
+# Sends a beta that passed its checks on Play internal testing to open testing too: the same build, no rebuild.
+# Run it by hand with the build's version code (the "Build: <n>" line of the beta tag). Google reviews an
+# open testing release before testers get it. It never touches production.
+name: Play open testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'The tested version code, already on internal testing'
+        required: true
+        type: string
+
+concurrency:
+  group: play-open-testing
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  open-testing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: false }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: '3.3', bundler-cache: true }
+      - name: Send the build to open testing
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          PLAY_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+        run: |
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "::error::version_code must be a number"; exit 1; }
+          # The key may be stored as raw JSON or base64: handle both.
+          printf '%s' "$PLAY_KEY" | base64 --decode > "$PLAY_STORE_JSON_KEY_PATH" 2>/dev/null \
+            || printf '%s' "$PLAY_KEY" > "$PLAY_STORE_JSON_KEY_PATH"
+          bundle exec fastlane android open_testing version_code:"$VERSION_CODE"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/play-key.json"
