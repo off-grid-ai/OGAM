@@ -76,7 +76,7 @@ describe('context full in a tool-enabled chat', () => {
       expect(h.view!.queryByText('This chat is too long')).not.toBeNull();
     }, { timeout: 8000 });
     expect(h.view!.getByText(/Start a new chat, or send a shorter message/)).toBeTruthy();
-    expect(h.view!.getByText(/Max Tokens only limits the reply/)).toBeTruthy();
+    expect(h.view!.getByText('New chat')).toBeTruthy(); // both ways on are offered
     expect(h.view!.queryByText('No response')).toBeNull();
     expect(h.view!.queryByTestId('tool-result-label-model_fallback')).toBeNull();
     expect(h.view!.queryByTestId('stop-button')).toBeNull();
