@@ -74,7 +74,12 @@ export function smallerArrivingModelAction(model: ArrivingChatModel): SmallerMod
     classifierModelId: app.settings.classifierModelId,
   });
   if (!choice) return undefined;
-  // Chosen on arrival only when nothing is: a model picked while it downloads stays the chat model.
-  if (choice.kind === 'download') return getPick(choice.pick, { autoSelectIfEmpty: true });
+  // Chosen on arrival only when nothing is: a model picked while it downloads stays the chat model. It is the
+  // one asked for, so an older last-used model does not come before it.
+  if (choice.kind === 'download') {
+    return getPick(choice.pick, {
+      onRegistered: got => { if (useAppStore.getState().activeModelId === null) activeModelService.selectTextModel(got.id); },
+    });
+  }
   return { label: `Use ${choice.model.name}`, onPress: () => activeModelService.selectTextModel(choice.model.id) };
 }

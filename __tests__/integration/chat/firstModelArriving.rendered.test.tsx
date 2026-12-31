@@ -101,6 +101,16 @@ describe('the first chat model on its way', () => {
     await h.tapSend('hello');
     await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toBe(waiting));
 
+    // Online again, and the server does not answer.
+    await h.rtl.act(async () => {
+      h.boundary.download!.events.emit('DownloadProgress', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        bytesDownloaded: 0, totalBytes: FILE.size, status: 'retrying', reasonCode: 'server_unavailable',
+      });
+    });
+    const silent = "The download server isn't answering. It keeps trying by itself.";
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toBe(silent));
+
     await progress(h, row, 0.1);
     await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/^10%/));
   });
@@ -260,6 +270,26 @@ describe('the first chat model on its way', () => {
     });
     // The question now waits for the smaller one.
     await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/sends when .+ is ready$/));
+
+    // An older model used before is still on the phone. The one just asked for is the one that answers.
+    const { createDownloadedModel } = require('../../utils/factories');
+    const older = createDownloadedModel({ id: 'own/older.gguf', name: 'Older' });
+    await h.rtl.act(async () => {
+      h.useAppStore.getState().addDownloadedModel(older);
+      h.useAppStore.getState().setLastTextModelId(older.id);
+    });
+    const wanted = h.boundary.download!.active().filter(item => item.modelId !== row.modelId);
+    await h.rtl.act(async () => {
+      for (const item of wanted) {
+        const path = `${h.boundary.fs!.DocumentDirectoryPath}/models/${item.fileName}`;
+        h.boundary.fs!.seedFile(path, item.totalBytes!);
+        h.boundary.download!.events.emit('DownloadComplete', {
+          downloadId: item.downloadId, fileName: item.fileName, modelId: item.modelId,
+          bytesDownloaded: item.totalBytes, totalBytes: item.totalBytes, status: 'completed', localUri: `file://${path}`,
+        });
+      }
+    });
+    await h.rtl.waitFor(() => expect(h.useAppStore.getState().activeModelId).toContain(wanted[0].modelId), { timeout: 8000 });
   });
 
   describe('the app closes before the model lands', () => {
