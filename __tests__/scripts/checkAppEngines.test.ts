@@ -25,3 +25,11 @@ it.each([
   const lane = Math.max(0, text.lastIndexOf('lane :', at));
   expect(text.slice(lane, at).match(CHECK)).not.toBeNull();
 });
+
+// The uploads run without the app's packages, so each fetches OGAI-E's check itself, at the commit the app was built from.
+it.each(['upload-android', 'upload-ios'])('the beta\'s %s job has the check it runs', job => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/uat-dev.yml'), 'utf8');
+  const [, steps] = workflow.split(`\n  ${job}:\n`);
+  const setup = steps.split(/\n {2}\S/)[0].split('setup-mobile\n')[1].split('\n      - ')[0];
+  expect(setup).toContain('engine-check-ref: ${{ needs.plan.outputs.ogai_sha }}');
+});

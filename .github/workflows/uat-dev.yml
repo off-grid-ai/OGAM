@@ -350,6 +350,7 @@ jobs:
         uses: ./.github/actions/setup-mobile
         with:
           workspace: 'false'
+          engine-check-ref: ${{ needs.plan.outputs.ogai_sha }}
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: '3.3', bundler-cache: true }
       - uses: actions/download-artifact@v4
@@ -390,6 +391,7 @@ jobs:
         uses: ./.github/actions/setup-mobile
         with:
           workspace: 'false'
+          engine-check-ref: ${{ needs.plan.outputs.ogai_sha }}
       - uses: ruby/setup-ruby@v1
         id: ruby
         with: { ruby-version: '3.3', bundler-cache: true }

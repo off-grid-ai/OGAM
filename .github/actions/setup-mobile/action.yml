@@ -31,6 +31,12 @@ inputs:
     description: The OGAI-E ref to build against. Empty takes the branch that matches this run.
     required: false
     default: ''
+  engine-check-ref:
+    description: >
+      The OGAI-E commit whose check of the finished app (scripts/check-app-engines.sh) a job runs without the workspace:
+      the UAT uploads. Empty leaves it out. The check needs no packages, so none are installed.
+    required: false
+    default: ''
   save-caches:
     description: >
       'false' only restores. Release runs on dispatch and writes no cache; main's CI saves every
@@ -51,6 +57,24 @@ runs:
         # The builds that ship use the same Node, so they restore the node_modules CI saved.
         node-version: '26'
         cache: 'npm'
+
+    - name: Check out OGAI-E for its check of the finished app
+      if: ${{ inputs.workspace != 'true' && inputs.engine-check-ref != '' }}
+      uses: actions/checkout@v4
+      with:
+        repository: off-grid-ai/ogai-e
+        path: _ogai
+        ref: ${{ inputs.engine-check-ref }}
+        persist-credentials: false
+    - name: Put the check where the app looks for it
+      if: ${{ inputs.workspace != 'true' && inputs.engine-check-ref != '' }}
+      shell: bash
+      run: |
+        rm -rf ../ogai-e
+        mv _ogai ../ogai-e
+        mkdir -p node_modules/@ogai
+        ln -sfn "$(cd ../ogai-e && pwd)/packages/react-native" node_modules/@ogai/react-native
+        test -f node_modules/@ogai/react-native/scripts/check-app-engines.mjs
 
     # Pull the private pro/ so the pro-dependent suites run against the REAL package - a green run
     # then actually exercises pro, not a stub. It also matters to the other gates: tsc sees
