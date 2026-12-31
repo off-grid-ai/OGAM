@@ -121,8 +121,8 @@ export function useTextGenerationSettings() {
   const liteRTModelLimit = liteRTKnownLimit ?? Math.max(liteRTMaxTokens, UNKNOWN_MODEL_LIMIT);
   const liteRTLoadedContext = loadedModelId === selectedModelId && liteRTService.isModelLoaded()
     ? liteRTService.getContextUsage().max : null;
-  const liteRTLimitDescription = liteRTKnownLimit ? `Model limit: ${liteRTKnownLimit} tokens.` : 'Model limit unavailable.';
-  const liteRTLoadedDescription = liteRTLoadedContext ? ` Loaded context: ${liteRTLoadedContext} tokens.` : '';
+  const liteRTLimitDescription = liteRTKnownLimit ? `Model limit: ${liteRTKnownLimit} tokens.` : 'The most this model can hold is not known.';
+  const liteRTLoadedDescription = liteRTLoadedContext ? ` This chat can hold ${liteRTLoadedContext} tokens right now.` : '';
 
   useEffect(() => {
     if (isLiteRT && liteRTKnownLimit && liteRTMaxTokens > liteRTKnownLimit) {

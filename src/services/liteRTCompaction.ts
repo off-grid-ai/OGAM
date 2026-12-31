@@ -65,7 +65,7 @@ export async function compactedTurns(params: {
     if (dropped.length > 0 && size(turns) < size(history)) {
       useChatStore.getState().addMessage(conversationId, {
         role: 'assistant',
-        content: 'Compacted conversation to make room for more messages.',
+        content: 'Earlier messages were summarized to make room for new ones.',
         isSystemInfo: true,
       });
     }

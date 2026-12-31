@@ -1,5 +1,6 @@
 package ai.offgridmobile.download
 
+import ai.offgridmobile.PhoneNetwork
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -65,8 +66,7 @@ class WorkerDownload(
         // Android-only "downloads never finish in background" bug). Best-effort: on Android
         // 12+ setForeground can be refused if the app can't start an FGS right now; the
         // worker still runs (just without the promotion), so never fail the download on it.
-        runCatching { setForeground(buildForegroundInfo(applicationContext, download.fileName, downloadId)) }
-            .onFailure { Log.w(TAG, "setForeground refused; continuing as background worker: ${it.message}") }
+        notify(download, waiting = false)
 
         if (isStopped) return handleStoppedState(downloadId, download, 0L)
 
@@ -87,6 +87,7 @@ class WorkerDownload(
         // worker, so WorkManager's bounded retries count stalls, not every hiccup of a long download.
         var requestStartBytes = existingBytes
         var resumes = 0
+        var offlineTries = 0
         while (true) {
             val call = client.newCall(buildRequest(download.url, requestStartBytes))
             val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
@@ -98,6 +99,14 @@ class WorkerDownload(
                 if (isStopped) return handleStoppedState(downloadId, download, download.downloadedBytes)
                 val reason = DownloadReason.fromThrowable(e)
                 val bytesNow = if (targetFile.exists()) targetFile.length() else 0L
+                if (DownloadReason.isRetryable(reason) && PhoneNetwork.isOffline(e, PhoneNetwork.isOnline(applicationContext))) {
+                    // Being offline is not a failed try: wait with no limit. WorkManager's bounded tries are
+                    // for a server that was reached. (With no network at all WorkManager stops this work itself.)
+                    if (bytesNow > requestStartBytes) offlineTries = 0
+                    waitForInternet(download, offlineRetryMs(offlineTries++))
+                    requestStartBytes = bytesNow
+                    continue
+                }
                 if (!DownloadReason.resumesInPlace(reason, bytesNow > requestStartBytes, resumes)) {
                     return handleDownloadException(downloadId, download, e)
                 }
@@ -109,6 +118,26 @@ class WorkerDownload(
             }
             delay(RESUME_DELAY_MS)
         }
+    }
+
+    /** The row says it waits until bytes arrive again (handleResponse), not from one try to the next. */
+    private suspend fun waitForInternet(download: DownloadEntity, waitMs: Long) {
+        Log.i(TAG, "Offline id=${download.id}; trying again in ${waitMs}ms")
+        downloadDao.updateStatus(download.id, DownloadStatus.WAITING_FOR_NETWORK, DownloadReason.NETWORK_LOST)
+        downloadDao.getDownload(download.id)?.let(DownloadEventBridge::waitingForInternet)
+        notify(download, waiting = true)
+        delay(waitMs)
+    }
+
+    /** What the download's notification last said; null before the first. */
+    private var notifiedWaiting: Boolean? = null
+
+    /** Shows the download's notification, which keeps the work going in the background, when its words change. */
+    private suspend fun notify(download: DownloadEntity, waiting: Boolean) {
+        if (notifiedWaiting == waiting) return
+        notifiedWaiting = waiting
+        runCatching { setForeground(buildForegroundInfo(applicationContext, download.fileName, download.id, waiting)) }
+            .onFailure { Log.w(TAG, "setForeground refused; continuing as background worker: ${it.message}") }
     }
 
     /** Required by expedited work as the pre-Android-12 foreground fallback. */
@@ -132,7 +161,8 @@ class WorkerDownload(
         // broken endpoint still becomes a visible, manually retryable failure.
         if (DownloadReason.isRetryable(reason) && runAttemptCount < MAX_TRANSIENT_RETRIES) {
             Log.w(TAG, "Transient download failure id=$downloadId attempt=$runAttemptCount reason=$reason; retrying")
-            downloadDao.updateStatus(downloadId, DownloadStatus.QUEUED)
+            // With the reason: the row then says it is trying again, not that it is queued.
+            downloadDao.updateStatus(downloadId, DownloadStatus.QUEUED, reason)
             return Result.retry()
         }
         return failDownload(downloadId, download, reason)
@@ -185,6 +215,7 @@ class WorkerDownload(
             "handleResponse id=$downloadId code=$code url=${download.url} existingBytes=$existingBytes currentFileBytes=$currentFileBytes contentLength=$contentLength dbExpectedBytes=${download.totalBytes} resolvedTotalBytes=$totalBytes shaPresent=${!download.expectedSha256.isNullOrEmpty()} fileName=${download.fileName}",
         )
         downloadDao.updateProgress(downloadId, currentFileBytes, totalBytes, DownloadStatus.RUNNING)
+        notify(download, waiting = false)
 
         return streamToFile(StreamParams(body.byteStream().buffered(), targetFile, code, download, downloadId, currentFileBytes, totalBytes, progressInterval))
     }
@@ -252,37 +283,10 @@ class WorkerDownload(
             TAG,
             "streamToFile complete id=$downloadId file=${download.fileName} actualBytes=$bytesWritten dbExpectedBytes=${download.totalBytes} responseExpectedBytes=$totalBytes authoritativeExpectedBytes=$authoritativeExpectedBytes shaPresent=${!download.expectedSha256.isNullOrEmpty()}",
         )
-        // Curated entries (offgrid/* namespace) opt out of strict size validation
-        // because their URLs are pinned to a commit hash — the URL itself is the
-        // integrity guarantee, matching how the Google AI Edge Gallery app handles
-        // its LiteRT models. A transient Content-Length / payload undershoot from
-        // the CDN should not be treated as corruption when no SHA is available.
-        val skipSizeValidation = parseSkipSizeValidation(download.metadataJson)
-        if (authoritativeExpectedBytes > 0L && !skipSizeValidation) {
-            val sizeDiffPercent = abs(bytesWritten - authoritativeExpectedBytes).toDouble() / authoritativeExpectedBytes
-            if (sizeDiffPercent > 0.001) {
-                // A meaningful final size mismatch is corruption unless a known SHA can
-                // explicitly prove the downloaded file is still the expected artifact.
-                val expectedSha256 = download.expectedSha256
-                if (expectedSha256.isNullOrEmpty()) {
-                    Log.w(
-                        TAG,
-                        "streamToFile size mismatch without SHA id=$downloadId file=${download.fileName} actualBytes=$bytesWritten authoritativeExpectedBytes=$authoritativeExpectedBytes dbExpectedBytes=${download.totalBytes} responseExpectedBytes=$totalBytes",
-                    )
-                    if (!targetFile.delete()) Log.w(TAG, "Failed to delete size-mismatched file: ${targetFile.path}")
-                    return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
-                }
-
-                val actual = computeFileSha256(targetFile)
-                Log.w(
-                    TAG,
-                    "streamToFile size mismatch with SHA id=$downloadId file=${download.fileName} actualBytes=$bytesWritten authoritativeExpectedBytes=$authoritativeExpectedBytes shaMatch=${actual.lowercase() == expectedSha256.lowercase()}",
-                )
-                if (actual.lowercase() != expectedSha256.lowercase()) {
-                    if (!targetFile.delete()) Log.w(TAG, "Failed to delete corrupted file: ${targetFile.path}")
-                    return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
-                }
-            }
+        if (!isWhole(targetFile, download.expectedSha256, authoritativeExpectedBytes, parseSkipSizeValidation(download.metadataJson))) {
+            Log.w(TAG, "streamToFile not the expected file id=$downloadId file=${download.fileName} actualBytes=$bytesWritten")
+            if (!targetFile.delete()) Log.w(TAG, "Failed to delete corrupted file: ${targetFile.path}")
+            return failDownload(downloadId, download, DownloadReason.FILE_CORRUPTED)
         }
 
         downloadDao.updateProgress(downloadId, bytesWritten, totalBytes, DownloadStatus.COMPLETED)
@@ -332,7 +336,10 @@ class WorkerDownload(
         private const val RESUME_DELAY_MS = 1000L
         private const val WRITE_CHUNK_BYTES = 64 * 1024
 
-        val httpClient: OkHttpClient = OkHttpClient.Builder()
+        /** The wait before the next try while offline: 5 s, 15 s, 30 s, then every minute, as on the computer. */
+        internal var offlineRetryMs: (tries: Int) -> Long = { longArrayOf(5_000, 15_000, 30_000).getOrElse(it) { 60_000 } }
+
+        internal var httpClient: OkHttpClient = OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -370,11 +377,16 @@ class WorkerDownload(
         /** Build the ongoing progress notification that promotes the worker to a
          *  foreground service (dataSync type). Extracted here so it's testable with a
          *  Robolectric Context without constructing the worker. */
-        internal fun buildForegroundInfo(ctx: Context, fileName: String?, downloadId: String? = null): ForegroundInfo {
+        internal fun buildForegroundInfo(
+            ctx: Context,
+            fileName: String?,
+            downloadId: String? = null,
+            waiting: Boolean = false,
+        ): ForegroundInfo {
             ensureNotificationChannel(ctx)
             val id = downloadId?.let { notificationIdFor(it) } ?: DOWNLOAD_NOTIFICATION_ID
             val notification: Notification = NotificationCompat.Builder(ctx, DOWNLOAD_CHANNEL_ID)
-                .setContentTitle("Downloading model")
+                .setContentTitle(if (waiting) "Waiting for the internet" else "Downloading model")
                 .setContentText(notificationName(fileName))
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
@@ -408,6 +420,20 @@ class WorkerDownload(
                     description = "Keeps large model downloads running in the background"
                 }
             )
+        }
+
+        /**
+         * Whether [file] is the file that was asked for. A known SHA-256 decides, also when the size is
+         * right: a damaged file of the right size was called finished, and the model then would not open.
+         *
+         * Without one the size decides, within 0.1%. Curated entries (the offgrid namespace) set
+         * [skipSize]: their URLs are pinned to a commit hash, which is the integrity guarantee, matching
+         * how the Google AI Edge Gallery app handles its LiteRT models.
+         */
+        internal fun isWhole(file: File, expectedSha256: String?, expectedBytes: Long, skipSize: Boolean): Boolean {
+            if (!expectedSha256.isNullOrEmpty()) return computeFileSha256(file).equals(expectedSha256, ignoreCase = true)
+            if (skipSize || expectedBytes <= 0L) return true
+            return abs(file.length() - expectedBytes).toDouble() / expectedBytes <= 0.001
         }
 
         internal fun computeFileSha256(file: File): String {

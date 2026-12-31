@@ -76,3 +76,6 @@ export function transcriptionResidentSizeMB(modelId: string): number {
 
 /** What was said, without the marks a speech model writes for silence and noise. The rule is OGAI-E's. */
 export { cleanTranscript as cleanTranscription } from '@ogai/react-native';
+
+/** What the person reads when a recording holds no words. */
+export const NOTHING_HEARD = "Didn't hear anything, try again";

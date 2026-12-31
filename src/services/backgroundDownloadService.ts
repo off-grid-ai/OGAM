@@ -1,6 +1,7 @@
  
 import { NativeModules, NativeEventEmitter, Platform, Alert } from 'react-native';
 import { BackgroundDownloadInfo, BackgroundDownloadStatus } from '../types';
+import { useAppStore } from '../stores/appStore';
 import logger from '../utils/logger';
 import { downloadEventError } from '../utils/downloadErrors';
 import { assertFreeSpace } from './freeSpace';
@@ -181,6 +182,38 @@ class BackgroundDownloadService {
   }
 
   private askedForNotifications = false;
+  private asksAfterSetup = false;
+
+  /**
+   * Best-effort. Asked once per run of the app: the next download used to ask again minutes after a "Don't
+   * allow". The first model downloads by itself at the first launch: then the question waits for the end of
+   * setup, or it covers the very first screen a new person sees.
+   */
+  private askForNotifications(): void {
+    if (
+      Platform.OS !== 'android' ||
+      this.askedForNotifications ||
+      typeof DownloadManagerModule.requestNotificationPermission !== 'function'
+    ) return;
+    if (!useAppStore.getState().hasCompletedOnboarding) {
+      if (this.asksAfterSetup) return;
+      this.asksAfterSetup = true;
+      const stop = useAppStore.subscribe(({ hasCompletedOnboarding }) => {
+        if (!hasCompletedOnboarding) return;
+        stop();
+        this.asksAfterSetup = false;
+        // Nothing left to show progress for: the next download asks.
+        if (this.activeIds.size > 0) this.askForNotifications();
+      });
+      return;
+    }
+    this.askedForNotifications = true;
+    try {
+      DownloadManagerModule.requestNotificationPermission();
+    } catch {
+      /* non-fatal */
+    }
+  }
 
   /** The raw native start + BackgroundDownloadInfo mapping — no concurrency accounting.
    *  Sidecars call this directly; the counted path wraps it in slot bookkeeping. */
@@ -192,20 +225,8 @@ class BackgroundDownloadService {
     // free then. A refusal frees the reserved slot and lets the queue try the next (beginDownload).
     await assertFreeSpace(Math.max(params.totalBytes ?? 0, params.combinedTotalBytes ?? 0, params.spaceNeededBytes ?? 0));
     // Android 13+: prompt for notification permission so the foreground-service download
-    // notification is visible (the download still runs as an FGS if denied). Best-effort. Asked once
-    // per run of the app: the next download used to ask again minutes after a "Don't allow".
-    if (
-      Platform.OS === 'android' &&
-      !this.askedForNotifications &&
-      typeof DownloadManagerModule.requestNotificationPermission === 'function'
-    ) {
-      this.askedForNotifications = true;
-      try {
-        DownloadManagerModule.requestNotificationPermission();
-      } catch {
-        /* non-fatal */
-      }
-    }
+    // notification is visible (the download still runs as an FGS if denied).
+    this.askForNotifications();
     const result = await DownloadManagerModule.startDownload({
       url: params.url,
       fileName: params.fileName,

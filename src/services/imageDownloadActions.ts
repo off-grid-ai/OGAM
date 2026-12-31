@@ -208,7 +208,7 @@ async function downloadSequentialFiles(opts: {
     const tempFileName = `${modelInfo.id}_${file.relativePath.replaceAll('/', '_')}`;
     const capturedDownloadedSize = downloadedSize;
     const { downloadIdPromise, promise } = backgroundDownloadService.downloadFileTo({
-      params: { url: file.url, fileName: tempFileName, modelId: `image:${modelInfo.id}`, modelType: 'image', totalBytes: file.size },
+      params: { url: file.url, fileName: tempFileName, modelId: `image:${modelInfo.id}`, modelType: 'image', totalBytes: file.size, ...(file.sha256 ? { sha256: file.sha256 } : {}) },
       destPath: filePath,
       onProgress: (bytesDownloaded) => {
         if (runtime.cancelled || runtime.paused) return;

@@ -6,7 +6,7 @@ import {
 import { useAppStore, useChatStore } from '../stores';
 import { GeneratedImage, GenerationMeta, Message } from '../types';
 import { parseModelOutput } from '../utils/messageContent';
-import { maybeScheduleSharePrompt } from '../utils/sharePrompt';
+import { maybeScheduleSharePrompt, ratingAskAnswered } from '../utils/sharePrompt';
 import { reportModelFailure } from './modelFailureHandler';
 import { imageRanOn } from './ogaiEngine';
 import { checkProPromptForImage } from './proPrompt';
@@ -28,16 +28,19 @@ export function compilesOnFirstRun(backend: string | undefined, useOpenCL: boole
   return backend !== 'mnn' || useOpenCL;
 }
 
+/** The first picture also sets the phone up for the model. */
+export const FIRST_PICTURE_STATUS = 'Getting ready. The first picture takes a few minutes.';
+
 export function generationProgressStatus(
   displayStep: number,
   totalSteps: number,
   isFirstRun: boolean,
 ): string {
   if (displayStep <= 1 && isFirstRun) {
-    return 'Optimizing GPU for your device (a few minutes, one-time)...';
+    return FIRST_PICTURE_STATUS;
   }
-  const optimization = isFirstRun ? ' (optimizing GPU, one-time)' : '';
-  return `Generating image (${displayStep}/${totalSteps})...${optimization}`;
+  const slower = isFirstRun ? ' The first picture takes longer.' : '';
+  return `Generating image (${displayStep}/${totalSteps})...${slower}`;
 }
 
 export function reportEnhancementSkipped(reason: string): void {
@@ -54,7 +57,7 @@ export function scheduleImageSharePrompt(): void {
   const delayMs = 2000;
   maybeScheduleSharePrompt({
     variant: 'image',
-    hasEngaged: appStore.hasEngagedSharePrompt,
+    hasEngaged: ratingAskAnswered(appStore),
     delayMs,
   });
   checkProPromptForImage(delayMs);

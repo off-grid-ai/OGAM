@@ -36,6 +36,8 @@ export interface BundledModelPort {
   removePack(name: string): Promise<boolean>;
   /** On a connection that costs nothing by the byte (Wi-Fi), so 1.5 GB may be fetched without asking. */
   onFreeNetwork(): Promise<boolean>;
+  /** On any connection to the internet. */
+  isOnline(): Promise<boolean>;
   onPack(listener: (state: PackState) => void): () => void;
 }
 
@@ -55,6 +57,7 @@ const noPacks: BundledModelPort = {
   fetch: async names => absent(names),
   removePack: async () => false,
   onFreeNetwork: async () => false,
+  isOnline: async () => true,
   onPack: () => () => {},
 };
 
@@ -63,6 +66,7 @@ function nativePort(canMoveFiles: boolean, native: {
   fetch(names: string[]): Promise<Record<string, PackState>>;
   removePack(name: string): Promise<boolean>;
   onFreeNetwork?(): Promise<boolean>;
+  isOnline?(): Promise<boolean>;
 }): BundledModelPort {
   const emitter = new NativeEventEmitter(native as never);
   return {
@@ -72,6 +76,7 @@ function nativePort(canMoveFiles: boolean, native: {
     fetch: names => native.fetch([...names]),
     removePack: name => native.removePack(name),
     onFreeNetwork: async () => (await native.onFreeNetwork?.()) ?? false,
+    isOnline: async () => (await native.isOnline?.()) ?? true,
     onPack: listener => {
       const sub = emitter.addListener(EVENT, listener);
       return () => sub.remove();

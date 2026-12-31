@@ -73,7 +73,7 @@ describe('memory refusal shows "Load Anyway" on the rendered alert, not a dead-e
       expect(h.view!.queryByText('Load Anyway')).not.toBeNull();
     }, { timeout: 20000 });
     expect(h.view!.queryByText(/needs about [\d.]+ GB of memory/)).not.toBeNull();
-    expect(h.view!.queryByText(/Failed to load model/)).toBeNull();
+    expect(h.view!.queryByText(/The model didn't load/)).toBeNull();
 
     await h.rtl.act(async () => {
       let action: any = h.view!.getByText('Load Anyway');

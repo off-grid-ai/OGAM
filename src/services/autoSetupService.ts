@@ -1,3 +1,4 @@
+import { isNetworkFailure } from '../utils/networkFailure';
 import { modelDownloadService } from './modelDownloadService';
 import type { ModelDownload, ModelDownloadStartRequest } from './modelDownloadService/types';
 import { useAppStore } from '../stores';
@@ -77,6 +78,8 @@ interface AutoSetupSnapshot {
   installedIds: string[];
   outcomes: Record<string, AutoSetupItemOutcome>;
   error: string | null;
+  /** The plans could not be listed offline: they load by themselves once the internet is back. */
+  waitingForInternet?: boolean;
 }
 
 export interface AutoSetupSession {
@@ -99,9 +102,12 @@ export interface AutoSetupSessionBoundaries {
   downloads?: AutoSetupDownloadBoundaries;
   embedding?: AutoSetupEmbeddingBoundaries;
   catalogDeadlineMs?: number;
+  /** How often plans that could not be listed offline are asked for again. */
+  offlineRecheckMs?: number;
 }
 
 const DEFAULT_CATALOG_DEADLINE_MS = 15_000;
+const DEFAULT_OFFLINE_RECHECK_MS = 5_000;
 function tierFromPersistedIntent(): AutoSetupTier {
   const mode = useAppStore.getState().settings.modelLoadingMode;
   if (mode === 'conservative') return 'lean';
@@ -324,9 +330,10 @@ export function createAutoSetupSession(
     refreshDownloads().catch(() => undefined);
   });
 
-  const load = async (): Promise<void> => {
+  /** `quietly`: asked again while offline, behind what the screen shows. */
+  const load = async (quietly = false): Promise<void> => {
     const token = ++operation;
-    publish({ phase: 'loading_catalog', error: null });
+    if (!quietly) publish({ phase: 'loading_catalog', error: null, waitingForInternet: false });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const catalog = await Promise.race([
@@ -363,12 +370,22 @@ export function createAutoSetupSession(
           ...installedEmbedding.filter((id): id is string => id !== null),
         ],
         error: null,
+        waitingForInternet: false,
       });
     } catch (error) {
       if (disposed || token !== operation) return;
+      if (isNetworkFailure(error)) {
+        // Offline is not a failure of setup: it says it waits, and asks again until the plans arrive.
+        publish({ phase: 'ready', error: null, waitingForInternet: true });
+        setTimeout(() => {
+          if (!disposed && token === operation) load(true).catch(() => undefined);
+        }, boundaries.offlineRecheckMs ?? DEFAULT_OFFLINE_RECHECK_MS);
+        return;
+      }
       publish({
         phase: 'failed',
         error: message(error) || 'Auto Setup could not load the model catalog.',
+        waitingForInternet: false,
       });
     } finally {
       if (timer) clearTimeout(timer);

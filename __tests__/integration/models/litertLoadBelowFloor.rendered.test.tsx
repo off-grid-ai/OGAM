@@ -24,10 +24,10 @@ function loadedContextShown(h: Harness): string | null {
   const { TextGenerationSection } = require('../../../src/components/GenerationSettingsModal/TextGenerationSection');
   const s = h.renderAside(h.React.createElement(TextGenerationSection, {}));
   if (!s.queryByText(/How much it reads and writes/)) h.rtl.fireEvent.press(s.getByTestId('modal-text-advanced-toggle'));
-  const match = s.queryByText(/Loaded context: \d+ tokens/);
+  const match = s.queryByText(/This chat can hold \d+ tokens/);
   const text = match ? String(([] as unknown[]).concat(match.props.children).join('')) : null;
   s.unmount();
-  return text && /Loaded context: (\d+) tokens/.exec(text)![0];
+  return text && /This chat can hold (\d+) tokens/.exec(text)![0];
 }
 
 describe('LiteRT load below a usable context', () => {
@@ -58,7 +58,7 @@ describe('LiteRT load below a usable context', () => {
       () => view.getByText(/Not enough free memory to run this model right now/),
       { timeout: 20000 },
     );
-    expect(String(([] as unknown[]).concat(error.props.children).join('')).match(/Failed to load model/g) ?? []).toHaveLength(1);
+    expect(String(([] as unknown[]).concat(error.props.children).join('')).match(/Not enough free memory/g) ?? []).toHaveLength(1);
     await h.settle();
     expect(assistantLines(h)).toEqual([]);
   }, 60000);
@@ -94,7 +94,7 @@ describe('LiteRT load below a usable context', () => {
 
     await h.rtl.waitFor(() => expect(assistantLines(h)).toEqual([expect.stringContaining('Paris.')]), { timeout: 20000 });
     expect(h.view!.queryByText(/Not enough free memory/)).toBeNull();
-    expect(loadedContextShown(h)).toBe('Loaded context: 512 tokens');
+    expect(loadedContextShown(h)).toBe('This chat can hold 512 tokens');
   }, 60000);
 
   it('answers on a context native clamped that still reaches its floor', async () => {
@@ -108,6 +108,6 @@ describe('LiteRT load below a usable context', () => {
 
     await h.rtl.waitFor(() => expect(assistantLines(h)).toEqual([expect.stringContaining('Paris.')]), { timeout: 20000 });
     expect(h.view!.queryByText(/Not enough free memory/)).toBeNull();
-    expect(loadedContextShown(h)).toBe('Loaded context: 1024 tokens');
+    expect(loadedContextShown(h)).toBe('This chat can hold 1024 tokens');
   }, 60000);
 });

@@ -105,7 +105,7 @@ async function doLoadTextModel(deps: ModelActionDeps, opts?: { override?: boolea
     addBackendFallbackMsg(deps);
     return true;
   } catch (error: any) {
-    deps.setAlertState(showAlert('Error', `Failed to load model: ${error?.message || 'Unknown error'}`));
+    deps.setAlertState(showAlert("The model didn't load", error?.message || 'Try again, or choose another model.'));
     return false;
   } finally {
     deps.setIsModelLoading(false);
@@ -255,7 +255,7 @@ export async function initiateModelLoad(
         return { ok: false, reason: 'insufficient-memory', detail, alerted: true };
       }
       noteTurnNotGood();
-      deps.setAlertState(brokenOffer(deps, activeModel, error) ?? showAlert('Error', `Failed to load model: ${detail}`));
+      deps.setAlertState(brokenOffer(deps, activeModel, error) ?? showAlert("The model didn't load", detail));
     }
     return { ok: false, reason: reasonFromLoadError(error), detail, alerted: !alreadyLoading };
   } finally {

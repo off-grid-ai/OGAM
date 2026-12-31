@@ -123,7 +123,7 @@ describe('compact', () => {
       compactionSummary: 'Summary of conversation',
       compactionCutoffMessageId: old.id,
     }));
-    expect(d.thread().at(-1)).toEqual(expect.objectContaining({ isSystemInfo: true, content: expect.stringContaining('Compacted') }));
+    expect(d.thread().at(-1)).toEqual(expect.objectContaining({ isSystemInfo: true, content: expect.stringContaining('summarized') }));
     // The model was asked to summarize the old turns, not the latest.
     const sent = JSON.stringify((d.boundary.llama!.calls.completion.at(-1)![0] as any).messages);
     expect(sent).toContain('old msg');

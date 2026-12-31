@@ -16,6 +16,7 @@ import {
 import { resolveMobileImageParameters } from './imageParameterPolicy';
 import {
   compilesOnFirstRun,
+  FIRST_PICTURE_STATUS,
   generationProgressStatus,
   imagePhaseTransitionLog,
 } from './imageGenerationHelpers';
@@ -355,7 +356,7 @@ class ImageGenerationService {
     this.updateFor(job, {
       phase: 'generating',
       status: activeImageModel.backend === 'sd' ? 'Processing image prompt...' : isFirstRun
-        ? 'Optimizing GPU for your device (a few minutes, one-time)...'
+        ? FIRST_PICTURE_STATUS
         : 'Starting image generation...',
     });
     const startTime = Date.now();

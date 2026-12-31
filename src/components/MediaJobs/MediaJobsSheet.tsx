@@ -81,7 +81,9 @@ export const MediaJobsSheet: React.FC<MediaJobsSheetProps> = ({
         {video && VideoStatus && (
           <View style={styles.job}>
             <VideoStatus conversationId={video.conversationId} />
-            <Button title="Cancel" variant="ghost" size="small" onPress={() => cancel('video')} testID="video-job-cancel" />
+            {!video.stopping && (
+              <Button title="Cancel" variant="ghost" size="small" onPress={() => cancel('video')} testID="video-job-cancel" />
+            )}
           </View>
         )}
         <ModelFailureCard media conversationId={conversationId} onLeave={leaveFor} />

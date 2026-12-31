@@ -99,10 +99,10 @@ describe('loading a model', () => {
     expect(loads(p)[0].chat_template).toEqual(loadedWith);
   });
 
-  it("fails with the engine's own reason, and holds nothing", async () => {
+  it("fails in plain words, keeps the engine's own for the report, and holds nothing", async () => {
     const p = phone();
     p.llama!.scriptInitFailure(true, "unknown model architecture: 'future'");
-    await expect(p.llm.loadModel(MODEL)).rejects.toThrow(/future/);
+    await expect(p.llm.loadModel(MODEL)).rejects.toMatchObject({ message: expect.stringMatching(/update the app/i), detail: expect.stringContaining('future') });
     expect(p.llm.isModelLoaded()).toBe(false);
     expect(p.llm.getLoadedModelPath()).toBeNull();
   });

@@ -9,11 +9,8 @@ import { resolveOwnedDocumentPath } from '../utils/resolveDocumentPath';
 import { huggingFaceService } from './huggingface';
 import { canKeepMmProjLink } from './mmproj';
 import { modelManager } from './modelManager';
-import { reasonFromLoadError } from './modelFailureReasons';
+import { modelNotReadyAlert, reasonFromLoadError, WRONG_KIND } from './modelFailureReasons';
 import { startModelDownload } from './startModelDownload';
-
-/** Codes (utils/modelLoadCause) of a whole file of a kind this engine cannot run: a fresh copy fails the same. */
-const WRONG_KIND = new Set(['model_unsupported', 'not_a_chat_model']);
 
 /** The Hugging Face repo a model came from, or null for a file the person brought themselves. */
 function repoOf(model: DownloadedModel): string | null {
@@ -90,10 +87,15 @@ export function brokenModelAlert(
   const wrongKind = WRONG_KIND.has(code);
   // Only a file known to be damaged or gone is worth gigabytes again; an engine that would not start is not.
   const needsCopy = code === 'model_file_damaged' || reasonFromLoadError(error) === 'not-downloaded';
-  if (!model || (!wrongKind && !needsCopy)) return null;
+  const tooNew = code === 'engine_outdated';
+  if (!model || (!wrongKind && !needsCopy && !tooNew)) return null;
   const close = () => ui.setAlertState(hideAlert());
   const choose = ui.onChooseModel ? [{ text: 'Choose another model', onPress: ui.onChooseModel }] : [];
   const cancel = { text: 'Cancel', style: 'cancel' as const, onPress: close };
+  if (tooNew) {
+    const { title, message } = modelNotReadyAlert('needs-update');
+    return showAlert(title, message, [...choose, cancel]);
+  }
   const repoId = wrongKind ? null : repoOf(model);
   if (!repoId) {
     return showAlert(

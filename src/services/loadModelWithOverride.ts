@@ -95,7 +95,7 @@ export async function loadModelWithOverride(
         return;
       }
       noteTurnNotGood();
-      deps.setAlertState(deps.broken?.(error) ?? showAlert('Error', `Failed to load model: ${errorMessage(error)}`));
+      deps.setAlertState(deps.broken?.(error) ?? showAlert("The model didn't load", errorMessage(error)));
       deps.onError?.(error instanceof Error ? error : new Error(errorMessage(error)));
     } finally {
       deps.onAttemptEnd?.();

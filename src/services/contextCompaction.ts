@@ -22,6 +22,7 @@ import { configuredContextTokens } from './contextWindow';
 import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import { Message } from '../types';
 import logger from '../utils/logger';
+import { engineWords } from '../utils/modelLoadErrors';
 
 const CONTEXT_FULL_PATTERNS = [
   'context is full',
@@ -101,7 +102,7 @@ class ContextCompactionService {
   }
 
   isContextFullError(error: unknown): boolean {
-    const msg = (error instanceof Error ? error.message : `${error as string}`).toLowerCase();
+    const msg = engineWords(error).toLowerCase();
     return CONTEXT_FULL_PATTERNS.some(p => msg.includes(p));
   }
 
@@ -204,7 +205,7 @@ class ContextCompactionService {
         chat.updateCompactionState(conversationId, summary, cutoffMessageId);
         chat.addMessage(conversationId, {
           role: 'assistant',
-          content: 'Compacted conversation to make room for more messages.',
+          content: 'Earlier messages were summarized to make room for new ones.',
           isSystemInfo: true,
         });
       }

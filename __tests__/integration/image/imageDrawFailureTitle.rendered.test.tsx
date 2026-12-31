@@ -3,7 +3,7 @@
  *
  * SPEC (OGAM user's view): a model that loaded and then could not draw the image did not "fail to load".
  * Its card reads "Image model: Couldn't make the image", gives the engine's one-line reason, and offers
- * Retry. A model that fails to load keeps "Failed to load model".
+ * Retry. A model that fails to load keeps "The model didn't load".
  *
  * The REAL ChatScreen, imageGenerationService and ModelFailureCard. Only the native diffusion module is
  * faked, rejecting as React Native delivers a native reject (the sd.cpp engine's IMAGE_FAILED).
@@ -33,17 +33,17 @@ it('a model that loaded but could not draw says it could not make the image, wit
 
   expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
   expect(h.view!.getByText('The image engine produced no image.')).toBeTruthy();
-  expect(h.view!.queryByText(/Failed to load model/)).toBeNull();
+  expect(h.view!.queryByText(/The model didn't load/)).toBeNull();
   expect(h.view!.getByTestId('model-failure-retry-image')).toBeTruthy();
 });
 
-it('a model that cannot load keeps "Failed to load model"', async () => {
+it('a model that cannot load says so', async () => {
   const h = await openChatWithImageModeOn();
   h.boundary.diffusion.module.loadModel.mockRejectedValueOnce(nativeReject('LOAD_FAILED', 'Could not load the image model pack.'));
 
   await h.tapSend('a fox in the snow');
   await h.openMediaSheet();
 
-  expect(await h.view!.findByText(/Failed to load model/)).toBeTruthy();
+  expect(await h.view!.findByText(/The model didn't load/)).toBeTruthy();
   expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
 });

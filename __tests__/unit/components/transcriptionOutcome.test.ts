@@ -11,10 +11,10 @@ describe('resolveTranscription', () => {
     expect(resolveTranscription(true, '  draw a dog  ')).toEqual({ dispatch: true, text: 'draw a dog' });
   });
 
-  it('does NOT dispatch an empty transcript — surfaces "couldn\'t hear that" (model loaded, clip empty)', () => {
+  it('does NOT dispatch an empty transcript — says nothing was heard (model loaded, clip empty)', () => {
     const out = resolveTranscription(true, '   ');
     expect(out.dispatch).toBe(false);
-    if (!out.dispatch) expect(out.message).toMatch(/couldn't hear that/i);
+    if (!out.dispatch) expect(out.message).toMatch(/didn't hear anything/i);
   });
 
   it('does NOT dispatch when the STT model failed to load — surfaces a memory/retry message', () => {

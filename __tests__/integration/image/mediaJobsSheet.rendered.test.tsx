@@ -82,6 +82,9 @@ it('Cancel in the sheet stops the picture', async () => {
   h.rtl.fireEvent.press(h.view!.getByTestId('image-job-cancel'));
   await h.rtl.waitFor(() => expect(h.view!.queryByTestId('media-jobs-icon')).toBeNull());
   expect(h.boundary.diffusion.module.cancelGeneration).toHaveBeenCalled();
+  // The chat says why there is no picture, not only "Try again".
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('unanswered-stopped')).toHaveTextContent(/stopped/i));
+  expect(h.view!.getByTestId('unanswered-retry')).toBeTruthy();
   expect(h.view!.queryByTestId('generated-image')).toBeNull();
 });
 

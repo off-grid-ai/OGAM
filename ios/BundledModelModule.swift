@@ -65,12 +65,22 @@ class BundledModelModule: RCTEventEmitter {
   /// A connection that is not counted by the byte (Wi-Fi, not mobile data or a hotspot).
   @objc(onFreeNetwork:rejecter:)
   func onFreeNetwork(_ resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
+    Self.currentPath { resolve($0.status == .satisfied && !$0.isExpensive) }
+  }
+
+  /// Any connection to the internet, paid by the byte or not.
+  @objc(isOnline:rejecter:)
+  func isOnline(_ resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
+    Self.currentPath { resolve($0.status == .satisfied) }
+  }
+
+  private static func currentPath(_ answer: @escaping (NWPath) -> Void) {
     let monitor = NWPathMonitor()
     monitor.pathUpdateHandler = { path in
       // The first answer is the one asked for: cancel stops any later call.
       monitor.pathUpdateHandler = nil
       monitor.cancel()
-      resolve(path.status == .satisfied && !path.isExpensive)
+      answer(path)
     }
     monitor.start(queue: DispatchQueue(label: "co.getoffgridai.bundled-model.network"))
   }

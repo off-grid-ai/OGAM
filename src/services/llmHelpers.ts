@@ -8,6 +8,7 @@ import { LLMPerformanceStats } from './llmTypes';
 import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
 import { OverridableMemoryError } from '../utils/modelLoadErrors';
+import { errorCode } from './analytics/values';
 import { writingSpeed } from '../utils/writingSpeed';
 import { recentNativeLog, loadFailure } from './llmNativeLog';
 
@@ -122,8 +123,7 @@ export function modelLoadError(error: unknown, contextLength: number): Error {
   if (!failed.tried.length) return failed;
   const tried = failed.tried.map(({ device, reason }) => `${deviceWord(device)}: ${reason}`).join(' | ');
   const log = recentNativeLog();
-  logger.error(`[LLM] Every chip refused the model — ${tried}`);
-  return loadFailure(contextLength, log ? `${tried}\n\nllama.cpp: ${log}` : tried);
+  return loadFailure(contextLength, log ? `Every chip refused the model — ${tried}\n\nllama.cpp: ${log}` : `Every chip refused the model — ${tried}`, failed.code);
 }
 
 /** Whether the engine itself failed (memory, a chip), not what was asked of it. */
@@ -134,7 +134,7 @@ export function inferenceError(error: unknown): Error {
   if (!engineBroke(error)) return error instanceof Error ? error : new Error(String(error));
   const { message } = error;
   logger.error(`[LLM] The engine failed during a reply: ${message}`);
-  return new Error(`Model inference failed (native error). The model's KV cache has been cleared. Please try again, or use a smaller model/context size. (${message})`);
+  return Object.assign(new Error('The answer stopped. Try again, or pick a smaller model.'), { code: errorCode(new Error(message)), detail: message });
 }
 
 /**

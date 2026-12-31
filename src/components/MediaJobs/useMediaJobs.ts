@@ -12,7 +12,7 @@ interface ImageJobView {
 
 export interface MediaJobs {
   image: ImageJobView | null;
-  video: { conversationId: string | null; fraction: number | null } | null;
+  video: { conversationId: string | null; fraction: number | null; stopping: boolean } | null;
   /** Pictures and clips that failed in this chat. */
   failures: ModelFailure[];
   count: number;
@@ -55,7 +55,7 @@ export function useMediaJobs(conversationId?: string | null): MediaJobs {
   const image = useImageJob();
   const clip = useSyncExternalStore(videoSeam.subscribe, videoSeam.job);
   const video = clip?.phase === 'running'
-    ? { conversationId: clip.conversationId ?? null, fraction: clip.progress ? share(clip.progress.step, clip.progress.total) : null }
+    ? { conversationId: clip.conversationId ?? null, fraction: clip.progress ? share(clip.progress.step, clip.progress.total) : null, stopping: !!clip.error }
     : null;
   const all = useModelFailureStore(s => s.failures);
   const failures = all.filter(f => isMediaFailure(f) && (!f.conversationId || f.conversationId === conversationId));

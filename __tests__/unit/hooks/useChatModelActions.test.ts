@@ -158,7 +158,7 @@ describe('initiateModelLoad', () => {
 
     const outcome = await actions.initiateModelLoad(deps, false);
 
-    expect(outcome).toEqual(expect.objectContaining({ ok: false, alerted: true, detail: expect.stringContaining('unsupported architecture') }));
+    expect(outcome).toEqual(expect.objectContaining({ ok: false, alerted: true, detail: expect.stringMatching(/can't run this model/) }));
     expect(s.alert.buttons.map((b: { text: string }) => b.text)).toEqual(['Choose another model', 'Cancel']);
     expect(d.llmService.isModelLoaded()).toBe(false);
   });
@@ -170,7 +170,7 @@ describe('initiateModelLoad', () => {
 
     const outcome = await actions.initiateModelLoad(deps, true);
 
-    expect(outcome).toEqual(expect.objectContaining({ ok: false, alerted: false, detail: expect.stringContaining('unsupported architecture') }));
+    expect(outcome).toEqual(expect.objectContaining({ ok: false, alerted: false, detail: expect.stringMatching(/can't run this model/) }));
     expect(s.alert).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('ensureModelLoadedFn', () => {
     d.boundary.llama!.scriptInitFailure(true);
     const { deps } = screen();
 
-    expect(await actions.ensureModelLoadedFn(deps)).toMatchObject({ ok: false, detail: expect.stringContaining('unsupported architecture') });
+    expect(await actions.ensureModelLoadedFn(deps)).toMatchObject({ ok: false, detail: expect.stringMatching(/can't run this model/) });
     expect(d.llmService.isModelLoaded()).toBe(false);
   });
 

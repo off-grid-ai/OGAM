@@ -636,7 +636,7 @@ it('a clip lost with the app (the phone stopped the worker) says so, and Retry g
   await view.findByText(/The app closed before the clip was done\./, {}, { timeout: 10_000 });
   // Titled as an interrupted clip, never as a model that failed to load.
   expect(view.queryByText(/Video generation interrupted/)).not.toBeNull();
-  expect(view.queryByText(/Failed to load model/)).toBeNull();
+  expect(view.queryByText(/The model didn't load/)).toBeNull();
   expect(current.engine.generations).toHaveLength(0);
   rtl.fireEvent.press(view.getByTestId('model-failure-retry-video'));
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });

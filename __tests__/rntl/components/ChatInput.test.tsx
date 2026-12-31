@@ -476,7 +476,7 @@ describe('ChatInput', () => {
       );
     });
 
-    it('resets to auto mode after sending with force mode', () => {
+    it('stays on after sending, until the person changes it', () => {
       const onImageModeChange = jest.fn();
       const result = render(
         <ChatInput
@@ -496,8 +496,8 @@ describe('ChatInput', () => {
       const sendButton = result.getByTestId('send-button');
       fireEvent.press(sendButton);
 
-      // Should have reset to auto
-      expect(onImageModeChange).toHaveBeenCalledWith('auto');
+      // The person turned it on, so the next message is a picture too.
+      expect(onImageModeChange).toHaveBeenLastCalledWith('force');
     });
 
     it('says an image model is needed when toggling without one', () => {

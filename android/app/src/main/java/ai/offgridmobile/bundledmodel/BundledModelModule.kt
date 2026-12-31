@@ -1,6 +1,7 @@
 package ai.offgridmobile.bundledmodel
 
 import android.net.ConnectivityManager
+import ai.offgridmobile.PhoneNetwork
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -129,6 +130,10 @@ class BundledModelModule(reactContext: ReactApplicationContext) : ReactContextBa
         val connectivity = reactApplicationContext.getSystemService(ConnectivityManager::class.java)
         promise.resolve(connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered)
     }
+
+    /** Any connection to the internet, paid by the byte or not. */
+    @ReactMethod
+    fun isOnline(promise: Promise) = promise.resolve(PhoneNetwork.isOnline(reactApplicationContext))
 
     /** Progress events start with the first JS listener and stop with the last. */
     @ReactMethod

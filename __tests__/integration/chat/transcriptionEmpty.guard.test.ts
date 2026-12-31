@@ -8,10 +8,10 @@
 import { resolveTranscription } from '../../../src/components/ChatInput/transcriptionOutcome';
 
 describe('transcription empty result (guard)', () => {
-  it('does not dispatch and shows a "couldn\'t hear that" message when the transcript is empty', () => {
+  it('does not dispatch and shows that nothing was heard when the transcript is empty', () => {
     const outcome = resolveTranscription(true, '   ');
     expect(outcome.dispatch).toBe(false);
-    if (!outcome.dispatch) expect(outcome.message).toMatch(/hear that/i);
+    if (!outcome.dispatch) expect(outcome.message).toMatch(/didn't hear anything/i);
   });
 
   it('tells the user the voice model failed to load when whisper is not ready', () => {

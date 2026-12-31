@@ -44,10 +44,7 @@ function unanswered<Q extends Question>({ sendingTurn, queuedMessages }: QueueSt
 /** The chat is still here and does not hold the question yet: the app can close right after it was sent. */
 function stillWaits(entry: Question, conversations: Conversation[]): boolean {
   const chat = conversations.find(({ id }) => id === entry.conversationId);
-  // A queued message's id starts with the time it was asked.
-  const askedAt = Number.parseInt(entry.id, 10) || 0;
-  return !!chat && !chat.messages.some(message =>
-    message.role === 'user' && message.timestamp >= askedAt && message.content.includes(entry.text));
+  return !!chat && !chat.messages.some(message => message.queuedIds?.includes(entry.id));
 }
 
 /** Keep the waiting questions on disk, and put back what the last launch left. */
@@ -80,7 +77,8 @@ export function keepWaitingQuestions<Q extends Question>(queue: WaitingQueue<Q>,
     // The spoken turn's floor belongs to the session that asked: it is not kept.
     const next = JSON.stringify(unanswered(queue.getState()).map(entry => ({ ...entry, voiceTurn: undefined })));
     if (next === onDisk) return;
-    // The chat with the question in it is on disk before its record goes.
+    // The chat with the question in it is on disk before its record goes. When that save failed, this throws
+    // and the record stays.
     await chatsSaved();
     if (next === '[]') await AsyncStorage.removeItem(WAITING_KEY);
     else await AsyncStorage.setItem(WAITING_KEY, next);

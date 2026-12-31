@@ -1,7 +1,7 @@
 import { videoModelDisplayName } from '../../utils/modelHelpers';
 import { useOpenScribe } from '../../hooks/useOpenScribe';
 import { useAppStore } from '../../stores/appStore';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { View, Text, Image, Linking } from 'react-native';
 import { msg, t } from '@offgrid/i18n';
 import { OFF_GRID_DESKTOP_URL } from '../../constants';
@@ -63,6 +63,8 @@ import { boostPromoVisible } from '@offgrid/models';
 import { boostPromo } from '../../services/analytics/analytics';
 import { useOpenBoost } from '../../hooks/useOpenBoost';
 import { useWideLayout } from '../../hooks/useWideLayout';
+import { SharePromptSheet } from '../../components/SharePromptSheet';
+import { sharePromptAnswered, subscribeSharePrompt, waitingSharePrompt, type ShareVariant } from '../../utils/sharePrompt';
 
 /** The private cloud offer is one of Home's cards: counted shown with Home, like the Models card with Models. */
 const BoostShownOnFocus: React.FC<{ shown: boolean }> = ({ shown }) => {
@@ -71,6 +73,24 @@ const BoostShownOnFocus: React.FC<{ shown: boolean }> = ({ shown }) => {
     if (shown && isFocused) boostPromo('shown', 'home');
   }, [shown, isFocused]);
   return null;
+};
+
+/** The rating ask, once the person is back on Home: over a chat it covered the message box and Send. */
+const RatingAskOnFocus: React.FC<{ busy: boolean }> = ({ busy }) => {
+  const isFocused = useIsFocused();
+  const earned = useSyncExternalStore(subscribeSharePrompt, waitingSharePrompt);
+  const [answered, setAnswered] = useState<ShareVariant | null>(null);
+  const trigger = earned ?? answered ?? 'text';
+  return (
+    <SharePromptSheet
+      visible={isFocused && !busy && earned !== null}
+      trigger={trigger}
+      onClose={() => {
+        sharePromptAnswered();
+        setAnswered(trigger);
+      }}
+    />
+  );
 };
 
 /** Home's ways in to what your computer knows. */
@@ -690,6 +710,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
       {/* Full-screen model-loading overlay (animated progress + rotating tips). */}
       <LoadingOverlay loadingState={loadingState} />
+
+      <RatingAskOnFocus busy={modelsManagerOpen || whisperOpen || voiceOpen || alertState.visible} />
 
       {/* Custom Alert Modal */}
       <CustomAlert

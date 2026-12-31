@@ -156,6 +156,38 @@ class DownloadManagerModuleTest {
         assertEquals("total", WorkerDownload.KEY_TOTAL)
     }
 
+    // ── WorkerDownload.isWhole ───────────────────────────────────────────────
+
+    @Test
+    fun aDamagedFileOfTheRightSizeIsNotWhole() {
+        val good = createTempFile("whole", ".bin").toFile().apply { writeBytes(ByteArray(5000) { 1 }) }
+        val damaged = createTempFile("damaged", ".bin").toFile().apply { writeBytes(ByteArray(5000) { if (it == 4000) 2 else 1 }) }
+        try {
+            val sha = WorkerDownload.computeFileSha256(good)
+            assertTrue(WorkerDownload.isWhole(good, sha.uppercase(), 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(damaged, sha, 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(damaged, sha, 5000L, skipSize = true))
+            // The hash is the proof: a rounded size next to it does not refuse a good file.
+            assertTrue(WorkerDownload.isWhole(good, sha, 9000L, skipSize = false))
+        } finally {
+            good.delete()
+            damaged.delete()
+        }
+    }
+
+    @Test
+    fun withNoHashTheSizeDecides() {
+        val file = createTempFile("size", ".bin").toFile().apply { writeBytes(ByteArray(5000)) }
+        try {
+            assertTrue(WorkerDownload.isWhole(file, null, 5000L, skipSize = false))
+            assertFalse(WorkerDownload.isWhole(file, "", 6000L, skipSize = false))
+            assertTrue(WorkerDownload.isWhole(file, null, 6000L, skipSize = true))
+            assertTrue(WorkerDownload.isWhole(file, null, 0L, skipSize = false))
+        } finally {
+            file.delete()
+        }
+    }
+
     // ── WorkerDownload.computeFileSha256 ──────────────────────────────────────
 
     @Test
@@ -397,6 +429,18 @@ class DownloadManagerModuleTest {
         assertTrue(failure.isFailure)
         assertEquals(setOf("download.tmp"), dir.list()!!.toSet())
         assertEquals("whole model", source.readText())
+    }
+
+    // ── No internet ──
+
+    /** WorkManager keeps such work ENQUEUED, never BLOCKED: read as plain pending, the app said "downloading: 0%". */
+    @Test
+    fun queuedWorkWithNoInternetWaitsForIt() {
+        assertTrue(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.QUEUED, online = false))
+        assertTrue(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.RETRYING, online = false))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.QUEUED, online = true))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.PAUSED, online = false))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.WAITING_FOR_NETWORK, online = false))
     }
 
     // ── Work watchers ─────────────────────────────────────────────────────────

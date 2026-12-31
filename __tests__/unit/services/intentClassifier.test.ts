@@ -1024,3 +1024,10 @@ describe('IntentClassifier', () => {
     });
   });
 });
+
+it.each(['How do I make an image smaller?', 'What makes a good photo of the sea?', 'Why does this picture of mine look dark?'])(
+  'a question about pictures is answered, not drawn: %s', async message => {
+    intentClassifier.clearCache();
+    expect(await intentClassifier.classifyIntent(message, { useLLM: false })).toBe('text');
+    expect(intentClassifier.quickCheck(message)).toBe('text');
+  });

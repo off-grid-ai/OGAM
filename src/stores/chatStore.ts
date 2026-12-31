@@ -630,4 +630,10 @@ chatStorage.attach(useChatStore);
 export const waitForChatPersistence = (): Promise<void> =>
   chatStorage.waitForWrites();
 
+/** The same, and it throws when the latest chats did not reach the disk (a full phone). */
+export async function waitForChatsSaved(): Promise<void> {
+  await chatStorage.waitForWrites();
+  if (!chatStorage.allSaved()) throw new Error('the chats are not saved yet');
+}
+
 keepReplyDraft(useChatStore, waitForChatPersistence);

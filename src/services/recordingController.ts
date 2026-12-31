@@ -27,6 +27,7 @@
  * hero says "Listening" and offers to cancel, not "Recording - tap to stop" over an empty turn - and
  * this owner exists precisely so one truth drives every surface.
  */
+import { callHook, HOOKS } from '../bootstrap/hookRegistry';
 import { voiceSession } from './voiceSession';
 
 export type RecordPhase = 'idle' | 'listening' | 'recording' | 'transcribing';
@@ -68,7 +69,8 @@ class RecordingController {
   getPhase(): RecordPhase {
     const { state, phase } = voiceSession.current();
     if (state === 'listen') return phase === 'recording' ? 'recording' : 'listening';
-    if (state === 'speak') return phase === 'transcribing' ? 'transcribing' : 'recording';
+    // While the assistant talks nothing records: the mic is free, and a tap on it takes the floor.
+    if (state === 'speak' && phase !== 'talking') return phase === 'transcribing' ? 'transcribing' : 'recording';
     return 'idle';
   }
 
@@ -89,6 +91,9 @@ class RecordingController {
    */
   start(): void {
     if (this.getPhase() !== 'idle' || !this.handlers) return;
+    // A reading stops and is over first, or the microphone would record it.
+    if (voiceSession.speechMayPlay()) callHook(HOOKS.audioStop);
+    voiceSession.dispatch('replayEnded');
     voiceSession.dispatch('userStart');
     void this.handlers.start();
   }

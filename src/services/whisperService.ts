@@ -10,6 +10,7 @@ import logger from '../utils/logger';
 import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
 import { audioRecorderService } from './audioRecorderService';
+import { discardRecording } from './recordings';
 import { cleanTranscription, transcriptionResidentSizeMB } from './whisperModels';
 import { modelResidencyManager } from './modelResidency';
 import { EMPTY_LIVE_TRANSCRIPT, liveTranscriptText, type LiveTranscript } from '@offgrid/speech';
@@ -31,6 +32,8 @@ interface TranscriptionResult {
   isCapturing: boolean;
   processTime: number;
   recordingTime: number;
+  /** The recording could not be transcribed: no words does not mean nothing was said. */
+  failed?: boolean;
 }
 type TranscriptionCallback = (result: TranscriptionResult) => void;
 
@@ -411,15 +414,19 @@ class WhisperService {
         throw error;
       } else {
         logger.error('[WhisperService] Transcription failed:', error);
-        if (name && file) outcome = await this.standIn(name, error, file, language, () => signal.aborted || session !== this.latest);
+        outcome = name && file
+          ? await this.standIn(name, error, file, language, () => signal.aborted || session !== this.latest)
+          : { text: '', failed: true };
         endAnalytics(name && !outcome.failed ? 'done' : 'failed', { error });
       }
     } finally {
+      // Its words are written, or nobody waits for them.
+      discardRecording(file).catch(() => {});
       endTurn();
     }
     if (session === this.latest) this.publishLive(EMPTY_LIVE_TRANSCRIPT);
     if (this.session === session) this.session = null;
-    if (!signal.aborted) onResult({ text: outcome.text, isCapturing: false, processTime: 0, recordingTime: 0 });
+    if (!signal.aborted) onResult({ text: outcome.text, isCapturing: false, processTime: 0, recordingTime: 0, failed: outcome.failed });
   }
 
   /** Close the microphone, or stop a transcription on a server. The final words reach the recording's callback. */

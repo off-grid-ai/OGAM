@@ -54,9 +54,9 @@ it('a model llama.cpp refuses says so in one sentence, keeps llama.cpp\'s reason
 
   expect(h.embeddingModelChanger.getChange()).toMatchObject({
     busy: false,
-    error: "This model file can't be loaded (damaged or unsupported). The previous model is still active.",
+    error: "This app can't run this model. Pick another one. The previous model is still active.",
   });
-  expect(failure.message).toContain(reason);
+  expect(failure.detail ?? failure.cause?.detail).toContain(reason);
   expect(h.store.activeEmbeddingModel()).toBeNull();
 });
 

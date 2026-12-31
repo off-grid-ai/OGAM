@@ -44,3 +44,6 @@ export function bundledModelFile(): ModelFile {
 
 /** The download row of the bundled model while it is not a regular download. */
 export const BUNDLED_ROW_PREFIX = 'bundled-pack:';
+
+/** The row's code when the phone is online and Play holds the packs for Wi-Fi. */
+export const WAITS_FOR_WIFI = 'waits_for_wifi';

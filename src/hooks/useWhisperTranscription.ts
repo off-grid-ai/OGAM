@@ -3,6 +3,7 @@ import { Vibration } from 'react-native';
 import { whisperService, cleanTranscription } from '../services/whisperService';
 import { useWhisperStore } from '../stores/whisperStore';
 import logger from '../utils/logger';
+import { NOTHING_HEARD } from '../services/whisperModels';
 
 /** Safely call a state setter only if the component is still mounted. */
 const useMountedRef = () => {
@@ -284,6 +285,7 @@ export const useWhisperTranscription = ({ ensureModelReady, onCaptureEnded }: Us
             onCaptureEndedRef.current?.();
           }
           // Use finalizeTranscription to ensure minimum display time
+          if (!cleanTranscription(result.text) && !result.failed) setError(NOTHING_HEARD);
           if (result.text && !isCancelled.current) {
             finalizeTranscription(result.text);
           } else if (mountedRef.current) {

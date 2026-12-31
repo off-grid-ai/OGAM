@@ -39,8 +39,11 @@ it('Cancel in the media sheet stops the clip, and the chat keeps no card for it'
   await openMediaSheet(view, rtl);
   await view.findByTestId('video-progress', {}, { timeout: 15_000 });
   rtl.fireEvent.press(view.getByTestId('video-job-cancel'));
+  // While it lets go there is nothing left to cancel.
+  await rtl.waitFor(() => expect(view.queryByTestId('video-job-cancel')).toBeNull());
   await rtl.waitFor(() => expect(view.queryByTestId('media-jobs-icon')).toBeNull(), { timeout: 15_000 });
   app.jobs.release();
   await making;
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
+  await rtl.waitFor(() => expect(view.queryByTestId('unanswered-stopped')).toHaveTextContent(/stopped/i));
 }, 60_000);

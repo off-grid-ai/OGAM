@@ -11,7 +11,7 @@ import { recordingController } from '../../services/recordingController';
  * in both directions: open the mic when the session listens, and cancel a recording the moment the
  * floor is seized out from under one.
  */
-export function useVoiceSessionDriver(opts: { startTurn: () => void }): void {
+export function useVoiceSessionDriver(opts: { startTurn: (afterReplay: boolean) => void }): void {
   const startRef = useRef(opts.startTurn);
   startRef.current = opts.startTurn;
 
@@ -22,11 +22,14 @@ export function useVoiceSessionDriver(opts: { startTurn: () => void }): void {
     // design (`listening` -> `recording` the moment a voice is heard). The contract was always "on
     // every transition INTO listen"; this is that, actually implemented.
     let wasListening = voiceSession.current().state === 'listen';
+    let wasReplay = !!voiceSession.current().replayReturnsTo;
     const stop = voiceSession.subscribe(session => {
       const listening = session.state === 'listen';
       const entered = listening && !wasListening;
+      const afterReplay = wasReplay;
       wasListening = listening;
-      if (entered) startRef.current();
+      wasReplay = !!session.replayReturnsTo;
+      if (entered) startRef.current(afterReplay);
       // A replay seizing the floor is the one exit from LISTEN the recorder does not drive itself:
       // stop and silence both flow through the recorder before the session moves. Cancel rather than
       // stop - pressing play on a saved message abandons the open turn, it does not finish it, so
@@ -35,7 +38,7 @@ export function useVoiceSessionDriver(opts: { startTurn: () => void }): void {
     });
     // The session may ALREADY be listening when this mounts (hands-free starts there), and a state
     // that never changes produces no event. Checking once is what makes entering the mode work.
-    if (voiceSession.micShouldBeOpen()) startRef.current();
+    if (voiceSession.micShouldBeOpen()) startRef.current(false);
     return stop;
   }, []);
 }

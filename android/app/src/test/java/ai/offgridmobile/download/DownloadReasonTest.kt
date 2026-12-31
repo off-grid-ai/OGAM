@@ -58,4 +58,12 @@ class DownloadReasonTest {
         assertTrue(DownloadReason.resumesInPlace(code, madeProgress = true, resumesSoFar = DownloadReason.MAX_IN_PLACE_RESUMES - 1))
         assertFalse(DownloadReason.resumesInPlace(code, madeProgress = true, resumesSoFar = DownloadReason.MAX_IN_PLACE_RESUMES))
     }
+
+    @Test
+    fun `a download that waits to try the server again says so, and one that only waits its turn is pending`() {
+        val again = DownloadReason.toUiState(DownloadStatus.QUEUED, DownloadReason.SERVER_UNAVAILABLE)
+        assertEquals("retrying", again.status)
+        assertEquals(DownloadReason.SERVER_UNAVAILABLE, again.reasonCode)
+        assertEquals("pending", DownloadReason.toUiState(DownloadStatus.QUEUED, null).status)
+    }
 }

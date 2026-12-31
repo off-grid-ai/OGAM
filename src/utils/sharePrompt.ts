@@ -54,6 +54,7 @@ let shownThisSession = false;
 export function resetSharePromptSession(): void {
   shownThisSession = false;
   goodTurnsInARow = 0;
+  withdrawAsk();
 }
 
 // Good replies in a row this session. A failed or refused turn, or a stopped reply, starts it again,
@@ -61,15 +62,44 @@ export function resetSharePromptSession(): void {
 const GOOD_TURNS_BEFORE_ASK = 3;
 let goodTurnsInARow = 0;
 
-/** A turn that did not work (an error, a memory refusal) or was stopped: the ask waits for a new run. */
+// The ask that is earned but not on screen yet. It waits for the person to leave the chat, so it never
+// covers the message box, and a turn that goes wrong meanwhile takes it back.
+let scheduled: ReturnType<typeof setTimeout> | null = null;
+let waiting: ShareVariant | null = null;
+
+function withdrawAsk(): boolean {
+  const had = scheduled !== null || waiting !== null;
+  if (scheduled) clearTimeout(scheduled);
+  scheduled = null;
+  waiting = null;
+  return had;
+}
+
+/** The ask waiting to be shown, if any. */
+export const waitingSharePrompt = (): ShareVariant | null => waiting;
+
+/** The person answered it: it is not shown again this session. */
+export function sharePromptAnswered(): void {
+  waiting = null;
+}
+
+/** A turn that did not work (an error, a memory refusal), was stopped or was asked again: the ask waits for a new run. */
 export function noteTurnNotGood(): void {
   goodTurnsInARow = 0;
+  if (withdrawAsk()) shownThisSession = false;
+}
+
+const NOT_NOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Whether the person's earlier answer still holds: Rate and "Don't ask again" for good, "Not now" for 30 days. */
+export function ratingAskAnswered(answers: { hasEngagedSharePrompt: boolean; ratingNotNowAt: number | null }): boolean {
+  return answers.hasEngagedSharePrompt ||
+    (answers.ratingNotNowAt !== null && Date.now() - answers.ratingNotNowAt < NOT_NOW_MS);
 }
 
 /**
  * A reply or image that worked. Schedules the rating ask after the third good one in a row - at most
- * ONCE per app session, and never after the user has rated or chosen "Don't ask again" (that flag is
- * persisted). The SINGLE trigger for both the text and image generation paths.
+ * ONCE per app session, and never while an earlier answer holds (see ratingAskAnswered). The SINGLE trigger for both the text and image generation paths.
  */
 export function maybeScheduleSharePrompt(opts: {
   variant: ShareVariant;
@@ -80,7 +110,10 @@ export function maybeScheduleSharePrompt(opts: {
   goodTurnsInARow += 1;
   if (hasEngaged || shownThisSession || goodTurnsInARow < GOOD_TURNS_BEFORE_ASK) return;
   shownThisSession = true;
-  setTimeout(() => emitSharePrompt(variant), delayMs);
+  scheduled = setTimeout(() => {
+    scheduled = null;
+    emitSharePrompt(variant);
+  }, delayMs);
 }
 type SharePromptListener = (variant: ShareVariant) => void;
 
@@ -94,5 +127,6 @@ export function subscribeSharePrompt(
 }
 
 export function emitSharePrompt(variant: ShareVariant): void {
+  waiting = variant;
   listeners.forEach(l => l(variant));
 }

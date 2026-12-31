@@ -39,3 +39,46 @@ it('a read that failed at launch loses no earlier question when a new one is ask
   expect(queue.getState().queuedMessages.map(({ text }) => text)).toEqual(['earlier', 'new']);
   expect(JSON.parse((await AsyncStorage.getItem(KEY))!).map(({ text }: Entry) => text)).toEqual(['earlier', 'new']);
 });
+
+describe('once the model answers', () => {
+  const chatWith = (messages: unknown[]) => ({
+    ...chats,
+    getState: () => ({ conversations: [{ id: 'chat', messages }] as never }),
+  });
+  const restored = async (messages: unknown[]) => {
+    await AsyncStorage.setItem(KEY, JSON.stringify([question('100', 'A cat')]));
+    const queue = queueOf();
+    keepWaitingQuestions(queue, chatWith(messages), async () => {});
+    await settle();
+    return queue.getState().queuedMessages.map(({ id }) => id);
+  };
+
+  it('the same words sent another way do not count as the waiting question', async () => {
+    expect(await restored([{ role: 'user', content: 'A cat', timestamp: 200, turnKind: 'image' }])).toEqual(['100']);
+  });
+
+  it('the question itself, once in its chat, is not asked again', async () => {
+    expect(await restored([{ role: 'user', content: 'A cat', timestamp: 200, queuedIds: ['99', '100'] }])).toEqual([]);
+  });
+
+  it('its record stays while the chat could not be saved', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify([question('100', 'A cat')]));
+    let phoneFull = true;
+    let waiting: Entry[] = [];
+    let changed = () => {};
+    keepWaitingQuestions({
+      getState: () => ({ queuedMessages: waiting }),
+      subscribe: listener => { changed = listener; return () => {}; },
+      restoreWaiting: entries => { waiting = entries; },
+    }, chats, async () => { if (phoneFull) throw new Error('disk full'); });
+    await settle();
+    waiting = []; // sent
+    changed();
+    await settle();
+    expect(await AsyncStorage.getItem(KEY)).toContain('A cat');
+    phoneFull = false;
+    changed();
+    await settle();
+    expect(await AsyncStorage.getItem(KEY)).toBeNull();
+  });
+});

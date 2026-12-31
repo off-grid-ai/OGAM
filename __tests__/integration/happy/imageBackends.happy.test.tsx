@@ -44,16 +44,16 @@ describe('happy — image generation shows the correct backend label (heavy entr
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(cfg.expected, { exact: false })).not.toBeNull(); });
   });
 
-  // The Nord 5 said "Optimizing GPU for your device (a few minutes, one-time)..." over a picture its NPU drew.
+  // Only a GPU model sets itself up on the phone. The Nord 5 said "Optimizing GPU for your device (a few minutes, one-time)..." over a picture its NPU drew.
   it.each([
     { on: 'NPU', backend: 'qnn' as const, says: false },
     { on: 'GPU', backend: 'mnn' as const, says: true },
-  ])('a first picture on the $on speaks of preparing the GPU: $says', async ({ backend, says }) => {
+  ])('a first picture on the $on says it takes longer: $says', async ({ backend, says }) => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android', deviceHardware: 'qcom', socModel: 'SM8635' });
     h.boundary.diffusion.module.isNpuSupported?.mockResolvedValue(true);
     await h.generateImageViaUI({ backend, hold: true });
     await h.openMediaSheet();
-    await h.rtl.waitFor(() => { expect(h.view!.queryByText(says ? /GPU/ : /Starting image generation|Generating image/)).not.toBeNull(); });
-    expect(h.view!.queryAllByText(/optimizing GPU/i).length > 0).toBe(says);
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(says ? /The first picture takes/ : /Starting image generation|Generating image/)).not.toBeNull(); });
+    expect(h.view!.queryAllByText(/The first picture takes/).length > 0).toBe(says);
   });
 });
