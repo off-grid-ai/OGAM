@@ -344,6 +344,9 @@ export interface Message {
    *  that made the retry a TEXT turn (device-confirmed on Android and iOS). Absent on turns recorded
    *  before this field existed; those still fall back to the reply scan. */
   turnKind?: 'text' | 'image' | 'video';
+  /** USER messages sent from the queue: the ids they had there, so a waiting question is known by itself and
+   *  not by its words. This phone's own; not synced. */
+  queuedIds?: string[];
   /** USER image and video turns: the style (shared @offgrid/models id) the turn was made with. A retry
    *  or Restyle reads it from here, so the turn keeps its own look whatever the chat picks next. */
   mediaStyleId?: string;

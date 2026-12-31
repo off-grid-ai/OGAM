@@ -6,7 +6,7 @@ import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines }
 import { activeModelService } from './activeModelService';
 import { remoteServerManager } from './remoteServerManager';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
-import { waitForChatPersistence } from '../stores/chatStore';
+import { waitForChatsSaved } from '../stores/chatStore';
 import { keepWaitingQuestions } from './waitingQuestions';
 import { isLiteRTModel, Message, GenerationMeta, MediaAttachment } from '../types';
 import type { MediaStyleKind } from '@offgrid/models';
@@ -73,6 +73,8 @@ export interface QueuedMessage {
   styleIds?: MediaStyleIds;
   /** Sent while the first chat model was still downloading: it goes once a chat model is chosen. */
   waitsForModel?: boolean;
+  /** The ids of every message merged into this turn. */
+  ids?: string[];
   /** A spoken question that holds the voice floor while it waits (voiceSession.floorTurn()): its drain
    *  hands that floor back when no reply comes. */
   voiceTurn?: number;
@@ -756,7 +758,7 @@ class GenerationService {
     this.state = { ...this.state, queuedMessages: rest, sendingTurn: all, queueHold };
     this.notifyListeners();
     const combined: QueuedMessage = all.length === 1 ? all[0] : {
-      id: all[0].id, conversationId: all[0].conversationId,
+      id: all[0].id, ids: all.map(m => m.id), conversationId: all[0].conversationId,
       text: all.map(m => m.text).join('\n\n'),
       attachments: all.flatMap(m => m.attachments || []),
       messageText: all.map(m => m.messageText).join('\n\n'),
@@ -830,4 +832,4 @@ class GenerationService {
 }
 
 export const generationService = new GenerationService();
-keepWaitingQuestions(generationService, useChatStore, waitForChatPersistence);
+keepWaitingQuestions(generationService, useChatStore, waitForChatsSaved);

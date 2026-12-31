@@ -65,6 +65,8 @@ export interface HydrationGatedStorage<S> {
   merge<T extends object>(savedOverCurrent?: Merge<T>, keepCurrent?: readonly string[]): Merge<T>;
   isHydrated(): boolean;
   waitForWrites(): Promise<void>;
+  /** The store as it is now is on disk: nothing waits, and the last write did not fail. */
+  allSaved(): boolean;
 }
 
 /** Prevent boot-time defaults from replacing saved state before Zustand finishes hydration. */
@@ -127,6 +129,7 @@ export function createHydrationGatedStorage<S>(
   // Newest snapshot handed to storage whose write has not settled yet.
   let lastIssued: { state: S } | undefined;
   const pendingWrites = new Set<Promise<void>>();
+  let lastWriteFailed = false;
   const json = createJSONStorage<S>(() => base);
   if (!json) throw new Error('JSON storage is unavailable');
   // One write per store at a time. Each write serializes the whole store (a phone's chats are
@@ -147,9 +150,11 @@ export function createHydrationGatedStorage<S>(
     } catch (error) {
       // Only a committed snapshot counts as saved, so the same content is written again later.
       settle();
+      lastWriteFailed = true;
       throw error;
     }
     settle();
+    lastWriteFailed = false;
     lastSaved = value.state;
   };
 
@@ -256,6 +261,7 @@ export function createHydrationGatedStorage<S>(
       return mergeSessionIntoSaved(saved, current, atLaunch as T, Object.keys(persisted), keepCurrent);
     },
     isHydrated: () => hydrated,
+    allSaved: () => hydrated && !waiting && !lastIssued && !lastWriteFailed,
     waitForWrites: async () => {
       while (pendingWrites.size > 0) {
         await Promise.all([...pendingWrites]);

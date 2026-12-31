@@ -1382,7 +1382,11 @@ export async function handleQueuedSendFn(
 ): Promise<void> {
   try {
     await dispatchGenerationFn(
-      deps,
+  // The question carries its queue ids into the chat, whichever kind of turn it becomes.
+  const queuedIds = item.ids ?? [item.id];
+  const addMessage: GenerationDeps['addMessage'] = (conversationId, message) =>
+    deps.addMessage(conversationId, message.role === 'user' ? { ...message, queuedIds } : message);
+      { ...deps, addMessage },
       {
         text: item.text,
         attachments: item.attachments,
