@@ -1,0 +1,19 @@
+diff --git a/node_modules/react-native-audio-api/ios/audioapi/ios/core/NativeAudioRecorder.m b/node_modules/react-native-audio-api/ios/audioapi/ios/core/NativeAudioRecorder.m
+index 0b26448..1c56846 100644
+--- a/node_modules/react-native-audio-api/ios/audioapi/ios/core/NativeAudioRecorder.m
++++ b/node_modules/react-native-audio-api/ios/audioapi/ios/core/NativeAudioRecorder.m
+@@ -100,11 +100,9 @@ static inline uint32_t nextPowerOfTwo(uint32_t x)
+   [audioEngine stopIfPossible];
+ 
+   // This makes sure that the engine releases the input properly when we no longer need it
+-  // (i.e. no more misleading dot)
+-  // Restart only if is not running to avoid interruptions of playback
+-  if ([audioEngine getState] != AudioEngineStateRunning) {
+-    [audioEngine restartAudioEngine];
+-  }
++  // (i.e. no more misleading dot). Also when the engine is still running for a player, playing or
++  // paused: an engine that keeps running keeps the microphone open. The restart keeps the players.
++  [audioEngine restartAudioEngine];
+ }
+ 
+ - (void)pause

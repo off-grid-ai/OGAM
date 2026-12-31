@@ -7,7 +7,7 @@
  */
 import { installNativeBoundary } from '../../harness/nativeBoundary';
 import { installKokoroResourceBoundary } from '../../harness/kokoroResourceBoundary';
-import { installAudioOutput, installSpeechRuntime, type AudioOutput, type SpeechRuntime } from '../../harness/speechDevice';
+import { installAudioOutput, installSpeechRuntime, SAMPLE_RATE, type AudioOutput, type SpeechRuntime } from '../../harness/speechDevice';
 
 type Engine = InstanceType<typeof import('../../../pro/audio/engine/tts/engines/kokoro/KokoroEngine').KokoroEngine>;
 
@@ -204,6 +204,46 @@ describe('speech', () => {
     expect(engine.getPhase()).toBe('processing');
     output.play(1);
     await speaking;
+    expect(engine.getPhase()).toBe('ready');
+  });
+
+  it('lets go of the speaker after the last word, so nothing keeps the phone\'s audio running', async () => {
+    runtime.reply({ seconds: 1 }, { seconds: 1 }, { seconds: 1 });
+    const ends: number[] = [];
+    engine.on('audioChunk', ({ isFinal, sampleRate }) => { if (isFinal) ends.push(sampleRate); });
+    const both = [engine.speak('One.'), engine.speak('Two.', { enqueue: true })];
+    await settle();
+    output.play(1);
+    await settle();
+    // The second text goes on, on the same output.
+    expect(output.contexts.map(({ state }) => state)).toEqual(['running']);
+    expect(output.sounding()).toHaveLength(1);
+    output.play(1);
+    await Promise.all(both);
+    expect(output.contexts.map(({ state }) => state)).toEqual(['closed']);
+    expect(ends).toEqual([SAMPLE_RATE, SAMPLE_RATE]);
+
+    const next = engine.speak('Three.');
+    await settle();
+    expect(output.contexts.map(({ state }) => state)).toEqual(['closed', 'running']);
+    expect(output.sounding()).toHaveLength(1);
+    output.play(1);
+    await next;
+    expect(output.contexts.map(({ state }) => state)).toEqual(['closed', 'closed']);
+  });
+
+  it('lets go of the speaker when it is stopped, and speaks again', async () => {
+    runtime.reply({ seconds: 5 }, { seconds: 1 });
+    const stopped = engine.speak('A long reply.');
+    await settle();
+    engine.stop();
+    await stopped;
+    expect(output.contexts.map(({ state }) => state)).toEqual(['closed']);
+    const next = engine.speak('Again.');
+    await settle();
+    expect(output.sounding()).toHaveLength(1);
+    output.play(1);
+    await next;
     expect(engine.getPhase()).toBe('ready');
   });
 
