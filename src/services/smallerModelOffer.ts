@@ -11,7 +11,7 @@ import type { ArrivingChatModel } from './arrivingChatModel';
 import { pickRepo, smallerChatModel, type DevicePick } from './devicePicks';
 import { hardwareService } from './hardware';
 import { asBestVersion } from './modelVersions';
-import { startModelDownload } from './startModelDownload';
+import { startModelDownload, type StartModelDownloadOpts } from './startModelDownload';
 
 export interface SmallerModelAction {
   label: string;
@@ -42,18 +42,20 @@ export function smallerModelAction(refusedModelId: string, onUse: () => void): S
     };
   }
   // The refused model stays on the phone; only the selection moves to the one on its way.
-  return getPick(choice.pick, () => activeModelService.unloadTextModel(false));
+  return getPick(
+    choice.pick,
+    { onRegistered: model => activeModelService.selectTextModel(model.id) },
+    () => activeModelService.unloadTextModel(false),
+  );
 }
 
-function getPick(pick: DevicePick, before: () => Promise<unknown> = async () => undefined): SmallerModelAction {
+function getPick(pick: DevicePick, chosen: StartModelDownloadOpts, before: () => Promise<unknown> = async () => undefined): SmallerModelAction {
   return {
     label: `Get ${pick.model.name} (${formatBytes(pick.sizeBytes)})`,
     onPress: () => {
       before()
         .then(() => asBestVersion(pick))
-        .then(best => startModelDownload(pickRepo(best), best.file, {
-          onRegistered: model => activeModelService.selectTextModel(model.id),
-        }))
+        .then(best => startModelDownload(pickRepo(best), best.file, chosen))
         .catch(() => undefined);
     },
   };
@@ -72,6 +74,7 @@ export function smallerArrivingModelAction(model: ArrivingChatModel): SmallerMod
     classifierModelId: app.settings.classifierModelId,
   });
   if (!choice) return undefined;
-  if (choice.kind === 'download') return getPick(choice.pick);
+  // Chosen on arrival only when nothing is: a model picked while it downloads stays the chat model.
+  if (choice.kind === 'download') return getPick(choice.pick, { autoSelectIfEmpty: true });
   return { label: `Use ${choice.model.name}`, onPress: () => activeModelService.selectTextModel(choice.model.id) };
 }
