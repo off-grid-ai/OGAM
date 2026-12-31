@@ -6,8 +6,9 @@
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../utils/formatBytes';
 import { activeModelService } from './activeModelService';
-import { smallerChatModel } from './devicePicks';
+import { pickRepo, smallerChatModel } from './devicePicks';
 import { hardwareService } from './hardware';
+import { asBestVersion } from './modelVersions';
 import { startModelDownload } from './startModelDownload';
 
 export interface SmallerModelAction {
@@ -44,7 +45,8 @@ export function smallerModelAction(refusedModelId: string, onUse: () => void): S
     onPress: () => {
       // The refused model stays on the phone; only the selection moves to the one on its way.
       activeModelService.unloadTextModel(false)
-        .then(() => startModelDownload(pick.model.id, pick.file, {
+        .then(() => asBestVersion(pick))
+        .then(best => startModelDownload(pickRepo(best), best.file, {
           onRegistered: model => activeModelService.selectTextModel(model.id),
         }))
         .catch(() => undefined);

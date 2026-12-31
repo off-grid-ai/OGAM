@@ -11,6 +11,7 @@ import {
   BackgroundDownloadMetadataCallback,
   BackgroundDownloadContext,
 } from './types';
+import { savedFileFacts } from './savedFileFacts';
 import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
 import logger from '../../utils/logger';
 import { DownloadFailedError, downloadEventError, failureDetails } from '../../utils/downloadErrors';
@@ -357,7 +358,7 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
   }
   // A restart rebuilds the job from this: a split model's parts make it whole again.
   if (file.parts) metadataObj.parts = file.parts;
-  if (file.keptProjectorFileName) metadataObj.keptProjectorFileName = file.keptProjectorFileName;
+  Object.assign(metadataObj, savedFileFacts(file));
   // A pinned revision, or a file in a folder of its repo: its address cannot be built again from the names.
   if (downloadUrl !== huggingFaceService.getDownloadUrl(modelId, file.name)) metadataObj.downloadUrl = downloadUrl;
   if (skipSizeValidation) metadataObj.skipSizeValidation = true;
@@ -406,6 +407,10 @@ async function startBgDownload(opts: StartBgDownloadOpts): Promise<BackgroundDow
     totalBytes: mainBytes,
     sha256: file.sha256,
     metadataJson,
+  }).catch(async error => {
+    // Refused (no space, no network): its photo file must not keep downloading for a model that is not coming.
+    if (mmProjDownloadId) await backgroundDownloadService.cancelDownload(mmProjDownloadId).catch(() => {});
+    throw error;
   });
   logger.log('[DownloadDebug] Main download started', {
     modelKey,
@@ -735,8 +740,11 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
           throw moveErr;
         }
       }
-      const mmProjFileExists = ctx.mmProjLocalPath ? await RNFS.exists(ctx.mmProjLocalPath) : false;
-      const finalMmProjPath = ctx.mmProjLocalPath && mmProjFileExists ? ctx.mmProjLocalPath : undefined;
+      // A projector kept from the old copy is not this download's own (a cancel leaves it on the phone), so it is read here only.
+      const projectorPath = ctx.mmProjLocalPath
+        ?? (ctx.file.keptProjectorFileName ? `${modelsDir}/${ctx.file.keptProjectorFileName}` : null);
+      const mmProjFileExists = projectorPath ? await RNFS.exists(projectorPath) : false;
+      const finalMmProjPath = projectorPath && mmProjFileExists ? projectorPath : undefined;
       logger.log('[DownloadDebug] Finalization paths resolved', {
         downloadId,
         modelId: ctx.modelId,

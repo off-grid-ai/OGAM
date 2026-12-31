@@ -1,3 +1,5 @@
+import { CHAT_ENGINE_NAMES } from '@offgrid/models';
+import { chatModelName } from '../../utils/modelHelpers';
 import { useState } from 'react';
 import {
   AlertState,
@@ -376,8 +378,8 @@ export function useDownloadManager(): UseDownloadManagerResult {
         showAlert(
           'Delete Model',
           `Are you sure you want to delete "${
-            model.fileName
-          }"? This will free up ${formatBytes(totalSize)}.`,
+            chatModelName(model)
+          }" (${CHAT_ENGINE_NAMES[model.engine]})? This will free up ${formatBytes(totalSize)}.`,
           [
             { text: 'Cancel', style: 'cancel' },
             {

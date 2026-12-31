@@ -78,11 +78,12 @@ describe('syncWithNativeState', () => {
     }));
   });
 
-  it('takes the chosen image model id when native holds an image model and the record has none', async () => {
+  it('takes the chosen image model id when one is loaded and the record has none', async () => {
     d = await launchGeneration({ load: false });
-    d.useAppStore.getState().addDownloadedImageModel(createONNXImageModel({ id: 'img', backend: 'mnn' }));
+    d.boundary.fs!.seedFile('/models/img/unet.mnn', 5 * 1024 * 1024);
+    d.useAppStore.getState().addDownloadedImageModel(createONNXImageModel({ id: 'img', backend: 'mnn', modelPath: '/models/img' }));
     d.useAppStore.getState().setActiveImageModelId('img');
-    d.boundary.diffusion.module.isModelLoaded.mockResolvedValue(true);
+    await require('../../../src/services/localDreamGenerator').localDreamGeneratorService.loadModel('/models/img');
     const t = target();
 
     await sync(t);

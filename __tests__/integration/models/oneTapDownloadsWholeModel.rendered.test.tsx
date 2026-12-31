@@ -99,11 +99,11 @@ describe('one-tap download', () => {
     ]);
     try {
       const { fireEvent, waitFor } = requireRTL();
-      const models = await openRepo('Split Test', 'Split-Test-GGUF');
+      const models = await openRepo('Split Test', 'Split Test');
 
-      // One size, named without its part number, sized as the whole model.
-      await waitFor(() => expect(models.getByText('Split-Test-Q8_0')).toBeTruthy());
-      expect(models.queryByText(/00002-of-00002/)).toBeNull();
+      // One size, never a file or its part number, sized as the whole model.
+      await waitFor(() => expect(models.getByTestId('file-card-0')).toBeTruthy());
+      expect(models.queryByText(/of-00002|Split-Test/)).toBeNull();
       expect(models.queryByTestId('file-card-1')).toBeNull();
       expect(models.getByText(/400(\.0+)? MB|0\.39 GB|0\.4 GB/)).toBeTruthy();
 
@@ -136,7 +136,7 @@ describe('one-tap download', () => {
     const restore = serveRepo('test/Head-Test-GGUF', [{ rfilename: WEIGHTS, size: WEIGHTS_BYTES }]);
     try {
       const { fireEvent, waitFor } = requireRTL();
-      const models = await openRepo('Head Test', 'Head-Test-GGUF');
+      const models = await openRepo('Head Test', 'Head Test');
       fireEvent.press(await waitFor(() => models.getByTestId('file-card-0-download')));
 
       // The head is fetched with its checksum, from its published place.

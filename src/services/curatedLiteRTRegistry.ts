@@ -1,4 +1,4 @@
-import { DownloadedModel, ModelFile } from '../types';
+import { DownloadedModel, ModelFile, ModelInfo } from '../types';
 import type { MobileLiteRTCatalogEntry } from '@offgrid/models';
 import { Platform } from 'react-native';
 import { fileExceedsBudget, textModelBudget } from './memoryBudget';
@@ -52,11 +52,11 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
     confirmDownload: {
       title: 'Warning',
       message:
-        "The model you have selected may exceed your device's memory and might not run reliably. For the best experience, try a smaller model.",
+        "The model you have selected may exceed your device's memory and might not run reliably. Try a smaller model.",
     },
   },
   // Builds compiled ahead of time for one Google Tensor generation's NPU (TPU). Each is listed only on
-  // a phone with that chip (@offgrid/models liteRtFileRunsHere) and loads on the NPU only (litert.ts
+  // a phone with that chip (OGAI-E's liteRtRefusal) and loads on the NPU only (litert.ts
   // resolveLiteRTBackend): no CPU or GPU tier can run TPU bytecode. Their KV cache is compiled in at
   // 4096 tokens.
   //
@@ -121,7 +121,7 @@ export const CURATED_LITERT_ENTRIES: readonly CuratedLiteRTEntry[] = [
 registerBundledCatalog('litert', CURATED_LITERT_ENTRIES);
 
 /** The bundled entries merged with the remote catalog. Read these, not CURATED_LITERT_ENTRIES. */
-const getCuratedLiteRTEntries = () => withRemoteCatalog('litert', CURATED_LITERT_ENTRIES);
+export const curatedLiteRTEntries = () => withRemoteCatalog('litert', CURATED_LITERT_ENTRIES);
 export const useCuratedLiteRTEntries = () => useWithRemoteCatalog('litert', CURATED_LITERT_ENTRIES);
 
 // Rebuilt when the merged list changes (a remote catalog update).
@@ -130,7 +130,7 @@ let curatedLiteRTIndex = new Map<string, CuratedLiteRTEntry>();
 
 export function getCuratedLiteRTEntry(fileName: string | undefined): CuratedLiteRTEntry | undefined {
   if (!fileName) return undefined;
-  const entries = getCuratedLiteRTEntries();
+  const entries = curatedLiteRTEntries();
   if (entries !== indexedEntries) {
     indexedEntries = entries;
     curatedLiteRTIndex = new Map(entries.map(e => [e.fileName, e]));
@@ -179,7 +179,7 @@ export function buildCuratedLiteRTUrl(entry: CuratedLiteRTEntry): string {
 // ModelFile-shaped view of the curated registry, ready to feed the download
 // pipeline. The registry is the single source of truth — both the ModelsScreen
 // browser and the onboarding download screen build their cards from this.
-export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] = getCuratedLiteRTEntries()): ModelFile[] {
+export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] = curatedLiteRTEntries()): ModelFile[] {
   return entries.filter(e => e.offered !== false).map(e => ({
     name: e.fileName,
     size: e.sizeBytes,
@@ -193,3 +193,16 @@ export function buildCuratedLiteRTFiles(entries: readonly CuratedLiteRTEntry[] =
     liteRTAudio: e.liteRTAudio,
   }));
 }
+
+// Synthetic parent ModelInfo whose `files` are derived from the curated registry.
+// Adding a new curated LiteRT model only requires updating the registry — this
+// list, the display map above, and the download flow all pick it up automatically.
+export const liteRTRecommendedModel = (entries: readonly CuratedLiteRTEntry[]): ModelInfo => ({
+  id: LITERT_PARENT_ID,
+  name: 'Gemma 4',
+  author: 'google',
+  description: "Google's own models, tuned for phones.",
+  downloads: 0, likes: 0, tags: ['litert'], lastModified: '',
+  modelType: 'vision',
+  files: buildCuratedLiteRTFiles(entries),
+});

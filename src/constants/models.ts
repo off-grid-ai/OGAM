@@ -47,6 +47,7 @@ const CATALOG_ORG_TO_FILTER_KEY: Record<string, string> = {
   Meta: 'meta-llama',
   NVIDIA: 'nvidia',
   Mistral: 'mistralai',
+  'Thinking Machines': 'thinkingmachines',
 };
 
 export const RECOMMENDED_MODELS: MobileTextCatalogModel[] = CATALOG.filter(offeredOnPhone).map(entry => ({
@@ -100,9 +101,9 @@ export const QUANTIZATION_INFO: Record<string, {
   'Q3_K_M': { bitsPerWeight: 3.4375, quality: 'Medium', description: 'Good compression with acceptable quality', recommended: false },
   'Q4_0': { bitsPerWeight: 4, quality: 'Medium', description: 'Basic 4-bit quantization', recommended: false },
   'Q4_K_S': { bitsPerWeight: 4.5, quality: 'Medium-Good', description: 'Good balance of size and quality', recommended: true },
-  'Q4_K_M': { bitsPerWeight: 4.5, quality: 'Good', description: 'Optimal for mobile - best balance', recommended: true },
+  'Q4_K_M': { bitsPerWeight: 4.5, quality: 'Good', description: 'Good balance for phones', recommended: true },
   'Q5_K_S': { bitsPerWeight: 5.5, quality: 'Good-High', description: 'Higher quality, larger size', recommended: false },
   'Q5_K_M': { bitsPerWeight: 5.5, quality: 'High', description: 'Near original quality', recommended: false },
   'Q6_K': { bitsPerWeight: 6.5, quality: 'Very High', description: 'Minimal quality loss', recommended: false },
-  'Q8_0': { bitsPerWeight: 8, quality: 'Excellent', description: 'Best quality, largest size', recommended: false },
+  'Q8_0': { bitsPerWeight: 8, quality: 'Excellent', description: 'Highest quality, larger size', recommended: false },
 };

@@ -13,7 +13,6 @@ import {
   cleanEnhancedPrompt,
   buildImageGenMeta,
 } from '../../../src/services/imageGenerationHelpers';
-import { loadPhoneFacts, phoneFacts } from '../../../src/services/ogaiEngine';
 
 const originalOS = Platform.OS;
 /** The platform the app runs on is the device, not our code: set it the way the runtime reports it. */
@@ -203,39 +202,12 @@ describe('buildImageGenMeta', () => {
   });
 });
 
-describe('buildImageGenMeta: where the image ran (OGAI-E)', () => {
-  const model = { id: 'm1', name: 'TestModel', modelPath: '/path' };
-  const opts = { steps: 8, guidanceScale: 2.5, result: { width: 512, height: 512 } as any, useOpenCL: false };
-
-  beforeAll(async () => {
-    runOn('android');
-    await loadPhoneFacts();
-  });
-
-  it('MNN without OpenCL is planned and reported on the CPU', () => {
-    const meta = buildImageGenMeta({ ...model, backend: 'mnn' }, opts);
-    expect(meta.engine).toMatchObject({ runtime: 'mnn', device: 'cpu', planned: { runtime: 'mnn', device: 'cpu' }, fallback_from: [] });
-  });
-
-  it('MNN with OpenCL is planned on OpenCL but never claimed, since MNN can drop to the CPU silently', () => {
-    const meta = buildImageGenMeta({ ...model, backend: 'mnn' }, { ...opts, useOpenCL: true });
-    expect(meta.engine).toMatchObject({ runtime: 'mnn', device: 'unknown', planned: { device: 'opencl' } });
-  });
-
-  it('MNN is reported on the chip the engine says drew it, also when it moved to the CPU on its own', () => {
-    const drawn = (device: string) => buildImageGenMeta({ ...model, backend: 'mnn' }, { ...opts, useOpenCL: true, result: { ...opts.result, device } as any });
-    expect(drawn('opencl')).toMatchObject({ gpu: true, gpuBackend: 'MNN (GPU)', engine: { device: 'opencl' } });
-    expect(drawn('cpu')).toMatchObject({ gpu: false, gpuBackend: 'MNN (CPU)', engine: { device: 'cpu', planned: { device: 'opencl' } } });
-  });
-
-  it('QNN is reported on the Hexagon NPU only on a phone that has one', () => {
-    const meta = buildImageGenMeta({ ...model, backend: 'qnn' }, opts);
-    if (phoneFacts()?.hexagon) expect(meta.engine).toMatchObject({ runtime: 'qnn', device: 'hexagon' });
-    else expect(meta.engine).toBeUndefined();
-  });
-
-  it('a backend the router does not know records nothing', () => {
-    const meta = buildImageGenMeta({ ...model, backend: 'future' as any }, opts);
-    expect(meta.engine).toBeUndefined();
-  });
+// What a picture made now says about its chip is checked with the real SDK, in integration/image/picturesThroughOgai.
+it('a picture nobody reported a chip for claims none', () => {
+  runOn('android');
+  const meta = buildImageGenMeta(
+    { id: 'm1', name: 'TestModel', modelPath: '/path', backend: 'mnn' },
+    { steps: 8, guidanceScale: 2.5, result: { width: 512, height: 512 } as any, useOpenCL: true },
+  );
+  expect(meta.engine).toBeUndefined();
 });

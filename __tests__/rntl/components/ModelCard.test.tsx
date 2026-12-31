@@ -125,7 +125,7 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={baseModel} file={file} />
       );
-      expect(getByText('4.00 GB')).toBeTruthy();
+      expect(getByText('4.0 GB')).toBeTruthy();
     });
 
     it('renders quantization badge', () => {
@@ -178,7 +178,7 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={baseModel} downloadedModel={downloadedModel} />
       );
-      expect(getByText('3.00 GB')).toBeTruthy();
+      expect(getByText('3.0 GB')).toBeTruthy();
     });
 
     it('renders quantization from downloadedModel', () => {
@@ -547,8 +547,8 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={baseModel} file={visionFile} />
       );
-      // 4GB + 500MB = 4.49 GB, as the app formats sizes (two decimals)
-      expect(getByText('4.49 GB')).toBeTruthy();
+      // 4GB + 500MB = 4.5 GB, as every list words sizes
+      expect(getByText('4.5 GB')).toBeTruthy();
     });
 
     it('shows single size for text-only models', () => {
@@ -556,7 +556,7 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={baseModel} file={file} />
       );
-      expect(getByText('3.00 GB')).toBeTruthy();
+      expect(getByText('3.0 GB')).toBeTruthy();
     });
 
     it('shows downloaded model size including mmproj', () => {
@@ -567,8 +567,8 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={baseModel} downloadedModel={visionModel} />
       );
-      // 2GB + 300MB = 2.29 GB
-      expect(getByText('2.29 GB')).toBeTruthy();
+      // 2GB + 300MB = 2.3 GB
+      expect(getByText('2.3 GB')).toBeTruthy();
     });
 
     it('shows size range for models with multiple files', () => {
@@ -583,7 +583,7 @@ describe('ModelCard', () => {
         <ModelCard model={model} />
       );
       // Should show size range
-      expect(getByText('2.00 GB - 5.00 GB')).toBeTruthy();
+      expect(getByText('2.0 GB - 5.0 GB')).toBeTruthy();
       expect(getByText('2 files')).toBeTruthy();
     });
 
@@ -598,7 +598,7 @@ describe('ModelCard', () => {
       const { getByText } = render(
         <ModelCard model={model} />
       );
-      expect(getByText('4.00 GB')).toBeTruthy();
+      expect(getByText('4.0 GB')).toBeTruthy();
     });
 
     it('shows "1 file" for single file model', () => {
@@ -764,7 +764,7 @@ describe('ModelCard', () => {
       expect(treeStr).toContain('In use'); // the In use badge is shown instead
     });
 
-    it('says "On phone" when downloaded and no action handlers are provided', () => {
+    it('shows a phone icon when downloaded and no action handlers are provided', () => {
       const { getByTestId } = render(
         <ModelCard
           model={baseModel}
@@ -772,10 +772,10 @@ describe('ModelCard', () => {
           testID="card"
         />
       );
-      expect(getByTestId('card-downloaded')).toHaveTextContent('On phone');
+      expect(getByTestId('card-downloaded').props.accessibilityLabel).toBe('On this phone');
     });
 
-    it('says "In use" where On phone sits, in the same Mono meta face, when the model is active and has no handlers', () => {
+    it('says "In use" where the phone icon sits, in the same Mono meta face, when the model is active and has no handlers', () => {
       const { getByTestId, queryByTestId } = render(
         <ModelCard
           model={baseModel}

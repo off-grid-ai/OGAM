@@ -67,7 +67,7 @@ const createStyles = (colors: ThemeColors) => ({
     backgroundColor: colors.surfaceLight,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    marginHorizontal: SPACING.lg,
+    marginHorizontal: SPACING.xl,
     marginBottom: SPACING.sm,
   },
   headerRow: {

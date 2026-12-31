@@ -1,6 +1,7 @@
 import RNFS from 'react-native-fs';
 import { MediaAttachment, Message } from '../types';
 import logger from '../utils/logger';
+import { resolveDocumentUri } from '../utils/resolveDocumentPath';
 
 /**
  * What the MODEL may be shown, asked in one place.
@@ -57,21 +58,19 @@ async function dropMissingImagesFromMessage(
   if (!attachments?.some(attachment => attachment.type === 'image')) {
     return message;
   }
-  const availability = await Promise.all(
-    attachments.map(attachmentStillAvailable),
+  const current = attachments.map(attachment =>
+    attachment.type === 'image' && attachment.uri ? { ...attachment, uri: resolveDocumentUri(attachment.uri) } : attachment,
   );
-  const kept = attachments.filter((_attachment, index) => availability[index]);
-  return kept.length === attachments.length
-    ? message
-    : { ...message, attachments: kept };
+  const availability = await Promise.all(current.map(attachmentStillAvailable));
+  return { ...message, attachments: current.filter((_attachment, index) => availability[index]) };
 }
 
 /**
- * The same messages, minus every image the filesystem cannot back.
+ * The same messages, each image at the address it has now, minus every image the filesystem cannot back.
  *
  * Separated from the pure check because it asks the disk: an attachment can name a file that existed
- * when it was written and does not now - an app container path goes stale on reinstall, and a picked
- * photo lives in a temporary directory the OS may reclaim.
+ * when it was written and does not now - a picked photo lives in a temporary directory the OS may
+ * reclaim.
  */
 export async function dropMissingImageAttachments(
   messages: Message[],

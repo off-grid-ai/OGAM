@@ -25,7 +25,7 @@ interface Phone {
 }
 
 /** A phone with one downloaded model on disk (and, for llama, an audio/vision projector beside it). */
-function phone(model: { engine: 'llama' | 'litert'; liteRTAudio?: boolean; projector?: 'audio' | 'vision' }): Phone {
+async function phone(model: { engine: 'llama' | 'litert'; liteRTAudio?: boolean; projector?: 'audio' | 'vision' }): Promise<Phone> {
   const boundary = installNativeBoundary({
     llama: true,
     fs: true,
@@ -39,6 +39,8 @@ function phone(model: { engine: 'llama' | 'litert'; liteRTAudio?: boolean; proje
   const projector = model.projector ? `${dir}/m-mmproj-f16.gguf` : undefined;
   if (projector) boundary.fs!.seedFile(projector, 80 * 1024 * 1024);
   const { useAppStore } = require('../../../src/stores');
+  // The saved state loads first, as at app start; after that nothing puts the old list back.
+  while (!useAppStore.persist.hasHydrated()) await new Promise(resolve => setTimeout(resolve, 0));
   const { activeModelService } = require('../../../src/services/activeModelService');
   useAppStore.getState().addDownloadedModel(createDownloadedModel({
     id: 'm',
@@ -55,15 +57,15 @@ function phone(model: { engine: 'llama' | 'litert'; liteRTAudio?: boolean; proje
 }
 
 describe('activeModelService.supportsAudioInput', () => {
-  it('is false when no model is chosen', () => {
-    const p = phone({ engine: 'llama' });
+  it('is false when no model is chosen', async () => {
+    const p = await phone({ engine: 'llama' });
     p.useAppStore.getState().setActiveModelId(null);
 
     expect(p.activeModelService.supportsAudioInput()).toBe(false);
   });
 
   it('is true once a LiteRT model that carries audio has loaded, and native was told it takes audio', async () => {
-    const p = phone({ engine: 'litert', liteRTAudio: true });
+    const p = await phone({ engine: 'litert', liteRTAudio: true });
     expect(p.activeModelService.supportsAudioInput()).toBe(false); // chosen, not loaded yet
 
     await p.activeModelService.loadTextModel('m');
@@ -73,7 +75,7 @@ describe('activeModelService.supportsAudioInput', () => {
   });
 
   it('is false for a loaded LiteRT model without audio', async () => {
-    const p = phone({ engine: 'litert', liteRTAudio: false });
+    const p = await phone({ engine: 'litert', liteRTAudio: false });
 
     await p.activeModelService.loadTextModel('m');
 
@@ -82,7 +84,7 @@ describe('activeModelService.supportsAudioInput', () => {
   });
 
   it('is true for a loaded llama model whose projector reports audio', async () => {
-    const p = phone({ engine: 'llama', projector: 'audio' });
+    const p = await phone({ engine: 'llama', projector: 'audio' });
 
     await p.activeModelService.loadTextModel('m');
 
@@ -90,7 +92,7 @@ describe('activeModelService.supportsAudioInput', () => {
   });
 
   it('is false for a loaded llama model whose projector is vision-only', async () => {
-    const p = phone({ engine: 'llama', projector: 'vision' });
+    const p = await phone({ engine: 'llama', projector: 'vision' });
 
     await p.activeModelService.loadTextModel('m');
 
@@ -99,7 +101,7 @@ describe('activeModelService.supportsAudioInput', () => {
   });
 
   it('is false for a llama model with an audio projector that has not loaded yet, and true once it has', async () => {
-    const p = phone({ engine: 'llama', projector: 'audio' });
+    const p = await phone({ engine: 'llama', projector: 'audio' });
 
     expect(p.activeModelService.supportsAudioInput()).toBe(false);
     await p.activeModelService.loadTextModel('m');

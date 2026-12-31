@@ -27,7 +27,7 @@ function phone(platform: 'ios' | 'android' = 'ios', over: any = {}) {
   ({ imageProvider, setImageDownloadOps } = require('../../../src/services/modelDownloadService/providers/imageProvider'));
   const { useDownloadStore } = require('../../../src/stores/downloadStore');
   const e = entry(over);
-  if (!String(e.downloadId).startsWith('image-multi:')) device.download!.seedActive({ downloadId: e.downloadId, fileName: 'SDXL', modelId: 'image:sdxl', totalBytes: 100 });
+  if (!String(e.downloadId).startsWith('image-multi:')) device.download!.seedActive({ downloadId: e.downloadId, fileName: 'SDXL', modelId: 'image:sdxl', totalBytes: 100, status: e.status });
   useDownloadStore.getState().add(e);
   downloads = () => useDownloadStore.getState().downloads;
 }
@@ -73,7 +73,7 @@ describe('imageProvider', () => {
   });
 
   it('Android retry: resumes the native row directly, no UI op needed', async () => {
-    phone('android');
+    phone('android', { status: 'failed' });
     const retry = jest.fn(async () => {});
     setImageDownloadOps({ retry });
     await imageProvider.retry('image:sdxl');

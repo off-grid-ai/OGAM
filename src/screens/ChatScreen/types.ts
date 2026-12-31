@@ -320,6 +320,8 @@ export type StreamingState = {
   isGeneratingForThisConversation?: boolean;
   /** What the turn is doing with its documents before the model starts ("Searching 3 documents…"). */
   documentStatus?: string;
+  /** A picture or clip of this chat is being made. */
+  makingMedia?: boolean;
   /** Live previews from paired devices. Empty in free builds and when nothing is generating. */
   remotePreviews?: readonly RemoteStreamItem[];
   /** This device's mesh id, so a peer's runtime notices can be told apart from its own. */
@@ -441,7 +443,7 @@ export function getDisplayMessages(
       streaming.isGeneratingForThisConversation ||
       streaming.remotePreviews?.length,
   );
-  return groupAssistantTurnWork(
+  return withMakingMedia(groupAssistantTurnWork(
     withRemotePreviews(
       groupSupportingContextWithImage(
         localDisplayMessages(
@@ -453,7 +455,19 @@ export function getDisplayMessages(
       streaming.remotePreviews,
     ),
     live,
-  );
+  ), streaming.makingMedia);
+}
+
+/** A picture or clip being made always shows the three-dot loader: the reply's own when it is waiting, else one at the end. */
+function withMakingMedia(
+  rows: (Message | ChatMessageItem)[],
+  makingMedia: boolean | undefined,
+): (Message | ChatMessageItem)[] {
+  if (!makingMedia || rows.some(row => row.id === 'thinking')) return rows;
+  // The prompt being improved is a live card with its own dots, and stays one only as the last row.
+  const last = rows.at(-1);
+  if (last && isSupportingContextMessage(last)) return rows;
+  return [...rows, { id: 'making-media', role: 'assistant' as const, content: '', timestamp: Date.now(), isThinking: true }];
 }
 
 function localDisplayMessages(

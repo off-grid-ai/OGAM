@@ -12,7 +12,7 @@ describe('Android image generation under live memory pressure', () => {
       modelFileSizeBytes: 1300 * MB });
     h.render();
     // Android estimates 2.5x the on-disk image size: ~3GB dirty runtime memory.
-    await h.placeImageModel({ backend: 'coreml', size: 1200 * MB });
+    await h.placeImageModel({ size: 1200 * MB });
     await h.cycleImageMode();
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
 

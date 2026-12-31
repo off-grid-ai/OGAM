@@ -2,8 +2,9 @@ import { videoSeam } from '../bootstrap/videoSeam';
 import { ramFitScore } from '../utils/recommendedModels';
 import { fileExceedsBudget } from './memoryBudget';
 import { imageModelFitsPhone, isImageModelWorthPicking } from './imageModelMemory';
-import { devicePicks, starterPick, type DevicePick, type PickSlot } from './devicePicks';
+import { devicePicks, pickRepo, starterPick, type DevicePick, type PickSlot } from './devicePicks';
 import { fetchModelFiles } from './modelCatalogFiles';
+import { asBestVersion } from './modelVersions';
 import { hardwareService } from './hardware';
 import { WHISPER_MODELS } from './whisperModels';
 import { completeVideoPacks, videoPacksForPhone } from './phoneVideoPacks';
@@ -32,22 +33,24 @@ const productionCatalogBoundaries: AutoSetupCatalogBoundaries = {
 };
 
 /** Setup's chat models are this phone's Fast, Balanced and Best: the shared picking rule over the
- *  catalog pool (bundled plus catalog/models.json), the same three the Models screen offers. */
-function buildAutoSetupPickCandidates(ramGB: number): AutoSetupCompatibleCatalog['text'] {
+ *  catalog pool (bundled plus catalog/models.json), the same three the Models screen offers, each in the
+ *  version that is best on this phone. */
+async function buildAutoSetupPickCandidates(ramGB: number): Promise<AutoSetupCompatibleCatalog['text']> {
   const starter = starterPick(ramGB);
   const picks: { slot: PickSlot | 'starter'; pick: DevicePick }[] = [
     ...(starter ? [{ slot: 'starter' as const, pick: starter }] : []),
     ...devicePicks(ramGB).map(pick => ({ slot: pick.slot, pick })),
   ];
-  return picks.map(({ slot, pick }) => ({
-    id: `${pick.model.id}/${pick.file.name}`,
+  const best = await Promise.all(picks.map(async ({ slot, pick }) => ({ slot, pick: await asBestVersion(pick) })));
+  return best.map(({ slot, pick }) => ({
+    id: `${pickRepo(pick)}/${pick.file.name}`,
     name: pick.model.name,
     kind: 'text' as const,
     sizeBytes: pick.sizeBytes,
     fitScore: 0,
     parameterCountB: pick.model.paramCount,
     pick: slot,
-    payload: { modelId: pick.model.id, file: pick.file },
+    payload: { modelId: pickRepo(pick), file: pick.file },
   }));
 }
 
@@ -56,7 +59,7 @@ export async function loadAutoSetupCompatibleCatalog(
   boundaries: AutoSetupCatalogBoundaries = productionCatalogBoundaries,
 ): Promise<AutoSetupCompatibleCatalog> {
   const ramGB = await boundaries.totalMemoryGB();
-  const text = buildAutoSetupPickCandidates(ramGB);
+  const text = await buildAutoSetupPickCandidates(ramGB);
 
   const imageRecommendation = await boundaries.imageRecommendation();
   const imageModels = await boundaries.imageModels();

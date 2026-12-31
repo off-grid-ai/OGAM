@@ -36,6 +36,7 @@ import {
 import type { GenerationDeps } from './useChatGenerationActions';
 import { getDisplayMessages } from './types';
 import { useDebugInfo, type SentPrompt } from './useDebugInfo';
+import { useMakingMedia } from '../../components/MediaJobs/useMakingMedia';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
 import { needsVisionRepair } from '../../utils/visionRepair';
 import {
@@ -340,6 +341,7 @@ export const useChatScreen = () => {
     generatingConversationId === activeConversationId;
   // Replies generating on paired devices. Empty unless Pro's chat-stream service is running.
   const remotePreviews = useRemoteChatStreamPreviews(activeConversationId);
+  const makingMedia = useMakingMedia(activeConversationId);
   const documentStatus = useDocumentTurnStatusStore(s =>
     activeConversationId ? s.byConversation[activeConversationId] : undefined,
   );
@@ -361,12 +363,13 @@ export const useChatScreen = () => {
       loadingModelName: loadingModel?.name,
       isGeneratingForThisConversation,
       documentStatus,
+      makingMedia,
       remotePreviews,
       localDeviceId,
     }),
     [activeConversation?.messages, liveMessages, pendingVersionParent, isThinking, hasStreamingText,
       isStreamingForThisConversation, isModelLoading, loadingModel?.name,
-      isGeneratingForThisConversation, documentStatus, remotePreviews, localDeviceId],
+      isGeneratingForThisConversation, documentStatus, makingMedia, remotePreviews, localDeviceId],
   );
 
   const animateLastN = useChatPresentationLifecycle(

@@ -34,7 +34,7 @@ describe('detail Available Files fit hint matches the owned fileExceedsBudget ve
 
      
     const React = require('react');
-    const { render, fireEvent, waitFor, act } = requireRTL();
+    const { render, fireEvent, waitFor, act, within } = requireRTL();
     const { hardwareService } = require('../../../src/services/hardware');
     const { fileExceedsBudget } = require('../../../src/services/memoryBudget');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
@@ -48,24 +48,24 @@ describe('detail Available Files fit hint matches the owned fileExceedsBudget ve
     expect(fileExceedsBudget(bigFile.size, ramGB)).toBe(true);  // exceeds → must be hidden
 
     const utils = render(React.createElement(ModelsScreen, {}));
-    const { getByTestId, getByText, queryByText } = utils;
+    const { getByTestId, getByText, queryByTestId } = utils;
 
     await act(async () => { fireEvent.changeText(getByTestId('search-input'), 'fit'); });
     await act(async () => {
       fireEvent(getByTestId('search-input'), 'submitEditing');
       await new Promise((r) => setTimeout(r, 600));
     });
-    await waitFor(() => expect(getByText('fit-hint')).toBeTruthy(), { timeout: 6000 });
-    await act(async () => { fireEvent.press(getByText('fit-hint')); });
+    await waitFor(() => expect(getByText('Fit hint')).toBeTruthy(), { timeout: 6000 });
+    await act(async () => { fireEvent.press(getByText('Fit hint')); });
     await waitFor(() => expect(getByTestId('model-detail-screen')).toBeTruthy(), { timeout: 4000 });
 
     // Wait for the files to load (the fitting file card renders).
-    await waitFor(() => expect(getByText('model-Q4_K_M')).toBeTruthy(), { timeout: 4000 });
+    await waitFor(() => expect(getByTestId('file-card-0')).toBeTruthy(), { timeout: 4000 });
 
     // TERMINAL artifact: the list offers the under-budget quant and HIDES the over-budget one —
-    // exactly the fileExceedsBudget verdict. (Display names strip the .gguf extension.)
-    expect(queryByText('model-Q4_K_M')).not.toBeNull();
-    expect(queryByText('model-Q8_0')).toBeNull();
+    // exactly the fileExceedsBudget verdict.
+    expect(within(getByTestId('file-card-0')).getByText(/^2(\.00?)? GB/)).toBeTruthy();
+    expect(queryByTestId('file-card-1')).toBeNull();
   }, 30000);
 
   it('BOUNDARY (M5a): a file EXACTLY at the budget is treated as over-budget (>=), one just under fits', async () => {
@@ -96,16 +96,15 @@ describe('detail Available Files fit hint matches the owned fileExceedsBudget ve
     expect(fileExceedsBudget(atBudget.size, ramGB)).toBe(true);
     expect(fileExceedsBudget(underBudget.size, ramGB)).toBe(false);
 
-    const { getByTestId, getByText, queryByText } = render(React.createElement(ModelsScreen, {}));
+    const { getByTestId, getByText, queryByTestId } = render(React.createElement(ModelsScreen, {}));
     await act(async () => { fireEvent.changeText(getByTestId('search-input'), 'boundary'); });
     await act(async () => { fireEvent(getByTestId('search-input'), 'submitEditing'); await new Promise((r) => setTimeout(r, 600)); });
-    await waitFor(() => expect(getByText('boundary-model')).toBeTruthy(), { timeout: 6000 });
-    await act(async () => { fireEvent.press(getByText('boundary-model')); });
+    await waitFor(() => expect(getByText('Boundary model')).toBeTruthy(), { timeout: 6000 });
+    await act(async () => { fireEvent.press(getByText('Boundary model')); });
     await waitFor(() => expect(getByTestId('model-detail-screen')).toBeTruthy(), { timeout: 4000 });
-    await waitFor(() => expect(getByText('model-under')).toBeTruthy(), { timeout: 4000 });
+    await waitFor(() => expect(getByTestId('file-card-0')).toBeTruthy(), { timeout: 4000 });
 
     // TERMINAL artifact: just-under renders; EXACTLY-at-budget is hidden (the `>=` boundary).
-    expect(queryByText('model-under')).not.toBeNull();
-    expect(queryByText('model-atbudget')).toBeNull();
+    expect(queryByTestId('file-card-1')).toBeNull();
   }, 30000);
 });

@@ -35,14 +35,13 @@ function refuseSendsOverLoadedContext(h: Harness): { refusals: string[] } {
     sessionChars = [args[0], args[4], args[5]].reduce((n: number, part) => n + String(part ?? '').length, 0);
     return reset(...args);
   });
-  const send = native.module.sendMessage.getMockImplementation()!;
-  native.module.sendMessage.mockImplementation((...args: unknown[]) => {
+  const send = native.module.sendMessageWithMedia.getMockImplementation()!;
+  native.module.sendMessageWithMedia.mockImplementation((...args: unknown[]) => {
     const text = String(args[0]);
     const tokens = Math.ceil((sessionChars + text.length) / CHARS_PER_TOKEN);
     if (tokens > LOADED_CONTEXT_TOKENS) {
       refusals.push(text.slice(0, 40));
-      setTimeout(() => native.events.emit('litert_error', `Input token ids are too long. Exceeding the maximum number of tokens allowed: ${tokens} >= ${LOADED_CONTEXT_TOKENS}`), 0);
-      return Promise.resolve();
+      return Promise.reject(new Error(`Input token ids are too long. Exceeding the maximum number of tokens allowed: ${tokens} >= ${LOADED_CONTEXT_TOKENS}`));
     }
     sessionChars += text.length;
     return send(...args);

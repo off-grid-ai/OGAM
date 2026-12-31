@@ -829,6 +829,18 @@ describe('ChatMessage', () => {
       expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the GPU (Metal)'));
     });
 
+    it('says GPU once when that is all the engine said, as LiteRT does', () => {
+      const message = createAssistantMessage('LiteRT response', {
+        generationMeta: createGenerationMeta({ gpu: true, gpuBackend: 'GPU' }),
+      });
+
+      const { getByTestId } = render(<ChatMessage message={message} showGenerationDetails={true} />);
+
+      fireEvent.press(getByTestId('generation-details-toggle'));
+      expect(getByTestId('generation-meta')).toHaveTextContent(metaItem('ran on the GPU'));
+      expect(getByTestId('generation-meta')).not.toHaveTextContent(/GPU \(GPU\)/);
+    });
+
     it('shows GPU backend when GPU was used', () => {
       const meta = createGenerationMeta({
         gpu: true,

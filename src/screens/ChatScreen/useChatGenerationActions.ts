@@ -4,7 +4,7 @@ import { connectorOfferFor, offerConnectorFromMessage } from '../../services/sel
 import { modelReadiness } from '@offgrid/features';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
-import { mediaStyle, needsTheWeb } from '@offgrid/models';
+import { isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
   MediaStyleIds,
@@ -26,6 +26,7 @@ import {
   contextCompactionService,
 } from '../../services';
 import { compactionSummaryTurns } from '../../services/contextCompaction';
+import { learnRemoteContextLimit, remoteContextUnknown } from '../../services/contextWindow';
 import { getToolExtensions } from '../../services/tools/extensions';
 import {
   invalidateActiveConversation,
@@ -66,6 +67,7 @@ import logger from '../../utils/logger';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import {
   featureUsed,
+  messageBlocked,
   messageSent,
   track,
 } from '../../services/analytics/analytics';
@@ -91,6 +93,7 @@ import {
   toolsForTurn,
 } from '../../services/documents/searchableKnowledge';
 import {
+  promptForModel,
   resolveSystemPrompt,
   withReplyLanguage,
 } from '../../utils/systemPrompt';
@@ -645,7 +648,10 @@ async function generateWithCompactionRetry(
     ).length / 4,
   );
   let messagesForFirstAttempt = opts.messages;
+  // A server that did not say how much its model holds is not held to this phone's setting: it says so
+  // itself when a chat does not fit, and the retry below fits the chat to that.
   if (
+    !remoteContextUnknown() &&
     estimatedPromptTokens >= contextWindowTokens * 0.8 &&
     opts.messages.filter(m => m.role !== 'system').length > 1
   ) {
@@ -671,6 +677,7 @@ async function generateWithCompactionRetry(
       ?.interrupted;
   } catch (error: any) {
     if (!contextCompactionService.isContextFullError(error)) throw error;
+    const learnedLimit = learnRemoteContextLimit(error);
     // Engine-level stop across EVERY engine (registry, OCP) - not llmService, which is llama only, so a
     // LiteRT turn used to compact while its native generation was still running. Deliberately NOT
     // generationService.stopGeneration(): this is mid-turn, and the owner's stop persists the partial and
@@ -686,7 +693,7 @@ async function generateWithCompactionRetry(
         systemPrompt: opts.prompt,
         allMessages: messagesForFirstAttempt,
         previousSummary,
-        contextLength: contextWindowTokens,
+        contextLength: learnedLimit ?? contextWindowTokens,
         summarize: summarizeWithActiveEngine,
       })
       .catch(async () => {
@@ -815,7 +822,7 @@ const applyGemma4ThinkToken = (
 function resolveToolsAndPrompt(
   deps: GenerationDeps,
   conversation: any,
-  _messageText: string,
+  messageText: string,
 ): { enabledTools: string[]; rawPrompt: string; localToolSupport: boolean } {
   const project = conversation?.projectId
     ? useProjectStore.getState().getProject(conversation.projectId)
@@ -841,11 +848,17 @@ function resolveToolsAndPrompt(
   // What the model can make this turn (pictures, clips) follows the prompt, so it never claims media
   // it cannot make nor names a control this phone lacks.
   // The reply-language line goes on when the person turned "Reply in my language" on.
-  const rawPrompt = `${withReplyLanguage(
-    resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt),
+  // A tiny model hears about pictures and clips only once the chat asks for one: told every time, it brings them up
+  // in answers that have nothing to do with them. From then on the line stays, so the prompt doesn't come and go.
+  const tiny = !activeRemoteTextModelId && isTinyLocalModelLoaded();
+  const asked = [messageText, ...(conversation?.messages ?? []).filter((m: Message) => m.role === 'user').map((m: Message) => m.content)];
+  const aboutMedia = !tiny || asked.some(text => isImageRequest(text) || isVideoRequest(text));
+  const prompt = withReplyLanguage(
+    promptForModel(resolveSystemPrompt(project?.systemPrompt, deps.settings.systemPrompt), tiny),
     activeLocale().code,
     useLocaleStore.getState().replyInLanguage,
-  )}\n\n${mediaPromptLine(enabledTools)}`;
+  );
+  const rawPrompt = aboutMedia ? `${prompt}\n\n${mediaPromptLine(enabledTools)}` : prompt;
   return { enabledTools, rawPrompt, localToolSupport };
 }
 const WEB_TOOLS = ['web_search', 'read_url'];
@@ -1432,6 +1445,7 @@ async function sendTurn(
     return 'queued';
   }
   if (!deps.hasActiveModel) {
+    messageBlocked('no_model');
     deps.setAlertState(
       readinessAlert(
         modelReadiness({ need: 'chat', ready: false }),
@@ -1441,7 +1455,10 @@ async function sendTurn(
     return 'sent';
   }
   // Vision gate (shared with resend): never send an image to a model that can't do vision.
-  if (blockedImageForNonVisionModel(deps, attachments)) return 'sent';
+  if (blockedImageForNonVisionModel(deps, attachments)) {
+    messageBlocked('no_vision');
+    return 'sent';
+  }
   // Asked to add a connector Pro knows: the card shows at once, beside the reply.
   offerConnectorFromMessage(text)
     .then(done => {

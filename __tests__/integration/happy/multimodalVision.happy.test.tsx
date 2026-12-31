@@ -24,8 +24,8 @@ describe('happy — attach a photo and a vision model answers about it (heavy en
     // The model's answer about the image renders.
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/tabby cat sitting on a windowsill/)).not.toBeNull(); });
 
-    // The attached image reached the native model (sendMessageWithImages / sendMessageWithMedia).
-    const mediaArgs = [...h.boundary.litert.calls.sendMessageWithMedia, ...h.boundary.litert.calls.sendMessageWithImages].flat(2);
+    // The attached image reached the native model.
+    const mediaArgs = h.boundary.litert.calls.sent.flat(2);
     expect(JSON.stringify(mediaArgs)).toMatch(/mock\/image\.jpg/);
     void ({} as Message);
   });

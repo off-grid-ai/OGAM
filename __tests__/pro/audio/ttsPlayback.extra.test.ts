@@ -127,7 +127,7 @@ describe('playMessage — path selection + toggle-off', () => {
 
   it('synthesizes a message WITHOUT an audioPath (no file played)', async () => {
     await speak('synthesize me', 'm-synth');
-    expect(app.said()).toEqual(['synthesize me']);
+    expect(app.said()).toEqual(['synthesize me.']);
     expect(fileSources()).toEqual([]);
     expect(app.store().currentMessageId).toBe('m-synth');
   });

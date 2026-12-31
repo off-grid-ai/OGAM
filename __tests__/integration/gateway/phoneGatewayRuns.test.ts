@@ -46,10 +46,10 @@ function call(path: string, body: unknown, opts: { key?: string; method?: string
   });
 }
 
-async function setup(deviceHardware?: string, llamaVision = false, realSqlite = false) {
+async function setup(deviceHardware?: string, llamaVision = false, realSqlite = false, socModel?: string) {
   (globalThis as any).__nsfwClassifier = { nsfw: 0.02, classified: [], loadedFrom: [] };
   const boundary = installNativeBoundary({
-    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision,
+    ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB }, fs: true, llama: true, whisper: true, deviceHardware, llamaVision, socModel,
   });
   fakeTcp();
   if (realSqlite) doMockRealSqlite();
@@ -57,10 +57,13 @@ async function setup(deviceHardware?: string, llamaVision = false, realSqlite = 
   const docs = fs.module.DocumentDirectoryPath;
   fs.seedFile(`${docs}/nsfw_384_xnnpack_fp32.pte`, 23 * 1024 * 1024);
   fs.seedFile(`${docs}/all-MiniLM-L6-v2-Q8_0.gguf`, 25 * 1024 * 1024); // copied out of the app at first use
-  // The recording decoder: half a second of a stereo tone, whatever file it is given.
-  require('react-native-audio-api').decodeAudioData = jest.fn(async (_path: string, sampleRate: number) => ({
-    numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1),
-  }));
+  // The recording decoder: half a second of a stereo tone for any saved file. As in an Android release build, a
+  // path without file:// is looked up among the files packed in the app, where no recording is.
+  require('react-native-audio-api').decodeAudioData = jest.fn(async (source: string, sampleRate: number) => {
+    if (!source.startsWith('file://')) throw new Error('Failed to resolve asset for android release build.');
+    if (!(await fs.module.exists(source.slice('file://'.length)))) throw new Error(`No file at ${source}`);
+    return { numberOfChannels: 2, sampleRate, getChannelData: (i: number) => new Float32Array(sampleRate / 2).fill(i ? 0.5 : 0.1) };
+  });
   // A reranking context, as llama.rn behaves: the one-off rerank() aborts the app; the parallel route scores a
   // text (here: how many of the question's words it holds) once it is turned on.
   const llama = require('llama.rn');
@@ -114,7 +117,7 @@ it('refuses a chip the model does not run on, and moves only when told it may', 
 });
 
 it('a search model on the AI chip says so, and says when the CPU answered in its place', async () => {
-  const { boundary, fs } = await setup(undefined, false, true);
+  const { boundary, fs } = await setup('qcom', false, true, 'SM8635');
   const npu = installNpuSearch(boundary);
   const { commitEmbeddingModel } = require('../../../src/services/documents/store');
   const { embeddingService } = require('../../../src/services/rag/embedding');
@@ -128,6 +131,20 @@ it('a search model on the AI chip says so, and says when the CPU answered in its
   npu.runError = 'The DSP restarted';
   const moved = await call('/v1/embeddings', { input: 'a fox' });
   expect(moved.json().ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', fallback_from: [{ runtime: 'onnxruntime', device: 'hexagon' }] });
+});
+
+it('a search model set to the graphics chip says the processor answered when the chip could not load it', async () => {
+  await setup('qcom');
+  const llama = require('llama.rn');
+  require('../../../src/services/modalityBackends').savePlacements([{ modality: 'embeddings', place: 'gpu', engine: 'llama.cpp' }]);
+  const open = llama.initLlama;
+  llama.initLlama = jest.fn(async (params: any) => {
+    if (params.embedding && params.n_gpu_layers) throw new Error('OpenCL ran out of memory');
+    return open(params);
+  });
+  const { ran_on: ranOn } = (await call('/v1/embeddings', { input: 'a fox' })).json();
+  expect(ranOn).toMatchObject({ runtime: 'llama.cpp', device: 'cpu', planned: { device: 'opencl' } });
+  expect(ranOn.fallback_from[0]).toMatchObject({ device: 'opencl', reason: expect.stringContaining('OpenCL ran out of memory') });
 });
 
 it('names the reranker to get, then ranks with it once it is imported', async () => {
@@ -153,6 +170,7 @@ it('draws a picture at the size asked and returns the picture itself', async () 
   const { boundary, useAppStore } = await setup();
   expect((await call('/v1/images/generations', { prompt: 'a fox' })).status).toBe(409);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  boundary.fs!.seedFile('/models/sd/unet.mnn', 5 * 1024 * 1024);
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
   useAppStore.getState().updateSettings({ imageUseOpenCL: false, enhanceImagePrompts: false });
   boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);
@@ -172,6 +190,7 @@ it.each([
 ])('a picture on $phone says which chip drew it', async ({ hardware, drewOn, asked, moved }) => {
   const { boundary, useAppStore } = await setup(hardware);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
+  boundary.fs!.seedFile('/models/sd/unet.mnn', 5 * 1024 * 1024);
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
   useAppStore.getState().updateSettings({ imageUseOpenCL: true, enhanceImagePrompts: false });
   boundary.diffusion.module.getLoadedModelPath.mockResolvedValue(model.modelPath);

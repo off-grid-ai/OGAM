@@ -50,7 +50,7 @@ describe('while an image is generating', () => {
     await h.openMediaSheet();
     // The native progress event, on the channel localDreamGenerator really listens to.
     await h.rtl.act(async () => {
-      h.boundary.litertEvents.emit('LocalDreamProgress', { step: 3, totalSteps: 20, progress: 0.15 });
+      h.boundary.litertEvents.emit('OgaiPictureProgress', { step: 3, totalSteps: 20, progress: 0.15 });
     });
 
     // The step the user reads on the card. A card stuck at the first step reads as a hang, and the user
@@ -61,7 +61,7 @@ describe('while an image is generating', () => {
     });
 
     await h.rtl.act(async () => {
-      h.boundary.litertEvents.emit('LocalDreamProgress', { step: 7, totalSteps: 20, progress: 0.35 });
+      h.boundary.litertEvents.emit('OgaiPictureProgress', { step: 7, totalSteps: 20, progress: 0.35 });
     });
     // It MOVED - the card is wired to the event stream, not painted once from the request.
     await h.rtl.waitFor(() => {
@@ -97,7 +97,7 @@ describe('while an image is generating', () => {
 
     await h.rtl.act(async () => {
       for (let step = 1; step < 50; step += 1) {
-        h.boundary.litertEvents.emit('LocalDreamProgress', {
+        h.boundary.litertEvents.emit('OgaiPictureProgress', {
           step,
           totalSteps: 50,
           progress: step / 50,

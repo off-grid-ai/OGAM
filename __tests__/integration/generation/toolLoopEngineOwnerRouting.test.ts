@@ -22,7 +22,7 @@ type Engine = 'litert' | 'remote' | 'llama';
 function snapshot(device: GenerationDevice, server?: ServerHandle) {
   const litert = device.boundary.litert.calls;
   return {
-    litert: litert.sendMessage.length + litert.sendMessageWithMedia.length,
+    litert: litert.sent.length,
     llama: device.boundary.llama!.calls.completion.length,
     remote: server?.requests.length ?? 0,
   };

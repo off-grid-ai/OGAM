@@ -38,7 +38,7 @@ describe('recommended model details fail to load', () => {
   let restore: () => void = () => {};
   afterEach(() => restore());
 
-  it('the model cards still show their catalog name and description, and no failure', async () => {
+  it('the model cards still show their name and what they are good at, and no failure', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const network = installOfflineNetwork();
     restore = network.restore;
@@ -46,8 +46,8 @@ describe('recommended model details fail to load', () => {
     const { render, waitFor, within, act, fireEvent } = requireRTL();
     await launchReadsDevice();
     const { CATALOG } = require('@offgrid/models');
-    // A model outside this phone's picks (MiniCPM5 2B is a pick since afdb05f).
-    const listed: CatalogEntry = CATALOG.find((e: CatalogEntry) => e.name === 'Qwen 3.5 2B');
+    // A model outside this phone's picks (those are tiles above the list).
+    const listed: CatalogEntry = CATALOG.find((e: CatalogEntry) => e.name === 'Gemma 4 E2B');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
 
     const models = render(React.createElement(ModelsScreen));
@@ -56,23 +56,24 @@ describe('recommended model details fail to load', () => {
     await waitFor(() => expect(network.detailRequests).toContain(listed.id));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
 
-    // The card for a model outside the picks shows the catalog's name and description.
+    // The card for a model outside the picks shows the catalog's name and what it is good at.
     const card = await waitFor(() => {
       const cards = models.queryAllByTestId(/^model-card-\d+$/);
       const found = cards.find(c => within(c).queryByText(listed.name));
       expect(found).toBeTruthy();
       return found!;
     });
-    expect(within(card).getByText(new RegExp(listed.description.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
-    expect(within(card).getByText(new RegExp(`${String(listed.params).replace('.', '\\.')}B params`))).toBeTruthy();
+    const { HELPER_WORDS } = require('@offgrid/models');
+    expect(within(card).getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
+    expect(within(card).getByText(new RegExp(HELPER_WORDS.everyday.name))).toBeTruthy();
     // The picks above the list are there too.
     expect(models.getByTestId('device-picks')).toBeTruthy();
     // Nothing on screen says the details failed.
     expect(models.queryByText(/fail|error|network/i)).toBeNull();
 
     // The card still opens the model's detail.
-    expect(models.queryByText('Sizes')).toBeNull();
+    expect(models.queryByTestId('model-story')).toBeNull();
     fireEvent.press(within(card).getByText(listed.name));
-    await waitFor(() => expect(models.getByText('Sizes')).toBeTruthy());
+    await waitFor(() => expect(models.getByTestId('model-story')).toBeTruthy());
   });
 });

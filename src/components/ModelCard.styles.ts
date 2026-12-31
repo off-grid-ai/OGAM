@@ -30,9 +30,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     color: colors.text,
     flexShrink: 1,
   },
-  downloadedLabel: { ...TYPOGRAPHY.metaSmall, fontFamily: FONTS.mono, color: colors.textMuted },
   // In use, in words: the one emerald on the row.
-  // The same face and case as On phone beside it; emerald is the one accent for the model in use.
   denseInUse: {
     ...TYPOGRAPHY.metaSmall,
     fontFamily: FONTS.mono,

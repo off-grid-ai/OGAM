@@ -1,6 +1,6 @@
 import { useAppStore } from '../stores';
 import { INFERENCE_BACKENDS, type InferenceBackend } from '../types';
-import { forgetAcceleratorCrashes } from './acceleratorCrashes';
+import { forgetAcceleratorCrashes } from './loadCrashes';
 
 /** The person picks where text models run. Picking a chip that crashed before gives it another try. */
 export async function chooseTextHardware(backend: InferenceBackend): Promise<void> {

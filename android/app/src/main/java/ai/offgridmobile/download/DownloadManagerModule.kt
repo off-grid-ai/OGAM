@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -41,7 +42,8 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
     private val downloadDao = DownloadDatabase.getInstance(reactContext).downloadDao()
     private val workManager = WorkManager.getInstance(reactContext)
 
-    private val workObservers = mutableMapOf<String, Observer<List<WorkInfo>>>()
+    /** Each watcher with the LiveData it sits on: WorkManager hands out a new LiveData per call, so only this one can let it go. */
+    private val workObservers = mutableMapOf<String, Pair<LiveData<List<WorkInfo>>, Observer<List<WorkInfo>>>>()
 
     init {
         DownloadEventBridge.attach(reactContext)
@@ -427,10 +429,7 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
     // -------------------------------------------------------------------------
 
     private fun registerObserver(downloadId: String, fileName: String, modelId: String) {
-        workObservers[downloadId]?.let { old ->
-            workManager.getWorkInfosForUniqueWorkLiveData(WorkerDownload.workName(downloadId))
-                .removeObserver(old)
-        }
+        removeWorkObserver(downloadId)
 
         val observer = Observer<List<WorkInfo>> { workInfos ->
             val info = workInfos.firstOrNull() ?: return@Observer
@@ -528,16 +527,13 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
             }
         }
 
-        workObservers[downloadId] = observer
-        workManager.getWorkInfosForUniqueWorkLiveData(WorkerDownload.workName(downloadId))
-            .observeForever(observer)
+        val work = workManager.getWorkInfosForUniqueWorkLiveData(WorkerDownload.workName(downloadId))
+        workObservers[downloadId] = work to observer
+        work.observeForever(observer)
     }
 
     private fun removeWorkObserver(downloadId: String) {
-        workObservers.remove(downloadId)?.let { observer ->
-            workManager.getWorkInfosForUniqueWorkLiveData(WorkerDownload.workName(downloadId))
-                .removeObserver(observer)
-        }
+        workObservers.remove(downloadId)?.let { (work, observer) -> work.removeObserver(observer) }
     }
 
     // -------------------------------------------------------------------------

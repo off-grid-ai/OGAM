@@ -1,3 +1,5 @@
+import { CHAT_ENGINE_NAMES, type ChatEngine } from '@offgrid/models';
+import { EngineTag } from '../../components/EngineTag';
 import { modelReadiness } from '@offgrid/features';
 import { ReadinessCard } from '../../components/ReadinessLine';
 import { useReadinessAction } from '../../hooks/useReadinessAction';
@@ -14,7 +16,7 @@ import { TouchableOpacity } from '../../components/Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModelSelectorModal } from '../../components';
-import { HeaderStatusFill } from '../../components/ScreenHeader';
+import { HEADER_ICON, HeaderStatusFill } from '../../components/ScreenHeader';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { createStyles } from './styles';
 import { SPACING } from '../../constants';
@@ -48,7 +50,7 @@ export const NoModelScreen: React.FC<{
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Icon name="arrow-left" size={20} color={colors.text} />
+          <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>New chat</Text>
@@ -92,6 +94,15 @@ export const STARTER_PROMPTS = [
   'Write a short, kind thank-you note',
 ] as const;
 
+/** The same for the small first model: ones Qwen 3.5 0.8B answered well three times out of three (30 Dec 2026). It got
+ *  compound interest wrong and once answered how to boil an egg with "YES", and a wrong first answer is the one
+ *  people review. */
+export const QUICK_STARTER_PROMPTS = [
+  'Give me three tips to sleep better',
+  'Give me 5 names for a cat',
+  'Write a birthday message for a friend',
+] as const;
+
 /** What an empty chat suggests: questions, pictures (image mode on) or clips (video mode on). */
 export type StarterMode = 'chat' | 'image' | 'video';
 
@@ -130,9 +141,11 @@ export const ChatHeader: React.FC<{
   /** The model that answers in this chat. The selector names it, so you always see what you talk to;
    *  it still opens the manager for every kind of model. */
   modelName?: string;
+  /** The engine it runs on, when it runs on this phone. */
+  engine?: ChatEngine;
   /** The media icon: what is being made now, and the sheet about it. */
   media?: React.ReactNode;
-}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName, media }) => (
+}> = ({ styles, colors, activeConversation, activeProject, navigation, onOpenModels, setShowSettingsPanel, setShowProjectSelector, isRemote, documentCount, onOpenDocuments, modelName, engine, media }) => (
   <View style={styles.header}>
     <HeaderStatusFill />
     <View style={styles.headerRow}>
@@ -142,7 +155,7 @@ export const ChatHeader: React.FC<{
         accessibilityRole="button"
         accessibilityLabel="Back"
       >
-        <Icon name="arrow-left" size={20} color={colors.text} />
+        <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
       </TouchableOpacity>
       <View style={styles.headerLeft}>
         <Text style={styles.headerTitle} numberOfLines={1}>
@@ -154,15 +167,16 @@ export const ChatHeader: React.FC<{
             onPress={onOpenModels}
             testID="model-selector"
             accessibilityRole="button"
-            accessibilityLabel={`Model: ${modelName || 'none'}${isRemote ? ', on a remote server' : ''}. Change model`}
+            accessibilityLabel={`Model: ${modelName || 'none'}${engine ? `, ${CHAT_ENGINE_NAMES[engine]}` : ''}${isRemote ? ', on a remote server' : ''}. Change model`}
           >
             {isRemote && (
               <Icon name="cloud" size={12} color={colors.primary} style={styles.remoteIcon} />
             )}
-            <Icon name="layers" size={12} color={colors.textSecondary} style={styles.remoteIcon} />
+            {!engine && <Icon name="layers" size={12} color={colors.textSecondary} style={styles.remoteIcon} />}
             <Text style={styles.headerSubtitle} numberOfLines={1} testID="model-loaded-indicator">
               {modelName || 'Models'}
             </Text>
+            {engine && <View style={styles.headerEngine}><EngineTag engine={engine} /></View>}
             <Text style={styles.modelSelectorArrow}>▼</Text>
           </TouchableOpacity>
           <Text style={styles.headerSubtitleDivider}>·</Text>
@@ -173,9 +187,10 @@ export const ChatHeader: React.FC<{
             accessibilityLabel={`Project: ${activeProject ? activeProject.name : 'Default'}. Change project`}
           >
             <Icon name="folder" size={11} color={colors.textMuted} />
-            <Text style={[styles.headerSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              {activeProject ? activeProject.name : 'Default'}
-            </Text>
+            {/* No project picked needs no words here: a name would be cut to "…" beside the model and its engine. */}
+            {activeProject && (
+              <Text style={[styles.headerSubtitle, { color: colors.textMuted }]} numberOfLines={1}>{activeProject.name}</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -225,10 +240,13 @@ export const EmptyChat: React.FC<{
   mode?: StarterMode;
   /** The first chat model while it downloads: the person can ask now. */
   arriving?: ArrivingChatModel | null;
+  /** The chat runs on the small first model: say so, so nobody expects ChatGPT from it. */
+  quickStarter?: boolean;
   /** Starts the first chat model's stopped download again. */
   onRetryArriving?: () => void;
-}> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, onRetryArriving }) => {
+}> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, quickStarter, onRetryArriving }) => {
   const starters = STARTERS[mode];
+  const prompts = mode === 'chat' && quickStarter ? QUICK_STARTER_PROMPTS : starters.prompts;
   return (
   // Taller than the room left above the keyboard, it scrolls: centred in a plain view, its icon was drawn
   // over the model's name in the header (OnePlus, 30 Dec 2026).
@@ -253,6 +271,8 @@ export const EmptyChat: React.FC<{
         {/* With no model chosen yet, no name: never "Unknown". */}
         {starters.hint ?? (arriving && mode === 'chat'
           ? arrivingHint(arriving)
+          : quickStarter && (activeModelName || activeModel?.name)
+            ? t('This is your quick starter, {0}. It answers fast. Keep it short, and check facts.', activeModelName || activeModel?.name)
           : activeModelName || activeModel?.name
             ? t('Ask anything. {0} answers.', activeModelName || activeModel?.name)
             : 'Ask anything.')}
@@ -273,10 +293,10 @@ export const EmptyChat: React.FC<{
       <AnimatedEntry index={3} staggerMs={60}>
         {/* A new person sees what they can ask: one tap sends it. */}
         <View style={styles.starterList} testID="chat-starters">
-          {starters.prompts.map((prompt, index) => (
+          {prompts.map((prompt, index) => (
             <TouchableOpacity
               key={prompt}
-              style={[styles.starterChip, index === starters.prompts.length - 1 && styles.starterChipLast]}
+              style={[styles.starterChip, index === prompts.length - 1 && styles.starterChipLast]}
               onPress={() => onStarter(prompt)}
               accessibilityRole="button"
               accessibilityLabel={prompt}

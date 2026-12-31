@@ -7,7 +7,8 @@
  * its maker. Liquid AI is one of the makers to pick, and its curated LFM model is under it.
  *
  * Real ModelsScreen, TextModelsTab + TextFiltersSection, useTextModels, the shared catalog, stores.
- * Fakes only at the device boundary: the RAM sensor, the file system, and Hugging Face (fetch), which
+ * Fakes only at the device boundary: the RAM sensor, the file system, the engine's reported llama.cpp
+ * build (LFM3 needs a recent one), and Hugging Face (fetch), which
  * answers every search with no results so only the curated catalog can fill the list.
  */
 import { installNativeBoundary, requireRTL, GB } from '../../harness/nativeBoundary';
@@ -41,9 +42,9 @@ async function freshLaunch() {
 // phone budget), and Meta's and Mistral's curated models are 15-17 GB: this checks the maker mapping,
 // so it runs on a 36 GB Android device, where they load but are not one-tap picks (picks hide under a filter).
 const MAKERS: { chip: string; model: string; otherMaker: string }[] = [
-  { chip: 'Liquid AI', model: 'LFM2.5 8B A1B', otherMaker: 'MiniCPM5 2B' },
-  { chip: 'Llama', model: 'Muse Glimmer 30B', otherMaker: 'LFM2.5 8B A1B' },
-  { chip: 'Mistral', model: 'Devstral Small 2 24B', otherMaker: 'LFM2.5 8B A1B' },
+  { chip: 'Liquid AI', model: 'LFM3 1.7B', otherMaker: 'MiniCPM5 2B' },
+  { chip: 'Llama', model: 'Muse Glimmer 1.5 30B', otherMaker: 'LFM3 VL 2B' },
+  { chip: 'Mistral', model: 'Devstral Small 2 24B', otherMaker: 'LFM3 VL 2B' },
 ];
 
 describe('Maker filters on the Models screen', () => {
@@ -53,6 +54,7 @@ describe('Maker filters on the Models screen', () => {
   it.each(MAKERS)('the $chip filter lists $model', async ({ chip, model, otherMaker }) => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 36 * GB, availBytes: 30 * GB } });
     restoreFetch = installEmptyHuggingFace();
+    require('llama.rn').BuildInfo = { number: '13705', commit: 'test' };
     const React = require('react');
     const { render, fireEvent, waitFor, within } = requireRTL();
     await freshLaunch();

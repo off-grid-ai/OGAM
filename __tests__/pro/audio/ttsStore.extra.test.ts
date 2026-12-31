@@ -1,8 +1,8 @@
 /**
  * ttsStore — engine loading, download, voice restore, cache and persistence branches.
  *
- * Ours runs for real: the store actions, the registry's Kokoro engine and its executorch bridge
- * (mounted by EngineBridge), the residency manager, the hardware service and the persist migration.
+ * Ours runs for real: the store actions, the registry's Kokoro engine, OGAI-E's SDK
+ * under it, the residency manager, the hardware service and the persist migration.
  * Faked (harness/speechDevice): RAM at the native memory leaf, ExecuTorch's resource cache, the
  * executorch speech runtime and the audio output. State is seeded through the store's own actions,
  * or through what a previous launch saved to device storage.

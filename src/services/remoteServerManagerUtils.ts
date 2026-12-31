@@ -10,7 +10,7 @@ import {
   OpenAICompatibleProvider,
 } from './providers/openAICompatibleProvider';
 import { providerRegistry } from './providers/registry';
-import { capabilitiesUnknown } from '../stores/remoteModelCapabilities';
+import { capabilitiesUnknown, probeLmStudioThinking } from '../stores/remoteModelCapabilities';
 import logger from '../utils/logger';
 import { remoteAuthorizationHeaders } from './remoteTransportPolicy';
 import { activateOffGridDesktopModel } from './offGridDesktopModels';
@@ -98,6 +98,31 @@ export async function createProviderForServerImpl(
 // Active model setters
 // ---------------------------------------------------------------------------
 
+async function learnChosenModelThinking(
+  server: RemoteServer,
+  modelId: string,
+  provider: OpenAICompatibleProvider,
+): Promise<void> {
+  const base = server.endpoint.replace(/\/+$/, '').replace(/\/v1$/, '');
+  const supportsThinking = await probeLmStudioThinking(
+    base,
+    modelId,
+    (await getApiKeyImpl(server.id)) ?? undefined,
+  );
+  if (supportsThinking === undefined) return;
+  const store = useRemoteServerStore.getState();
+  store.setDiscoveredModels(
+    server.id,
+    (store.discoveredModels[server.id] ?? []).map(model =>
+      model.id === modelId
+        ? { ...model, capabilities: { ...model.capabilities, supportsThinking } }
+        : model,
+    ),
+  );
+  // Another model may have been chosen while this one was loading.
+  if (provider.getLoadedModelId() === modelId) provider.updateCapabilities({ supportsThinking });
+}
+
 export async function setActiveRemoteTextModelImpl(
   serverId: string,
   modelId: string,
@@ -182,7 +207,7 @@ export async function setActiveRemoteTextModelImpl(
       provider.updateCapabilities({
         supportsVision: discoveredModel.capabilities.supportsVision,
         supportsToolCalling: discoveredModel.capabilities.supportsToolCalling,
-        supportsThinking: discoveredModel.capabilities.supportsThinking,
+        supportsThinking: discoveredModel.capabilities.supportsThinking === true,
         thinkingLevelsOnly: discoveredModel.capabilities.thinkingLevelsOnly,
         acceptsThinkingKwarg: discoveredModel.capabilities.acceptsThinkingKwarg,
       });
@@ -198,6 +223,14 @@ export async function setActiveRemoteTextModelImpl(
         'acceptsThinkingKwarg:',
         discoveredModel.capabilities.acceptsThinkingKwarg,
       );
+      // LM Studio (the server that takes the switch and does not say who thinks): ask the chosen model, and
+      // only that one, since asking loads it. Not awaited: loading can take a while, and choosing must not.
+      const { supportsThinking, acceptsThinkingKwarg } = discoveredModel.capabilities;
+      if (supportsThinking === undefined && acceptsThinkingKwarg) {
+        learnChosenModelThinking(configuredServer, modelId, provider).catch(error =>
+          logger.warn('[RemoteServerManager] Could not ask the model about thinking:', error),
+        );
+      }
     }
     providerRegistry.setActiveProvider(serverId);
     logger.log(

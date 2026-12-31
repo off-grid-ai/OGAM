@@ -3,16 +3,14 @@
  * Voice picker, Speed slider).
  *
  * Everything that is ours runs for real: the component, the real useTTSStore, the real Kokoro
- * engine from the real registry with its executorch bridge mounted beside the section (as the app
- * mounts it), the residency manager and the playback module. Each test starts a fresh module graph
+ * engine from the real registry, OGAI-E's SDK under it, the residency manager and the playback module. Each test starts a fresh module graph
  * (installNativeBoundary), so the store starts from its real defaults, and state reaches it the way
  * it does in the app: setEngine('kokoro'), downloadModels(), setVoice(), updateSettings().
  *
  * Faked: only the device edges. ExecuTorch's resource cache (installKokoroResourceBoundary) holds,
- * fails or completes the file transfers a voice needs; the executorch speech hook (jest.setup)
- * reports the model ready; RAM comes from installNativeBoundary. The icon font renders its name.
+ * fails or completes the file transfers a voice needs; the executorch speech runtime
+ * (jest.setup) loads and makes no sound; RAM comes from installNativeBoundary. The icon font renders its name.
  */
-import type React from 'react';
 import { installNativeBoundary, requireRTL } from '../../../harness/nativeBoundary';
 import { installKokoroResourceBoundary } from '../../../harness/kokoroResourceBoundary';
 
@@ -35,8 +33,8 @@ function launch() {
   const rtl = requireRTL();
   const { TTSSection } = require('@offgrid/pro/audio/ui/TTSSection');
   const { useTTSStore } = require('@offgrid/pro/audio/ttsStore') as { useTTSStore: Store };
-  const { ttsRegistry, KOKORO_VOICES } = require('@offgrid/pro/audio/engine');
-  const voice = (id: string) => KOKORO_VOICES.find((v: { id: string }) => v.id === id);
+  const { getKokoroTTSVoices } = require('@offgrid/pro/audio/engine/tts/engines/kokoro/voices');
+  const voice = (id: string) => getKokoroTTSVoices().find((v: { id: string }) => v.id === id);
   const store = () => useTTSStore.getState();
 
   return {
@@ -55,18 +53,7 @@ function launch() {
         await store().downloadModels();
       });
     },
-    /**
-     * Render the section. With `bridge`, the active engine's executorch bridge is mounted beside it
-     * (the engine warms up and reads ready); without it the engine stays cold.
-     */
-    render(props: Record<string, unknown> = {}, opts: { bridge?: boolean } = { bridge: true }) {
-      const Bridge = opts.bridge ? (ttsRegistry.getActiveEngine()?.getBridgeComponent() as React.FC | undefined) : undefined;
-      return rtl.render(
-        React.createElement(React.Fragment, null,
-          Bridge ? React.createElement(Bridge) : null,
-          React.createElement(TTSSection, props)),
-      );
-    },
+    render: (props: Record<string, unknown> = {}) => rtl.render(React.createElement(TTSSection, props)),
   };
 }
 
@@ -110,8 +97,9 @@ describe('when no voice model is ready', () => {
 describe('when the voice model is downloaded but the engine is cold', () => {
   it('shows the voice controls instead of the download empty state', async () => {
     await app.downloadKokoro();
-    // No bridge mounted: the model is on disk but not loaded.
-    const { getByText, getByTestId, queryByText } = app.render({}, { bridge: false });
+    // The model is on disk but not loaded.
+    await app.rtl.act(async () => { await app.store().releaseEngine(); });
+    const { getByText, getByTestId, queryByText } = app.render();
 
     expect(app.store().isReady).toBe(false);
     expect(queryByText(/No voice models downloaded/)).toBeNull();
@@ -127,7 +115,7 @@ describe('when a voice model is ready', () => {
     app.store().updateSettings({ interfaceMode: 'chat' });
   });
 
-  /** Render with the bridge mounted and wait for the engine to read ready. */
+  /** Render and wait for the engine to read ready. */
   async function renderReady(props: Record<string, unknown> = {}) {
     const view = app.render(props);
     await app.rtl.waitFor(() => expect(app.store().isReady).toBe(true));
@@ -166,7 +154,7 @@ describe('when a voice model is ready', () => {
     // Exactly one row (the active af_heart) shows the check glyph; metadata joins accent + gender.
     expect(getAllByTestId('icon-check')).toHaveLength(1);
     const heart = app.voice('af_heart');
-    expect(getAllByText(`${heart.accent} · ${heart.gender}`).length).toBeGreaterThan(0);
+    expect(getAllByText(`${heart.metadata.accent} · ${heart.metadata.gender}`).length).toBeGreaterThan(0);
   });
 
   it('shows the language download until the requested voice is ready', async () => {
@@ -209,7 +197,7 @@ describe('when a voice model is ready', () => {
     }
     expect(app.store().settings.voiceAssetsDownloaded?.kokoro).toContain('bf_emma');
 
-    const finishSwitch = app.cache.holdNext(0);
+    const finishSwitch = app.cache.holdNextRead();
     app.rtl.fireEvent.press(getByTestId('chat-tts-language'));
     await app.rtl.act(async () => { app.rtl.fireEvent.press(getByTestId('chat-tts-language-en-GB')); });
 
@@ -277,10 +265,12 @@ describe('voice-picker header status', () => {
     // The model was downloaded before (the flag is saved), and a fresh download now reports 42%
     // and waits - the re-download of a model whose files went missing.
     await app.downloadKokoro();
+    await app.rtl.act(async () => { await app.store().releaseEngine(); });
+    app.cache.files.clear();
     const finish = app.cache.holdNext(0.42);
     let download!: Promise<void>;
     await app.rtl.act(async () => { download = app.store().downloadModels(); });
-    const { getByText } = app.render({}, { bridge: false });
+    const { getByText } = app.render();
     expect(app.store().isDownloading).toBe(true);
     await app.rtl.waitFor(() => expect(getByText('42%')).toBeTruthy());
     await app.rtl.act(async () => { finish(); await download; });

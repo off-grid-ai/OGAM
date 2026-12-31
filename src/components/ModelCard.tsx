@@ -4,7 +4,7 @@ import { View, Text } from 'react-native';
 import { TouchableOpacity } from './Touchable';
 import Icon from 'react-native-vector-icons/Feather';
 import { useThemedStyles, useTheme } from '../theme';
-import { isOffGridHfRepo, isRawModelName, modelDisplayName } from '@offgrid/models';
+import { bitsLabel, CHAT_ENGINE_NAMES, formatFileSize, isOffGridHfRepo, isRawModelName, modelDisplayName, type ChatEngine } from '@offgrid/models';
 import { QUANTIZATION_INFO, CREDIBILITY_LABELS } from '../constants';
 import { ModelFile, DownloadedModel, ModelCredibility } from '../types';
 import { needsVisionRepair } from '../utils/visionRepair';
@@ -21,7 +21,6 @@ import {
 } from './ModelCardContent';
 import { PAUSED_ICON, QUEUED_ICON } from '../utils/downloadStatusIcon';
 import { formatBytes } from '../utils/formatBytes';
-import { huggingFaceService } from '../services/huggingface';
 import { presentProgress } from '../utils/progressPresentation';
 
 interface ModelCardProps {
@@ -54,8 +53,10 @@ interface ModelCardProps {
   isActive?: boolean;
   isCompatible?: boolean;
   incompatibleReason?: string;
-  /** A size in words ("Smaller", "Recommended", "Best") shown instead of the quantization name. */
-  sizeLabel?: string;
+  /** What the row is called where the model is named above it: a size ("Recommended", "4-bit"). */
+  title?: string;
+  /** The engine a chat model runs on, as a small tag after its name. */
+  engine?: ChatEngine;
   /** What the phone downloads when no single file is chosen yet (the catalog's own file sizes). */
   downloadSizeBytes?: number;
   testID?: string;
@@ -119,6 +120,7 @@ function resolveCredibility(
 
 interface ModelCardHeadingProps {
   dense: boolean;
+  engine?: ChatEngine;
   model: ModelCardProps['model'];
   fileSize: number;
   quantization?: string;
@@ -139,11 +141,12 @@ interface ModelCardHeadingProps {
 }
 
 const ModelCardHeading: React.FC<ModelCardHeadingProps> = ({
-  dense, model, fileSize, quantization, isVisionModel, supportsAcceleration,
+  dense, engine, model, fileSize, quantization, isVisionModel, supportsAcceleration,
   recommended, isTrending, credibility, credibilityInfo, isActive, incompatibleReason,
   facts, note, capabilities, sourceBadge, nameTestID, factsTestID,
 }) => dense ? (
   <DenseModelCardContent
+    engine={engine}
     isActive={isActive}
     model={model}
     fileSize={fileSize}
@@ -183,7 +186,7 @@ const ModelDownloadStats: React.FC<{
   return (
     <View style={styles.statsRow}>
       <Text style={styles.statsText}>{formatNumber(downloads)} downloads</Text>
-      {likes > 0 && <Text style={styles.statsText}>{formatNumber(likes)} likes</Text>}
+      {likes > 0 && <Text style={styles.statsText}>{formatNumber(likes)} {likes === 1 ? 'like' : 'likes'}</Text>}
     </View>
   );
 };
@@ -290,8 +293,8 @@ const VERTICAL_HIT_SLOP = { top: 10, bottom: 10, left: 0, right: 0 };
 
 /** One size, or "min–max" when the files differ. */
 function formatSizeRange(range: { min: number; max: number }): string {
-  const min = huggingFaceService.formatFileSize(range.min);
-  return range.min === range.max ? min : `${min}–${huggingFaceService.formatFileSize(range.max)}`;
+  const min = formatFileSize(range.min);
+  return range.min === range.max ? min : `${min}–${formatFileSize(range.max)}`;
 }
 
 export const ModelCard: React.FC<ModelCardProps> = ({
@@ -308,7 +311,8 @@ export const ModelCard: React.FC<ModelCardProps> = ({
   isActive,
   isCompatible = true,
   incompatibleReason,
-  sizeLabel,
+  title,
+  engine,
   downloadSizeBytes,
   testID,
   style,
@@ -364,7 +368,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
   // A compact row shows its size too, as a range until one file is chosen (Mac, 2026-11-08: a list
   // row with params but no size left out what the phone pays).
   const rangeText = sizeRange ? formatSizeRange(sizeRange) : undefined;
-  const headingFacts = [sizeLabel, useDenseLayout ? rangeText : undefined, ...(facts ?? [])].filter((fact): fact is string => !!fact);
+  const headingFacts = [useDenseLayout ? rangeText : undefined, ...(facts ?? [])].filter((fact): fact is string => !!fact);
 
   const credibility = resolveCredibility(model, downloadedModel);
   const credibilityInfo = credibility ? CREDIBILITY_LABELS[credibility.source] : null;
@@ -375,7 +379,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
   const actionsInProgress = !!compact && (isDownloading || isQueued || isPaused);
   const actionButtons = !failedState && (
     <ModelCardActions
-      modelName={model.name}
+      modelName={[model.name, title, engine && CHAT_ENGINE_NAMES[engine]].filter(Boolean).join(', ')}
       isDownloaded={isDownloaded}
       isDownloading={isDownloading}
       isQueued={isQueued}
@@ -410,7 +414,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({
       // (Resume, Repair) from a screen reader (hand test 39).
       accessible={!!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={model.name}
+      accessibilityLabel={[model.name, engine && CHAT_ENGINE_NAMES[engine]].filter(Boolean).join(', ')}
       accessibilityHint={speedHint(capabilities)}
       accessibilityState={{ selected: !!isActive, disabled: !!disabled }}
       testID={testID}
@@ -421,9 +425,10 @@ export const ModelCard: React.FC<ModelCardProps> = ({
         <View style={styles.cardContent}>
           <ModelCardHeading
             dense={!!useDenseLayout}
-            model={model}
+            engine={engine}
+            model={title ? { ...model, name: title } : model}
             fileSize={fileSize}
-            quantization={sizeLabel ? undefined : quantization}
+            quantization={title ? undefined : bitsLabel(quantization) ?? (engine ? undefined : quantization)}
             isVisionModel={isVisionModel}
             supportsAcceleration={supportsAcceleration}
             recommended={recommended}

@@ -111,4 +111,13 @@ describe('model facts', () => {
     expect(imageModelFacts(undefined).engine).toBe('onnx');
     Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
   });
+
+  it('a model on the MLX engine is named as such, and always runs on the graphics chip', () => {
+    useAppStore.getState().updateSettings({ liteRTBackend: 'cpu', inferenceBackend: 'cpu' });
+    useAppStore.getState().setDownloadedModels([
+      { ...createDownloadedModel({ id: 'mlx-community/Some-Model-4bit/model.safetensors', quantization: '4-bit' }), engine: 'mlx', liteRTVision: false },
+    ]);
+    useAppStore.getState().setActiveModelId('mlx-community/Some-Model-4bit/model.safetensors');
+    expect(textModelFacts(false)).toMatchObject({ quant: '4-bit', engine: 'mlx', backend: 'gpu' });
+  });
 });

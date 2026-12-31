@@ -18,7 +18,7 @@ beforeAll(() => {
 afterAll(() => { globalThis.fetch = originalFetch; });
 
 describe('Model choice on the phone', () => {
-  it('shows the recommended models’ capabilities on Models > Text', async () => {
+  it('says what the recommended models are good at on Models > Text', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 11 * GB, availBytes: 8 * GB } });
     const React = require('react');
     const { render, waitFor, within } = requireRTL();
@@ -28,17 +28,16 @@ describe('Model choice on the phone', () => {
     const screen = render(React.createElement(ModelsScreen));
 
     await waitFor(() => {
-      // MiniCPM5 2B is now a pick on this phone (afdb05f, ddaa6c1), shown above the cards.
-      const qwen = within(screen.getByLabelText('Qwen 3.5 2B'));
-      expect(qwen.getByText('Qwen 3.5 2B')).toBeTruthy();
-      expect(qwen.getByLabelText('Thinking likely')).toBeTruthy();
-      expect(qwen.getByLabelText('Tool calling likely')).toBeTruthy();
+      // Two models outside this phone's picks, which are tiles above the cards (Gemma 4 E2B is one of them here).
+      const qwen = within(screen.getByLabelText('Qwen 3.5 0.8B'));
+      expect(qwen.getByText('Qwen 3.5 0.8B')).toBeTruthy();
+      const { HELPER_WORDS } = require('@offgrid/models');
+      expect(qwen.getByText(HELPER_WORDS.quick.goodForWithPhotos)).toBeTruthy();
+      expect(qwen.getByText(new RegExp(HELPER_WORDS.quick.name))).toBeTruthy();
 
-      const gemma = within(screen.getByLabelText('Gemma 4 E2B'));
-      expect(gemma.getByText('Gemma 4 E2B')).toBeTruthy();
-      expect(gemma.getByLabelText('Vision')).toBeTruthy();
-      expect(gemma.getByLabelText('Thinking likely')).toBeTruthy();
-      expect(gemma.getByLabelText('Tool calling likely')).toBeTruthy();
+      const gemma = within(screen.getByLabelText('Gemma 4 E4B'));
+      expect(gemma.getByText('Gemma 4 E4B')).toBeTruthy();
+      expect(gemma.getByText(HELPER_WORDS.everyday.goodForWithPhotos)).toBeTruthy();
     });
   });
 
@@ -87,8 +86,8 @@ describe('Model choice on the phone', () => {
       compact: true,
       recommended: { chips: ['Fast'] },
     }));
-    expect(card.getByText(/Q4_K_M.*7B params.*Fast/)).toBeTruthy();
-    expect(card.queryByText(/Text|RAM/)).toBeNull();
+    expect(card.getByText(/4-bit.*7B params.*Fast/)).toBeTruthy();
+    expect(card.queryByText(/Text|RAM|Q4_K_M/)).toBeNull();
     expect(card.queryByLabelText('Recommended')).toBeNull();
     expect(card.queryByText('Recommended')).toBeNull();
   });

@@ -134,8 +134,9 @@ describe('load params follow the model header and the device', () => {
     expect(batchShown(section)).toBe('Auto (512)');
     h.rtl.fireEvent.press(await h.rtl.waitFor(() => section.getByTestId('backend-htp-button')));
     await h.rtl.waitFor(() => {
-      expect(batchShown(section)).toBe('Auto (128)');
+      expect(section.getByTestId('backend-htp-button').props.accessibilityState?.selected ?? h.useAppStore.getState().settings.inferenceBackend === 'htp').toBe(true);
     });
+    expect(batchShown(section)).toBe('Auto (128)');
     section.unmount();
 
     const params = await firstSendLoads(h);
@@ -143,6 +144,7 @@ describe('load params follow the model header and the device', () => {
     expect(params.devices).toEqual(['HTP0', 'CPU']);
     expect(params.n_batch).toBe(128);
     expect(params.n_ubatch).toBe(128);
+    expect(params.flash_attn_type).toBe('off');
   });
 
   it('a batch you chose yourself is used as-is, and the slider stops saying Auto', async () => {

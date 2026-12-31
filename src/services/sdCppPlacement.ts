@@ -1,7 +1,7 @@
 /**
  * Where sd.cpp image models run on this phone, and how long an image takes there.
  *
- * Mirrors native/video/common/VideoRuntime.hpp: sd.cpp images never use the NPU, and on Adreno (every
+ * Mirrors OGAI-E's VideoRuntime.hpp: sd.cpp images never use the NPU, and on Adreno (every
  * Snapdragon) they run on the CPU because Adreno Vulkan crashes in the UNet. On such a phone a Local
  * Dream (MNN/QNN) model is the pick, and an sd.cpp model says how long an image takes.
  */

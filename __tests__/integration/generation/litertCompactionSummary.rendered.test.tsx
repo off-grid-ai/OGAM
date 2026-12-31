@@ -38,7 +38,7 @@ describe('LiteRT compaction from the chat', () => {
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Paris\./)).not.toBeNull());
     expect(view.queryByText(COMPACTING)).toBeNull();
     const resetsBefore = native.calls.resetConversation.length;
-    const sendsBefore = native.calls.sendMessage.length;
+    const sendsBefore = native.calls.sent.length;
     expect(native.calls.resetConversation.flatMap(historyOf).some(t => t.content.includes(SUMMARY))).toBe(false);
 
     // The summary request hangs until released, so the Compacting state is held on screen.
@@ -50,7 +50,7 @@ describe('LiteRT compaction from the chat', () => {
     // The summary is asked of an empty session holding the dropped turn as a transcript.
     const summaryReset = native.calls.resetConversation[resetsBefore];
     expect(historyOf(summaryReset)).toEqual([]);
-    const summaryRequest = String(native.calls.sendMessage[sendsBefore][0]);
+    const summaryRequest = String(native.calls.sent[sendsBefore][0]);
     expect(summaryRequest).toContain('Write a long story about Paris.');
 
     await h.rtl.act(async () => {

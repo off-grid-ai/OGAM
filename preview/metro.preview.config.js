@@ -19,6 +19,7 @@ const video = path.resolve(__dirname, 'video.js');
 // Reanimated, Gesture Handler, Safe Area, Screens, SVG, Async Storage) runs as it is.
 const NATIVE_ONLY = [
   'llama.rn',
+  '@ogai/llama.rn',
   'whisper.rn',
   'react-native-executorch',
   'react-native-executorch-bare-resource-fetcher',
@@ -45,7 +46,6 @@ const NATIVE_ONLY = [
   'react-native-get-random-values',
   '@react-native-documents/picker',
   '@react-native-documents/viewer',
-  '@react-native-voice/voice',
   '@kesha-antonov/react-native-background-downloader',
   'posthog-react-native',
 ];

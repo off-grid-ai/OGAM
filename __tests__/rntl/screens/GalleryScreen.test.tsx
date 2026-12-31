@@ -10,6 +10,7 @@
  * with their PNG on the disk where the native module saves it. An image or a video opens on its own
  * real route (GalleryImage, GalleryVideo) in the same stack.
  */
+import { SD_MNN_PACKAGE_FILES } from '../../harness/imageModelPackage';
 import type { NativeBoundary } from '../../harness/nativeBoundary';
 import { GB, installNativeBoundary, requireRTL } from '../../harness/nativeBoundary';
 import { withNavigatorRoutes } from '../../harness/realNavigation';
@@ -61,7 +62,7 @@ async function openGallery(opts: {
 } = {}): Promise<Gallery> {
   const boundary = installNativeBoundary({
     fs: true,
-    ram: { platform: opts.platform ?? 'android', totalBytes: 8 * GB, availBytes: 5 * GB },
+    ram: { platform: opts.platform ?? 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
   });
   const AsyncStorage = require('@react-native-async-storage/async-storage');
   await AsyncStorage.clear();
@@ -85,13 +86,13 @@ async function openGallery(opts: {
   return { boundary, rtl, view, useAppStore, imagePath };
 }
 
-/** On iOS: a downloaded, selected Core ML image model, and a generation held inside native generateImage. */
-async function startHeldGeneration(g: Gallery, prompt: string) {
+/** A downloaded, selected image model (Core ML on iOS, MNN on Android), and a generation held inside native generateImage. */
+async function startHeldGeneration(g: Gallery, prompt: string, backend: 'coreml' | 'mnn' = 'coreml') {
   const { createONNXImageModel } = require('../../utils/factories');
   const modelPath = `${g.boundary.fs!.DocumentDirectoryPath}/image_models/sd`;
-  g.boundary.fs!.seedFile(`${modelPath}/model.mlmodelc`, 8 * 1024 * 1024);
+  for (const name of backend === 'mnn' ? SD_MNN_PACKAGE_FILES : ['Unet.mlmodelc']) g.boundary.fs!.seedFile(`${modelPath}/${name}`, 1024 * 1024);
   const store = g.useAppStore.getState();
-  store.addDownloadedImageModel(createONNXImageModel({ id: 'sd', name: 'SD', modelPath, backend: 'coreml' }));
+  store.addDownloadedImageModel(createONNXImageModel({ id: 'sd', name: 'SD', modelPath, backend }));
   store.setActiveImageModelId('sd');
   store.updateSettings({ imageSteps: 20 });
   const { imageGenerationService } = require('../../../src/services');
@@ -268,11 +269,8 @@ describe('GalleryScreen', () => {
       images: [sampleImages[0]],
       before: ({ boundary, imagePath }) => {
         boundary.fs!.seedFile(imagePath('disk-img-1'), 1024);
-        boundary.diffusion.seedGeneratedImages([
-          // Already in the Gallery: not added twice.
-          { id: 'img-1', prompt: 'A sunset over mountains', imagePath: imagePath('img-1'), createdAt: '2026-01-15T10:00:00.000Z' },
-          { id: 'disk-img-1', prompt: 'From disk', imagePath: imagePath('disk-img-1'), width: 512, height: 512, steps: 10, seed: 999, modelId: 'test', createdAt: '2026-01-01T00:00:00.000Z' },
-        ]);
+        // Already in the Gallery: not added twice.
+        boundary.fs!.seedFile(imagePath('img-1'), 1024);
       },
     });
 
@@ -289,7 +287,7 @@ describe('GalleryScreen', () => {
     expect(g.view.getByText('A beautiful landscape')).toBeTruthy();
 
     await g.rtl.act(async () => {
-      g.boundary.litertEvents.emit('LocalDreamProgress', { step: 5, totalSteps: 20, progress: 0.25 });
+      g.boundary.litertEvents.emit('OgaiPictureProgress', { step: 5, totalSteps: 20, progress: 0.25 });
     });
     expect(await g.view.findByText('5/20')).toBeTruthy();
 
@@ -298,11 +296,11 @@ describe('GalleryScreen', () => {
   });
 
   it('shows "Refining..." once native sends a preview', async () => {
-    const g = await openGallery({ platform: 'ios' });
-    const { run } = await startHeldGeneration(g, 'A landscape');
+    const g = await openGallery();
+    const { run } = await startHeldGeneration(g, 'A landscape', 'mnn');
 
     await g.rtl.act(async () => {
-      g.boundary.litertEvents.emit('LocalDreamProgress', {
+      g.boundary.litertEvents.emit('OgaiPictureProgress', {
         step: 15, totalSteps: 20, progress: 0.75, previewPath: '/tmp/preview.png',
       });
     });

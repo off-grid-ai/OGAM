@@ -2,6 +2,7 @@
 /** Tool-calling generation loop. Extracted to keep generationService.ts under the max-lines limit. */
 import { llmService } from './llm';
 import { contextCompactionService } from './contextCompaction';
+import { learnRemoteContextLimit } from './contextWindow';
 import type { StreamToken } from './llm';
 import { liteRTService } from './litert';
 import { useChatStore, useRemoteServerStore, useAppStore } from '../stores';
@@ -984,15 +985,15 @@ async function callLiteRTForLoop(
         tools,
       })
     : undefined;
-  const handlers = {
-    onToken: (token: string) => onStream?.({ content: token }),
-    onReasoning: (token: string) => onStream?.({ reasoningContent: token }),
-  };
   try {
     const fullResponse = await liteRTService.generateRaw(
       text,
       { imageUris, audioUris },
-      { ...handlers, onToolCall },
+      {
+        onToken: token => onStream?.({ content: token }),
+        onReasoning: token => onStream?.({ reasoningContent: token }),
+        onToolCall,
+      },
     );
     if (outcome.limitReached) {
       return {
@@ -1017,30 +1018,7 @@ async function callLiteRTForLoop(
         completedToolResults: outcome.results,
       };
     }
-    const msg = String(e?.message ?? e);
-    // The litertlm native FC parser hard-fails (Status Code 3) when a small model emits
-    // a malformed tool call. Rather than surface a raw "Generation Error", retry once
-    // WITHOUT tools so the user still gets a text answer instead of a crashed turn.
-    // A full context is also Status Code 3; the caller compacts for that instead.
-    if (contextCompactionService.isContextFullError(msg)) throw e;
-    if (!/parse (tool|FC) calls|Status Code: 3/i.test(msg)) throw e;
-    logger.warn(
-      `[ToolLoop] LiteRT tool-call parse failed; retrying without tools: ${msg.slice(
-        0,
-        140,
-      )}`,
-    );
-    await liteRTService.prepareConversation(conversationId, systemPrompt, {
-      samplerConfig,
-      tools: [],
-      history,
-    });
-    const fullResponse = await liteRTService.generateRaw(
-      text,
-      { imageUris, audioUris },
-      handlers,
-    );
-    return { fullResponse, toolCalls: [] };
+    throw e;
   }
 }
 
@@ -1788,6 +1766,7 @@ export async function runToolLoop(
         compactionRetries < maxToolSteps &&
         contextCompactionService.isContextFullError(error)
       ) {
+        const learnedLimit = learnRemoteContextLimit(error);
         const systemPrompt = loopMessages.find(message => message.role === 'system')?.content;
         const beforeChars = toolPromptChars(loopMessages, effectiveSchemas);
         const conversation = chatStore.conversations.find(
@@ -1799,7 +1778,7 @@ export async function runToolLoop(
               systemPrompt,
               allMessages: loopMessages,
               previousSummary: conversation?.compactionSummary,
-              contextLength: activeLiteRTContextTokens(),
+              contextLength: activeLiteRTContextTokens() ?? learnedLimit,
               summarize: summarizeWithActiveEngine,
             }).catch(() => undefined)
           : undefined;

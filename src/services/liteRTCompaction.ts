@@ -1,27 +1,7 @@
 import { contextCompactionService } from './contextCompaction';
 import { useChatStore } from '../stores/chatStore';
 
-type Turn = { role: 'user' | 'assistant'; content: string };
-type SamplerConfigOpts = { temperature?: number; topK?: number; topP?: number };
-type ResetFn = (
-  prompt: string,
-  opts?: { samplerConfig?: SamplerConfigOpts; tools?: any[]; history?: Turn[] },
-) => Promise<void>;
-export type SendMessageFn = (
-  text: string,
-  callbacks: {
-    onToken: (token: string) => void;
-    onReasoning: (token: string) => void;
-    onComplete: (content: string, reasoning: string, stats?: any) => void;
-    onError: (err: Error) => void;
-  },
-) => void;
-
-type ToolHandler = (name: string, args: Record<string, unknown>) => Promise<string>;
-export type InstallToolHandlerFn = (h: ToolHandler) => () => void;
-
-const NEUTRAL_TOOL_HANDLER: ToolHandler = async () =>
-  'No tool needed. Reply in plain text with the summary requested.';
+export type Turn = { role: 'user' | 'assistant'; content: string };
 
 const SUMMARY_INSTRUCTION =
   'Briefly summarize our conversation so far — key topics, decisions, and context. 3 to 5 sentences maximum. Do not call any tools, just answer in plain text.';
@@ -31,108 +11,65 @@ const SUMMARY_INSTRUCTION =
 const TRANSCRIPT_CLOSING =
   'Summarize the conversation between the markers above. Do not answer any question in it.';
 
-// eslint-disable-next-line max-params
-export async function summarizeSession(
-  sendMessage: SendMessageFn,
-  isReady: boolean,
-  installToolHandler?: InstallToolHandlerFn,
-  stopGeneration?: () => Promise<void>,
-  /** The conversation to summarize, when the session does not already hold it. */
-  transcript?: string,
-): Promise<string | null> {
-  // Active conversation has tools registered with autoToolCalling=true. If the
-  // model emits a tool_call mid-summary and the handler is null, sendMessage's
-  // fallback ("Tool unavailable…") often makes the model emit 0-1 tokens and quit.
-  // Install a neutral handler that nudges the model back to plain text.
-  const restoreHandler = installToolHandler?.(NEUTRAL_TOOL_HANDLER);
-  return new Promise<string | null>((resolve) => {
-    if (!isReady) { restoreHandler?.(); resolve(null); return; }
-    let summary = '';
-    let finished = false;
-    const finish = (value: string | null) => {
-      if (finished) return;
-      finished = true;
-      restoreHandler?.();
-      resolve(value);
-    };
-    const timeout = setTimeout(() => {
-      // Stop native generation before resetConversation is called to avoid race condition
-      (stopGeneration?.() ?? Promise.resolve()).catch(() => {}).finally(() => finish(null));
-    }, 20_000);
-    sendMessage(
-      transcript
-        ? `${SUMMARY_INSTRUCTION}\n\n<conversation>\n${transcript}\n</conversation>\n\n${TRANSCRIPT_CLOSING}`
-        : SUMMARY_INSTRUCTION,
-      {
-        onToken: (token) => { summary += token; },
-        onReasoning: () => {},
-        onComplete: () => {
-          clearTimeout(timeout);
-          const trimmed = summary.trim();
-          finish(trimmed.length >= 30 ? trimmed : null);
-        },
-        onError: (_err) => {
-          clearTimeout(timeout);
-          finish(null);
-        },
-      },
-    );
-  });
+const SUMMARY_LIMIT_MS = 20_000;
+/** Shorter than this says nothing: a model that wrote one word did not summarize. */
+const SHORTEST_SUMMARY_CHARS = 30;
+
+/** A summary of a transcript, or null when the model wrote none in time. `ask` stops when its signal says so. */
+export async function summarizeSession(ask: (text: string, signal: AbortSignal) => Promise<string>, transcript: string): Promise<string | null> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), SUMMARY_LIMIT_MS);
+  try {
+    const summary = (await ask(`${SUMMARY_INSTRUCTION}\n\n<conversation>\n${transcript}\n</conversation>\n\n${TRANSCRIPT_CLOSING}`, stop.signal)).trim();
+    return !stop.signal.aborted && summary.length >= SHORTEST_SUMMARY_CHARS ? summary : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-export async function runCompaction(params: {
+const POST_COMPACT_TARGET = 0.45;
+const SUMMARY_RESERVE_TOKENS = 200;
+const SMALLEST_HISTORY_TOKENS = 50;
+const CHARS_PER_TOKEN = 4;
+
+/** A chat made to fit: its latest turns, after a summary of the ones that go. `kept` of its turns are as they were. */
+export async function compactedTurns(params: {
   history: Turn[];
-  systemPrompt: string;
+  /** Characters of instructions and tools, which stay. */
+  fixedChars: number;
   maxTokens: number;
   conversationId: string;
-  opts: { samplerConfig?: SamplerConfigOpts; tools?: any[] };
-  /** Summarizes the turns compaction drops; null when it could not. */
-  summarize: (droppedTurns: Turn[]) => Promise<string | null>;
-  resetFn: ResetFn;
-}): Promise<void> {
-  const { history, systemPrompt, maxTokens, conversationId, opts, summarize, resetFn } = params;
+  /** Summarizes the turns that go; null when it could not. */
+  summarize: (dropped: Turn[]) => Promise<string | null>;
+}): Promise<{ turns: Turn[]; kept: number }> {
+  const { history, fixedChars, maxTokens, conversationId, summarize } = params;
   contextCompactionService.signalCompacting(true);
   try {
-    const POST_COMPACT_TARGET = 0.45;
-    const SUMMARY_RESERVE_TOKENS = 200;
-    const systemAndToolsChars = systemPrompt.length + (opts.tools && opts.tools.length > 0 ? JSON.stringify(opts.tools).length : 0);
-    const systemAndToolsTokens = Math.ceil(systemAndToolsChars / 4);
-    const historyBudgetTokens = Math.max(
-      Math.floor(maxTokens * POST_COMPACT_TARGET) - systemAndToolsTokens - SUMMARY_RESERVE_TOKENS,
-      50,
-    );
-    const recentBudgetChars = historyBudgetTokens * 4;
-
-    let charCount = 0;
-    let recentStart = history.length;
-    for (let i = history.length - 1; i >= 0; i--) {
-      charCount += history[i].content.length;
-      if (charCount > recentBudgetChars) break;
-      recentStart = i;
+    const room = Math.max(Math.floor(maxTokens * POST_COMPACT_TARGET) - Math.ceil(fixedChars / CHARS_PER_TOKEN) - SUMMARY_RESERVE_TOKENS, SMALLEST_HISTORY_TOKENS) * CHARS_PER_TOKEN;
+    let start = history.length;
+    let taken = 0;
+    while (start > 0 && taken + history[start - 1].content.length <= room) {
+      start -= 1;
+      taken += history[start].content.length;
     }
-    recentStart = Math.min(recentStart, Math.max(0, history.length - 2));
-    const recentHistory = history.slice(recentStart);
-    const droppedTurns = history.slice(0, recentStart);
-    const summary = droppedTurns.length > 0 ? await summarize(droppedTurns) : null;
-
-    const compactedHistory: Turn[] = summary
-      ? [
-          { role: 'user', content: `[Context from earlier in our conversation]: ${summary}` },
-          { role: 'assistant', content: 'Understood.' },
-          ...recentHistory,
-        ]
-      : recentHistory;
-
-    await resetFn(systemPrompt, { samplerConfig: opts.samplerConfig, tools: opts.tools, history: compactedHistory });
-    const previousChars = history.reduce((total, turn) => total + turn.content.length, 0);
-    const compactedChars = compactedHistory.reduce((total, turn) => total + turn.content.length, 0);
-    if (recentStart > 0 && compactedChars < previousChars) {
+    start = Math.min(start, Math.max(0, history.length - 2));
+    const recent = history.slice(start);
+    const dropped = history.slice(0, start);
+    const summary = dropped.length > 0 ? await summarize(dropped) : null;
+    const turns: Turn[] = summary
+      ? [{ role: 'user', content: `[Context from earlier in our conversation]: ${summary}` }, { role: 'assistant', content: 'Understood.' }, ...recent]
+      : recent;
+    const size = (list: Turn[]): number => list.reduce((sum, turn) => sum + turn.content.length, 0);
+    if (dropped.length > 0 && size(turns) < size(history)) {
       useChatStore.getState().addMessage(conversationId, {
         role: 'assistant',
         content: 'Compacted conversation to make room for more messages.',
         isSystemInfo: true,
       });
     }
+    return { turns, kept: recent.length };
   } finally {
     contextCompactionService.signalCompacting(false);
   }

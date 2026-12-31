@@ -95,28 +95,30 @@ describe('Models search leaves out uploads of a model this engine cannot load', 
     // catalog's own repo is not listed twice under its Hugging Face name.
     const newer = await run(String(needsNewer.minLlamaBuild));
     let rtl = requireRTL();
-    await rtl.waitFor(() => expect(newer.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
+    await rtl.waitFor(() => expect(newer.getByText('Horizon Chat 1B')).toBeTruthy());
     expect(newer.getByText('K2 Horizon 3.7B')).toBeTruthy();
-    expect(newer.getByText('IFM_K2-Horizon-7B-GGUF')).toBeTruthy();
-    expect(newer.queryByText('K2-Horizon-3.7B-GGUF')).toBeNull();
+    // The catalog's own and the upload read the same, so each says who published it.
+    expect(newer.getAllByText('K2 Horizon 7B')).toHaveLength(2);
+    expect(newer.getAllByText(/From /)).toHaveLength(2);
+    expect(newer.getAllByText('K2 Horizon 3.7B')).toHaveLength(1);
     newer.unmount();
 
     // An engine one build older than the model needs: neither the catalog card nor any Hugging Face
     // upload of the model.
     const older = await run(String(needsNewer.minLlamaBuild - 1));
     rtl = requireRTL();
-    await rtl.waitFor(() => expect(older.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
+    await rtl.waitFor(() => expect(older.getByText('Horizon Chat 1B')).toBeTruthy());
     expect(older.queryByText('K2 Horizon 3.7B')).toBeNull();
-    expect(older.queryByText('K2-Horizon-3.7B-GGUF')).toBeNull();
-    expect(older.queryByText('IFM_K2-Horizon-7B-GGUF')).toBeNull();
+    expect(older.queryByText('K2 Horizon 3.7B')).toBeNull();
+    expect(older.queryByText('K2 Horizon 7B')).toBeNull();
     older.unmount();
 
     // An engine that cannot say its build: still not offered.
     const unknown = await run(undefined);
     rtl = requireRTL();
-    await rtl.waitFor(() => expect(unknown.getByText('Horizon-Chat-1B-GGUF')).toBeTruthy());
-    expect(unknown.queryByText('K2-Horizon-3.7B-GGUF')).toBeNull();
-    expect(unknown.queryByText('IFM_K2-Horizon-7B-GGUF')).toBeNull();
+    await rtl.waitFor(() => expect(unknown.getByText('Horizon Chat 1B')).toBeTruthy());
+    expect(unknown.queryByText('K2 Horizon 3.7B')).toBeNull();
+    expect(unknown.queryByText('K2 Horizon 7B')).toBeNull();
     unknown.unmount();
   });
 });

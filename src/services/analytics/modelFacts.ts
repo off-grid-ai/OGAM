@@ -4,19 +4,19 @@
  */
 import { Platform } from 'react-native';
 import { useAppStore, type AppSettings } from '../../stores/appStore';
-import type { DownloadedModel, ONNXImageModel } from '../../types';
+import { isLiteRTModel, type DownloadedModel, type ONNXImageModel } from '../../types';
 import type { ModelFacts } from './analytics';
 import { computeBackend, modelRef } from './values';
 
 export const REMOTE_MODEL_FACTS: ModelFacts = { model: 'custom', engine: 'remote', backend: 'remote' };
 
 export function downloadedModelFacts(model: DownloadedModel, settings: AppSettings): ModelFacts {
-  const litert = model.engine === 'litert';
+  const litert = isLiteRTModel(model);
   return {
     model: modelRef(model.id, model.origin?.repoId),
     quant: model.quantization || undefined,
-    engine: litert ? 'litert' : 'llama.cpp',
-    backend: computeBackend(litert ? settings.liteRTBackend : settings.inferenceBackend),
+    engine: litert ? model.engine : 'llama.cpp',
+    backend: computeBackend(model.engine === 'mlx' ? 'gpu' : litert ? settings.liteRTBackend : settings.inferenceBackend),
   };
 }
 

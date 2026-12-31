@@ -163,7 +163,7 @@ export interface DownloadedModelFactoryOptions {
   mmProjPath?: string;
   mmProjFileName?: string;
   mmProjFileSize?: number;
-  engine?: 'llama' | 'litert';
+  engine?: 'llama' | 'litert' | 'mlx';
   liteRTVision?: boolean;
   liteRTAudio?: boolean;
 }

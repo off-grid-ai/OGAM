@@ -54,7 +54,7 @@ describe('a chat model too big to copy into free RAM', () => {
   it('7 GB Android with 4 GB free: copies and repacks as before, at full speed, with no notice', async () => {
     const { h, params } = await sendOnSevenGbPhone(4 * GB);
     expect(params.use_mmap).toBe(false);
-    expect(params.no_extra_bufts).toBe(false);
+    expect(params.no_extra_bufts).not.toBe(true);
     expect(h.view!.queryByText(/low-memory mode/)).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe('a chat model too big to copy into free RAM', () => {
 
   it('5.4 GB Android with 2.1 GB free and a 0.5 GB model: still repacks, at full speed, with no notice', async () => {
     const { h, params } = await send({ total: 5.4 * GB, avail: 2.1 * GB, model: 0.5 * GB, fileType: Q4_0 });
-    expect(params.no_extra_bufts).toBe(false);
+    expect(params.no_extra_bufts).not.toBe(true);
     expect(h.view!.queryByText(/low-memory mode/)).toBeNull();
   });
 

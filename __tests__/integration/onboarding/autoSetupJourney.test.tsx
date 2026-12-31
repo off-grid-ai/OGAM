@@ -233,13 +233,13 @@ describe('Auto Setup release journey', () => {
     expect(ui.getAllByTestId('auto-setup-selected-plan')).toHaveLength(1);
     expect(ui.getByText('Qwen 3.5 0.8B')).toBeTruthy();
     // Balanced and Extreme are this 12 GB phone's Balanced and Best picks (37759c684), ranked by
-    // quality alone (shared afdb05f).
+    // public score.
     fireEvent.press(ui.getByTestId('auto-setup-plan-heading-balanced'));
-    expect(ui.getByText('MiniCPM5 2B')).toBeTruthy();
+    expect(ui.getByText('Qwen 3.5 4B')).toBeTruthy();
     expect(ui.queryByText('SmolVLM 2B')).toBeNull();
     fireEvent.press(ui.getByTestId('auto-setup-plan-heading-extreme'));
     expect(ui.getByText('Qwen 3.5 9B')).toBeTruthy();
-    expect(ui.queryByText('MiniCPM5 2B')).toBeNull();
+    expect(ui.queryByText('Qwen 3.5 4B')).toBeNull();
     // A tier only previews downloads; it never changes the live loading policy.
     expect(useAppStore.getState().settings.modelLoadingMode).toBe('balanced');
 
@@ -281,7 +281,7 @@ describe('Auto Setup release journey', () => {
     const ui = render(<AutoSetupScreen navigation={navigation} sessionFactory={sessionFactory} />);
     fireEvent.press(await waitFor(() => ui.getByTestId('auto-setup-choose-another')));
     fireEvent.press(await waitFor(() => ui.getByTestId('auto-setup-plan-heading-balanced')));
-    expect(ui.getByText('MiniCPM5 2B')).toBeTruthy();
+    expect(ui.getByText('Qwen 3.5 4B')).toBeTruthy();
 
     fireEvent.press(ui.getByTestId('auto-setup-download'));
 
@@ -294,7 +294,7 @@ describe('Auto Setup release journey', () => {
     const downloads = await modelDownloadService.list();
     expect(downloads.map(d => [d.modelType, d.status])).toEqual([['text', 'downloading']]);
     expect(downloads[0].name).not.toBe('Qwen3.5-0.8B-Q4_K_M.gguf');
-    expect(downloads[0].name).toMatch(/MiniCPM/i);
+    expect(downloads[0].name).toMatch(/^Qwen3\.5-4B/);
   });
 
   it('Start chatting downloads Quick start and opens a chat at once', async () => {

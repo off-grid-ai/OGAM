@@ -33,7 +33,7 @@ describe('N3 (guard) — draw request with no image model routes safely', () => 
 
     // The text that actually REACHED the engine carries no internal image marker (clean prompt). If line 448
     // ever fired (image route + no image model), the marker would be in this sendMessage text.
-    const sentToEngine = h.boundary.litert.calls.sendMessage.map((c: unknown[]) => String(c[0]));
+    const sentToEngine = h.boundary.litert.calls.sent.map((c: unknown[]) => String(c[0]));
     expect(sentToEngine.length).toBeGreaterThan(0); // the send actually reached the engine (non-vacuous)
     expect(sentToEngine.some((t: string) => /User wanted an image/i.test(t))).toBe(false);
     // And the exact prompt the user typed reached the model unmodified.

@@ -93,6 +93,7 @@ jobs:
       beta_n: ${{ steps.plan.outputs.UAT_BETA_N || steps.earlier.outputs.UAT_BETA_N }}
       build_number: ${{ steps.plan.outputs.UAT_BUILD_NUMBER || steps.earlier.outputs.UAT_BUILD_NUMBER }}
       shared_sha: ${{ steps.plan.outputs.UAT_SHARED_SHA || steps.earlier.outputs.UAT_SHARED_SHA }}
+      ogai_sha: ${{ steps.plan.outputs.UAT_OGAI_SHA || steps.earlier.outputs.UAT_OGAI_SHA }}
     steps:
       - name: The run builds the release branch it names
         # A named release branch turns off uat.sh's origin/main check, so a run dispatched from any
@@ -117,7 +118,18 @@ jobs:
           fetch-depth: 0
           # uat.sh --plan fetches shared's origin/main to check it is current; shared is private.
           persist-credentials: true
-      - run: mv _shared ../shared
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh >> "$GITHUB_OUTPUT"
+      - name: Check out OGAI-E
+        uses: actions/checkout@v4
+        with:
+          repository: off-grid-ai/ogai-e
+          path: _ogai
+          ref: ${{ steps.ogai_e.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: mv _shared ../shared && mv _ogai ../ogai-e
       - name: Set up Node
         uses: ./.github/actions/setup-mobile
         with:
@@ -129,8 +141,8 @@ jobs:
           UAT_NOTES_OUT: ${{ runner.temp }}/uat-notes.md
         run: |
           bash scripts/uat.sh --plan $UAT_PLATFORM_ARG
-          grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/uat-plan.env"
-          [ "$(wc -l < "$RUNNER_TEMP/uat-plan.env")" -eq 4 ] || { echo "::error::The plan did not name all four values"; exit 1; }
+          grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA|OGAI_SHA)=' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/uat-plan.env"
+          [ "$(wc -l < "$RUNNER_TEMP/uat-plan.env")" -eq 5 ] || { echo "::error::The plan did not name all five values"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.from_run == '' }}
         with:
@@ -161,7 +173,7 @@ jobs:
       - name: Read the earlier run's plan
         id: earlier
         if: ${{ inputs.from_run != '' }}
-        run: grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA)=[A-Za-z0-9.]+$' "$RUNNER_TEMP/earlier/uat-plan.env" >> "$GITHUB_OUTPUT"
+        run: grep -E '^UAT_(VERSION|BETA_N|BUILD_NUMBER|SHARED_SHA|OGAI_SHA)=[A-Za-z0-9.]+$' "$RUNNER_TEMP/earlier/uat-plan.env" >> "$GITHUB_OUTPUT"
 
   build-android:
     needs: plan
@@ -172,6 +184,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -196,6 +209,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_pin.outputs.sha }}
           shared-ref: ${{ needs.plan.outputs.shared_sha }}
+          ogai-ref: ${{ needs.plan.outputs.ogai_sha }}
       - name: Set up the Android build
         uses: ./.github/actions/setup-android
         with:
@@ -226,8 +240,8 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           # Three native compiles at a time, not ninja's six: the video runtime's biggest files take
           # gigabytes each, and six of them ran the 16 GB runner out of memory (runner lost at ~63
-          # min). Read by android/app/src/main/cpp/CMakeLists.txt.
-          OFFGRID_NATIVE_JOBS: '3'
+          # min). Read by @ogai/react-native's CMakeLists.txt.
+          OGAI_NATIVE_JOBS: '3'
         run: bash scripts/uat.sh --build-only --android
       - uses: actions/upload-artifact@v4
         with:
@@ -241,14 +255,15 @@ jobs:
   build-ios:
     needs: plan
     if: ${{ inputs.platform != 'android' && inputs.from_run == '' }}
-    # Intel Macs: a separate runner pool from arm64, which had no free runners for hours (2026-11-24).
-    # A device build cross-compiles for arm64, so the IPA is the same.
-    runs-on: macos-15-intel
+    # macOS 26 for Xcode 26.4 or newer: MLX's Swift packages need Swift 6.3, and macOS 15 stops at Xcode 26.3.
+    # macos-latest is that machine, and CI builds the app on it: it has the Metal tools MLX compiles with.
+    runs-on: macos-latest
     env:
       UAT_VERSION: ${{ needs.plan.outputs.version }}
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -268,6 +283,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_pin.outputs.sha }}
           shared-ref: ${{ needs.plan.outputs.shared_sha }}
+          ogai-ref: ${{ needs.plan.outputs.ogai_sha }}
       - name: Set up the iOS build
         id: ios
         uses: ./.github/actions/setup-ios
@@ -324,6 +340,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -363,6 +380,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:
@@ -411,6 +429,7 @@ jobs:
       UAT_BETA_N: ${{ needs.plan.outputs.beta_n }}
       UAT_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       UAT_SHARED_SHA: ${{ needs.plan.outputs.shared_sha }}
+      UAT_OGAI_SHA: ${{ needs.plan.outputs.ogai_sha }}
       # Beside the checkout, so it never dirties the tree uat.sh requires clean.
       UAT_NOTES: ${{ github.workspace }}/../uat-notes/uat-notes.md
     steps:

@@ -1,4 +1,4 @@
-import { ModelFile } from '../types';
+import { ModelFile, runsInLiteRTService } from '../types';
 import { predictGgufCapabilities } from './ggufCapabilities';
 import { namesOpenVisionModel } from './visionModel';
 
@@ -31,7 +31,7 @@ export function needsVisionRepair(
 ): boolean {
   if (!model) return false;
   // A LiteRT model carries its own image support in the one file: there is no projector to repair.
-  if (model.engine === 'litert') return false;
+  if (runsInLiteRTService(model.engine)) return false;
   // "Can it see right now" has ONE owner - the same predictor deriveEngineCapabilities falls back
   // to, which reads the projector rather than the name. Re-testing mmProjPath here would be a
   // second copy of that rule, and the two would eventually disagree about the same model.

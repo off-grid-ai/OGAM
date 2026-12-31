@@ -11,9 +11,7 @@ import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import ai.offgridmobile.crash.JsCrashFrames
 import ai.offgridmobile.download.DownloadManagerPackage
-import ai.offgridmobile.localdream.LocalDreamPackage
 import ai.offgridmobile.pdf.PDFExtractorPackage
-import ai.offgridmobile.litert.LiteRTPackage
 import ai.offgridmobile.devicememory.DeviceMemoryPackage
 import ai.offgridmobile.problemreport.ProblemReportPackage
 import ai.offgridmobile.mediashare.MediaSharePackage
@@ -24,8 +22,7 @@ import ai.offgridmobile.downloads.SyncDownloadsPackage
 import ai.offgridmobile.sync.BlobChannelPackage
 import ai.offgridmobile.screenshot.SyncScreenshotPackage
 import ai.offgridmobile.sync.MeshResidencyPackage
-import ai.offgridmobile.enginepack.EnginePackBoot
-import ai.offgridmobile.enginepack.EnginePackPackage
+import ai.offgrid.ogai.packs.EnginePacks
 import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
@@ -53,13 +50,8 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           add(DownloadManagerPackage())
-          add(LocalDreamPackage())
-          add(ai.offgridmobile.video.VideoGenerationPackage())
           add(PDFExtractorPackage())
-          add(ai.offgridmobile.onnx.OnnxPackage())
-          add(LiteRTPackage())
           add(DeviceMemoryPackage())
-          add(ai.offgridmobile.systemspeech.SystemSpeechPackage())
           add(ai.offgridmobile.hardwarekeyboard.HardwareKeyboardPackage())
           add(ProblemReportPackage())
           add(MediaSharePackage())
@@ -72,10 +64,8 @@ class MainApplication : Application(), ReactApplication {
           add(SyncScreenshotPackage())
           add(SyncDownloadsPackage())
           add(BlobChannelPackage())
-          add(EnginePackPackage())
-          add(ai.offgridmobile.enginehost.EngineHostPackage())
+          add(ai.offgridmobile.sealedmedia.SealedMediaPackage())
           add(ai.offgridmobile.bundledmodel.BundledModelPackage())
-          add(ai.offgridmobile.chipprobe.ChipProbePackage())
           add(ai.offgridmobile.reinstall.ReinstallStorePackage())
           add(ai.offgridmobile.playupdate.PlayUpdatePackage())
           // Builds outside Google Play carry the app's own updater (android/appupdate); Play's do not.
@@ -103,10 +93,10 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
-    // The process that only tries a chip (chipprobe) runs the engine by itself.
-    if (ai.offgridmobile.chipprobe.ChipProbeService.isProbeProcess(this)) return
+    // The process where OGAI-E only tries a chip runs the engine by itself.
+    if (ai.offgrid.ogai.probe.ProbeService.isProbeProcess(this)) return
     // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
-    EnginePackBoot.apply(this)
+    EnginePacks.apply(this)
     // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.
     ReactFontManager.getInstance().addCustomFont(this, "Geist", R.font.geist)
     ReactFontManager.getInstance().addCustomFont(this, "Geist Mono", R.font.geist_mono)

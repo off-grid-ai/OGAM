@@ -6,7 +6,6 @@
     "src/i18n/jsxDevRuntime.js",
     "__tests__/**/*.{ts,tsx}",
     "pro/**/*.{ts,tsx}",
-    "scripts/lib/engines.js",
     "preview/index.js"
   ],
   "project": [
@@ -21,6 +20,13 @@
   "ignoreDependencies": [
     "@offgrid/pro",
     "@offgrid/film-native",
+    "@ogai/llama.rn",
+    "@ogai/react-native",
+    "whisper.rn",
+    "react-native-executorch",
+    "react-native-executorch-bare-resource-fetcher",
+    "@kesha-antonov/react-native-background-downloader",
+    "react-native-blob-util",
     "buffer",
     "js-sha512",
     "react-compiler-runtime",
@@ -32,6 +38,8 @@
     "@babel/runtime",
     "sonar-scanner",
     "babel-plugin-istanbul",
+    "jest-runtime",
+    "@jest/transform",
     "react-native-web",
     "react-dom"
   ]

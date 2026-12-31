@@ -111,7 +111,8 @@ class ModelManager {
     if (llamaModel?.mmProjPath && !mmProjPath) {
       throw new Error('Invalid mmproj path: outside app directory');
     }
-    await RNFS.unlink(modelPath);
+    // An MLX model is its whole folder.
+    await RNFS.unlink(model.engine === 'mlx' ? modelPath.slice(0, modelPath.lastIndexOf('/')) : modelPath);
     // A split model's other parts go with it.
     await Promise.all(splitGgufPartNames(modelPath).slice(1).map(part => RNFS.unlink(part).catch(() => {})));
 

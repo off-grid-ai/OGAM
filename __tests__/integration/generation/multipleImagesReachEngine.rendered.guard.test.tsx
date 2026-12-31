@@ -9,7 +9,7 @@
  * because the faked library picker returns the same uri every time. Two library picks would be indistinguishable
  * from one image arriving twice, which is precisely the bug being guarded against.
  *
- * The assertion is at the NATIVE module (`sendMessageWithMedia`/`sendMessageWithImages`), the far side of the real
+ * The assertion is at the NATIVE module (`calls.sent`), the far side of the real
  * liteRTService. So it proves the uris survived the whole path - attachment state, the generation pipeline, our
  * service - rather than that our own service was called with what the test handed it.
  *
@@ -37,16 +37,7 @@ describe('two attached images in one turn', () => {
       expect(h.view!.queryByText(/The second one is darker\./)).not.toBeNull();
     });
 
-    // Whichever media entry point the service chose, the uris it handed native are what matter.
-    const mediaCalls = [
-      ...h.boundary.litert.calls.sendMessageWithMedia,
-      ...h.boundary.litert.calls.sendMessageWithImages,
-    ];
-    expect(mediaCalls.length).toBeGreaterThan(0);
-    const sentUris = mediaCalls
-      .flat()
-      .flatMap((arg) => (Array.isArray(arg) ? arg : []))
-      .filter((entry): entry is string => typeof entry === 'string' && entry.includes('mock/'));
+    const sentUris = h.boundary.litert.calls.sent.flatMap(([, images]) => images);
 
     // Two DISTINCT images. A pipeline that kept only the last attachment, or overwrote one with the other,
     // leaves one uri here and the model answers a comparison question having seen half of it.

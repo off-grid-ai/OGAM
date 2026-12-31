@@ -179,7 +179,7 @@ export function useRemoteServerForm({
       message: `Connected (${result.latency}ms)${
         modelCount > 0
           ? `\n${modelCount} model${modelCount === 1 ? '' : 's'} available`
-          : ''
+          : '\nIt lists no models. Load a model on that computer, then test again.'
       }`,
     });
     setDiscoveredModels(result.models ?? []);

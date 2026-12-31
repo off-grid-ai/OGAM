@@ -5,14 +5,14 @@
  * partial is flushed on finish, and reset aborts.
  */
 import { installNativeBoundary, requireRTL } from '../../harness/nativeBoundary';
+import type { SpeechRuntime } from '../../harness/speechDevice';
 
 type StreamingModule = typeof import('../../../pro/audio/streamingSpeech');
 type TtsStoreModule = typeof import('../../../pro/audio/ttsStore');
 
-// streamingSpeech, the TTS store, the Kokoro engine and its executorch bridge (mounted through
-// EngineBridge, as the app root mounts it) and the residency manager run for real. Faked, because
-// they are the phone: ExecuTorch's resource fetcher, its useTextToSpeech hook (which records each
-// segment it is asked to synthesize), the disk and RAM.
+// streamingSpeech, the TTS store, the Kokoro engine, OGAI-E's SDK and the residency manager run for real. Faked,
+// because they are the phone (harness/speechDevice): ExecuTorch's resource fetcher, its speech runtime (which records
+// each segment it is asked to synthesize), the audio output, the disk and RAM.
 let feedStreamingText: StreamingModule['feedStreamingText'];
 let finishStreamingText: StreamingModule['finishStreamingText'];
 let resetStreamingSpeech: StreamingModule['resetStreamingSpeech'];
@@ -21,9 +21,9 @@ let stopStreamingSpeechForTurn: StreamingModule['stopStreamingSpeechForTurn'];
 let _setSpeakTimeoutForTest: StreamingModule['_setSpeakTimeoutForTest'];
 let useTTSStore: TtsStoreModule['useTTSStore'];
 let rtl: ReturnType<typeof requireRTL>;
-let spoken: string[];
-let synthesis: 'finishes' | 'hangs';
-let unmountBridge: () => void;
+let runtime: SpeechRuntime;
+/** Each segment the voice was asked for, in order. */
+const spoken = () => runtime.spoken.map(({ text }) => text);
 
 const flush = () => rtl.act(async () => { await new Promise<void>(r => setTimeout(r, 10)); });
 const until = (check: () => boolean) => rtl.waitFor(() => expect(check()).toBe(true));
@@ -33,16 +33,7 @@ const setMode = (interfaceMode: 'chat' | 'audio') => state().updateSettings({ in
 beforeEach(async () => {
   installNativeBoundary({ fs: true });
   require('../../harness/kokoroResourceBoundary').installKokoroResourceBoundary().seedVoice();
-  spoken = [];
-  synthesis = 'finishes';
-  require('react-native-executorch/legacy').useTextToSpeech = (_config: unknown, opts?: { preventLoad?: boolean }) => ({
-    isReady: !opts?.preventLoad, downloadProgress: opts?.preventLoad ? 0 : 1, error: null,
-    stream: ({ text }: { text: string }) => {
-      spoken.push(text);
-      return synthesis === 'hangs' ? new Promise<void>(() => { /* a paused engine never completes */ }) : Promise.resolve();
-    },
-    streamStop: () => {},
-  });
+  runtime = require('../../harness/speechDevice').installSpeechRuntime({ silent: true });
   rtl = requireRTL();
   ({ useTTSStore } = require('../../../pro/audio/ttsStore') as TtsStoreModule);
   ({
@@ -53,16 +44,12 @@ beforeEach(async () => {
   await state().setEngine('kokoro');
   await state().downloadModels();
   setMode('audio');
-  const React = require('react');
-  const { EngineBridge } = require('../../../pro/audio/ui/EngineBridge');
-  ({ unmount: unmountBridge } = rtl.render(React.createElement(EngineBridge)));
   await rtl.act(async () => { await state().initializeEngine(); });
   expect(state().isReady).toBe(true);
 });
 
 afterEach(() => {
   resetStreamingSpeech();
-  unmountBridge();
 });
 
 describe('feedStreamingText gating', () => {
@@ -70,7 +57,7 @@ describe('feedStreamingText gating', () => {
     setMode('chat');
     feedStreamingText('Hello there.');
     await flush();
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
     expect(isStreamingSpeechActive()).toBe(false);
   });
 
@@ -79,7 +66,7 @@ describe('feedStreamingText gating', () => {
     expect(state().isReady).toBe(false);
     feedStreamingText('Hello there.');
     await flush();
-    expect(spoken).toEqual([]);
+    expect(spoken()).toEqual([]);
     expect(isStreamingSpeechActive()).toBe(false);
   });
 });
@@ -87,27 +74,27 @@ describe('feedStreamingText gating', () => {
 describe('streaming playback', () => {
   it('speaks a completed sentence through the engine', async () => {
     feedStreamingText('Hello there. And mo');
-    await until(() => spoken.length > 0);
+    await until(() => spoken().length > 0);
     await flush();
-    expect(spoken).toEqual(['Hello there.']);
+    expect(spoken()).toEqual(['Hello there.']);
     expect(isStreamingSpeechActive()).toBe(true);
   });
 
   it('never speaks the thinking, only the answer', async () => {
     feedStreamingText('<think>internal reasoning here</think>The answer is yes.');
-    await until(() => spoken.length > 0);
+    await until(() => spoken().length > 0);
     await flush();
-    expect(spoken).toEqual(['The answer is yes.']);
+    expect(spoken()).toEqual(['The answer is yes.']);
   });
 
   it('flushes the trailing partial sentence on finish', async () => {
     feedStreamingText('First done. Trailing tail with no period');
-    await until(() => spoken.length > 0);
+    await until(() => spoken().length > 0);
     await flush();
-    expect(spoken).toEqual(['First done.']);
+    expect(spoken()).toEqual(['First done.']);
     finishStreamingText('First done. Trailing tail with no period', 'msg-1');
-    await until(() => spoken.length > 1);
-    expect(spoken).toEqual(['First done.', 'Trailing tail with no period']);
+    await until(() => spoken().length > 1);
+    expect(spoken()).toEqual(['First done.', 'Trailing tail with no period.']);
   });
 });
 
@@ -145,7 +132,7 @@ describe('stopStreamingSpeechForTurn (user stop)', () => {
     feedStreamingText('Hello there.');
     await flush();
     expect(isStreamingSpeechActive()).toBe(true);
-    const callsAtStop = spoken.length;
+    const callsAtStop = spoken().length;
 
     stopStreamingSpeechForTurn();
     // More tokens arrive on the SAME turn — must be ignored.
@@ -153,7 +140,7 @@ describe('stopStreamingSpeechForTurn (user stop)', () => {
     await flush();
     await flush();
     expect(isStreamingSpeechActive()).toBe(false);
-    expect(spoken.length).toBe(callsAtStop); // no new speech
+    expect(spoken().length).toBe(callsAtStop); // no new speech
   });
 
   it('a new turn (resetStreamingSpeech) clears the suppression and speaks again', async () => {
@@ -173,11 +160,11 @@ describe('stopStreamingSpeechForTurn (user stop)', () => {
   it('stopping mid-segment does NOT advance to another segment or release the engine (no wedge)', async () => {
     _setSpeakTimeoutForTest(20); // fail fast instead of the real 15s
     // Engine can't complete (as if paused): synthesis hangs, then the speak times out.
-    synthesis = 'hangs';
+    runtime.reply('hang');
 
     feedStreamingText('One. Tw');
-    await until(() => spoken.length > 0);
-    expect(spoken).toEqual(['One.']); // segment 1 in flight (hung)
+    await until(() => spoken().length > 0);
+    expect(spoken()).toEqual(['One.']); // segment 1 in flight (hung)
     feedStreamingText('One. Two. Three. Fo'); // more segments queue behind it
     await flush();
 
@@ -187,7 +174,7 @@ describe('stopStreamingSpeechForTurn (user stop)', () => {
     await rtl.act(async () => { await new Promise((r) => setTimeout(r, 40)); });
     await flush();
 
-    expect(spoken).toEqual(['One.']); // never advanced to segment 2
+    expect(spoken()).toEqual(['One.']); // never advanced to segment 2
     expect(state().isReady).toBe(true); // never tripped wedge → release
     expect(isStreamingSpeechActive()).toBe(false);
     _setSpeakTimeoutForTest(15000);
@@ -203,7 +190,7 @@ describe('stopStreamingSpeechForTurn (user stop)', () => {
 // These assert the OBSERVABLE SPOKEN OUTPUT never contains a tool-call fragment at ANY
 // streaming step — not call counts.
 describe('OD9 — never speak tool-call content', () => {
-  const spokenBlob = () => spoken.join(' ');
+  const spokenBlob = () => spoken().join(' ');
   const TOOL_LEAKS = ['<tool_call', 'tool_call>', '<|tool_call', '<function_call', '<invoke', '"name"', '"args"', '"search"'];
   function expectNoToolLeak(): void {
     const blob = spokenBlob();
@@ -245,10 +232,10 @@ describe('OD9 — never speak tool-call content', () => {
 
   it('a plain answer with NO tool call still streams normally (unchanged)', async () => {
     feedStreamingText('First sentence. Second sen');
-    await until(() => spoken.length > 0);
-    expect(spoken).toEqual(['First sentence.']);
+    await until(() => spoken().length > 0);
+    expect(spoken()).toEqual(['First sentence.']);
     finishStreamingText('First sentence. Second sentence.', 'plain-1');
-    await until(() => spoken.length > 1);
+    await until(() => spoken().length > 1);
     expect(spokenBlob()).toContain('Second sentence.');
     expectNoToolLeak();
   });

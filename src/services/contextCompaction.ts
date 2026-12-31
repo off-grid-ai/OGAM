@@ -37,6 +37,10 @@ const CONTEXT_FULL_PATTERNS = [
   // LiteRT-LM on the Tensor TPU, whose context is fixed when the model is compiled
   'reached maximum number of tokens',
   'exceeds max sequence length',
+  // Servers: llama.cpp, OpenAI and vLLM, LM Studio
+  'exceeds the available context size',
+  'maximum context length',
+  'context length of only',
 ];
 
 /** Fraction of context allocated to the summary */

@@ -69,8 +69,8 @@ class AudioRecorderService {
   }
 
   /**
-   * Listen to the microphone's samples while something is recording. whisper.rn's realtime
-   * transcriber reads the live preview from these, so the one capture that writes the recording
+   * Listen to the microphone's samples while something is recording. The live
+   * transcription reads its preview from these, so the one capture that writes the recording
    * file also feeds the preview. Returns an unsubscribe.
    */
   onAudioSamples(listener: AudioSamplesListener): () => void {
@@ -204,7 +204,7 @@ class AudioRecorderService {
     await audioSessionManager.ensureRecording();
     const rec = new AudioRecorder();
     // Whisper requires 16 kHz mono int16 PCM.
-    // Set sampleRate via preset so the WAV header and data match what whisper.rn expects.
+    // Set sampleRate via preset so the WAV header and data match what the transcription model expects.
     rec.enableFileOutput({
       format: FileFormat.Wav,
       directory: FileDirectory.Document,

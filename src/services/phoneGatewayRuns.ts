@@ -39,10 +39,10 @@ import { ensureWhisperForTranscription } from './ensureWhisperForTranscription';
 import { imageGenerationService } from './imageGenerationService';
 import { mobileImageSizeLimit } from './imageParameterPolicy';
 import { savedPlace } from './modalityBackends';
-import { imagePlace, imageRanOn, loadPhoneFacts, mnnUsesGpu } from './ogaiEngine';
+import { imageRanOn } from './ogaiEngine';
 import { isQwenAsrModelId } from './qwenAsrModel';
 import { embeddingService } from './rag/embedding';
-import { isNpuSearchModel } from './onnxSearch';
+import { isNpuSearchModel } from './npuSearchModel';
 import { RerankTooLongError, installedReranker, rerank, rerankerLoaded } from './reranker';
 import { whisperService } from './whisperService';
 
@@ -83,8 +83,16 @@ const elsewhere = (server: string | undefined): GatewayModel => ({
 });
 const media = (type: 'image' | 'transcription' | 'voice') => useRemoteServerStore.getState().getActiveRemoteMediaServer(type);
 
-/** Where the phone's search model runs. */
+/** OGAI-E's own record of a run, after the chips the request asked for and did not get. */
+function asRan(ran: EngineRanOn, moved: EngineRanOn['fallback_from']): EngineRanOn {
+  const [first] = moved;
+  return first ? { ...ran, planned: { runtime: first.runtime, device: first.device }, fallback_from: [...moved, ...ran.fallback_from] } : ran;
+}
+
+/** Where the phone's search model runs: OGAI-E's word once it is loaded, before that where it is set to load. */
 function searchPlace(): GatewayPlace {
+  const ran = embeddingService.ranOn();
+  if (ran && ran.device !== 'unknown') return { runtime: ran.runtime, device: ran.device };
   if (embeddingService.usesNpu()) return { runtime: 'onnxruntime', device: 'hexagon' };
   if (isNpuSearchModel(activeEmbeddingModel()?.id) || savedPlace('embeddings') !== 'gpu') return { runtime: 'llama.cpp', device: 'cpu' };
   return { runtime: 'llama.cpp', device: Platform.OS === 'ios' ? 'metal' : 'opencl' };
@@ -105,9 +113,9 @@ const embed: Runner = {
     await embeddingService.load();
     const vectors = await embeddingService.embedBatch(input.value);
     // The NPU can refuse at load or stop partway; the CPU then answers, and the reply says so.
-    const ran = searchPlace();
-    const stopped = place.device === 'hexagon' && ran.device !== 'hexagon' ? [...moved, { ...place, reason: 'The NPU did not run it.' }] : moved;
-    return { status: 200, json: gatewayEmbeddings(name, vectors, gatewayRanOn(stopped === moved ? place : ran, stopped)) };
+    const ran = embeddingService.ranOn();
+    const stopped = place.device === 'hexagon' && ran?.device !== 'hexagon' ? [...moved, { ...place, reason: 'The NPU did not run it.' }] : moved;
+    return { status: 200, json: gatewayEmbeddings(name, vectors, ran ? asRan(ran, stopped) : gatewayRanOn(place, stopped)) };
   },
 };
 
@@ -143,8 +151,8 @@ const image: Runner = {
     if (server) return elsewhere(server.name);
     const model = activeImageModel();
     if (!model) return { missing: t('This phone has no image model chosen. Choose one in Models.') };
-    const onGpu = mnnUsesGpu(useAppStore.getState().settings.imageUseOpenCL);
-    const place = imagePlace(model.backend ?? 'mnn', onGpu) ?? imagePlace('mnn', onGpu)!;
+    // Stands in until OGAI-E has drawn: the answer carries its plan and chip (run, below).
+    const place: GatewayPlace = { runtime: 'mnn', device: 'cpu' };
     return { id: model.id, name: model.name, loaded: useAppStore.getState().loadedImageModelId === model.id, place };
   },
   run: async (body, { name, place, moved, created }) => {
@@ -156,18 +164,15 @@ const image: Runner = {
     if (size && (size.width !== size.height || size.width > limit || size.width % 64 !== 0)) {
       return refuse(t('This phone draws square pictures up to {0}x{0}, in steps of 64.', String(limit)));
     }
-    await loadPhoneFacts();
     const result = await imageGenerationService.generateImage({ prompt, negativePrompt, steps, guidanceScale: guidance, seed, size: size?.width });
     if (!result) return refuse(imageGenerationService.getState().error ?? t('The picture was stopped.'), 500);
     const base64 = await RNFS.readFile(resolveDocumentPath(result.imagePath), 'base64');
-    const drew = imageRanOn(model?.backend ?? 'mnn', place.device === 'opencl', result);
-    // A chip the engine names is compared in gatewayRanOn; Core ML names none, so what it was asked for is told here.
-    const askedElsewhere = drew?.device === 'unknown' ? drew.fallback_from : [];
+    const drew = imageRanOn(result);
     return {
       status: 200,
       json: gatewayMedia({
         model: name, created, base64, mimeType: 'image/png', width: result.width, height: result.height, seed: result.seed,
-        ranOn: gatewayRanOn(place, [...moved, ...askedElsewhere], drew?.device),
+        ranOn: drew ? asRan(drew, moved) : gatewayRanOn(place, moved),
       }),
     };
   },
@@ -205,7 +210,7 @@ async function toTranscriberWav(base64: string, extension: string, stamp: number
   const wav = `${RNFS.CachesDirectoryPath}/gateway-${stamp}-16k.wav`;
   await RNFS.writeFile(source, base64, 'base64');
   try {
-    const buffer = await decodeAudioData(source as unknown as ArrayBuffer, 16000);
+    const buffer = await decodeAudioData(`file://${source}` as unknown as ArrayBuffer, 16000);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
     const mono = channels.length === 1 ? channels[0]
       : channels[0].map((_, at) => channels.reduce((sum, channel) => sum + channel[at], 0) / channels.length);
@@ -226,7 +231,7 @@ const stt: Runner = {
     if (!id) return { missing: t('This phone has no transcription model. Download one in Models.') };
     const runtime = isQwenAsrModelId(id) ? 'llama.cpp' : 'whisper.cpp';
     const loaded = transcriberReady(id);
-    const device = (loaded && whisperService.getEncoderDevice()) || (Platform.OS === 'ios' ? 'metal' : 'cpu');
+    const device = (loaded && whisperService.getDevice()) || (Platform.OS === 'ios' ? 'metal' : 'cpu');
     return { id, name: id, loaded, place: { runtime, device } };
   },
   run: async (body, { name, place, moved, created }) => {
@@ -253,8 +258,8 @@ const stt: Runner = {
       const language = input.value.language ?? useWhisperStore.getState().transcriptionLanguage;
       const text = await whisperService.transcribeFile(wav, { language });
       const [notice] = notices;
-      // The encoder's chip is known only once the model is loaded: the Neural Engine route, or Metal.
-      const device = whisperService.getEncoderDevice() ?? place.device;
+      // The chip is known only once the model is loaded.
+      const device = whisperService.getDevice() ?? place.device;
       const ranOn = notice
         ? gatewayRanOn({ runtime: 'whisper.cpp', device }, [...moved, { ...place, reason: notice }])
         : gatewayRanOn({ ...place, device }, moved);

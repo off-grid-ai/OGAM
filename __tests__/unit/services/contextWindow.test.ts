@@ -5,7 +5,7 @@
 import { configuredContextTokens } from '../../../src/services/contextWindow';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useRemoteServerStore } from '../../../src/stores/remoteServerStore';
-import { llmService } from '../../../src/services/llm';
+import { installNativeBoundary, MB } from '../../harness/nativeBoundary';
 
 const model = (maxContextLength?: number) => ({
   id: 'qwen3-8b',
@@ -65,10 +65,14 @@ describe('configuredContextTokens', () => {
     expect(configuredContextTokens()).toBe(4096);
   });
 
-  it("with no server, llama.cpp's setting", () => {
-    llmService.updatePerformanceSettings({ contextLength: 2048 });
-    expect(configuredContextTokens()).toBe(2048);
-    llmService.updatePerformanceSettings({ contextLength: 0 });
-    expect(configuredContextTokens()).toBe(4096);
+  it('with no server, the context the loaded model really has', async () => {
+    const boundary = installNativeBoundary({ llama: true, fs: true });
+    boundary.fs!.seedFile('/models/chat.gguf', 500 * MB);
+    const { useAppStore: settings } = require('../../../src/stores/appStore');
+    while (!settings.persist.hasHydrated()) await new Promise<void>(next => setImmediate(next));
+    settings.getState().updateSettings({ contextLength: 2048 });
+    await require('../../../src/services/llm').llmService.loadModel('/models/chat.gguf');
+    expect(require('../../../src/services/contextWindow').configuredContextTokens()).toBe(2048);
   });
+
 });

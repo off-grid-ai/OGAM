@@ -20,7 +20,7 @@ import { TranscriptionModelsTab } from './TranscriptionModelsTab';
 import { SpeechSettingsLink } from './SpeechSettingsLink';
 import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import type { ModelTab } from './types';
-import { ScreenHeader } from '../../components/ScreenHeader';
+import { HEADER_ICON, ScreenHeader } from '../../components/ScreenHeader';
 import { checkForNewModels, useModelCatalogStore, withRemoteCatalog, type CatalogCheckResult } from '../../stores/modelCatalogStore';
 import { CatalogCheckSheet } from '../../components/models/CatalogCheckSheet';
 import { proGateShown } from '../../services/analytics/analytics';
@@ -150,7 +150,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
                 >
                   {isCheckingCatalog
                     ? <ActivityIndicator size="small" color={colors.text} />
-                    : <Icon name="refresh-cw" size={20} color={colors.text} />}
+                    : <Icon name="refresh-cw" size={HEADER_ICON} color={colors.text} />}
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.downloadManagerButton}
@@ -160,7 +160,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel={vm.downloadBadgeCount > 0 ? `Downloads, ${vm.downloadBadgeCount} not finished` : 'Downloads'}
                 >
-                  <Icon name="download" size={20} color={colors.text} />
+                  <Icon name="download" size={HEADER_ICON} color={colors.text} />
                   {vm.downloadBadgeCount > 0 && (
                     <View style={styles.downloadBadge}>
                       <Text testID="downloads-badge-count" style={styles.downloadBadgeText}>{vm.downloadBadgeCount}</Text>
@@ -245,6 +245,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
           clearFilters={vm.clearFilters}
           toggleFilterDimension={vm.toggleFilterDimension}
           toggleOrg={vm.toggleOrg}
+          setEngineFilter={vm.setEngineFilter}
           setTypeFilter={vm.setTypeFilter}
           setSourceFilter={vm.setSourceFilter}
           setSizeFilter={vm.setSizeFilter}

@@ -146,7 +146,7 @@ const createStyles = (colors: ThemeColors) => ({
     borderWidth: 1,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    marginHorizontal: SPACING.lg,
+    marginHorizontal: SPACING.xl,
     marginBottom: SPACING.sm,
   },
   cardError: {

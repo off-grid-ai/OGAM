@@ -109,10 +109,24 @@ info "Verified ${BETA_TAG} (${BETA_SHA:0:8}) is on origin/main."
 # ── the published Android engine updates must fit the engine inside this build ──
 # Checked here and not on every push: a branch with a newer engine cannot pass until its packs are published.
 if [ "$DO_ANDROID" = 1 ] || [ "$DO_GITHUB" = 1 ]; then
-  if git cat-file -e "${BETA_SHA}:scripts/check-engine-packs.mjs" 2>/dev/null; then
-    node scripts/check-engine-packs.mjs "$BETA_SHA" || error "The published engine packs do not fit ${BETA_TAG} (see above). Nothing was released."
+  # OGAI-E holds the check and the engine. The beta tag names the commit the build was made with.
+  OGAI_SHA=$(git tag -l --format='%(contents)' "$BETA_TAG" | sed -n 's/^OGAI-E: //p' | tail -1)
+  OLD_CHECK="${BETA_SHA}:scripts/check-engine-packs.mjs"
+  if [ -n "$OGAI_SHA" ]; then
+    OGAI_DIR=$(mktemp -d)
+    git -C "$OGAI_DIR" init -q
+    git -C "$OGAI_DIR" fetch -q --depth 1 "${OGAI_E_REMOTE:-https://github.com/off-grid-ai/ogai-e.git}" "$OGAI_SHA" && git -C "$OGAI_DIR" checkout -q FETCH_HEAD || \
+      error "Could not read OGAI-E at ${OGAI_SHA}, which ${BETA_TAG} was built with."
+    RN_VERSION=$(git show "${BETA_SHA}:package-lock.json" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).packages["node_modules/react-native"].version)')
+    node "$OGAI_DIR/packages/react-native/scripts/check-engine-packs.mjs" --react-native "$RN_VERSION" || error "The published engine packs do not fit ${BETA_TAG} (see above). Nothing was released."
+    rm -rf "$OGAI_DIR"
+  elif git cat-file -e "$OLD_CHECK" 2>/dev/null; then
+    # A beta cut before the engine moved to OGAI-E carries its own check.
+    OLD_SCRIPT="$(mktemp -d)/check-engine-packs.mjs"
+    git show "$OLD_CHECK" > "$OLD_SCRIPT"
+    node "$OLD_SCRIPT" "$BETA_SHA" || error "The published engine packs do not fit ${BETA_TAG} (see above). Nothing was released."
   else
-    warn "${BETA_TAG} was cut before scripts/check-engine-packs.mjs existed: its engine packs were checked by the tests on its push."
+    warn "${BETA_TAG} was cut before there was a check of its engine packs: the tests on its push checked them."
   fi
 fi
 

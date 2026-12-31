@@ -41,7 +41,7 @@ describe('T119 (rendered) — voice note transcribes when whisper load is blocke
     modelResidencyManager.setBudgetOverrideMB(700);
 
     h.render();
-    await h.enterVoiceMode();
+    await h.enterVoiceMode({ voiceFits: false });
 
     // Real voice turn: record → transcribe. On the tight device the first whisper load blocks; the real
     // ensureWhisperForTranscription frees the text model and retries so the transcript can be produced.

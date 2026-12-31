@@ -283,7 +283,7 @@ describe('HuggingFaceService', () => {
       });
 
       expect(result.id).toBe('org/model-name');
-      expect(result.name).toBe('model-name');
+      expect(result.name).toBe('Model name');
       expect(result.author).toBe('org');
       expect(result.downloads).toBe(1000);
       expect(result.likes).toBe(50);

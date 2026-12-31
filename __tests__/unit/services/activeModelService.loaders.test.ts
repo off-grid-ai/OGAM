@@ -186,7 +186,7 @@ describe('loading a LiteRT model', () => {
 
   it('surfaces a native load failure and leaves no model active', async () => {
     d = await launchGeneration({ engine: 'litert', load: false });
-    d.boundary.litert.module.loadModel.mockRejectedValueOnce(new Error('litert failed'));
+    d.boundary.litert.module.loadModel.mockRejectedValue(new Error('litert failed'));
 
     await expect(d.activeModelService.loadTextModel('m')).rejects.toThrow('litert failed');
 

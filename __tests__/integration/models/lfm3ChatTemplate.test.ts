@@ -44,7 +44,7 @@ const conversation = [
 ];
 
 function render(thinking: boolean, withTools = true): string {
-  const { enable_thinking } = buildThinkingCompletionParams(thinking);
+  const { thinking: enable_thinking } = buildThinkingCompletionParams(thinking);
   return new Template(asLlamaCppParses(TEMPLATE)).render({
     messages: buildOAIMessages(conversation),
     tools: withTools ? tools : undefined,

@@ -155,4 +155,27 @@ describe('batch2 getDisplayMessages — thinking -> streaming -> done transition
     expect(done).toHaveLength(2);
     expect(done.some(m => (m as any).id === 'streaming' || (m as any).id === 'thinking')).toBe(false);
   });
+
+  describe('a picture or clip being made', () => {
+    const making = { ...baseStreaming, makingMedia: true };
+    const loaders = (rows: unknown[]) => (rows as any[]).filter(row => row.isThinking);
+
+    it('shows the loader when no reply is being written', () => {
+      const rows = getDisplayMessages([userMsg], making);
+      expect(rows).toHaveLength(2);
+      expect(loaders(rows)).toHaveLength(1);
+    });
+
+    it('never shows two loaders while the reply is waiting', () => {
+      const rows = getDisplayMessages([userMsg], { ...making, isThinking: true, isStreamingForThisConversation: true });
+      expect(rows).toHaveLength(2);
+      expect(loaders(rows)).toHaveLength(1);
+    });
+
+    it('shows the loader under words already written', () => {
+      const rows = getDisplayMessages([userMsg], { ...making, streamingMessage: 'Here it comes', isStreamingForThisConversation: true }) as any[];
+      expect(rows[1].content).toBe('Here it comes');
+      expect(loaders([rows[2]])).toHaveLength(1);
+    });
+  });
 });

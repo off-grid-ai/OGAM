@@ -132,6 +132,13 @@ function declaredCapabilities(model: {
   };
 }
 
+/** The context a /v1/models entry carries: OpenRouter, vLLM and SGLang, Groq, LM Studio's older API. */
+function declaredContext(model: Record<string, unknown>): number | undefined {
+  return [model.context_length, model.max_model_len, model.context_window, model.max_context_length].find(
+    (size): size is number => typeof size === 'number' && size > 0,
+  );
+}
+
 function declaredCapability(
   capabilities: unknown,
   capability: 'vision' | 'tools',
@@ -399,7 +406,7 @@ async function mapOllamaModels(
       supportsToolCalling:
         modelInfos[i].supportsToolCalling ??
         detectToolCallingCapability(model.name),
-      supportsThinking: modelInfos[i].supportsThinking ?? false,
+      supportsThinking: modelInfos[i].supportsThinking,
       thinkingLevelsOnly: modelInfos[i].thinkingLevelsOnly,
       acceptsThinkingKwarg: modelInfos[i].acceptsThinkingKwarg ?? false,
       maxContextLength: modelInfos[i].contextLength,
@@ -471,7 +478,7 @@ export async function fetchModelsFromServer(
               // so a gateway that lists only input modalities still gets its tools found.
               isOpenRouter || declaresAllCapabilities(model)
                 ? {
-                    contextLength: model.context_length ?? 4096,
+                    contextLength: model.context_length,
                     supportsVision:
                       model.architecture?.input_modalities?.includes(
                         'image',
@@ -520,10 +527,10 @@ export async function fetchModelsFromServer(
                 declaredCapability(model.capabilities, 'tools') ??
                 modelInfos[i].supportsToolCalling ??
                 detectToolCallingCapability(model.id),
-              supportsThinking: modelInfos[i].supportsThinking ?? false,
+              supportsThinking: modelInfos[i].supportsThinking,
               thinkingLevelsOnly: modelInfos[i].thinkingLevelsOnly,
               acceptsThinkingKwarg: modelInfos[i].acceptsThinkingKwarg ?? false,
-              maxContextLength: modelInfos[i].contextLength,
+              maxContextLength: modelInfos[i].contextLength ?? declaredContext(model),
             },
             lastUpdated: new Date().toISOString(),
           }),

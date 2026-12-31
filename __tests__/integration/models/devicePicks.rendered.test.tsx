@@ -73,19 +73,19 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     const { render, fireEvent, waitFor, within, act } = requireRTL();
     await clearStorage();
     const { CATALOG } = require('@offgrid/models');
-    const fastEntry = CATALOG.find((e: { name: string }) => e.name === 'LFM2.5 8B A1B');
+    const fastEntry = CATALOG.find((e: { name: string }) => e.name === 'Qwen 3.5 2B');
     const primary = fastEntry.files.find((f: { role?: string }) => f.role === 'primary');
     const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
 
     const models = render(React.createElement(ModelsScreen));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
     expect(within(models.getByTestId('device-picks')).getByText('For this phone')).toBeTruthy();
-    // Ranked by the catalog's quality score alone among models that run well here, whoever made
-    // them (afdb05f), on Android's budget (ddaa6c1); replaced models (Qwen3-VL, the Qwen 3.8
-    // distills) are never picked.
-    expect(within(models.getByTestId('pick-fast')).getByText('LFM2.5 8B A1B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 4B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-best')).getByText('MiniCPM5 2B')).toBeTruthy();
+    // Ranked by the public test score among models that run well here, whoever made them. This engine
+    // does not say its build, so models that need a newer one are left out; replaced ones always are. Every pick
+    // sees photos, so a text-only model is never one, whatever its score.
+    expect(within(models.getByTestId('pick-fast')).getByText('Qwen 3.5 2B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('Gemma 4 E4B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('Qwen 3.5 4B')).toBeTruthy();
     expect(models.queryByText('Qwen3-VL 2B')).toBeNull();
     // A model that is not picked stays in the list below, not in the picks.
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 0.8B')).toBeNull();
@@ -96,7 +96,14 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     // BEFORE: nothing downloading, the Fast pick offers a download and no "Chat now".
     expect(boundary.download!.active()).toHaveLength(0);
     expect(models.queryByTestId('pick-fast-next')).toBeNull();
-    expect(models.getByTestId('pick-fast-download').props.accessibilityLabel).toBe('Download LFM2.5 8B A1B');
+    expect(models.getByTestId('pick-fast-download').props.accessibilityLabel).toBe('Download Qwen 3.5 2B');
+
+    // Tapping the tile itself opens that model's page, where its sizes are; back returns to the picks.
+    fireEvent.press(models.getByTestId('pick-balanced-open'));
+    await waitFor(() => expect(models.getByTestId('model-detail-screen')).toBeTruthy());
+    expect(models.getByText('Gemma 4 E4B')).toBeTruthy();
+    fireEvent.press(models.getByLabelText('Back'));
+    await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
     fireEvent.press(models.getByTestId('pick-fast-download'));
 
@@ -161,13 +168,47 @@ describe('Fast, Balanced and Best on the Models screen', () => {
 
     const models = render(React.createElement(ModelsScreen));
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
-    // Android runs well up to 52% of RAM (ddaa6c1): 2.1 GB here, so three small models qualify.
-    expect(within(models.getByTestId('pick-fast')).getByText('Qwen 3.5 0.8B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 2B')).toBeTruthy();
-    expect(within(models.getByTestId('pick-best')).getByText('MiniCPM5 2B')).toBeTruthy();
+    // Android runs well up to 52% of RAM (ddaa6c1): 2.1 GB here, so two small models that see photos qualify.
+    expect(within(models.getByTestId('pick-balanced')).getByText('Qwen 3.5 0.8B')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('Qwen 3.5 2B')).toBeTruthy();
+    expect(models.queryByTestId('pick-fast')).toBeNull();
+    expect(within(models.getByTestId('device-picks')).queryByText('MiniCPM5 2B')).toBeNull();
     // None of the 12 GB phone's larger picks is offered to this phone.
-    expect(within(models.getByTestId('device-picks')).queryByText('LFM2.5 8B A1B')).toBeNull();
+    expect(within(models.getByTestId('device-picks')).queryByText('K2 Horizon 7B')).toBeNull();
     expect(within(models.getByTestId('device-picks')).queryByText('Qwen 3.5 4B')).toBeNull();
+  });
+
+  it('a pick already here in another size, or for another engine, is used and never downloaded again', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
+    restoreFetch = installHuggingFace();
+    const React = require('react');
+    const { render, fireEvent, waitFor, within } = requireRTL();
+    await clearStorage();
+    const { createDownloadedModel } = require('../../utils/factories');
+    const { useAppStore } = require('../../../src/stores');
+    const { saveModelsList } = require('../../../src/services/modelManager/storage');
+    const liteRT = createDownloadedModel({
+      id: 'litert-community/Qwen3.5-0.8B-LiteRT/model.litertlm', name: 'Qwen3.5-0.8B-LiteRT', author: 'litert-community',
+      fileName: 'model.litertlm', filePath: '/docs/models/model.litertlm', fileSize: 920 * MB, engine: 'litert',
+    });
+    const smaller = createDownloadedModel({
+      id: 'unsloth/Qwen3.5-2B-GGUF/Qwen3.5-2B-Q2_K.gguf', name: 'Qwen3.5-2B-Q2_K', author: 'unsloth',
+      fileName: 'Qwen3.5-2B-Q2_K.gguf', filePath: '/docs/models/Qwen3.5-2B-Q2_K.gguf', fileSize: 800 * MB, engine: 'llama',
+    });
+    for (const model of [liteRT, smaller]) boundary.fs!.seedFile(model.filePath, model.fileSize);
+    await saveModelsList([liteRT, smaller]);
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+
+    const models = render(React.createElement(ModelsScreen));
+    const use = await waitFor(() => models.getByTestId('pick-balanced-select'));
+    // Each tile gives the size of the copy that is here, and offers it.
+    expect(within(models.getByTestId('pick-balanced')).getByText('920 MB')).toBeTruthy();
+    expect(within(models.getByTestId('pick-best')).getByText('800 MB')).toBeTruthy();
+    expect(models.getByTestId('pick-best-select')).toBeTruthy();
+    fireEvent.press(use);
+    await waitFor(() => expect(models.getByTestId('pick-balanced-next')).toBeTruthy());
+    expect(useAppStore.getState().activeModelId).toBe(liteRT.id);
+    expect(boundary.download!.active()).toHaveLength(0);
   });
 
   it('Image: two variants of one model are one pick, named in plain words', async () => {
@@ -201,7 +242,7 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(models.queryByText(/\(Core ML\)/)).toBeNull();
   });
 
-  it('Speech: a 12 GB phone gets Tiny, Small and Large v3', async () => {
+  it('Speech: the two with a public score lead, and the quick one fills the last place', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB } });
     restoreFetch = installHuggingFace();
     const React = require('react');
@@ -215,21 +256,21 @@ describe('Fast, Balanced and Best on the Models screen', () => {
 
     await waitFor(() => expect(models.getByTestId('speech-picks')).toBeTruthy());
     expect(within(models.getByTestId('pick-fast')).getByText('Tiny')).toBeTruthy();
-    expect(within(models.getByTestId('pick-balanced')).getByText('Small')).toBeTruthy();
+    expect(within(models.getByTestId('pick-balanced')).getByText('Large v3 Turbo')).toBeTruthy();
     expect(within(models.getByTestId('pick-best')).getByText('Large v3')).toBeTruthy();
     expect(models.getByTestId('pick-fast-download')).toBeTruthy();
-    // The list below leaves out exactly the picked models: the multilingual Tiny, Small and Large v3
-    // are not repeated, while the English-only Tiny and Small (different models, named English) and
-    // the multilingual Medium stay.
+    // The list below leaves out exactly the picked models: the multilingual Tiny, Large v3 Turbo and
+    // Large v3 are not repeated, while the English-only Tiny (a different model, named English), Small and Medium stay.
     expect(models.getAllByText('Tiny')).toHaveLength(1);
     expect(models.getAllByText('Tiny English')).toHaveLength(1);
     expect(models.getAllByText('Small')).toHaveLength(1);
     expect(models.getAllByText('Small English')).toHaveLength(1);
     expect(models.getAllByText('Large v3')).toHaveLength(1);
+    expect(models.getAllByText('Large v3 Turbo')).toHaveLength(1);
     expect(models.getAllByText('Medium')).toHaveLength(1);
     expect(models.getAllByText('Medium English')).toHaveLength(1);
-    expect(models.queryByText('Fastest, 99 languages')).toBeNull();
-    expect(models.getByText('Fastest, English only')).toBeTruthy();
+    expect(models.queryByText('Fast, 99 languages')).toBeNull();
+    expect(models.getByText('Fast, English only')).toBeTruthy();
   });
 });
 
@@ -256,14 +297,14 @@ describe('Text search answers from the catalog first', () => {
     fireEvent.changeText(search, 'qwen');
     fireEvent(search, 'submitEditing');
 
-    await waitFor(() => expect(models.getByText('Qwen-Only-On-HF-GGUF')).toBeTruthy());
+    await waitFor(() => expect(models.getByText('Qwen Only On HF')).toBeTruthy());
     // The catalog model shows once, by its catalog name; its Hugging Face twin is not repeated.
     expect(models.getAllByText('Qwen 3.5 2B')).toHaveLength(1);
     expect(models.queryByText('Qwen3.5-2B-GGUF')).toBeNull();
     // Catalog first: the catalog Qwen is above the Hugging Face-only result in the list.
     const lines = screenText(models.toJSON()).split('\n');
     expect(lines.indexOf('Qwen 3.5 2B')).toBeGreaterThan(-1);
-    expect(lines.indexOf('Qwen 3.5 2B')).toBeLessThan(lines.indexOf('Qwen-Only-On-HF-GGUF'));
+    expect(lines.indexOf('Qwen 3.5 2B')).toBeLessThan(lines.indexOf('Qwen Only On HF'));
     // A catalog model too big for the phone is left out.
     expect(models.queryByText('Qwen 3.8 27B')).toBeNull();
   });
@@ -287,15 +328,15 @@ describe('Text search answers from the catalog first', () => {
     fireEvent.changeText(search, 'tiny-moe');
     fireEvent(search, 'submitEditing');
 
-    await waitFor(() => expect(models.getAllByText('Tiny-MoE-8B-A1B-GGUF')).toHaveLength(1));
+    await waitFor(() => expect(models.getAllByText('Tiny MoE 8B A1B')).toHaveLength(1));
     const text = screenText(models.toJSON());
     // Its speed shows as a badge: a mixture-of-experts model that runs like a 1B.
     expect(models.getByLabelText('Mixture of experts: runs like a 1B model')).toBeTruthy();
-    expect(text).toMatch(/MoE 1B/);
-    expect(text).toMatch(/\+1 uploads/);
+    expect(text).toMatch(/Fast for its size/);
+    expect(text).toMatch(/\+1 upload\b/);
   });
 
-  it('a model with a published MTP head carries the MTP badge, and one without does not', async () => {
+  it('a model with a published MTP head says its replies are faster, and one without does not', async () => {
     // 16 GB: Gemma 4 E4B (6 GB with its projector) loads and is not one of the picks.
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 16 * GB, availBytes: 12 * GB } });
     restoreFetch = installHuggingFace();
@@ -307,12 +348,9 @@ describe('Text search answers from the catalog first', () => {
     const models = render(React.createElement(ModelsScreen));
 
     const gemma = await waitFor(() => models.getByLabelText('Gemma 4 E4B'));
-    expect(within(gemma).getByLabelText('MTP: replies faster')).toBeTruthy();
-    // A screen reader focuses the whole card, so the card itself says it.
-    expect(gemma.props.accessibilityHint).toContain('MTP: replies faster');
-    // MiniCPM5 2B is now one of this phone's picks (afdb05f), so the card without an MTP head is Qwen 3.5 4B's.
-    const qwen = models.getByLabelText('Qwen 3.5 4B');
-    expect(within(qwen).queryByLabelText('MTP: replies faster')).toBeNull();
+    expect(within(gemma).getByText(/Faster replies/)).toBeTruthy();
+    const plain = models.getByLabelText('MiniCPM5 2B');
+    expect(within(plain).queryByText(/Faster replies/)).toBeNull();
   });
 });
 
@@ -320,7 +358,7 @@ describe("A model's detail offers its sizes in words", () => {
   let restoreFetch: () => void = () => {};
   afterEach(() => restoreFetch());
 
-  it('shows Smaller, Recommended and Best, with every file behind All files', async () => {
+  it('starts with the recommended size, keeps every other one a tap away, and shows no file name anywhere', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const MODEL_ID = 'someone/Sizes-Demo-7B-GGUF';
     const files = [
@@ -352,34 +390,31 @@ describe("A model's detail offers its sizes in words", () => {
     const search = models.getByPlaceholderText('Search models');
     fireEvent.changeText(search, 'Sizes Demo');
     fireEvent(search, 'submitEditing');
-    fireEvent.press(await waitFor(() => models.getByText('Sizes-Demo-7B-GGUF')));
+    fireEvent.press(await waitFor(() => models.getByText('Sizes Demo 7B')));
 
-    await waitFor(() => expect(models.getByText('Sizes')).toBeTruthy());
+    await waitFor(() => expect(models.getByTestId('file-card-0')).toBeTruthy());
     expect(models.queryByText('Available Files')).toBeNull();
     expect(models.queryByText(/Choose a quantization/)).toBeNull();
 
-    // Three sizes in words, smallest to largest; the raw quant names are not the labels.
-    await waitFor(() => expect(models.getByTestId('file-card-2')).toBeTruthy());
-    expect(models.queryByTestId('file-card-3')).toBeNull();
-    expect(within(models.getByTestId('file-card-0')).getByText(/· Smaller/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-0')).getByText('sizes-demo-q2_k')).toBeTruthy();
-    expect(within(models.getByTestId('file-card-1')).getByText(/· Recommended/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-1')).getByText('sizes-demo-q4_k_m')).toBeTruthy();
-    expect(within(models.getByTestId('file-card-2')).getByText(/· Best/)).toBeTruthy();
-    expect(within(models.getByTestId('file-card-2')).getByText('sizes-demo-q8_0')).toBeTruthy();
-    expect(models.queryByText(/GB · Q4_K_M/)).toBeNull();
+    // One download to start with, in words.
+    expect(within(models.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
+    expect(models.queryByTestId('file-card-1')).toBeNull();
+    expect(models.queryByText(/sizes-demo/i)).toBeNull();
+    expect(models.queryByText(/Q4_K_M/)).toBeNull();
 
-    // All files: every runnable file, by its quant name.
-    expect(within(models.getByTestId('all-files-toggle')).getByText('All files')).toBeTruthy();
+    // Every version this phone runs: three in words, then the rest. Bits name the others, and the format tells two of the same bits apart.
     fireEvent.press(models.getByTestId('all-files-toggle'));
     await waitFor(() => expect(models.getByTestId('file-card-4')).toBeTruthy());
-    expect(models.getByText(/GB · Q4_K_M/)).toBeTruthy();
-    expect(models.queryByText(/· Recommended/)).toBeNull();
-    expect(within(models.getByTestId('all-files-toggle')).getByText('Fewer sizes')).toBeTruthy();
+    ['Small', 'Recommended', 'Higher quality'].forEach((word, i) =>
+      expect(within(models.getByTestId(`file-card-${i}`)).getByText(word)).toBeTruthy());
+    expect(within(models.getByTestId('file-card-3')).getByText('3-bit')).toBeTruthy();
+    expect(within(models.getByTestId('file-card-4')).getByText('5-bit')).toBeTruthy();
+    expect(models.getAllByText(/Q4_K_M/).length).toBeGreaterThan(0);
+    expect(models.queryByText(/sizes-demo|\.gguf/i)).toBeNull();
 
-    // Fewer sizes goes back to the three.
+    // The same button goes back to the one.
     fireEvent.press(models.getByTestId('all-files-toggle'));
-    await waitFor(() => expect(models.queryByTestId('file-card-3')).toBeNull());
-    expect(within(models.getByTestId('file-card-1')).getByText(/· Recommended/)).toBeTruthy();
+    await waitFor(() => expect(models.queryByTestId('file-card-1')).toBeNull());
+    expect(within(models.getByTestId('file-card-0')).getByText('Recommended')).toBeTruthy();
   });
 });

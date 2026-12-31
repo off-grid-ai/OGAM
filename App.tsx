@@ -14,6 +14,7 @@ import { NavigationContainer, type NavigationState } from '@react-navigation/nat
 import { useAppLanguage } from './src/i18n/appLanguage';
 import { openPendingImprove, startScribeEntry } from './src/services/scribeEntry';
 import { startDictationSetupEntry } from './src/services/dictationSetupEntry';
+import { openPendingSharedMeeting, startSharedMeetingEntry } from './src/services/sharedMeetingEntry';
 import {
   openPendingVaultAutofill,
   startVaultAutofillEntry,
@@ -28,11 +29,12 @@ import {
   useProExpiryRedirect,
 } from './src/navigation/useProExpiryRedirect';
 import { useTheme } from './src/theme';
-import { hardwareService, modelManager, authService, knowledgeBase, remoteServerManager, llmService } from './src/services';
+import { hardwareService, modelManager, authService, knowledgeBase, remoteServerManager } from './src/services';
 import logger from './src/utils/logger';
 import { useAppStore, useAuthStore, useRemoteServerStore, useWhisperStore } from './src/stores';
 import { useDebugLogsStore } from './src/stores/debugLogsStore';
 import { initDebugLogFile, appendDebugLine, stopDebugLogFile } from './src/utils/debugLogFile';
+import { saveChat } from '@ogai/react-native';
 import { startStartupMemoryProbe } from './src/services/startupMemoryProbe';
 import { loadProFeatures } from './src/bootstrap/loadProFeatures';
 import { registerToolExtension } from './src/services/tools/extensions';
@@ -49,7 +51,6 @@ import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
 import { startNetworkReconnectWatcher, stopNetworkReconnectWatcher } from './src/services/networkReconnect';
-import { startBuiltInEngine } from './src/services/builtInEngine';
 import { restorePhoneGateway } from './src/services/phoneGateway';
 import { registerCoreDownloadProviders } from './src/services/modelDownloadService/registerProviders';
 import { useDownloadListeners } from './src/hooks/useDownloads';
@@ -68,7 +69,7 @@ import {
 } from './src/services/analytics/analytics';
 import { featureSnapshot } from './src/services/analytics/featureSnapshot';
 import { usageSnapshot } from './src/services/analytics/usageSnapshot';
-import { startEnginePacks } from './src/services/enginePacks';
+import { startEngineUpdateChecks } from './src/services/engineUpdates';
 import { checkOtaUpdate, otaClient } from './src/services/otaUpdates';
 import { startAppUpdates, startPlayUpdates } from './src/services/appUpdates';
 import { startAutoSpeedTest } from './src/services/autoSpeedTest';
@@ -166,7 +167,7 @@ export function DevSyncStrip() {
 
 /** The OS may kill a backgrounded app: keep the open chat's KV state so it resumes warm. */
 function saveChatStateOnBackground(): void {
-  llmService.saveConversationState().catch((error) => {
+  saveChat().catch((error) => {
     logger.warn('[App] Failed to save chat state on background:', error);
   });
 }
@@ -198,7 +199,7 @@ function App() {
         (appNavigationRef.navigate as unknown as (route: string, args?: object) => void)(name, params),
       hasRoute: (name: string) => getRegisteredScreens().some(screen => screen.name === name),
     };
-    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside), startDictationSetupEntry(outside)];
+    const stops = [startScribeEntry(outside), startVaultAutofillEntry(outside), startDictationSetupEntry(outside), startSharedMeetingEntry(outside)];
     return () => stops.forEach(stop => stop());
   }, []);
   // Paid in the checkout sheet: its "Paste your key in the app" link opens the key field.
@@ -416,9 +417,7 @@ function App() {
 
       // Initialize remote server providers in the background — don't block
       // the home screen while fetching models from potentially unreachable servers.
-      startBuiltInEngine()
-        .catch(err => logger.error('[App] The built-in engine did not start:', err))
-        .then(() => remoteServerManager.initializeProviders())
+      remoteServerManager.initializeProviders()
         .catch((err) => {
           logger.error('[App] Failed to initialize remote server providers:', err);
         })
@@ -466,7 +465,7 @@ function App() {
 
       // Android: settle an engine pack on trial (test prompt) and look for a newer llama.cpp.
       // Off the boot gate; it never throws, and iOS does nothing here.
-      startEnginePacks();
+      startEngineUpdateChecks();
 
       // A newer JS bundle downloads in the background and runs from the next launch (all builds);
       // a whole new version comes as our own APK (website, GitHub) or through Google Play.
@@ -565,6 +564,7 @@ function App() {
             applyPendingProRedirect();
             openPendingImprove().catch(() => undefined);
             openPendingVaultAutofill().catch(() => undefined);
+            openPendingSharedMeeting();
             trackScreen(appNavigationRef.getCurrentRoute()?.name);
           }}
           onStateChange={state => {

@@ -34,13 +34,14 @@ function pressByWalkingUp(node: unknown): void {
   throw new Error('no onPress found walking up from the node');
 }
 
-async function npuPhone(socModel = 'SM8650'): Promise<Harness> { // 8650: Snapdragon 8 Gen 3, Hexagon NPU + Adreno GPU
+async function npuPhone(socModel = 'SM8650', engineDevices?: Parameters<typeof setupChatScreen>[0]['engineDevices']): Promise<Harness> { // 8650: Snapdragon 8 Gen 3, Hexagon NPU + Adreno GPU
   return setupChatScreen({ navigation: 'real',
     engine: 'llama',
     platform: 'android',
     deferInitialLoad: true,
     deviceHardware: 'qcom',
     socModel,
+    engineDevices,
     modelFileName: 'Qwen3.5-2B-Q4_K_M.gguf',
   });
 }
@@ -74,7 +75,11 @@ async function backendShown(h: Harness) {
 
 describe('NPU selected, Hexagon session unavailable → the reply runs on CPU, never OpenCL', () => {
   it('runs the reply on the CPU and shows the CPU notice', async () => {
-    const h = await npuPhone();
+    // The engine lists its chips once, as the app starts: a Hexagon that opens no session is not among them.
+    const h = await npuPhone('SM8650', [
+      { deviceName: 'GPUOpenCL', type: 'gpu', description: 'QUALCOMM Adreno(TM), OpenCL 3.0 Adreno(TM) 750' },
+      { deviceName: 'CPU', type: 'cpu' },
+    ]);
     h.boundary.llama!.scriptHtpUnavailable();
     await chooseNpuAndReply(h);
 

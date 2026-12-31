@@ -46,7 +46,10 @@ describe('LiteRT load below a usable context', () => {
     await h.rtl.waitFor(() => expect(view.queryByText('Load Anyway')).not.toBeNull(), { timeout: 20000 });
     expect(view.queryByText(/Not enough free memory to run this model right now/)).toBeNull();
 
-    h.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'cpu', maxNumTokens: 1 });
+    h.boundary.litert.module.loadModel.mockRejectedValueOnce(Object.assign(
+      new Error('Not enough free memory to run this model right now. Close other apps or choose a smaller model.'),
+      { code: 'LITERT_LOW_MEMORY' },
+    ));
     await h.rtl.act(async () => {
       h.rtl.fireEvent.press(view.getByText('Load Anyway'));
     });

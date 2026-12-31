@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import OffgridMobile
+@testable import ogai_react_native
 
 final class LiteRTCacheTests: XCTestCase {
 

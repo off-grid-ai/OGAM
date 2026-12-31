@@ -20,7 +20,7 @@ jobs:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
       # Three native compiles at a time, as uat-dev.yml: ninja's six ran the runner out of memory.
-      OFFGRID_NATIVE_JOBS: '3'
+      OGAI_NATIVE_JOBS: '3'
 
     steps:
       - name: Checkout code
@@ -33,7 +33,11 @@ jobs:
         id: pro_revision
         run: echo "sha=$(git rev-parse HEAD:pro)" >> "$GITHUB_OUTPUT"
 
-      # Pro at the commit this core commit pins, shared main, Node and node_modules: the CI setup
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh >> "$GITHUB_OUTPUT"
+
+      # Pro and OGAI-E at the commits this core commit pins, shared main, Node and node_modules: the CI setup
       # (.github/actions/setup-mobile). A release restores what main's CI saved and writes no cache.
       - name: Set up the workspace
         uses: ./.github/actions/setup-mobile
@@ -41,6 +45,7 @@ jobs:
           private-token: ${{ secrets.PRO_SUBMODULE_PAT }}
           pro-ref: ${{ steps.pro_revision.outputs.sha }}
           shared-ref: main
+          ogai-ref: ${{ steps.ogai_e.outputs.commit }}
           save-caches: 'false'
 
       - name: Set up the Android build
@@ -62,7 +67,7 @@ jobs:
           bundler-cache: true
 
       - name: The published engine packs fit this release
-        run: node scripts/check-engine-packs.mjs HEAD
+        run: node node_modules/@ogai/react-native/scripts/check-engine-packs.mjs --react-native "$(node -p 'require("./package-lock.json").packages["node_modules/react-native"].version')"
 
       - name: Bump patch version
         run: |
@@ -143,6 +148,9 @@ jobs:
           # The plain APK fetches the same model at first open.
           ./gradlew assembleRelease -PmodelInApk
           mv app/build/outputs/apk/release/app-release.apk release-out/OffgridMobile-v${{ env.NEW_VERSION }}-with-model.apk
+
+      - name: Every engine is in the finished apps
+        run: bash scripts/check-app-engines.sh "$GITHUB_WORKSPACE"/android/release-out/*.apk "$GITHUB_WORKSPACE"/android/release-out/*.aab
 
       - name: Create GitHub Release
         env:

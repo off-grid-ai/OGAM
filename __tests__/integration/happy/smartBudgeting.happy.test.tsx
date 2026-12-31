@@ -16,7 +16,7 @@ describe('happy — a fittable image gen succeeds with no failure card (heavy en
   it('generates on ample RAM, becomes resident, shows no ModelFailureCard', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios', ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' }); // fits comfortably in 8GB free
+    await h.placeImageModel(); // fits comfortably in 8GB free
 
     await h.cycleImageMode(); // auto → ON(force); activates the downloaded image model
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });

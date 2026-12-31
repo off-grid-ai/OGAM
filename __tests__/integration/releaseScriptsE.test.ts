@@ -8,6 +8,7 @@ const source = resolve(__dirname, '../..');
 let root: string;
 let mobile: string;
 let shared: string;
+let ogai: string;
 let env: NodeJS.ProcessEnv;
 
 function git(cwd: string, ...args: string[]): string {
@@ -29,7 +30,7 @@ function repository(name: string): string {
   git(cwd, 'config', 'user.name', 'Release fixture');
   git(cwd, 'config', 'user.email', 'release@example.test');
   git(cwd, 'remote', 'add', 'origin', origin);
-  save(cwd, '.gitignore', 'build/\n');
+  save(cwd, '.gitignore', 'build/\nnode_modules/\n');
   git(cwd, 'push', '-u', 'origin', 'main');
   return cwd;
 }
@@ -60,20 +61,38 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\nif [ "$2" = download ]; then exit 1; fi\necho "$*" >> "${join(root, 'gh-calls.log')}"\nexit 0\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'xcodebuild'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "Release fixture notes"\n', { mode: 0o755 });
+  // The fixture's apps are one line of text, so this lists the models each brings, less the ones it says it lost.
+  writeFileSync(join(bin, 'unzip'), `#!/bin/sh
+for model in nsfw_384_xnnpack_fp32.pte all-MiniLM-L6-v2-Q8_0.gguf; do
+  grep -q "without $model" "$2" || echo "assets/models/$model"
+done
+`, { mode: 0o755 });
   // apksigner is the signing boundary: it reports the release key unless a test writes another signer.
   const buildTools = join(root, 'build-tools', '36.0.0');
   mkdirSync(buildTools, { recursive: true });
   writeFileSync(join(root, 'signer-dn'), 'CN=Release Fixture, O=Off Grid AI\n');
   writeFileSync(join(buildTools, 'apksigner'), `#!/bin/sh\necho "Signer #1 certificate DN: $(cat '${join(root, 'signer-dn')}')"\n`, { mode: 0o755 });
   shared = repository('shared');
+  ogai = repository('ogai-e');
   mobile = repository('mobile');
   mkdirSync(join(mobile, 'scripts/lib'), { recursive: true });
   mkdirSync(join(mobile, 'fastlane'));
   mkdirSync(join(mobile, 'ios/OffgridMobile.xcodeproj'), { recursive: true });
-  for (const name of ['promote.sh', 'uat.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
+  for (const name of ['promote.sh', 'uat.sh', 'check-app-engines.sh', 'resolve-ogai-e-commit.sh', 'notify-slack-release.mjs', 'lib/version.js', 'lib/ruby-path.sh']) {
     cpSync(join(source, 'scripts', name), join(mobile, 'scripts', name));
   }
   writeFileSync(join(mobile, 'fastlane/Fastfile'), '# Native build boundary\n');
+  mkdirSync(join(mobile, '.github'));
+  writeFileSync(join(mobile, '.github/ogai-e-commit'), `${git(ogai, 'rev-parse', 'HEAD')}\n`);
+  // OGAI-E's check opens the finished app; the fixture's apps are one line of text, naming what they lost.
+  const engineCheck = join(mobile, 'node_modules/@ogai/react-native/scripts/check-app-engines.mjs');
+  mkdirSync(join(engineCheck, '..'), { recursive: true });
+  writeFileSync(engineCheck, `import { readFileSync } from 'node:fs';
+const at = process.argv.indexOf('--needs');
+for (const file of process.argv.slice(2, at)) {
+  const lost = process.argv[at + 1].split(',').filter(id => readFileSync(file, 'utf8').includes('without ' + id));
+  if (lost.length) { console.log('STOP: ' + lost); process.exit(1); }
+}`);
   // Every beta release carries the APK, the AAB and the IPA, so a release is cut from a run of both
   // platforms. Gradle is the Android build boundary: it writes the APK the build reports.
   mkdirSync(join(mobile, 'android/app'), { recursive: true });
@@ -90,6 +109,27 @@ if [ "$3 $4" = "android build" ]; then mkdir -p ${aab}; echo aab > ${aab}/app-re
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it.each([
+  { app: 'Android', lost: 'stable-diffusion.cpp', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'Android', lost: 'local-dream', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'Android', lost: 'nsfw_384_xnnpack_fp32.pte', file: 'android/gradlew', from: 'echo apk >' },
+  { app: 'iPhone', lost: 'nsfw_384_xnnpack_fp32.pte', file: '../bin/bundle', from: 'echo ipa >' },
+  { app: 'iPhone', lost: 'stable-diffusion.cpp', file: '../bin/bundle', from: 'echo ipa >' },
+  { app: 'iPhone', lost: 'core-ml-pictures', file: '../bin/bundle', from: 'echo ipa >' },
+])('a beta whose $app app lost $lost stops before anything is uploaded or tagged', ({ app, lost, file, from }) => {
+  const build = join(mobile, file);
+  writeFileSync(build, readFileSync(build, 'utf8').replace(from, `echo app without ${lost} >`));
+  if (file === 'android/gradlew') {
+    git(mobile, 'commit', '-qam', 'A build that loses an engine');
+    git(mobile, 'push');
+  }
+  markLive();
+  const result = run('uat', []);
+  expect(result.status).not.toBe(0);
+  expect(result.stdout + result.stderr).toContain(`An engine is missing from the ${app} app`);
+  expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.2-beta.1')).toBe('');
+});
 
 it('M2: publishes the tested tag when main is ahead, without changing main', () => {
   const beta = git(mobile, 'rev-parse', 'HEAD');
@@ -132,6 +172,36 @@ it('refuses store notes that are a commit list, and tags nothing', () => {
   expect(result.status).not.toBe(0);
   expect(result.stdout).toContain('commit hashes');
   expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.1')).toBe('');
+});
+
+describe('the published engine packs, checked by the OGAI-E commit the beta was built with', () => {
+  /** OGAI-E at a commit whose check says what `answer` says, and a beta of the app that names that commit. */
+  function betaBuiltWith(answer: string) {
+    mkdirSync(join(ogai, 'packages/react-native/scripts'), { recursive: true });
+    save(ogai, 'packages/react-native/scripts/check-engine-packs.mjs', answer);
+    git(ogai, 'push');
+    const built = git(ogai, 'rev-parse', 'HEAD');
+    // OGAI-E moves on; the beta keeps the commit it was built with.
+    save(ogai, 'packages/react-native/scripts/check-engine-packs.mjs', 'throw new Error("a later OGAI-E");');
+    git(ogai, 'push');
+    save(mobile, 'package-lock.json', JSON.stringify({ packages: { 'node_modules/react-native': { version: '0.83.1' } } }));
+    git(mobile, 'tag', '-a', 'v0.0.1-beta.1', '-m', `Beta\n\nBuild: 100\nShared: ${built}\nOGAI-E: ${built}`);
+    git(mobile, 'push', '--tags', 'origin', 'main');
+    return run('promote', ['v0.0.1-beta.1'], { OGAI_E_REMOTE: join(root, 'ogai-e-origin.git') });
+  }
+
+  it('promotes when they fit, and tells the check which React Native the beta has', () => {
+    const result = betaBuiltWith('if (process.argv.slice(2).join(" ") !== "--react-native 0.83.1") process.exit(1); console.log("packs fit");');
+    if (result.status !== 0) throw new Error(result.stdout + result.stderr);
+    expect(result.stdout).toContain('packs fit');
+  });
+
+  it('releases nothing when they do not', () => {
+    const result = betaBuiltWith('console.error("too old"); process.exit(1);');
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain('Nothing was released');
+    expect(git(join(root, 'mobile-origin.git'), 'tag', '-l', 'v0.0.1')).toBe('');
+  });
 });
 
 /**
@@ -251,6 +321,40 @@ it('refuses an iOS beta whose group list names no group (",,") before it builds 
   expect(existsSync(join(mobile, 'build/OffgridMobile.ipa'))).toBe(false);
 });
 
+describe('the OGAI-E commit a beta is built with', () => {
+  const pin = (commit: string) => { save(mobile, '.github/ogai-e-commit', commit); git(mobile, 'push'); };
+  const refusal = () => {
+    const result = run('uat', ['--ios']);
+    expect(result.status).not.toBe(0);
+    return result.stdout;
+  };
+
+  it('is the one the app pins: a dirty checkout, or one that moved on, stops the beta', () => {
+    writeFileSync(join(ogai, 'untracked.txt'), 'Uncommitted engine change');
+    expect(refusal()).toContain('../ogai-e is dirty');
+    rmSync(join(ogai, 'untracked.txt'));
+    const pinned = git(ogai, 'rev-parse', 'HEAD');
+    save(ogai, 'later.txt', 'A later OGAI-E');
+    git(ogai, 'push');
+    expect(refusal()).toContain(`../ogai-e must be at the pinned commit ${pinned}`);
+  });
+
+  it('has to be on GitHub', () => {
+    save(ogai, 'local.txt', 'Not pushed');
+    pin(`${git(ogai, 'rev-parse', 'HEAD')}\n`);
+    expect(refusal()).toContain('is not on GitHub');
+  });
+
+  it('has to be named, in full', () => {
+    pin('main\n');
+    expect(refusal()).toContain('must hold one full 40-character commit');
+    git(mobile, 'rm', '-q', '.github/ogai-e-commit');
+    git(mobile, 'commit', '-qm', 'No pin');
+    git(mobile, 'push');
+    expect(refusal()).toContain('.github/ogai-e-commit is missing');
+  });
+});
+
 it('M4: refuses a clean shared commit that differs from origin/main', () => {
   save(shared, 'unreleased.txt', 'Unreleased shared change');
   const result = run('uat', ['--ios']);
@@ -329,6 +433,7 @@ it.each(['', 'release/candidate'])('M3/M4: records shared source in the beta tag
   if (result.status !== 0) throw new Error(result.stdout + result.stderr);
   expect(result.status).toBe(0);
   const annotation = git(join(root, 'mobile-origin.git'), 'for-each-ref', 'refs/tags/v0.0.2-beta.1', '--format=%(contents)');
-  expect(annotation).toMatch(/Build: \d+\nShared: [a-f0-9]{40}/);
+  expect(annotation).toMatch(/Build: \d+\nShared: [a-f0-9]{40}\nOGAI-E: [a-f0-9]{40}/);
+  expect(annotation).toContain(`OGAI-E: ${git(ogai, 'rev-parse', 'HEAD')}`);
   expect(annotation).toContain(`Shared: ${git(shared, 'rev-parse', 'HEAD')}`);
 });

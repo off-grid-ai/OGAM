@@ -1,3 +1,4 @@
+import type { StepUp } from './useStepUp';
 import { useTextModelReadiness } from '../../hooks/useTextModelReadiness';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
@@ -17,6 +18,7 @@ import {
   ThinkingIndicator,
   ModelFailureCard,
   MtpAdviceCard,
+  SmarterModelCard,
   RequiredThinkingAdviceCard,
   VisionRepairAdviceCard,
 } from '../../components';
@@ -47,17 +49,23 @@ import { proGateShown } from '../../services/analytics/analytics';
 import { toolsForTurn, useHasSearchableKnowledge } from '../../services/documents/searchableKnowledge';
 import { scrollToContentEnd } from './scrollToContentEnd';
 import { useGetPro } from '../../hooks/useGetPro';
+import { useOtherProduct } from '../../hooks/useOtherProduct';
 
 export type ChatMessageAreaProps = {
   assistantSelected: boolean;
   onAssistantSelectedChange: (selected: boolean) => void;
   flatListRef: React.RefObject<FlatList | null>;
   isNearBottomRef: React.MutableRefObject<boolean>;
+  /** A screen reader is on: the list does not move by itself, or it takes the reader's place with it. */
+  screenReaderOn: boolean;
   chat: ReturnType<typeof useChatScreen>;
   styles: ReturnType<typeof createStyles>;
   colors: ReturnType<typeof useTheme>['colors'];
   handleScroll: (event: any) => void;
   renderItem: (info: { item: any; index: number }) => React.JSX.Element;
+  /** The offer of a smarter model, or null when this chat has none to make. */
+  stepUp: StepUp | null;
+  onPhotoAttached: (attached: boolean) => void;
 };
 
 // The bottom gap below the input controls should visually MATCH the top gap
@@ -205,11 +213,14 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   onAssistantSelectedChange,
   flatListRef,
   isNearBottomRef,
+  screenReaderOn,
   chat,
   styles,
   colors,
   handleScroll,
   renderItem,
+  stepUp,
+  onPhotoAttached,
 }) => {
   const hasScrolledRef = React.useRef(false);
   // What the composer is making: an empty chat suggests pictures or clips to match.
@@ -242,6 +253,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
     [chat.displayMessages, interfaceMode],
   );
   const tabNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  // Download the desktop app, or open the computer already paired (the shared rule).
+  const desktopApp = useOtherProduct('smarter-model')('desktop');
   // The chat cannot answer: no model, or the computer it ran on is asleep. Said above the field.
   const textReadiness = useTextModelReadiness();
   const composerDisabled = !chat.hasActiveModel && !chat.arrivingTextModel;
@@ -376,6 +389,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               setShowProjectSelector={chat.setShowProjectSelector}
               isRemote={chat.activeModelInfo?.leavesPhone}
               arriving={chat.arrivingTextModel}
+              quickStarter={stepUp?.smarter.current.level === 'quick'}
               onRetryArriving={queueActions.onRetryModel}
               mode={starterMode(composerMode)}
               // Text starters need a text model: with only an image model a tap drew a picture. Picture and clip
@@ -420,6 +434,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
               settleTimerRef.current = setTimeout(() => {
                 if (openingRef.current) scrollToContentEnd(flatListRef.current, false, contentExtent());
+                // A screen reader moves through the list without a drag, so the drag below never ends the opening.
+                if (screenReaderOn) openingRef.current = false;
                 setSettled(true);
               }, 400);
               hasScrolledRef.current = true;
@@ -428,9 +444,10 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
               scrollToContentEnd(flatListRef.current, false, contentExtent());
               hasScrolledRef.current = true;
             } else if (
-              isNearBottomRef.current ||
-              (chat.isGeneratingForThisConversation &&
-                !userScrolledDuringGenerationRef.current)
+              !screenReaderOn &&
+              (isNearBottomRef.current ||
+                (chat.isGeneratingForThisConversation &&
+                  !userScrolledDuringGenerationRef.current))
             ) {
               scrollToContentEnd(flatListRef.current, false, contentExtent());
             }
@@ -449,7 +466,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
             // composer), at once: on a cold start the timer below waited seconds (device, iPhone).
             if (openingRef.current && contentHeightRef.current > 0) {
               scrollToContentEnd(flatListRef.current, false, contentExtent());
-            } else if (prevHeight > 0 && newHeight < prevHeight) {
+            } else if (!screenReaderOn && prevHeight > 0 && newHeight < prevHeight) {
               setTimeout(
                 () => scrollToContentEnd(flatListRef.current, true),
                 50,
@@ -465,7 +482,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           // within 100 pt of the start (a short chat, or any chat once the keyboard shrinks the
           // list) iOS jumped to the first message on each content change, against scrollToEnd,
           // and a streaming reply stayed out of view (hand test, iPhone, keyboard up).
-          maintainVisibleContentPosition={settled ? CHAT_LIST_KEEP_POSITION : undefined}
+          maintainVisibleContentPosition={settled && !screenReaderOn ? CHAT_LIST_KEEP_POSITION : undefined}
           {...LIST_CLIPPING_PROPS}
         />
       )}
@@ -477,6 +494,8 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           <AnimatedPressable
             hapticType="impactLight"
             style={styles.scrollToBottomButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go to the newest message"
             onPress={() => scrollToContentEnd(flatListRef.current, true)}
           >
             <Icon name="chevron-down" size={20} color={colors.textSecondary} />
@@ -507,6 +526,15 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
       {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
           the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
+      {stepUp?.reason && (
+        <SmarterModelCard
+          smarter={stepUp.smarter}
+          reason={stepUp.reason}
+          onSwitch={stepUp.onSwitch}
+          onClose={stepUp.onClose}
+          onUseComputer={desktopApp.onPress}
+        />
+      )}
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard
@@ -551,6 +579,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
         <ChatInput
           startMode={chat.startMode}
           onImageModeChange={setComposerMode}
+          onPhotoAttached={onPhotoAttached}
           assistantSelected={assistantSelected}
           onAssistantSelectedChange={onAssistantSelectedChange}
           onSend={chat.handleSend}

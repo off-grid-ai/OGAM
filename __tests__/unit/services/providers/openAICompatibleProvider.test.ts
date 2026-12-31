@@ -399,6 +399,18 @@ describe('OpenAICompatibleProvider — images', () => {
     ]));
   });
 
+  it('still sends an older picture after an app update moved the app folder', async () => {
+    const now = `${RNFS.DocumentDirectoryPath}/photos/old.png`;
+    (RNFS.exists as jest.Mock).mockImplementation(async path => path === now);
+    (RNFS.readFile as jest.Mock).mockResolvedValue('abc123');
+    provider.updateCapabilities({ supportsVision: true });
+    server.reply({ sse: [delta({ content: 'I see an image' }, 'stop')] });
+
+    await generate(provider, photo('file:///var/mobile/Containers/Data/Application/OLD/Documents/photos/old.png'));
+
+    expect(JSON.stringify(server.requests[0].body.messages)).toContain('data:image/png;base64,abc123');
+  });
+
   it('sends an Ollama server the raw base64 in the message images list', async () => {
     onDisk('abc123rawbase64');
     const ollama = new OpenAICompatibleProvider('ollama-server', { endpoint: 'http://192.168.1.10:11434', modelId: 'llava-v1.6' });

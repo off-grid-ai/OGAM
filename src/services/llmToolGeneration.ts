@@ -1,18 +1,7 @@
-/**
- * Tool-aware LLM generation helper.
- * Extracted to keep llm.ts under the max-lines limit.
- */
+/** Reading a local model's tool calls: the text it writes them in, and their arguments. */
 
-import { useAppStore } from '../stores/appStore';
-import type { Message } from '../types';
 import type { ToolCall } from './tools/types';
-import { recordGenerationStats, buildCompletionParams, buildThinkingCompletionParams, safeCompletion, getStreamingDelta, type CompletionEndFields } from './llmHelpers';
-import type { StreamToken } from './llmStreamTypes';
-import logger from '../utils/logger';
 import { TOOL_CALL_OPENERS, TOOL_CALL_CLOSERS, maxPartialTagSuffix } from '../utils/messageContent';
-
-type ToolStreamCallback = (data: StreamToken) => void;
-type ToolCompleteCallback = (fullResponse: string, reasoningContent: string) => void;
 
 /**
  * Suppresses Gemma 4's native tool call tokens from the visible text stream.
@@ -97,7 +86,7 @@ export class ToolCallTokenFilter {
  * double quotes) → args became `{}` → the tool got an EMPTY call → schema validation failed → the
  * model retried the same call in a loop until it happened to emit straight quotes (device 2026-07-15).
  * We try strict JSON first (unchanged for the common case), then retry once with curly double quotes
- * normalized to straight. Zero-IO; exercised through generateWithToolsImpl in tests.
+ * normalized to straight. Zero-IO; exercised through llmService in tests.
  */
 function parseToolArguments(raw: string): Record<string, unknown> {
   const tryParse = (s: string): Record<string, unknown> | undefined => {
@@ -112,147 +101,11 @@ function parseToolArguments(raw: string): Record<string, unknown> {
   return tryParse(raw) ?? tryParse(raw.replace(/[“”]/g, '"')) ?? {};
 }
 
-function parseToolCall(tc: any): ToolCall {
+export function parseToolCall(tc: any): ToolCall {
   const fn = tc.function || {};
   let args = fn.arguments || {};
   if (typeof args === 'string') {
     args = parseToolArguments(args);
   }
   return { id: tc.id, name: fn.name || '', arguments: args };
-}
-
-export interface ToolGenerationDeps {
-  context: any;
-  isGenerating: boolean;
-  isThinkingEnabled: boolean;
-  isGemma4Model: boolean;
-  disableCtxShift: boolean;
-  manageContextWindow: (messages: Message[], extraReserve?: number) => Promise<Message[]>;
-  /** Async because it also drops images whose file is gone — see LLMService.convertToOAIMessages. */
-  convertToOAIMessages: (messages: Message[]) => Promise<any[]>;
-  setPerformanceStats: (stats: any) => void;
-  /** The service's one verdict on how the completion ended (cut off at the cap, or ended early). */
-  recordCompletionEnd: (cr: CompletionEndFields | null | undefined) => { lastTruncated?: boolean; lastEndedEarly?: boolean };
-  setIsGenerating: (v: boolean) => void;
-}
-
-export async function generateWithToolsImpl(
-  deps: ToolGenerationDeps,
-  messages: Message[],
-  options: { tools: any[]; toolChoice?: 'auto' | 'none'; onStream?: ToolStreamCallback; onComplete?: ToolCompleteCallback },
-): Promise<{ fullResponse: string; toolCalls: ToolCall[]; interrupted?: boolean }> {
-  if (!deps.context) throw new Error('No model loaded');
-  if (deps.isGenerating) throw new Error('Generation already in progress');
-  deps.setIsGenerating(true);
-
-  // Mutable flag for the streaming callback (deps.isGenerating is a stale copy)
-  let generating = true;
-
-  try {
-    // Reserve context space for tool schemas (~100 tokens per tool)
-    const toolTokenReserve = options.tools.length * 100;
-    const managed = await deps.manageContextWindow(messages, toolTokenReserve);
-    const oaiMessages = await deps.convertToOAIMessages(managed);
-    const { settings } = useAppStore.getState();
-    const startTime = Date.now();
-    let firstTokenMs = 0;
-    let tokenCount = 0;
-    let fullResponse = '';
-    let fullReasoning = '';
-    let streamedContentSoFar = '';
-    let streamedReasoningSoFar = '';
-    let firstReceived = false;
-    const collectedToolCalls: ToolCall[] = [];
-    // Gemma 4 emits <|tool_call>...<tool_call|> tokens in the stream; filter them out.
-    const toolCallFilter = deps.isGemma4Model ? new ToolCallTokenFilter() : null;
-
-    const completionParams = {
-      messages: oaiMessages,
-      ...buildCompletionParams(settings, { disableCtxShift: deps.disableCtxShift }),
-      tools: options.tools,
-      tool_choice: options.toolChoice ?? 'auto',
-      ...buildThinkingCompletionParams(deps.isThinkingEnabled, deps.isGemma4Model, settings.reasoningBudget, settings.maxTokens),
-    };
-    logger.log(`[LLM-Tools] input messages=${completionParams.messages?.length ?? 0} tools=${options.tools?.length ?? 0}`);
-    const completionResult: any = await safeCompletion(deps.context, () => deps.context.completion(completionParams as any, (data: any) => {
-      if (!generating) return;
-      if (data.tool_calls) {
-        for (const tc of data.tool_calls) {
-          collectedToolCalls.push(parseToolCall(tc));
-        }
-      }
-      if (!data.token) return;
-      if (!firstReceived) { firstReceived = true; firstTokenMs = Date.now() - startTime; }
-      tokenCount++;
-      // Consume the SAME structured fields the runtime returns as the plain path does: with
-      // reasoning_format=auto llama separates the reasoning into reasoning_content and the clean answer
-      // into content. Route each to its own channel so the thinking block renders and the raw
-      // <|channel> markers (data.token) never leak into the answer. (The tool path previously appended
-      // data.token verbatim, so gemma's reasoning + its <|channel> delimiters landed in the reply.)
-      const contentPiece = getStreamingDelta(data.content ?? (!data.reasoning_content ? data.token : undefined), streamedContentSoFar);
-      const reasoningPiece = getStreamingDelta(data.reasoning_content || undefined, streamedReasoningSoFar);
-      if (data.content) streamedContentSoFar = data.content;
-      else if (!data.reasoning_content && data.token) streamedContentSoFar += data.token;
-      if (data.reasoning_content) streamedReasoningSoFar = data.reasoning_content;
-      if (reasoningPiece) { fullReasoning += reasoningPiece; options.onStream?.({ reasoningContent: reasoningPiece }); }
-      if (contentPiece) {
-        const visible = toolCallFilter ? toolCallFilter.process(contentPiece) : contentPiece;
-        fullResponse += visible;
-        if (visible) options.onStream?.({ content: visible });
-      }
-    }), 'generateWithTools');
-    // Shape only: prompts, replies and tool arguments never go in the log.
-    logger.log(`[WIRE-LLAMA-TOOL] ${JSON.stringify({ textLength: completionResult?.text?.length ?? 0, contentLength: completionResult?.content?.length ?? 0, toolCalls: completionResult?.tool_calls?.length ?? 0 })}`);
-
-    const cr = completionResult;
-    logger.log(`[LLM-Tools] Completion done: streamed=${tokenCount} tokens, response=${fullResponse.length}ch`);
-    logger.log(`[LLM-Tools] Result: predicted=${cr?.tokens_predicted}, evaluated=${cr?.tokens_evaluated}, context_full=${cr?.context_full}, stopped_eos=${cr?.stopped_eos}`);
-
-    // If streaming didn't capture tokens, fall back to the CLEAN parsed content — NEVER cr.text, which
-    // carries the raw <|channel>thought…<channel|> reasoning markers. reasoning falls back likewise.
-    if (!fullResponse) {
-      fullResponse = cr?.content ?? cr?.text ?? '';
-      tokenCount = cr?.tokens_predicted || tokenCount;
-      logger.log(`[LLM-Tools] Using completionResult.content as response (${fullResponse.length} chars)`);
-    }
-    // The reasoning the user sees: prefer the runtime's parsed reasoning_content, else what streamed.
-    const finalReasoning = (typeof cr?.reasoning_content === 'string' && cr.reasoning_content) || fullReasoning;
-
-    // Prefer completionResult tool_calls over streamed ones — streaming may
-    // deliver partial tool calls (name only, no arguments) while the final
-    // result contains the complete tool call data.
-    const resultToolCalls = cr?.tool_calls;
-    if (resultToolCalls?.length) {
-      collectedToolCalls.length = 0;
-      for (const tc of resultToolCalls) {
-        collectedToolCalls.push(parseToolCall(tc));
-      }
-      logger.log(`[LLM-Tools] Using ${collectedToolCalls.length} tool call(s) from completionResult`);
-    }
-
-    deps.setPerformanceStats({
-      ...recordGenerationStats(startTime, firstTokenMs, tokenCount),
-      lastPromptTokenCount: cr?.tokens_evaluated,
-      // Flag a reply cut off at the n_predict cap (B15) or ended early by a backend fault — but NOT a
-      // user stop (interrupted), which also has stopped_eos:false. Single verdict shared with the plain path.
-      ...deps.recordCompletionEnd(cr),
-    });
-    generating = false;
-    deps.setIsGenerating(false);
-    if (cr?.context_full) {
-      logger.log('[LLM-Tools] Context full detected — signalling for compaction');
-      throw new Error('Context is full');
-    }
-    options.onComplete?.(fullResponse, finalReasoning);
-    // Surface a native interrupt (user stop landing mid-completion) to the caller — the tool
-    // loop must treat it as a STOPPED turn, never as a normal empty result (which re-ran a
-    // full no-tools generation after the stop: the zombie that held the engine and made every
-    // next send fail 'LLM service busy', and whose empty output painted the wrong
-    // "No response / incompatible backend" card).
-    return { fullResponse, toolCalls: collectedToolCalls, interrupted: cr?.interrupted === true };
-  } catch (error) {
-    generating = false;
-    deps.setIsGenerating(false);
-    throw error;
-  }
 }

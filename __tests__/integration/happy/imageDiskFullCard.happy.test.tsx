@@ -25,7 +25,7 @@ function nativeReject(code: string, message: string): Error {
 async function openChatWithImageModeOn() {
   const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
   h.render();
-  await h.placeImageModel({ backend: 'coreml' });
+  await h.placeImageModel();
   await h.cycleImageMode(); // auto → ON(force); also activates the downloaded image model
   await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
   return h;

@@ -1,13 +1,10 @@
-/**
- * The phone's own speech recognition, seen as a transcription model: no files, no memory, and like
- * Qwen3-ASR it turns a finished recording into text.
- */
-import { activeLocale } from '@offgrid/i18n';
+/** The phone's own speech recognition, seen as a transcription model: no files and no memory. */
 import { transcriptionLanguages, type SpeechLanguage } from '@offgrid/speech';
 import type { MobileWhisperCatalogModel } from '@offgrid/models';
-import { checkSystemRecognition, systemSpeech } from './systemSpeech';
 
 const SYSTEM_RECOGNIZER_ID = 'system-speech';
+/** What a notice calls it. */
+export const SYSTEM_RECOGNIZER_NAME = 'Your phone';
 
 export const SYSTEM_RECOGNIZER_CARD: MobileWhisperCatalogModel = {
   id: SYSTEM_RECOGNIZER_ID,
@@ -25,55 +22,17 @@ export const isSystemRecognizer = (modelId: string | null | undefined): boolean 
 export const systemRecognizerLanguages = (): SpeechLanguage[] =>
   transcriptionLanguages('whisper', SYSTEM_RECOGNIZER_ID).filter(({ code }) => code !== 'auto');
 
-/** What the person can do about it, for the failures the phone names. */
-function noticeFor(code: string | undefined, language: string): string | undefined {
+/** What the person can do about it, for the failures OGAI-E names. */
+export function recognitionNotice(code: string | undefined, language: string): string | undefined {
   const name = systemRecognizerLanguages().find(option => option.code === language)?.label ?? language;
   switch (code) {
-    case 'language-not-installed':
+    case 'language_not_installed':
       return `Your phone needs to download ${name} speech recognition. Say yes if it asks, then try again.`;
-    case 'language-not-supported':
+    case 'language_not_supported':
       return `Your phone can't recognize ${name} by itself. Choose a Whisper model for it.`;
-    case 'not-allowed':
+    case 'not_allowed':
       return 'Turn on Speech Recognition for Off Grid AI in Settings, then try again.';
     default:
       return undefined;
-  }
-}
-
-/** A failure that says what to do next. */
-export class RecognitionError extends Error {
-  constructor(message: string, readonly notice?: string) {
-    super(message);
-  }
-}
-
-export class SystemRecognizer {
-  readonly name = 'Your phone';
-  readonly analytics = { model: SYSTEM_RECOGNIZER_ID, engine: 'system', backend: 'cpu' };
-  private loaded = false;
-
-  isLoaded(): boolean {
-    return this.loaded;
-  }
-
-  async load(): Promise<void> {
-    if (!(await checkSystemRecognition())) {
-      throw new Error('This phone cannot recognize speech by itself. Choose a Whisper model.');
-    }
-    this.loaded = true;
-  }
-
-  async transcribe(wavPath: string, language?: string): Promise<string> {
-    const asked = language && language !== 'auto' ? language : activeLocale().code;
-    try {
-      return await systemSpeech.transcribe(wavPath, asked);
-    } catch (error) {
-      const { code, message } = error as { code?: string; message?: string };
-      throw new RecognitionError(message ?? String(error), noticeFor(code, asked));
-    }
-  }
-
-  async release(): Promise<void> {
-    this.loaded = false;
   }
 }

@@ -193,13 +193,14 @@ export function buildImageGenMeta(
   },
 ): GenerationMeta {
   const backend = model.backend ?? 'mnn';
+  const engine = imageRanOn(opts.result);
   // SD selects placement in native code. Its result does not report hardware,
   // so platform and OpenCL settings cannot establish whether GPU was used.
   const isSD = backend === 'sd';
   const isGpu =
     Platform.OS === 'ios' ||
     backend === 'qnn' ||
-    (backend === 'mnn' && (opts.result.device ? opts.result.device !== 'cpu' : opts.useOpenCL));
+    (backend === 'mnn' && (engine ? engine.device !== 'cpu' : opts.useOpenCL));
   const gpuBackend =
     isSD
       ? 'SD runtime'
@@ -210,7 +211,6 @@ export function buildImageGenMeta(
       : isGpu
       ? 'MNN (GPU)'
       : 'MNN (CPU)';
-  const engine = imageRanOn(backend, opts.useOpenCL, opts.result);
   return {
     gpu: isSD ? undefined : isGpu,
     gpuBackend,

@@ -4,14 +4,14 @@ import { llmService } from './llm';
 import { liteRTService } from './litert';
 import { getActiveEngineService, prepareActiveConversation } from './engines';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
-import type { Message, GenerationMeta } from '../types';
+import { isLiteRTModel, type Message, type GenerationMeta } from '../types';
 import { buildLiteRTHistory } from './generationToolLoop';
 import { effectiveCacheType } from './llmHelpers';
 import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
 import { clearModelFailure } from './modelFailureHandler';
 import type { ToolResult } from './tools/types';
 import logger from '../utils/logger';
-import { chatRanOn, loadPhoneFacts, phoneFacts } from './ogaiEngine';
+import { chatRanOn } from './ogaiEngine';
 
 export const FLUSH_INTERVAL_MS = 50; // ~20 updates/sec
 
@@ -147,23 +147,10 @@ export function buildGenerationMetaImpl(svc: any): GenerationMeta {
   if (Array.isArray(routed) && routed.length > 0) meta.routedToolNames = routed;
   return meta;
 }
-/** OGAI-E: where this reply ran against the shared router plan, so a fallback is named, never silent. */
+/** Where this reply ran, so a chip that was passed over is named, never silent. */
 function attachRanOn(meta: GenerationMeta): void {
-  if (!phoneFacts()) {
-    loadPhoneFacts().catch(error => logger.warn(`[OGAI-E] phone facts unavailable: ${String(error)}`));
-    return;
-  }
-  const backend = meta.gpuBackend ?? (meta.gpu === false ? 'CPU' : undefined);
-  // The plan the model was loaded with: a setting changed since then was never tried, so it did not fail.
-  const { settings, loadedSettings } = useAppStore.getState();
-  const planned = loadedSettings?.inferenceBackend ?? settings.inferenceBackend;
-  const ranOn = chatRanOn(isLiteRTActive(), planned, backend, {
-    liteRTAsked: liteRTService.getRequestedBackend() ?? undefined,
-    movedBecause: isLiteRTActive() ? undefined : llmService.getGpuInfo().movedToCpuBecause,
-  });
-  if (!ranOn) return;
-  const share = isLiteRTActive() ? undefined : llmService.getPerformanceStats().lastProcessorShare;
-  meta.engine = share === undefined ? ranOn : { ...ranOn, processor_share: share };
+  const ranOn = chatRanOn((isLiteRTActive() ? liteRTService : llmService).getRanOn());
+  if (ranOn) meta.engine = ranOn;
 }
 function buildBaseGenerationMeta(svc: any): GenerationMeta {
   if (svc.isUsingRemoteProvider()) {
@@ -361,7 +348,7 @@ function assertLiteRTImageSupport(
   const { downloadedModels, activeModelId } = useAppStore.getState();
   const activeModel = downloadedModels.find((m: any) => m.id === activeModelId);
   const liteRTActiveModel =
-    activeModel?.engine === 'litert' ? activeModel : null;
+    activeModel && isLiteRTModel(activeModel) ? activeModel : null;
   if (!liteRTActiveModel?.liteRTVision) {
     chatStore.clearStreamingMessage();
     svc.resetState('error');
@@ -411,10 +398,10 @@ async function runLiteRTResponseImpl(
       },
       history,
     });
+    // Stopped while the chat was being shortened to fit.
+    if (svc.abortRequested) return;
 
-    // Await the whole turn, not only the native send: LiteRT accepts the prompt and then answers through
-    // events, so its end (and an error) arrives after sendMessage has resolved. Ending here lets the
-    // caller's fallback and error handling see a LiteRT failure exactly as they see a llama one.
+    // A failure ends this turn as a llama one does, so the caller's fallback and error handling see both alike.
     await new Promise<void>((turnDone, turnFailed) => {
       liteRTService.sendMessage(
         typeof lastUser.content === 'string' ? lastUser.content : '',

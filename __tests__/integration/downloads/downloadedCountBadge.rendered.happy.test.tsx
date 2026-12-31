@@ -27,13 +27,13 @@ import { createDownloadedModel } from '../../utils/factories';
 // Three recommended-model ids that render in the "More models" list at this test's RAM profile. A
 // downloaded row whose id STARTS WITH a recommended id makes that recommended card render its downloaded
 // mark (the real match rule: downloadedModels.some(m => m.id.startsWith(item.id))). On this 12 GB phone
-// the picks rank by quality alone (afdb05f): LFM2.5 8B A1B and MiniCPM5 2B are picks now. A pick is
+// the picks rank by public score: Qwen 3.5 4B, Gemma 4 E4B and Qwen 3.5 2B are picks. A pick is
 // shown once, in the "For this phone" row, and left out of the list these cards belong to — so none
 // of them is one of the three.
 const RECOMMENDED_IDS = [
   'unsloth/gemma-4-E2B-it-GGUF',
   'unsloth/Qwen3.5-0.8B-GGUF',
-  'unsloth/Qwen3.5-2B-GGUF',
+  'unsloth/gemma-4-12b-it-GGUF',
 ];
 
 async function mountWithNDownloaded(n: number) {
@@ -97,8 +97,8 @@ describe('T012 (rendered) — ModelsScreen reflects N downloaded models', () => 
 
     const view = render(React.createElement(ModelsScreen, {}));
     await waitFor(() => {
-      expect(view.getByText('Gemma 4 LiteRT')).toBeTruthy();
-      expect(view.getByTestId('model-card-0-downloaded')).toBeTruthy();
+      const at = view.getAllByTestId(/^model-card-\d+$/).findIndex(card => card.props.accessibilityLabel === 'Gemma 4 E2B');
+      expect(view.getByTestId(`model-card-${at}-downloaded`)).toBeTruthy();
     }, { timeout: 4000 });
   });
 });

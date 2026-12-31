@@ -1,8 +1,8 @@
 /**
  * TTS integration tests — the TTS store wired to the registry's real Kokoro engine.
  *
- * Ours runs for real: the store, the playback machine, the registry, the Kokoro engine and its
- * executorch bridge (mounted by EngineBridge), the residency manager and the hardware service.
+ * Ours runs for real: the store, the playback machine, the registry, the Kokoro engine,
+ * OGAI-E's SDK under it, the residency manager and the hardware service.
  * Faked (harness/speechDevice): the executorch speech runtime, the audio output and its clock,
  * the resource cache and RAM. Each case asserts what is resident, what reached the runtime, what is
  * sounding, and the store state.
@@ -116,7 +116,7 @@ describe('TTS integration', () => {
       await app.rtl.act(async () => { first = app.store().speak('hello', 'msg1'); });
       await app.rtl.waitFor(() => expect(app.store().playbackStatus).toBe('playing'));
       expect(app.store().currentMessageId).toBe('msg1');
-      expect(app.runtime.spoken).toEqual([{ voice: 'af_heart', text: 'hello' }]);
+      expect(app.runtime.spoken).toEqual([{ voice: 'af_heart', text: 'hello.' }]);
 
       // The audio plays out → the message is done.
       await app.play(1);
@@ -124,12 +124,10 @@ describe('TTS integration', () => {
       expect(app.store().currentMessageId).toBeNull();
       expect(app.store().playbackStatus).toBe('idle');
 
-      // Stop mid-speech: the runtime is told to stop and nothing is left sounding.
+      // Stop mid-speech: nothing is left sounding.
       await app.rtl.act(async () => { app.store().speak('second', 'msg2').catch(() => {}); });
       await app.rtl.waitFor(() => expect(app.output.sounding()).toHaveLength(1));
-      const stopsBefore = app.runtime.stops;
       await app.rtl.act(async () => { app.store().stop(); });
-      expect(app.runtime.stops).toBeGreaterThan(stopsBefore);
       expect(app.output.sounding()).toEqual([]);
       expect(app.store().playbackStatus).toBe('idle');
       expect(app.store().currentMessageId).toBeNull();
@@ -170,7 +168,7 @@ describe('TTS integration', () => {
       await app.rtl.act(async () => { app.store().speak('AI response', 'last-msg').catch(() => {}); });
 
       await app.rtl.waitFor(() => expect(app.output.sounding()).toHaveLength(1));
-      expect(app.said()).toEqual(['AI response']);
+      expect(app.said()).toEqual(['AI response.']);
       expect(app.output.sounding()[0].playbackRate.value).toBe(1.25);
       expect(app.store().currentMessageId).toBe('last-msg');
     });

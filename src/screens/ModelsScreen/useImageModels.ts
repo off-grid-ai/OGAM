@@ -232,8 +232,8 @@ export function useImageModels(setAlertState: (s: AlertState) => void) {
 
   const handleDownloadImageModel = async (modelInfo: ImageModelDescriptor): Promise<void> => {
     if (!imageRec || imageModelFitsPhone(modelInfo)) return downloadImageModel(modelInfo, makeDeps());
-    // Drawing would refuse this model for memory. Say so before the download, with the one that fits.
-    const fitting = imagePicks(allHFModels.filter(model => isPickableImageModel(model, imageRec)), hardwareService.getTotalMemoryGB(), isRecommendedModel)[0]?.item;
+    // Drawing would refuse this model for memory. Say so before the download, with the quickest one that fits.
+    const fitting = imagePicks(allHFModels.filter(model => isPickableImageModel(model, imageRec)), hardwareService.getTotalMemoryGB(), isRecommendedModel).at(-1)?.item;
     const { needsGB, hasGB } = imageModelFreeMemory(modelInfo);
     const start = (model: ImageModelDescriptor) => () => {
       setAlertState(hideAlert());

@@ -30,7 +30,7 @@ function oneVariantPerFamily<T extends { displayName: string }>(models: readonly
 
 /** The image picks for this phone: one variant per model, by the shared rule. */
 export function imagePicks<T extends HFImageModel>(models: readonly T[], ramGB: number, isRecommended: (model: T) => boolean) {
-  return picksAmong(oneVariantPerFamily(models, isRecommended), model => ({ id: model.id, sizeBytes: model.size }), ramGB);
+  return picksAmong(oneVariantPerFamily(models, isRecommended), model => ({ id: model.id, sizeBytes: model.size, publicScore: model.publicScore }), ramGB);
 }
 
 export const ImagePicksRow: React.FC<{

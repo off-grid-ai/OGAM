@@ -19,7 +19,7 @@ describe('image model picker selection', () => {
       backend: 'coreml',
       size: 64 * 1024 * 1024,
     });
-    boundary.fs!.seedFile('/models/local-image/model.mlmodelc', local.size);
+    boundary.fs!.seedFile('/models/local-image/Unet.mlmodelc', local.size);
     useAppStore.getState().addDownloadedImageModel(local);
     useRemoteServerStore.getState().clearAllServers();
     useRemoteServerStore.getState().addServer({

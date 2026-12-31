@@ -137,27 +137,29 @@ describe('Download buttons say which model they download', () => {
     const { waitFor, fireEvent } = rtl;
     await waitFor(() => expect(models.getByTestId('device-picks')).toBeTruthy());
 
-    // The picks row: each pick's download button says the pick's name (this 12 GB phone's
-    // quality-ranked picks, afdb05f and ddaa6c1).
-    const picks = { fast: 'LFM2.5 8B A1B', balanced: 'Qwen 3.5 4B', best: 'MiniCPM5 2B' };
+    // The picks row: each pick's download button says the pick's name (this 12 GB phone's,
+    // ranked by public score among the ones that see photos).
+    const picks = { fast: 'Qwen 3.5 2B', balanced: 'Gemma 4 E4B', best: 'Qwen 3.5 4B' };
     for (const [slot, name] of Object.entries(picks)) {
       expect(rtl.within(models.getByTestId(`pick-${slot}`)).getByText(name)).toBeTruthy();
       expect(models.getByTestId(`pick-${slot}-download`).props.accessibilityLabel).toBe(`Download ${name}`);
     }
 
-    // A model's detail: each size's card shows its file by name, and its download button says that
-    // name, so two sizes of one model are never announced the same.
-    fireEvent.press(models.getByText(TEXT_NAME));
+    // A model's detail: each size's button says the model and the size on its card, so two
+    // sizes of one model are never announced the same.
+    // It is this phone's Fast pick: a tap anywhere on its tile opens the model's page.
+    fireEvent.press(models.getByTestId('pick-fast-open'));
+    fireEvent.press(await waitFor(() => models.getByTestId('all-files-toggle')));
     await waitFor(() => expect(models.getByTestId('file-card-1')).toBeTruthy());
     const cards = downloadCards(models.toJSON(), /^file-card-\d+$/);
     expect(cards).toHaveLength(2);
-    expect(cards.map(c => c.shows).sort()).toEqual(['Qwen3.5-2B-Q4_K_M', 'Qwen3.5-2B-Q8_0']);
-    for (const { shows, says } of cards) expect(says).toBe(`Download ${shows}`);
+    expect(cards.map(c => c.shows).sort()).toEqual(['Higher quality', 'Recommended']);
+    for (const { shows, says } of cards) expect(says).toBe(`Download ${TEXT_NAME}, ${shows}`);
     expect(models.queryAllByRole('button', { name: 'Download model' })).toHaveLength(0);
 
     // BEFORE: nothing downloading.
     expect(boundary.download!.active()).toHaveLength(0);
-    fireEvent.press(models.getByLabelText('Download Qwen3.5-2B-Q8_0'));
+    fireEvent.press(models.getByLabelText(`Download ${TEXT_NAME}, Higher quality`));
 
     // The device is asked for exactly that file.
     await waitFor(() => expect(boundary.download!.active().map(row => row.fileName)).toEqual(['Qwen3.5-2B-Q8_0.gguf']));
@@ -193,20 +195,20 @@ describe('Download buttons say which model they download', () => {
 
     const cards = downloadCards(models.toJSON(), /^transcription-model-card-\d+$/);
     // Every speech model in the list below the picks offers a download on a fresh phone.
-    expect(cards.map(c => c.shows)).toEqual(['Tiny English', 'Base English', 'Small English', 'Medium English', 'Base', 'Medium', 'Large v3 Turbo']);
+    expect(cards.map(c => c.shows)).toEqual(['Tiny English', 'Base English', 'Small English', 'Medium English', 'Base', 'Small', 'Medium']);
     for (const { shows, says } of cards) expect(says).toBe(`Download ${shows}`);
     expect(models.queryAllByRole('button', { name: 'Download model' })).toHaveLength(0);
 
     // A name the list shows once reaches exactly that model.
     expect(boundary.download!.active()).toHaveLength(0);
-    expect(models.queryByTestId('transcription-model-card-8-cancel')).toBeNull();
-    fireEvent.press(models.getByLabelText('Download Large v3 Turbo'));
+    expect(models.queryByTestId('transcription-model-card-7-cancel')).toBeNull();
+    fireEvent.press(models.getByLabelText('Download Medium'));
 
     await waitFor(() =>
-      expect(boundary.download!.active().map(row => row.fileName)).toEqual(['ggml-large-v3-turbo.bin']),
+      expect(boundary.download!.active().map(row => row.fileName)).toEqual(['ggml-medium.bin']),
     );
-    // The card that said "Large v3 Turbo" is the one now downloading; it no longer offers a download.
-    await waitFor(() => expect(models.getByTestId('transcription-model-card-8-cancel')).toBeTruthy());
-    expect(models.queryByLabelText('Download Large v3 Turbo')).toBeNull();
+    // The card that said "Medium" is the one now downloading; it no longer offers a download.
+    await waitFor(() => expect(models.getByTestId('transcription-model-card-7-cancel')).toBeTruthy());
+    expect(models.queryByLabelText('Download Medium')).toBeNull();
   });
 });

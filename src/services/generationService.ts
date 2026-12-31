@@ -6,7 +6,7 @@ import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines }
 import { activeModelService } from './activeModelService';
 import { remoteServerManager } from './remoteServerManager';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
-import { Message, GenerationMeta, MediaAttachment } from '../types';
+import { isLiteRTModel, Message, GenerationMeta, MediaAttachment } from '../types';
 import type { MediaStyleKind } from '@offgrid/models';
 
 /** A turn's picture and clip styles, fixed when it was sent. */
@@ -19,7 +19,7 @@ import logger from '../utils/logger';
 import { isNetworkFailure } from '../utils/networkFailure';
 import { maybeScheduleSharePrompt, noteTurnNotGood } from '../utils/sharePrompt';
 import { checkProPromptForText } from './proPrompt';
-import { generationStarted, type GenerationMetrics, type Outcome } from './analytics/analytics';
+import { generationStarted, replyWordsShown, type GenerationMetrics, type Outcome } from './analytics/analytics';
 import { textModelFacts } from './analytics/modelFacts';
 import {
   buildGenerationMetaImpl,
@@ -166,6 +166,7 @@ class GenerationService {
     const store = useChatStore.getState();
     if (this.tokenBuffer) {
       store.appendToStreamingMessage(this.tokenBuffer);
+      replyWordsShown();
       this.tokenBuffer = '';
     }
     if (this.reasoningBuffer) {
@@ -297,7 +298,7 @@ class GenerationService {
         model =>
           model.id !== selectedId &&
           (!needsVision ||
-            (model.engine === 'litert'
+            (isLiteRTModel(model)
               ? model.liteRTVision
               : model.isVisionModel)),
       )

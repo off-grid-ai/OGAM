@@ -1,4 +1,4 @@
-import { RNLlamaOAICompatibleMessage, RNLlamaMessagePart } from 'llama.rn';
+import type { ChatMessage } from '@ogai/react-native';
 import { alternatingTurns } from '@offgrid/models';
 import { Message, MediaAttachment } from '../types';
 import { modelImageAttachments } from './llmImageInput';
@@ -67,8 +67,8 @@ function toFileUrl(uri: string, requireFilePrefix = false): string {
   return uri.startsWith('file://') || uri.startsWith('http') ? uri : `file://${uri}`;
 }
 
-function buildMediaParts(message: Message, supportsAudio: boolean): RNLlamaMessagePart[] {
-  const parts: RNLlamaMessagePart[] = [];
+function buildMediaParts(message: Message, supportsAudio: boolean): Exclude<ChatMessage['content'], string | undefined> {
+  const parts: Exclude<ChatMessage['content'], string | undefined> = [];
   for (const a of modelImageAttachments(message.attachments)) {
     parts.push({ type: 'image_url', image_url: { url: toFileUrl(a.uri) } });
   }
@@ -81,9 +81,10 @@ function buildMediaParts(message: Message, supportsAudio: boolean): RNLlamaMessa
   return parts;
 }
 
-/** The chat as llama.cpp takes it. Turns alternate from the user: Gemma 3's template refuses anything else. */
-export function buildOAIMessages(messages: Message[], supportsAudio = false): RNLlamaOAICompatibleMessage[] {
-  const turns = messages.filter(m => !m.isSystemInfo).map((message): RNLlamaOAICompatibleMessage => {
+/** The chat as OGAI-E takes it. Turns alternate from the user: Gemma 3's template refuses anything else. Pictures go
+ *  only to a model that loaded its projector; any other model gets the words. */
+export function buildOAIMessages(messages: Message[], { images = true, audio: supportsAudio = false }: { images?: boolean; audio?: boolean } = {}): ChatMessage[] {
+  const turns = messages.filter(m => !m.isSystemInfo).map((message): ChatMessage => {
     if (message.role === 'tool') {
       const label = message.toolName || 'tool';
       return { role: 'user' as const, content: `[Tool Result: ${label}]\n${message.content}\n[End Tool Result]` };
@@ -93,7 +94,7 @@ export function buildOAIMessages(messages: Message[], supportsAudio = false): RN
       return { role: 'assistant' as const, content: message.content ? `${message.content}\n${toolCallText}` : toolCallText };
     }
     const hasImage =
-      message.role === 'user' && modelImageAttachments(message.attachments).length > 0;
+      images && message.role === 'user' && modelImageAttachments(message.attachments).length > 0;
     const hasAudio = supportsAudio && message.role === 'user' && modelAudioAttachments(message.attachments).length > 0;
     if (!hasImage && !hasAudio) return { role: message.role, content: message.content };
     return { role: message.role, content: buildMediaParts(message, supportsAudio) };

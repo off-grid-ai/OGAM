@@ -2,7 +2,7 @@
  * Where sd.cpp can only run on the CPU, its models are not picks, and their cards say how long an image takes.
  *
  * SPEC (OGAM user's view): on an Android phone with a Snapdragon (Adreno) GPU, sd.cpp images run on the
- * CPU (native/video/common/VideoRuntime.hpp), about 26 minutes for an SDXL image on a OnePlus SM8635. The
+ * CPU (OGAI-E, VideoRuntime.hpp), about 26 minutes for an SDXL image on a OnePlus SM8635. The
  * Image tab never makes such a model a "For this phone" pick, and each sd.cpp card says about how many
  * minutes one image takes on this phone, so nobody starts a long render by surprise. A phone whose GPU
  * runs sd.cpp keeps it among its picks.
@@ -21,8 +21,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-async function openImageTab(deviceHardware: string) {
-  installNativeBoundary({ fs: true, deviceHardware, socModel: 'SM8635', ram: { platform: 'android', totalBytes: 11.2 * GB, availBytes: 5 * GB } });
+async function openImageTab(deviceHardware: string, socModel: string) {
+  installNativeBoundary({ fs: true, deviceHardware, socModel, ram: { platform: 'android', totalBytes: 11.2 * GB, availBytes: 5 * GB } });
   const React = require('react');
   const { render, fireEvent } = requireRTL();
   const AsyncStorage = require('@react-native-async-storage/async-storage').default ?? require('@react-native-async-storage/async-storage');
@@ -35,7 +35,7 @@ async function openImageTab(deviceHardware: string) {
 }
 
 it('a Snapdragon phone lists sd.cpp models with their time per image, and never picks them', async () => {
-  const models = await openImageTab('qcom');
+  const models = await openImageTab('qcom', 'SM8635');
   const { waitFor } = requireRTL();
   const card = await waitFor(() => models.getByText(/^RealVisXL v5\.0 Lightning \(Light\)$/), { timeout: 5000 });
   expect(card).toBeTruthy();
@@ -46,7 +46,7 @@ it('a Snapdragon phone lists sd.cpp models with their time per image, and never 
 });
 
 it('a phone whose GPU runs sd.cpp keeps sd.cpp picks and shows no CPU time', async () => {
-  const models = await openImageTab('mt6989');
+  const models = await openImageTab('mt6989', 'MT6989');
   const { waitFor } = requireRTL();
   // Only sd.cpp models are listed here (the network answers nothing else), so the picks are theirs.
   await waitFor(() => expect(models.getByTestId('image-picks')).toBeTruthy(), { timeout: 5000 });

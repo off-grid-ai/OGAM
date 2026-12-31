@@ -59,7 +59,7 @@ it('a chosen style reaches the image engine; Restyle draws my prompt again in an
 it('Retry draws the turn again in the style it was made in, whatever the chat picks next', async () => {
   const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
   h.render();
-  await h.placeImageModel({ backend: 'coreml' });
+  await h.placeImageModel();
   const view = h.view!;
   await h.cycleImageMode();
   // Enhance on, as most people run it: its reply is the turn the menu belongs to.
@@ -115,7 +115,7 @@ it('a style picked in the image settings is the chat\'s style, and an auto-detec
 it('a picture queued behind a running reply is drawn in the style it was sent with, not a later pick', async () => {
   const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android' });
   h.render();
-  await h.placeImageModel({ backend: 'coreml' });
+  await h.placeImageModel();
   const view = h.view!;
   // A text reply holds, so the picture ask queues behind it.
   h.boundary.llama!.scriptCompletion({ text: 'Sure.', holdBeforeStream: true });

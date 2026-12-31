@@ -42,34 +42,8 @@ export const HF_API = {
 // LM Studio community - highest credibility for GGUF models
 export const LMSTUDIO_AUTHORS = ['lmstudio-community', 'lmstudio-ai'];
 
-// Official model creators - these are the original model authors
-export const OFFICIAL_MODEL_AUTHORS: Record<string, string> = {
-  'meta-llama': 'Meta',
-  microsoft: 'Microsoft',
-  google: 'Google',
-  Qwen: 'Alibaba',
-  mistralai: 'Mistral AI',
-  HuggingFaceTB: 'Hugging Face',
-  HuggingFaceH4: 'Hugging Face',
-  bigscience: 'BigScience',
-  EleutherAI: 'EleutherAI',
-  tiiuae: 'TII UAE',
-  stabilityai: 'Stability AI',
-  databricks: 'Databricks',
-  THUDM: 'Tsinghua University',
-  'baichuan-inc': 'Baichuan',
-  internlm: 'InternLM',
-  '01-ai': '01.AI',
-  'deepseek-ai': 'DeepSeek',
-  CohereForAI: 'Cohere',
-  allenai: 'Allen AI',
-  nvidia: 'NVIDIA',
-  apple: 'Apple',
-  // Makers of the late-October catalog models.
-  XHToken: 'iFLYTEK',
-  InternScience: 'Shanghai AI Lab',
-  RecursiveSI: 'Recursive',
-};
+// Official model creators: the shared list, the same on every device.
+export { OFFICIAL_MODEL_AUTHORS } from '@offgrid/models';
 
 // Verified quantizers - trusted community members who quantize models
 export const VERIFIED_QUANTIZERS: Record<string, string> = {
@@ -153,6 +127,8 @@ Your answers should be:
 - Honest about limits: if you don't know, say so
 
 If asked about yourself, say you are Off Grid AI, running privately on this phone.`,
+  /** The built-in prompt for a tiny local model, which repeats the full one back as its answer (see resolveSystemPrompt). */
+  tinyModelSystemPrompt: 'You are a helpful assistant.',
   streamingEnabled: true,
   maxContextLength: 4096, // Default context window; eliminates double-init on models that support ≥4096
 };

@@ -30,6 +30,7 @@ async function setup(fake: Partial<Fake> = {}) {
   const { useAppStore, useChatStore } = require('../../../src/stores');
   const contentSafety = require('../../../src/services/contentSafety');
 
+  for (const name of SD_MNN_PACKAGE_FILES) fs.seedFile(`/models/sd/${name}`, 1024 * 1024);
   const model = createONNXImageModel({ id: 'sd', name: 'SD Test', modelPath: '/models/sd', backend: 'mnn' });
   useAppStore.setState({ downloadedImageModels: [model], activeImageModelId: 'sd', generatedImages: [] });
   useAppStore.getState().updateSettings({ imageThreads: 4, imageUseOpenCL: false, enhanceImagePrompts: false, imageSteps: 8 });
@@ -201,51 +202,34 @@ describe('image content safety — phone image model', () => {
 });
 
 describe('image content safety — images the Gallery could pick up later', () => {
-  const until = async (check: () => boolean) => {
-    for (let i = 0; i < 200 && !check(); i += 1) await new Promise(resolve => setTimeout(resolve, 5));
-  };
-
-  async function cancelWithFailedDelete(nsfw: number) {
-    const t = await setup({ nsfw });
-    const del = t.boundary.diffusion.module.deleteGeneratedImage;
+  it('a stopped image leaves nothing behind: no file, no Gallery entry', async () => {
+    const t = await setup({ nsfw: 0.95 });
     t.boundary.diffusion.holdNextGeneration();
     const making = t.imageGenerationService.generateImage({ prompt: 'a person at the beach', conversationId: t.conversationId });
-    await until(() => t.boundary.diffusion.generationHeld());
-    // Stop is pressed, and the phone cannot remove the image the engine still writes.
-    del.mockResolvedValueOnce(false);
+    for (let i = 0; i < 200 && !t.boundary.diffusion.generationHeld(); i += 1) await new Promise(resolve => setTimeout(resolve, 5));
+    const { outputPath } = t.boundary.diffusion.calls.generateImage[0];
+    // Stop is pressed, and the engine still finishes writing the picture.
     await t.imageGenerationService.cancelGeneration();
     t.boundary.diffusion.releaseGeneration();
     await making;
-    return t;
-  }
-
-  it('a stopped image the phone could not remove is checked, and a marked one never reaches the Gallery', async () => {
-    const t = await cancelWithFailedDelete(0.95);
-    expect(t.classifier.classified).toHaveLength(1);
+    expect(await t.fs.module.exists(String(outputPath))).toBe(false);
     expect(t.useAppStore.getState().generatedImages).toHaveLength(0);
-    expect(t.boundary.diffusion.module.deleteGeneratedImage).toHaveBeenCalledTimes(2);
   });
 
-  it('a stopped image the phone could not remove is kept in the Gallery once it passes', async () => {
-    const t = await cancelWithFailedDelete(0.02);
-    expect(t.classifier.classified).toHaveLength(1);
-    expect(t.useAppStore.getState().generatedImages).toHaveLength(1);
-  });
-
-  it('the Gallery adds an image found on disk only after it passes the check', async () => {
-    const t = await setup({ nsfw: 0.9 });
+  it.each([
+    ['removes an image found on disk that the check marks', 0.9, false],
+    ['adds an image found on disk once it passes the check', 0.02, true],
+  ])('the Gallery %s', async (_, nsfw, kept) => {
+    const t = await setup({ nsfw });
     const docs = t.fs.module.DocumentDirectoryPath;
-    const image = (id: string) => ({ id, prompt: 'p', imagePath: `${docs}/generated_images/${id}.png`, width: 512, height: 512, steps: 8, seed: 1, modelId: 'sd', createdAt: '2026-11-23T00:00:00.000Z' });
     t.fs.seedFile(`${docs}/generated_images/left-behind.png`, 1024);
-    t.boundary.diffusion.seedGeneratedImages([image('left-behind')]);
     // The same React the app modules loaded (the harness gives each test a fresh registry).
     const { renderHook, waitFor } = require('@testing-library/react-native/pure');
     const { useGalleryActions } = require('../../../src/screens/GalleryScreen/useGalleryActions');
     const gallery = renderHook(() => useGalleryActions(undefined));
     await waitFor(() => expect(t.classifier.classified).toHaveLength(1));
-    await waitFor(() => expect(t.boundary.diffusion.module.deleteGeneratedImage).toHaveBeenCalledWith('left-behind'));
-    expect(t.useAppStore.getState().generatedImages).toHaveLength(0);
-    expect(await t.fs.module.exists(`${docs}/generated_images/left-behind.png`)).toBe(false);
+    await waitFor(async () => expect(await t.fs.module.exists(`${docs}/generated_images/left-behind.png`)).toBe(kept));
+    await waitFor(() => expect(t.useAppStore.getState().generatedImages).toHaveLength(kept ? 1 : 0));
     gallery.unmount();
   });
 });

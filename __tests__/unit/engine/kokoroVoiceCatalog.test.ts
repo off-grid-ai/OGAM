@@ -2,10 +2,7 @@
  * The real Mobile Kokoro catalog uses the shared customer-facing names and
  * language metadata, so Desktop and Mobile do not rename the same voice.
  */
-import {
-  getKokoroAssetSources,
-  getKokoroTTSVoices,
-} from '../../../pro/audio/engine/tts/engines/kokoro/voices';
+import { getKokoroTTSVoices } from '../../../pro/audio/engine/tts/engines/kokoro/voices';
 import { models } from 'react-native-executorch/legacy';
 
 describe('Kokoro voice catalog', () => {
@@ -32,14 +29,5 @@ describe('Kokoro voice catalog', () => {
       label: 'Anna',
       metadata: { language: 'German' },
     });
-  });
-
-  it('resolves a complete downloadable asset package for every voice', () => {
-    for (const voice of getKokoroTTSVoices()) {
-      const sources = getKokoroAssetSources(voice.id as Parameters<typeof getKokoroAssetSources>[0]);
-      expect(sources.length).toBeGreaterThanOrEqual(3);
-      expect(sources.every(source => source.startsWith('https://'))).toBe(true);
-      expect(sources.some(source => source.includes(`/voices/${voice.id}.bin`))).toBe(true);
-    }
   });
 });

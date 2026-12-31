@@ -37,7 +37,7 @@ import {
 import { openDocumentPage } from '../components/ChatDocumentsSheet';
 import { isPickerStuck } from '../utils/pickerErrorUtils';
 import { SCROLL_DEPTH_PROPS } from '../constants/scrollDepth';
-import { ScreenHeader } from '../components/ScreenHeader';
+import { HEADER_ICON, ScreenHeader } from '../components/ScreenHeader';
 import { WideAside } from './GuideScreen/WideAside';
 import { PasteNoteSheet } from '../components/knowledge/PasteNoteSheet';
 
@@ -271,7 +271,7 @@ export const KnowledgeBaseScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Add files"
           >
-            {addingFile ? <LoadingDots color={colors.textMuted} /> : <Icon name="plus" size={20} color={colors.text} />}
+            {addingFile ? <LoadingDots color={colors.textMuted} /> : <Icon name="plus" size={HEADER_ICON} color={colors.text} />}
           </TouchableOpacity>
         )}
       />

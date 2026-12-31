@@ -39,6 +39,8 @@ runs:
         if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner image; the iOS 26 SDK is required." >&2; exit 1; fi
         sudo xcode-select -s "$xcode"
         xcodebuild -version
+        swift=$(xcrun swift --version 2>/dev/null | sed -n 's/.*Apple Swift version \([0-9]*\.[0-9]*\).*/\1/p' | head -1)
+        [ "$(printf '%s\n' 6.3 "$swift" | sort -V | head -1)" = 6.3 ] || { echo "::error::MLX needs Swift 6.3 (Xcode 26.4 or newer), and this runner has Swift ${swift:-unknown}."; exit 1; }
 
     - name: Setup Ruby for iOS dependencies
       id: ruby
@@ -81,15 +83,20 @@ runs:
         key: pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('ios/Podfile', 'ios/Podfile.lock') }}
         restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-
 
-    # The stable-diffusion.cpp xcframework that pod install builds (scripts/build-video-ios.sh).
+    # The stable-diffusion.cpp xcframework that @ogai/react-native builds in pod install.
     # It is built once per runtime revision; the script still checks its own build key and
     # rebuilds when it does not match.
+    - name: Find the engine's build files
+      id: media
+      shell: bash
+      working-directory: node_modules/@ogai/react-native/native/sdcpp/build
+      run: echo "key=$(find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-32)" >> "$GITHUB_OUTPUT"
     - name: Restore the iOS video runtime
       id: video_cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: native/video/OffgridVideoRuntime.xcframework
-        key: video-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/video/**', 'scripts/build-video-ios.sh') }}
+        path: node_modules/@ogai/react-native/ios/Frameworks/OgaiSdCpp.xcframework
+        key: video-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.media.outputs.key }}
 
     # react-native-audio-api's prepare_command, run here: pod install skips it for a restored pod.
     # The script skips what is already there.
@@ -101,15 +108,20 @@ runs:
     # Use the CocoaPods pinned in Gemfile.lock, so Podfile.lock is reproduced as committed. Restoring
     # a lock rewritten by another CocoaPods left Pods/Manifest.lock out of step with it, and the iOS
     # archive then stopped with "The sandbox is not in sync with the Podfile.lock". On the runner
-    # even the pinned CocoaPods still rewrites two lines of Podfile.lock. uat.sh needs the committed
-    # lock, and the build's Check Pods Manifest.lock step compares it with Pods/Manifest.lock, so
-    # print the drift, restore the lock and record it as the manifest. setup-ruby's bundler-cache
+    # even the pinned CocoaPods still rewrites two lines of Podfile.lock: checksums of pods that hold
+    # the checkout's own path. Any other change stops the build. uat.sh needs the committed lock, and
+    # the build's Check Pods Manifest.lock step compares it with Pods/Manifest.lock, so restore the
+    # lock and record it as the manifest. setup-ruby's bundler-cache
     # writes .bundle/config and can rewrite Gemfile.lock, restored for the same reason.
     - name: Install iOS dependencies
       shell: bash
       run: |
+        PROJECT=ios/OffgridMobile.xcodeproj/project.pbxproj
+        cp "$PROJECT" "$RUNNER_TEMP/project.pbxproj"
         bundle exec pod install --project-directory=ios
-        git diff -- ios/Podfile.lock
+        # uat.sh builds only a clean tree, so the project is committed the way pod install writes it.
+        cmp "$RUNNER_TEMP/project.pbxproj" "$PROJECT" || { echo "::error::pod install changed $PROJECT. Run it and commit the file."; exit 1; }
+        node scripts/check-podfile-lock.js
         git checkout -- ios/Podfile.lock
         cp ios/Podfile.lock ios/Pods/Manifest.lock
         git checkout -- .bundle/config Gemfile.lock 2>/dev/null || true
@@ -125,7 +137,7 @@ runs:
       if: ${{ inputs.save == 'true' && steps.video_cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: native/video/OffgridVideoRuntime.xcframework
+        path: node_modules/@ogai/react-native/ios/Frameworks/OgaiSdCpp.xcframework
         key: ${{ steps.video_cache.outputs.cache-primary-key }}
 
     # Clang modules that Xcode builds for the SDK and the pods, shared by Debug and Release. A full
@@ -149,7 +161,7 @@ runs:
     - name: Setup ccache
       uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
       with:
-        key: ios-${{ inputs.configuration }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'scripts/video/revision') }}
+        key: ios-${{ inputs.configuration }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
         restore-keys: ios-${{ inputs.configuration }}-${{ runner.os }}-${{ runner.arch }}-
         # The official build, pinned and checksummed by the action. Homebrew has no bottle for Intel
         # Macs, so it compiled ccache and every dependency from source and stalled the beta for hours.

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
-import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
+import { TYPOGRAPHY, SPACING } from '../constants';
+import { chatCardStyles } from './chatCardStyles';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors } from '../theme';
 import { AnimatedPressable } from './AnimatedPressable';
@@ -44,20 +45,7 @@ export const RequiredThinkingAdviceCard: React.FC<{
 };
 
 const createStyles = (colors: ThemeColors) => ({
-  card: {
-    marginHorizontal: SPACING.md,
-    marginBottom: SPACING.sm,
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  headerRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    marginBottom: SPACING.xs,
-  },
+  ...chatCardStyles(colors),
   leadIcon: { marginRight: SPACING.xs },
   title: { ...TYPOGRAPHY.h3, color: colors.text, flex: 1 },
   intro: { ...TYPOGRAPHY.meta, color: colors.textSecondary },

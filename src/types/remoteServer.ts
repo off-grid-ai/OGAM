@@ -107,13 +107,13 @@ export interface RemoteModel {
 }
 
 /** Capabilities advertised by a remote model */
-interface RemoteModelCapabilities {
+export interface RemoteModelCapabilities {
   /** Supports vision/image input */
   supportsVision: boolean;
   /** Supports function/tool calling */
   supportsToolCalling: boolean;
-  /** Supports extended thinking (reasoning tokens) */
-  supportsThinking: boolean;
+  /** Supports extended thinking (reasoning tokens). Left out when the server has not said yet. */
+  supportsThinking?: boolean;
   /**
    * Whether the server honors `chat_template_kwargs.enable_thinking` to toggle
    * reasoning per request (discovered from the server, e.g. llama.cpp /props).
@@ -121,7 +121,7 @@ interface RemoteModelCapabilities {
   acceptsThinkingKwarg?: boolean;
   /** Ollama model accepts only low/medium/high thinking levels. */
   thinkingLevelsOnly?: boolean;
-  /** Maximum context window length */
+  /** Maximum context window length. Left out when the server has not said. */
   maxContextLength?: number;
   /** Model family or type hint */
   family?: string;

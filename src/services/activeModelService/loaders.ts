@@ -5,7 +5,7 @@
 
 import { Platform, ToastAndroid } from 'react-native';
 import { useAppStore } from '../../stores';
-import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS } from '../../types';
+import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS, isLiteRTModel } from '../../types';
 import { llmService } from '../llm';
 import { liteRTService } from '../litert';
 import { getCuratedLiteRTContextLimit } from '../curatedLiteRTRegistry';
@@ -105,7 +105,7 @@ export interface TextLoadContext {
 }
 
 async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
-  if (ctx.model.engine !== 'litert') {
+  if (!isLiteRTModel(ctx.model)) {
     throw new Error('doLoadLiteRTModel called with non-LiteRT model');
   }
   const liteRTModel = ctx.model;
@@ -119,27 +119,10 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
 
     // A curated build's own limit wins over a larger setting: native would clamp silently (the
     // Tensor TPU build's KV cache is fixed at 4096) while JS kept the larger budget for compaction.
-    const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? Infinity);
-    const contextScalar = Math.max(1, maxTokens / 4096);
-    const baseTimeoutMs = 90_000;
-    const timeoutMs = Math.min(Math.ceil(baseTimeoutMs * contextScalar), 180_000);
-
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error(`LiteRT model load timed out after ${timeoutMs / 1000}s.`)),
-        timeoutMs,
-      );
+    const maxTokens = Math.min(ctx.store.settings.liteRTMaxTokens ?? 4096, getCuratedLiteRTContextLimit(liteRTModel) ?? liteRTModel.maxContextTokens ?? Infinity);
+    await liteRTService.loadModel(ctx.model.filePath, preferredBackend, {
+      supportsVision: liteRTModel.liteRTVision ?? false, supportsAudio: liteRTModel.liteRTAudio ?? false, maxNumTokens: maxTokens,
     });
-
-    try {
-      await Promise.race([
-        liteRTService.loadModel(ctx.model.filePath, preferredBackend, { supportsVision: liteRTModel.liteRTVision ?? false, supportsAudio: liteRTModel.liteRTAudio ?? false, maxNumTokens: maxTokens }),
-        timeoutPromise,
-      ]);
-    } finally {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-    }
 
     const actualBackend = liteRTService.getActiveBackend();
     if (actualBackend !== preferredBackend) {
@@ -150,11 +133,6 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
           ToastAndroid.BOTTOM,
         );
       }
-    }
-
-    // Primes the shader cache so the first real prompt runs at full speed; warmup() itself skips the Pixel 11's NPU.
-    if (actualBackend === 'gpu' || actualBackend === 'npu') {
-      await liteRTService.warmup();
     }
 
     // Snapshot the settings that require a full engine reload so the pending-settings
@@ -193,7 +171,7 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
 
 export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
   // Route LiteRT models to the LiteRT loader — existing llama path is untouched below
-  if (ctx.model.engine === 'litert') {
+  if (isLiteRTModel(ctx.model)) {
     return doLoadLiteRTModel(ctx);
   }
 
@@ -240,7 +218,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
     // the link and size, keeping vision metadata so repair remains available.
     // Include links just persisted by the directory scan. The file stays on disk
     // so repair or HomeScreen can relink it for a later load attempt.
-    if ((mmProjPath || ctx.model.mmProjPath) && !multimodalSupport?.vision) {
+    if ((mmProjPath || ctx.model.mmProjPath) && !multimodalSupport?.vision && !multimodalSupport?.audio) {
       await modelManager.clearMmProjLink(ctx.modelId);
     }
 
@@ -268,7 +246,7 @@ export async function doLoadTextModel(ctx: TextLoadContext): Promise<void> {
   } catch (error) {
     // A refused switch can leave the previous llama model loaded: it stays the active model.
     const previous = ctx.store.downloadedModels.find(m => m.id === ctx.loadedTextModelId);
-    if (previous && previous.engine !== 'litert' && llmService.isModelLoaded() && llmService.getLoadedModelPath() === previous.filePath) {
+    if (previous && !isLiteRTModel(previous) && llmService.isModelLoaded() && llmService.getLoadedModelPath() === previous.filePath) {
       recordSelection(ctx)(previous.id);
       throw error;
     }
@@ -289,9 +267,7 @@ export interface ImageLoadContext {
   modelId: string;
   imageThreads: number;
   needsThreadReload: boolean;
-  cpuOnly: boolean;
   /** iOS Core ML: prefer the GPU over the Neural Engine (chosen by RAM tier). */
-  preferGpu: boolean;
   store: ReturnType<typeof useAppStore.getState>;
   timeoutMs: number;
   loadedImageModelId: string | null;
@@ -334,9 +310,7 @@ export async function doLoadImageModel(ctx: ImageLoadContext): Promise<void> {
       {
         backend: ctx.model.backend === 'sd' ? 'sd' : 'auto',
         modelId: ctx.model.id,
-        cpuOnly: ctx.cpuOnly,
         attentionVariant: ctx.model.attentionVariant,
-        preferGpu: ctx.preferGpu,
       },
     );
     try {

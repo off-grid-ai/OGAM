@@ -5,6 +5,11 @@
     "paths": {
       "@offgrid/core/*": ["./src/*"],
       "@offgrid/pro/*": ["./pro/*"],
+      "@ogai/react-native": ["./node_modules/@ogai/react-native/src/index.ts"],
+      "@ogai/router": ["./node_modules/@ogai/router/src/index.ts"],
+      "@ogai/llama.rn": ["./node_modules/@ogai/llama.rn"],
+      "llama.rn": ["./node_modules/@ogai/llama.rn"],
+      "react-native": ["./node_modules/react-native"],
       "react-native-fs": ["./src/shims/react-native-fs.ts"]
     },
   },
@@ -19,13 +24,11 @@
     "__tests__/unit/engine/**",
     "__tests__/unit/audioProgressCaption.test.ts",
     "__tests__/unit/mcp/McpToolExtension.test.ts",
-    "__tests__/unit/services/ttsService.test.ts",
     "__tests__/unit/stores/ttsStore.test.ts",
     "__tests__/integration/stores/tts.test.ts",
     "__tests__/rntl/components/ChatInputModeToggle.test.tsx",
     "__tests__/rntl/components/PlaybackControls.test.tsx",
     "__tests__/rntl/components/VoiceModelsPanel.test.tsx",
-    "__tests__/rntl/components/KokoroTTSBridge.test.tsx",
     "__tests__/rntl/components/McpAddServerSheet.test.tsx",
     "__tests__/rntl/components/McpServersScreen.test.tsx",
     "__tests__/unit/tools/mcpPresets.test.ts"

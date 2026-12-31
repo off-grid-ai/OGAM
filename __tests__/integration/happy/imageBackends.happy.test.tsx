@@ -15,12 +15,12 @@ import { setupChatScreen } from '../../harness/chatHarness';
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-type Cfg = { label: string; backend: 'mnn' | 'qnn'; platform: 'ios' | 'android'; expected: string; hardware?: string; drewOn?: string };
+type Cfg = { label: string; backend: 'mnn' | 'coreml'; platform: 'ios' | 'android'; expected: string; hardware?: string; drewOn?: string };
 const CONFIGS: Cfg[] = [
   { label: 'MNN on a Snapdragon GPU', backend: 'mnn', platform: 'android', expected: 'ran on the GPU', hardware: 'qcom', drewOn: 'opencl' },
   { label: 'MNN when that GPU fails', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'qcom', drewOn: 'cpu' },
   { label: 'MNN on another GPU', backend: 'mnn', platform: 'android', expected: 'ran on the CPU', hardware: 'mt6989', drewOn: 'cpu' },
-  { label: 'Metal (Core ML, iOS)', backend: 'mnn', platform: 'ios', expected: 'Core ML' },
+  { label: 'Metal (Core ML, iOS)', backend: 'coreml', platform: 'ios', expected: 'Core ML' },
 ];
 
 describe('happy — image generation shows the correct backend label (heavy entry point)', () => {

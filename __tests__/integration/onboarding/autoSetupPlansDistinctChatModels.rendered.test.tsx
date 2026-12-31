@@ -147,18 +147,18 @@ describe('Auto Setup plans by phone memory', () => {
     const plans = await plansSeenOnPhone(12);
     expect(plans.map(plan => plan.tier)).toEqual(['lean', 'balanced', 'extreme']);
     // Quick start is the best model under 1 GB (PostHog 2026-11-09); Balanced and Extreme are the
-    // phone's Balanced and Best picks (37759c684), by quality alone (afdb05f).
-    expect(chatModels(plans)).toEqual(['Qwen 3.5 0.8B', 'MiniCPM5 2B', 'Qwen 3.5 9B']);
+    // phone's Balanced and Best picks (37759c684), by public score.
+    expect(chatModels(plans)).toEqual(['Qwen 3.5 0.8B', 'Qwen 3.5 4B', 'Qwen 3.5 9B']);
   });
 
-  // Setup's plans are the phone's picks (37759c684): a 6 GB phone has three distinct models that run
-  // well, so it sees all three plans, each with its own chat model.
-  it('a 6 GB phone sees its own three picks, and no chat model twice', async () => {
+  // Setup's plans are the phone's picks (37759c684), and every pick sees photos: this engine doesn't say its
+  // build, so a 6 GB phone has two such models that run well, and sees two plans.
+  it('a 6 GB phone sees its own picks, and no chat model twice', async () => {
     const small = await plansSeenOnPhone(6);
-    expect(small.map(plan => plan.tier)).toEqual(['lean', 'balanced', 'extreme']);
+    expect(small.map(plan => plan.tier)).toEqual(['lean', 'extreme']);
     // Not Qwen 3.5 4B: on 6 GB iPhones memory refused it for 32 people and it loaded for 15 (60 days to
     // 2026-12-30). It stays in the model list, marked Tight.
-    expect(chatModels(small)).toEqual(['Qwen 3.5 0.8B', 'Qwen 3.5 2B', 'MiniCPM5 2B']);
+    expect(chatModels(small)).toEqual(['Qwen 3.5 0.8B', 'Qwen 3.5 2B']);
     expect(new Set(chatModels(small)).size).toBe(small.length);
   });
 

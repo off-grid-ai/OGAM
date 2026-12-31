@@ -94,7 +94,8 @@ describe('VoiceModelsPanel', () => {
     // the single source. When it says 'completed', the panel shows the model — never a
     // stale 0% progress bar — regardless of the engine being loaded.
     await app.download();
-    expect(app.store().isReady).toBe(false); // no bridge mounted: not loaded
+    await app.rtl.act(async () => { await app.store().releaseEngine(); });
+    expect(app.store().isReady).toBe(false);
     const { getByTestId, queryByText } = await app.renderPanel();
     expect(getByTestId('voice-model-kokoro')).toBeTruthy();
     expect(queryByText('Download voice model')).toBeNull();

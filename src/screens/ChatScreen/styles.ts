@@ -54,6 +54,7 @@ const createHeaderStyles = (colors: ThemeColors, shadows: ThemeShadows) => ({
   modelSelector: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, overflow: 'hidden' as const, minHeight: 44, marginVertical: -14 }, // balance-ok: 44pt touch frame pulled back
   headerProjectTarget: { minHeight: 44, marginVertical: -14, justifyContent: 'center' as const }, // balance-ok: 44pt touch frame pulled back
   remoteIcon: { marginRight: SPACING.xs },
+  headerEngine: { marginLeft: SPACING.xs },
   modelSelectorArrow: { ...TYPOGRAPHY.meta, color: colors.textMuted, marginLeft: SPACING.xs },
   headerImageBadge: {
     width: 18,

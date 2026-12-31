@@ -26,7 +26,7 @@ const appState = () => device.useAppStore.getState();
 const diffusion = () => device.boundary.diffusion;
 /** The native image engine reports a step of the running generation. */
 const nativeProgress = (step: number, totalSteps = 8) =>
-  device.boundary.litertEvents.emit('LocalDreamProgress', { step, totalSteps, progress: step / totalSteps });
+  device.boundary.litertEvents.emit('OgaiPictureProgress', { step, totalSteps, progress: step / totalSteps });
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 /** Record every distinct phase the service passes through, in order. */

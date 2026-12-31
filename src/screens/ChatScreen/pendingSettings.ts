@@ -1,5 +1,6 @@
 import { effectiveCacheType } from '../../services/llmHelpers';
 import { useAppStore } from '../../stores';
+import { runsInLiteRTService } from '../../types';
 
 /**
  * Whether live settings differ from what the loaded model was loaded with.
@@ -14,7 +15,7 @@ export function computePendingSettings(
   const changed = (live: unknown, loaded: unknown) =>
     loaded !== undefined && live !== loaded;
 
-  if (engine === 'litert') {
+  if (runsInLiteRTService(engine)) {
     const liveTokens = (settings.liteRTMaxTokens as number | undefined) ?? 4096;
     const loadedTokens =
       (loadedSettings.liteRTMaxTokens as number | undefined) ?? 4096;

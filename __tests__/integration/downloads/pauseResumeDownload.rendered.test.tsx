@@ -17,16 +17,16 @@ describe('Model download pause and resume', () => {
     await hydrateDownloadStore();
 
     const screen = render(React.createElement(DownloadManagerScreen, {}));
-    const pause = await waitFor(() => screen.getByLabelText('Pause model.gguf'));
+    const pause = await waitFor(() => screen.getByLabelText('Pause Model'));
     expect(screen.queryByText('Pause')).toBeNull();
     fireEvent.press(pause);
-    await waitFor(() => { expect(screen.getByLabelText('Resume model.gguf')).toBeTruthy(); });
+    await waitFor(() => { expect(screen.getByLabelText('Resume Model')).toBeTruthy(); });
     expect(screen.queryByText('Resume')).toBeNull();
     expect(boundary.download!.active()[0].bytesDownloaded).toBe(64 * MB);
     expect(boundary.download!.active()[0].status).toBe('paused');
 
-    fireEvent.press(screen.getByLabelText('Resume model.gguf'));
-    await waitFor(() => { expect(screen.getByLabelText('Pause model.gguf')).toBeTruthy(); });
+    fireEvent.press(screen.getByLabelText('Resume Model'));
+    await waitFor(() => { expect(screen.getByLabelText('Pause Model')).toBeTruthy(); });
     expect(boundary.download!.active()[0].downloadId).toBe('dl-pause');
     expect(boundary.download!.active()[0].bytesDownloaded).toBe(64 * MB);
     expect(boundary.download!.active()[0].status).toBe('running');
@@ -47,14 +47,14 @@ describe('Model download pause and resume', () => {
     await hydrateDownloadStore();
 
     const screen = render(React.createElement(DownloadManagerScreen, {}));
-    fireEvent.press(await waitFor(() => screen.getByLabelText('Pause sample.zip')));
-    await waitFor(() => { expect(screen.getByLabelText('Resume sample.zip')).toBeTruthy(); });
+    fireEvent.press(await waitFor(() => screen.getByLabelText('Pause Sample')));
+    await waitFor(() => { expect(screen.getByLabelText('Resume Sample')).toBeTruthy(); });
     expect(boundary.download!.active()[0]).toMatchObject({
       downloadId: 'dl-image-pause', bytesDownloaded: 32 * MB, status: 'paused',
     });
 
-    fireEvent.press(screen.getByLabelText('Resume sample.zip'));
-    await waitFor(() => { expect(screen.getByLabelText('Pause sample.zip')).toBeTruthy(); });
+    fireEvent.press(screen.getByLabelText('Resume Sample'));
+    await waitFor(() => { expect(screen.getByLabelText('Pause Sample')).toBeTruthy(); });
     expect(boundary.download!.active()[0]).toMatchObject({
       downloadId: 'dl-image-pause', bytesDownloaded: 32 * MB, status: 'running',
     });
@@ -75,13 +75,13 @@ describe('Model download pause and resume', () => {
     await hydrateDownloadStore();
 
     const screen = render(React.createElement(DownloadManagerScreen, {}));
-    fireEvent.press(await waitFor(() => screen.getByLabelText('Pause base.en.bin')));
-    await waitFor(() => { expect(screen.getByLabelText('Resume base.en.bin')).toBeTruthy(); });
+    fireEvent.press(await waitFor(() => screen.getByLabelText('Pause Base.en')));
+    await waitFor(() => { expect(screen.getByLabelText('Resume Base.en')).toBeTruthy(); });
     expect(boundary.download!.active()[0]).toMatchObject({
       downloadId: 'dl-speech-pause', bytesDownloaded: 16 * MB, status: 'paused',
     });
-    fireEvent.press(screen.getByLabelText('Resume base.en.bin'));
-    await waitFor(() => { expect(screen.getByLabelText('Pause base.en.bin')).toBeTruthy(); });
+    fireEvent.press(screen.getByLabelText('Resume Base.en'));
+    await waitFor(() => { expect(screen.getByLabelText('Pause Base.en')).toBeTruthy(); });
     expect(boundary.download!.active()[0]).toMatchObject({
       downloadId: 'dl-speech-pause', bytesDownloaded: 16 * MB, status: 'running',
     });

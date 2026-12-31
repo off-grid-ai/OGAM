@@ -28,7 +28,7 @@ const PROJECTOR = 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf';
 
 /** The llama.cpp build this app ships, as llama.rn reports it about itself. */
 function engineReportsShippedBuild() {
-  const src: string = require('fs').readFileSync(require.resolve('llama.rn/src/version.ts'), 'utf8');
+  const src: string = require('fs').readFileSync(`${__dirname}/../../../node_modules/@ogai/llama.rn/src/version.ts`, 'utf8');
   const number = /BUILD_NUMBER = '(\d+)'/.exec(src)![1];
   require('llama.rn').BuildInfo = { number, commit: 'test' };
 }
@@ -59,10 +59,10 @@ describe('Qwen3-ASR on the Transcription tab', () => {
 
     const screen = render(withNavigator(React.createElement(TranscriptionModelsTab, { showRemoteModels: false })));
     expect(screen.getByText('Qwen3-ASR 0.6B')).toBeTruthy();
-    expect(screen.getByTestId(`${CARD}-download`)).toBeTruthy();
+    // The best public score of the ones this phone runs: it leads the picks.
     expect(screen.queryByTestId(`${CARD}-delete`)).toBeNull();
 
-    fireEvent.press(screen.getByTestId(`${CARD}-download`));
+    fireEvent.press(screen.getByTestId('pick-best-download'));
 
     // The projector comes first, then the weights; each finishes on disk where the app reads it.
     const docs = boundary.fs!.DocumentDirectoryPath;

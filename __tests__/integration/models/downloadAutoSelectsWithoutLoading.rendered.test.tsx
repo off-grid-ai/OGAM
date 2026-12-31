@@ -83,8 +83,8 @@ describe('Downloaded text model selection', () => {
 
       fireEvent.changeText(models.getByTestId('search-input'), 'Auto Select');
       fireEvent(models.getByTestId('search-input'), 'submitEditing');
-      await waitFor(() => expect(models.getByText('Auto-Select-1B-GGUF')).toBeTruthy());
-      fireEvent.press(models.getByText('Auto-Select-1B-GGUF'));
+      await waitFor(() => expect(models.getByText('Auto Select 1B')).toBeTruthy());
+      fireEvent.press(models.getByText('Auto Select 1B'));
       await waitFor(() => expect(models.getByTestId('file-card-0-download')).toBeTruthy());
       fireEvent.press(models.getByTestId('file-card-0-download'));
 

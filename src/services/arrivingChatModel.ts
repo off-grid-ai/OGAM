@@ -8,7 +8,6 @@
  * what waited for it.
  */
 import { useMemo } from 'react';
-import { modelDisplayName, splitGgufModelName } from '@offgrid/models';
 import type { DownloadedModel } from '../types';
 import type { DownloadEntry, DownloadStatus } from '../utils/downloadStatus';
 import { useDownloadStore } from '../stores/downloadStore';
@@ -17,6 +16,7 @@ import { activeModelService } from './activeModelService';
 import { isClassifierModel } from './classifierModel';
 import { modelDownloadService } from './modelDownloadService';
 import { uniformDownloadId } from './modelDownloadService/uniformId';
+import { chatModelName } from '../utils/modelHelpers';
 
 export interface ArrivingChatModel {
   /** The download's model key, which its controls route on. */
@@ -34,11 +34,6 @@ export interface ArrivingChatModel {
 
 /** Statuses after which the model will not arrive on its own. A failed download can still be retried. */
 const GONE: ReadonlySet<DownloadStatus> = new Set(['completed', 'cancelled']);
-
-function nameOf(entry: DownloadEntry): string {
-  const file = entry.fileName.replace(/\.(pte|litertlm|task|zip|tar)$/i, '');
-  return modelDisplayName(file) ?? splitGgufModelName(file).replace(/\.(gguf|bin|onnx)$/i, '');
-}
 
 /**
  * The rule: with no chat model chosen, the chat model download in flight (the newest one, a running
@@ -59,7 +54,7 @@ export function arrivingChatModel(
   return {
     key: entry.modelKey,
     modelId: entry.modelId,
-    name: nameOf(entry),
+    name: chatModelName({ id: entry.modelId, fileName: entry.fileName }),
     progress: Math.min(1, Math.max(0, entry.progress ?? 0)),
     failed: entry.status === 'failed',
     paused: entry.status === 'paused',

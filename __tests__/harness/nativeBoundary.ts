@@ -38,7 +38,7 @@ import {
 jest.setTimeout(process.env.CI === 'true' ? 90_000 : 30_000);
 
 // ---------------------------------------------------------------------------
-// Fake: LiteRTModule (Android litert engine). Destructured at import in src/services/litert.ts.
+// Fake: OgaiLiteRt, the LiteRT and MLX module of OGAI-E (@ogai/react-native).
 // A driveable event emitter + arg-recording methods. Native events: litert_token/thinking/complete/
 // error/tool_call. loadModel resolves { backend, maxNumTokens }.
 // ---------------------------------------------------------------------------
@@ -112,24 +112,21 @@ export interface LiteRTTurn {
 export interface LiteRTFake {
   module: Record<string, jest.Mock>;
   events: FakeEmitterHandle;
-  /** Records of every generateRaw / sendMessage* call for arg assertions. */
   calls: {
     loadModel: unknown[][];
-    generateRaw: unknown[][];
     resetConversation: unknown[][];
-    sendMessage: unknown[][];
-    sendMessageWithMedia: unknown[][];
-    sendMessageWithImages: unknown[][];
+    /** Every message the model was sent: its words, its pictures and its sound files. */
+    sent: Array<[text: string, images: string[], audio: string[]]>;
   };
   /**
-   * Script the native side of the NEXT turn: when our code calls sendMessage*, emit the tool calls
+   * Script the native side of the NEXT turn: when our code sends a message, emit the tool calls
    * (which the real service dispatches to the real tool loop, then calls respondToToolCall), then on the
    * last respondToToolCall (or immediately if no tools) emit reasoning + content tokens + litert_complete.
    * Honest: the fake only emits device-shaped events; OUR loop decides what the user sees.
    */
   scriptTurn(turn: LiteRTTurn): void;
   /**
-   * Script a QUEUE of turns consumed one-per-generateRaw — for flows with more than one native round
+   * Script a QUEUE of turns consumed one per message — for flows with more than one native round
    * trip (e.g. the LiteRT tool-router does a separate generateToolSelection pass, THEN the main turn).
    */
   scriptTurns(turns: LiteRTTurn[]): void;
@@ -166,11 +163,8 @@ const defer = (fn: () => void) => {
 function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   const calls: LiteRTFake['calls'] = {
     loadModel: [],
-    generateRaw: [],
     resetConversation: [],
-    sendMessage: [],
-    sendMessageWithMedia: [],
-    sendMessageWithImages: [],
+    sent: [],
   };
 
   // Scripted turn state — set by scriptTurn()/scriptTurns(), consumed by the send/respond methods below.
@@ -183,13 +177,33 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   let pendingPartialHang: { content?: string; reasoning?: string } | null =
     null; // one-shot: emit a partial token/reasoning then never complete
 
+  let settle: { resolve: () => void; reject: (error: Error) => void } | null = null;
+  // The call a reply answers settles right after its last event, whoever emits it.
+  const emit = handle.emit.bind(handle);
+  handle.emit = (event, payload) => {
+    emit(event, payload);
+    if (event !== 'litert_complete' && event !== 'litert_error') return;
+    if (event === 'litert_complete') settle?.resolve();
+    else settle?.reject(new Error(String(payload)));
+    settle = null;
+  };
+
   const emitCompletion = (turn: LiteRTTurn) => {
     if (turn.reasoning) handle.emit('litert_thinking', turn.reasoning);
     if (turn.content) handle.emit('litert_token', turn.content);
     handle.emit('litert_complete', turn.benchmark ? JSON.stringify(turn.benchmark) : '{}');
   };
 
-  const onSend = () => {
+  let warmUpDue = false; // a load just finished: the engine may send itself "Hi" before any real message
+
+  const onSend = (text: string) => {
+    // The engine's warm-up is not a turn of the script.
+    const warmUp = warmUpDue && text === 'Hi';
+    warmUpDue = false;
+    if (warmUp) {
+      defer(() => handle.emit('litert_complete', '{}'));
+      return;
+    }
     if (pendingPartialHang !== null) {
       const p = pendingPartialHang;
       pendingPartialHang = null;
@@ -237,32 +251,25 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
   };
 
   const module: Record<string, jest.Mock> = {
+    // The kinds an iPhone's MLX runs, of those asked about.
+    supportedMLXTypes: jest.fn(async (types: string[]) => types.filter(type => /^(?:qwen|gemma|lfm|llama)/.test(type))),
     loadModel: jest.fn((...args: unknown[]) => {
       calls.loadModel.push(args);
-      return Promise.resolve({ backend: 'gpu', maxNumTokens: 4096 });
+      warmUpDue = true;
+      // As native does, it names the chip it came up on: the one asked for, unless a test says otherwise.
+      return Promise.resolve({ backend: args[1], maxNumTokens: 4096, vision: args[2], audio: args[3] });
     }),
     resetConversation: jest.fn((...args: unknown[]) => {
       calls.resetConversation.push(args);
       return Promise.resolve();
     }),
-    sendMessage: jest.fn((...args: unknown[]) => {
-      calls.sendMessage.push(args);
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithImages: jest.fn((...args: unknown[]) => {
-      calls.sendMessageWithImages.push(args);
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithAudio: jest.fn(() => {
-      onSend();
-      return Promise.resolve();
-    }),
-    sendMessageWithMedia: jest.fn((...args: unknown[]) => {
-      calls.sendMessageWithMedia.push(args);
-      onSend();
-      return Promise.resolve();
+    // As native does, the call settles once the reply is over: written, failed or stopped.
+    sendMessageWithMedia: jest.fn((text: string, images: string[], audio: string[]) => {
+      calls.sent.push([text, images, audio]);
+      return new Promise<void>((resolve, reject) => {
+        settle = { resolve, reject };
+        onSend(text);
+      });
     }),
     respondToToolCall: jest.fn(() => {
       // After the LAST tool result is delivered, the native model continues and completes.
@@ -272,11 +279,10 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
       }
       return Promise.resolve();
     }),
-    generateRaw: jest.fn((...args: unknown[]) => {
-      calls.generateRaw.push(args);
-      return Promise.resolve('');
+    stopGeneration: jest.fn(async () => {
+      settle?.resolve();
+      settle = null;
     }),
-    stopGeneration: jest.fn().mockResolvedValue(undefined),
     unloadModel: jest.fn().mockResolvedValue(undefined),
     // Not a Google Tensor phone unless a test says otherwise (e.g. a Pixel 10: supported, generation 5).
     getNpuSupport: jest.fn().mockResolvedValue({ supported: false, tensorGeneration: null, reason: 'not_tensor' }),
@@ -420,6 +426,8 @@ export interface LlamaFake {
     saveSession: string[];
     loadSession: string[];
   };
+  /** How many parameters the engine counts in the next model it loads. Default: it does not say. */
+  scriptParameterCount(count: number): void;
   /** Files saveSession also writes beside the state: 'meta' for a chat with pictures, 'ckpt' for a hybrid model. */
   sessionSidecars: string[];
   /** The OS changed the app's state. iOS forbids Metal command buffers in background: a completion in
@@ -447,6 +455,7 @@ function makeLlamaFake(
   fs?: NativeFileSystemBoundary,
   vision = false,
   audio = false,
+  socModel?: string,
 ): LlamaFake {
   const calls: LlamaFake['calls'] = {
     completion: [],
@@ -496,6 +505,12 @@ function makeLlamaFake(
   const tokenCallbackErrors: unknown[] = [];
   let htpUnavailable = false; // when true, the registry has no HTP device (session probe failed)
   let noGpuDriver = false; // when true, the phone's OpenCL did not open but its NPU did
+  // What llama.rn's registry holds: the Hexagon session opens only on a Snapdragon that has one.
+  const listedDevices = () => [
+    ...(noGpuDriver ? [] : [{ deviceName: 'GPUOpenCL', type: 'gpu' }]),
+    ...(require('@ogai/react-native').hexagonArch(socModel) && !htpUnavailable ? [{ deviceName: 'HTP0', type: 'gpu' }] : []),
+    { deviceName: 'CPU', type: 'cpu' },
+  ];
   let gpuInitFails = false; // when true, initLlama with n_gpu_layers>0 rejects (GPU/HTP init timeout → CPU fallback)
   let initFails = false; // when true, EVERY initLlama attempt rejects (a model that fails to load on any backend)
   let initFailMessage = 'Failed to load model: unsupported architecture'; // what llama.cpp says when it does
@@ -702,7 +717,7 @@ function makeLlamaFake(
           stopped_limit: meta.stopped_limit ?? 0,
           truncated: meta.truncated ?? false,
           context_full: meta.context_full ?? false,
-          timings: { prompt_ms: 50, predicted_per_token_ms: 50, predicted_per_second: 20 },
+          timings: { prompt_ms: 50, prompt_per_second: (meta.tokens_evaluated ?? 4) / 0.05, predicted_per_token_ms: 50, predicted_per_second: 20 },
         };
       };
   let tokenCount = 3;
@@ -869,7 +884,7 @@ function makeLlamaFake(
     // The native libraries load here on device; nothing to load in node.
     installJsi: jest.fn(async () => {}),
     loadLlamaModelInfo: jest.fn(async () => modelInfo ?? {}),
-    getBackendDevicesInfo: jest.fn(async () => [{ deviceName: 'GPUOpenCL', type: 'gpu' }, { deviceName: 'CPU', type: 'cpu' }]),
+    getBackendDevicesInfo: jest.fn(async () => listedDevices()),
     toggleNativeLog: jest.fn(async (enabled: boolean) => {
       nativeLogOn = enabled;
     }),
@@ -988,6 +1003,9 @@ function makeLlamaFake(
     scriptBenchReads: reads => {
       benchReads = { ...reads };
     },
+    scriptParameterCount: count => {
+      ((context as Record<string, unknown>).model as Record<string, unknown>).nParams = count;
+    },
     scriptWrongChips: chips => {
       wrongChips = { ...chips };
     },
@@ -998,8 +1016,8 @@ function makeLlamaFake(
 }
 
 // ---------------------------------------------------------------------------
-// Fake: diffusion native (NativeModules.LocalDreamModule / CoreMLDiffusionModule). Destructured at
-// import in src/services/localDreamGenerator.ts (DiffusionModule = Platform.select). generateImage
+// Fake: diffusion native (OGAI-E's OgaiLocalDream on Android and OgaiCoreMl on iPhone), under
+// OGAI-E's real run(). generateImage
 // ECHOES the width/height/seed it was called with (native renders at the requested size), so the REAL
 // imageGenerationService's size/guidance flooring surfaces in the rendered generation-meta.
 // ---------------------------------------------------------------------------
@@ -1018,8 +1036,6 @@ export interface DiffusionFake {
   generationHeld(): boolean;
   /** How many times native cancelGeneration was asked for — the far side of the user's STOP. */
   cancelCount(): number;
-  /** Images returned by the native gallery scan. Their stored path may name an older iOS container. */
-  seedGeneratedImages(images: Array<Record<string, unknown>>): void;
 }
 
 function makeDiffusionFake(
@@ -1030,11 +1046,11 @@ function makeDiffusionFake(
   let holdNext = false;
   let held: (() => void) | null = null;
   let cancels = 0;
-  let generatedImages: Array<Record<string, unknown>> = [];
   const module: Record<string, jest.Mock> = {
     isModelLoaded: jest.fn().mockResolvedValue(true),
     getLoadedModelPath: jest.fn().mockResolvedValue(null),
-    loadModel: jest.fn().mockResolvedValue(true),
+    // Local Dream says which engine it started.
+    loadModel: jest.fn(async (input?: { backend?: string }) => input?.backend ?? true),
     unloadModel: jest.fn().mockResolvedValue(true),
     // Faithful to native: cancel RELEASES an in-flight generation rather than rejecting it. The held
     // promise then settles, which is how the app's own cancel path unwinds on a device.
@@ -1043,15 +1059,6 @@ function makeDiffusionFake(
       held?.();
       held = null;
       return Promise.resolve(true);
-    }),
-    getGeneratedImages: jest.fn(async () => generatedImages),
-    deleteGeneratedImage: jest.fn(async (imageId: string) => {
-      if (!fs) return true;
-      const path = `${fs.DocumentDirectoryPath}/generated_images/${imageId}.png`;
-      if (!(await fs.exists(path))) return false;
-      await fs.module.unlink(path);
-      generatedImages = generatedImages.filter(image => image.id !== imageId);
-      return true;
     }),
     hasOpenCLCache: jest.fn().mockResolvedValue(true),
     clearOpenCLCache: jest.fn().mockResolvedValue(0),
@@ -1072,12 +1079,8 @@ function makeDiffusionFake(
         });
       }
       seedCounter += 1;
-      // Where the real native modules save it: <documents>/generated_images/<id>.png (LocalDreamModule.kt,
-      // CoreMLDiffusionModule.swift). The app's delete checks that exact path, so a fake elsewhere would
-      // make every local image look undeletable.
-      const imagePath = fs
-        ? `${fs.DocumentDirectoryPath}/generated_images/img-${seedCounter}.png`
-        : `/generated/img-${seedCounter}.png`;
+      // OGAI-E names the file, and the real engines write it there.
+      const imagePath = String(nativeParams.outputPath ?? `/generated/img-${seedCounter}.png`);
       // The real native module writes the rendered PNG to disk — mirror that so the app's
       // downstream file reads (save-to-gallery, thumbnails) find a real file.
       fs?.seedFile(imagePath, 1024);
@@ -1105,9 +1108,6 @@ function makeDiffusionFake(
     },
     generationHeld: () => held !== null,
     cancelCount: () => cancels,
-    seedGeneratedImages: images => {
-      generatedImages = [...images];
-    },
   };
 }
 
@@ -1179,7 +1179,13 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
       if (!row || row.status !== 'paused') throw new Error('Download is not paused');
       rows.set(id, { ...row, status: 'running' });
     }),
-    retryDownload: jest.fn(async () => {}),
+    // As Android's downloader answers: it resumes only a failed download it still has a record of.
+    retryDownload: jest.fn(async (id: string) => {
+      const row = rows.get(id);
+      if (!row) throw new Error('Download not found');
+      if (row.status !== 'failed') throw new Error('Download is not in a failed state');
+      rows.set(id, { ...row, status: 'running' });
+    }),
     getActiveDownloads: jest.fn(async () => [...rows.values()]),
     moveCompletedDownload: jest.fn(
       async (_id: string, target: string) => target,
@@ -1193,9 +1199,18 @@ function makeDownloadFake(handle: FakeEmitterHandle): DownloadFake {
     addListener: jest.fn(),
     removeListeners: jest.fn(),
   };
+  // The phone records a failure before it announces it (WorkerDownload), which is what lets a retry resume it.
+  const events: FakeEmitterHandle = {
+    ...handle,
+    emit: (event, payload) => {
+      const row = event === 'DownloadError' ? rows.get((payload as DownloadRow | undefined)?.downloadId ?? '') : undefined;
+      if (row) rows.set(row.downloadId, { ...row, status: 'failed' });
+      handle.emit(event, payload);
+    },
+  };
   return {
     module,
-    events: handle,
+    events,
     seedActive: row => rows.set(row.downloadId, { status: 'running', ...row }),
     active: () => [...rows.values()],
     simulateRelaunch: opts => {
@@ -1390,7 +1405,7 @@ export interface InstallOpts {
   /** What react-native-device-info's getHardware() reports, e.g. 'qcom' for a Snapdragon (Adreno
    *  GPU), 'mt6989' for a MediaTek (Mali). Default: the global stub's 'unknown'. */
   deviceHardware?: string;
-  /** The SoC model the native module reports (LocalDreamModule.getSoCModel), e.g. 'SM8650' for a
+  /** The SoC model the native module reports (OgaiDevice.identity), e.g. 'SM8650' for a
    *  Snapdragon 8 Gen 3, which carries a Hexagon NPU. Default: none. */
   socModel?: string;
 }
@@ -1467,7 +1482,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
 
   // Scriptable llama.rn: override the global stub so completion output is under test control.
   const llamaFake = opts.llama
-    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo, fsFake, opts.llamaVision, opts.llamaAudio)
+    ? makeLlamaFake(freeModelMemory, opts.llamaChatTemplate, opts.llamaModelInfo, fsFake, opts.llamaVision, opts.llamaAudio, opts.socModel)
     : undefined;
   if (llamaFake) jest.doMock('llama.rn', () => llamaFake.module);
 
@@ -1476,10 +1491,10 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   if (whisperFake) jest.doMock('whisper.rn', () => whisperFake.module);
 
   const RN = require('react-native');
-  RN.NativeModules.LiteRTModule = litert.module;
-  // Both platform names point at the same fake; localDreamGenerator's Platform.select picks one.
-  RN.NativeModules.LocalDreamModule = diffusion.module;
-  RN.NativeModules.CoreMLDiffusionModule = diffusion.module;
+  RN.NativeModules.OgaiLiteRt = litert.module;
+  // Android's engine and the iPhone's have the same shape, so one fake plays both.
+  RN.NativeModules.OgaiLocalDream = diffusion.module;
+  RN.NativeModules.OgaiCoreMl = diffusion.module;
   // The video player's commands (seek, pause, volume) go to the native player: they resolve, and the
   // player's props (paused, muted) stay observable.
   RN.NativeModules.VideoManager = new Proxy({}, { get: () => jest.fn(() => Promise.resolve()) });
@@ -1512,10 +1527,29 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
       return outputPath;
     },
   };
-  if (opts.socModel) {
-    const socModel = opts.socModel;
-    diffusion.module.getSoCModel = jest.fn(async () => socModel);
-  }
+  // OGAI-E's own native module: what the OS says about the phone, for its chip rules. One phone, one chip: a test
+  // that gives LiteRT a Pixel's NPU has a Pixel here too.
+  const soc = async () => {
+    const socModel: string = opts.socModel ?? (await litert.module.getNpuSupport()).soc ?? '';
+    const maker = Object.entries({ QTI: /^SM/, Google: /^Tensor/ }).find(([, named]) => named.test(socModel))?.[0];
+    return { socModel, socManufacturer: maker ?? '' };
+  };
+  const deviceInfo = () => require('react-native-device-info');
+  RN.NativeModules.OgaiDevice = {
+    identity: async () => ({
+      os: ram.platform,
+      ...(ram.platform === 'android'
+        ? { ...(await soc()), hardware: await deviceInfo().getHardware(), model: deviceInfo().getModel() }
+        : { machine: deviceInfo().getDeviceId() }),
+      totalMemoryBytes: ram.totalBytes,
+    }),
+    // Live, so letting a model go shows here as it does on a phone.
+    memory: async () => ({
+      availableBytes: memState.availBytes,
+      ...(memState.systemAvailBytes === undefined ? {} : { phoneAvailableBytes: memState.systemAvailBytes }),
+      totalBytes: ram.totalBytes,
+    }),
+  };
   if (downloadFake)
     RN.NativeModules.DownloadManagerModule = downloadFake.module;
   let micPermission: 'Granted' | 'Denied' | 'Undetermined' | 'Unreadable' = 'Granted';

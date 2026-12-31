@@ -1,11 +1,8 @@
 /**
- * WhisperService Unit Tests
- *
- * Tests for Whisper speech-to-text service.
- * Priority: P1 - Voice input support.
+ * Speech to text in the app, through the real OGAI-E package. Only the engine under it (whisper.rn), the file system and
+ * the microphone are faked.
  */
 
-import { initWhisper } from 'whisper.rn';
 import { Platform, PermissionsAndroid } from 'react-native';
 import RNFS from 'react-native-fs';
 import { whisperService } from '../../../src/services/whisperService';
@@ -14,10 +11,8 @@ import { audioRecorderService } from '../../../src/services/audioRecorderService
 import { AudioManager } from 'react-native-audio-api';
 
 // The realtime permission path drives audioSessionManager, which calls these.
-const mockSetAudioSessionOptions =
-  AudioManager.setAudioSessionOptions as jest.Mock;
-const mockSetAudioSessionActivity =
-  AudioManager.setAudioSessionActivity as jest.Mock;
+const mockSetAudioSessionOptions = AudioManager.setAudioSessionOptions as jest.Mock;
+const mockSetAudioSessionActivity = AudioManager.setAudioSessionActivity as jest.Mock;
 
 // The real audioRecorderService records through react-native-audio-api's AudioRecorder (faked in
 // jest.setup), which writes the take to this file.
@@ -26,47 +21,74 @@ const RECORDED_FILE = '/mock/audio/input.wav';
 // Downloads (the native downloader, the download store and its rows) are covered on the phone's fakes in
 // transcriptionDownloads.test.ts.
 
-// whisper.rn's realtime transcriber (faked in jest.setup): every session the service opened.
+// whisper.rn's realtime transcriber (faked in jest.setup): every live session the engine opened.
 const sessions = (): any[] => require('whisper.rn/realtime-transcription/RealtimeTranscriber').__sessions;
 const lastTranscriber = () => sessions()[sessions().length - 1];
 
 const mockedRNFS = RNFS as jest.Mocked<typeof RNFS>;
-const mockedInitWhisper = initWhisper as jest.MockedFunction<
-  typeof initWhisper
->;
+const mockedInitWhisper: jest.Mock = require('whisper.rn').initWhisper;
+const originalOS = Platform.OS;
+const onPhone = (os: 'ios' | 'android') => Object.defineProperty(Platform, 'OS', { get: () => os });
 
-/** Mock RNFS to report a valid model file (exists + large enough) */
 const mockValidModelFile = () => {
   mockedRNFS.exists.mockResolvedValue(true);
-  mockedRNFS.stat.mockResolvedValue({
-    size: 75 * 1024 * 1024,
-    isFile: () => true,
-  } as any);
+  mockedRNFS.stat.mockResolvedValue({ size: 75 * 1024 * 1024, isFile: () => true } as any);
 };
+
+const waitUntil = async (check: () => boolean) => {
+  for (let i = 0; i < 50 && !check(); i++) await new Promise(resolve => setImmediate(resolve));
+  expect(check()).toBe(true);
+};
+
+/** A Whisper model in the engine. `transcribe` answers every recording. */
+const engineModel = (transcript: string | Promise<{ result: string }> = 'transcribed text') => ({
+  release: jest.fn(async () => {}),
+  transcribe: jest.fn((_path: string, _options: Record<string, unknown>) => ({
+    stop: jest.fn(async () => {}),
+    promise: Promise.resolve(typeof transcript === 'string' ? { result: transcript } : transcript),
+  })),
+});
+
+const loadContext = async (model = engineModel(), path = '/path/model.bin') => {
+  mockedInitWhisper.mockResolvedValueOnce(model as any);
+  await whisperService.loadModel(path);
+  return model;
+};
+
+const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+const until = async (happened: () => boolean) => {
+  for (let i = 0; i < 200 && !happened(); i++) await flush();
+  expect(happened()).toBe(true);
+};
+/** The words of a stopped recording, once they arrive. */
+const finalText = async (onResult: jest.Mock): Promise<string> => {
+  const last = () => onResult.mock.calls.map(([result]) => result).find(({ isCapturing }) => !isCapturing);
+  await until(() => last() !== undefined);
+  return last().text;
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(r => { resolve = r; });
+  return { promise, resolve };
+}
 
 describe('WhisperService', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
-    // Reset singleton state
-    (whisperService as any).context = null;
-    (whisperService as any).currentModelPath = null;
-    (whisperService as any).isTranscribing = false;
-    (whisperService as any).stopFn = null;
-    (whisperService as any).isReleasingContext = false;
-    (whisperService as any).transcriptionFullyStopped = Promise.resolve();
-    (whisperService as any).nativeLane = Promise.resolve();
-    (whisperService as any).activeDownloadId = null;
-    // Reset the audio-session owner's mode between tests (the realtime permission
-    // path now drives it instead of AudioSessionIos directly). clearMocks wipes
-    // the activity mock's resolved value, so re-establish the default (success).
+    // Reset the audio-session owner's mode between tests. clearMocks wipes the activity mock's resolved value, so
+    // re-establish the default (success).
     audioSessionManager._reset();
     mockSetAudioSessionActivity.mockResolvedValue(true);
   });
 
-  // ========================================================================
-  // getModelsDir / getModelPath
-  // ========================================================================
+  afterEach(async () => {
+    await whisperService.forceReset();
+    await whisperService.unloadModel();
+    onPhone(originalOS as 'ios');
+  });
+
   describe('getModelsDir', () => {
     it('returns path under DocumentDirectoryPath', () => {
       expect(whisperService.getModelsDir()).toBe(
@@ -83,9 +105,6 @@ describe('WhisperService', () => {
     });
   });
 
-  // ========================================================================
-  // isModelDownloaded
-  // ========================================================================
   describe('isModelDownloaded', () => {
     it('returns true when file exists', async () => {
       mockedRNFS.exists.mockResolvedValue(true);
@@ -98,9 +117,6 @@ describe('WhisperService', () => {
     });
   });
 
-  // ========================================================================
-  // downloadModel
-  // ========================================================================
   describe('deleteModel', () => {
     it('deletes file when it exists', async () => {
       mockedRNFS.exists.mockResolvedValue(true);
@@ -121,9 +137,6 @@ describe('WhisperService', () => {
     });
   });
 
-  // ========================================================================
-  // validateModelFile
-  // ========================================================================
   describe('validateModelFile', () => {
     it('throws when path is empty', async () => {
       await expect(whisperService.validateModelFile('')).rejects.toThrow(
@@ -166,172 +179,82 @@ describe('WhisperService', () => {
     });
   });
 
-  // ========================================================================
-  // loadModel
-  // ========================================================================
   describe('loadModel', () => {
-    it('calls initWhisper with file path', async () => {
-      mockValidModelFile();
-      const mockContext = {
-        id: 'test-whisper',
-        release: jest.fn(),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValue(mockContext as any);
+    beforeEach(mockValidModelFile);
 
-      await whisperService.loadModel('/path/to/model.bin');
+    it('gives the engine the model file', async () => {
+      await loadContext();
 
-      expect(initWhisper).toHaveBeenCalledWith({
-        filePath: '/path/to/model.bin',
-      });
+      expect(mockedInitWhisper).toHaveBeenCalledTimes(1);
+      expect(mockedInitWhisper).toHaveBeenCalledWith(expect.objectContaining({ filePath: '/path/model.bin' }));
       expect(whisperService.isModelLoaded()).toBe(true);
-      expect(whisperService.getLoadedModelPath()).toBe('/path/to/model.bin');
+      expect(whisperService.getLoadedModelPath()).toBe('/path/model.bin');
     });
 
-    it('names no encoder chip off iOS, where whisper.cpp picks its own device', async () => {
-      const originalOS = Platform.OS;
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      try {
-        mockValidModelFile();
-        mockedInitWhisper.mockResolvedValue({ id: 'android-whisper', release: jest.fn() } as any);
-        await whisperService.loadModel('/docs/whisper/ggml-base.en.bin');
-        expect(whisperService.getEncoderDevice()).toBeNull();
-      } finally {
-        Object.defineProperty(Platform, 'OS', { get: () => originalOS });
-        await whisperService.unloadModel();
-      }
+    it('names the chip on an iPhone, where Whisper runs on the GPU', async () => {
+      onPhone('ios');
+      await loadContext();
+      expect(whisperService.getDevice()).toBe('metal');
     });
 
-    it('keeps a model off the Neural Engine route on iOS until it is measured faster there', async () => {
-      const originalOS = Platform.OS;
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-      try {
-        mockValidModelFile();
-        mockedInitWhisper.mockResolvedValue({ id: 'ios-whisper', release: jest.fn() } as any);
-        await whisperService.loadModel('/docs/whisper/ggml-base.en.bin');
-        expect(initWhisper).toHaveBeenLastCalledWith({ filePath: '/docs/whisper/ggml-base.en.bin' });
-        expect(whisperService.getEncoderDevice()).toBe('metal');
-      } finally {
-        Object.defineProperty(Platform, 'OS', { get: () => originalOS });
-        await whisperService.unloadModel();
-      }
-    });
-
-    it('unloads different model before loading new one', async () => {
-      mockValidModelFile();
-      const mockContext1 = {
-        id: 'ctx1',
-        release: jest.fn(() => Promise.resolve()),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(),
-      };
-      const mockContext2 = {
-        id: 'ctx2',
-        release: jest.fn(() => Promise.resolve()),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(),
-      };
-
-      mockedInitWhisper.mockResolvedValueOnce(mockContext1 as any);
-      await whisperService.loadModel('/path/model1.bin');
-
-      mockedInitWhisper.mockResolvedValueOnce(mockContext2 as any);
+    it('frees one model before it loads another', async () => {
+      const first = await loadContext(engineModel(), '/path/model1.bin');
+      mockedInitWhisper.mockImplementationOnce(async () => {
+        expect(first.release).toHaveBeenCalledTimes(1);
+        return engineModel() as any;
+      });
       await whisperService.loadModel('/path/model2.bin');
 
-      expect(mockContext1.release).toHaveBeenCalled();
       expect(whisperService.getLoadedModelPath()).toBe('/path/model2.bin');
     });
 
-    it('skips loading if same model already loaded', async () => {
-      mockValidModelFile();
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-
+    it('does not load the same model twice', async () => {
+      await loadContext();
       await whisperService.loadModel('/path/model.bin');
-      await whisperService.loadModel('/path/model.bin');
-
-      expect(initWhisper).toHaveBeenCalledTimes(1);
+      expect(mockedInitWhisper).toHaveBeenCalledTimes(1);
     });
 
-    it('throws on initWhisper failure and clears context', async () => {
-      mockValidModelFile();
-      mockedInitWhisper.mockRejectedValue(new Error('Load failed'));
+    it('has no model when the engine could not load it', async () => {
+      mockedInitWhisper.mockRejectedValueOnce(new Error('Load failed')).mockRejectedValueOnce(new Error('Load failed'));
 
-      await expect(whisperService.loadModel('/bad/model.bin')).rejects.toThrow(
-        'Load failed',
-      );
+      await expect(whisperService.loadModel('/bad/model.bin')).rejects.toThrow('Load failed');
       expect(whisperService.isModelLoaded()).toBe(false);
       expect(whisperService.getLoadedModelPath()).toBeNull();
     });
 
-    it('throws when model file is missing (prevents native crash)', async () => {
+    it('never gives the engine a file that is missing: it would close the app', async () => {
       mockedRNFS.exists.mockResolvedValue(false);
-
-      await expect(
-        whisperService.loadModel('/missing/model.bin'),
-      ).rejects.toThrow('not found');
-      expect(initWhisper).not.toHaveBeenCalled();
+      await expect(whisperService.loadModel('/missing/model.bin')).rejects.toThrow('not found');
+      expect(mockedInitWhisper).not.toHaveBeenCalled();
     });
 
-    it('throws when model file is corrupted/too small (prevents native crash)', async () => {
-      mockedRNFS.exists.mockResolvedValue(true);
-      mockedRNFS.stat.mockResolvedValue({
-        size: 500,
-        isFile: () => true,
-      } as any);
+    it('never gives the engine a file that was cut off: it would close the app', async () => {
+      mockedRNFS.stat.mockResolvedValue({ size: 500, isFile: () => true } as any);
       mockedRNFS.unlink.mockResolvedValue(undefined as any);
-
-      await expect(
-        whisperService.loadModel('/corrupted/model.bin'),
-      ).rejects.toThrow('too small');
-      expect(initWhisper).not.toHaveBeenCalled();
+      await expect(whisperService.loadModel('/corrupted/model.bin')).rejects.toThrow('too small');
+      expect(mockedInitWhisper).not.toHaveBeenCalled();
     });
   });
 
-  // ========================================================================
-  // unloadModel
-  // ========================================================================
   describe('unloadModel', () => {
-    it('releases context and clears state', async () => {
+    it('frees the model', async () => {
       mockValidModelFile();
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(() => Promise.resolve()),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
+      const model = await loadContext();
       await whisperService.unloadModel();
 
-      expect(mockContext.release).toHaveBeenCalled();
+      expect(model.release).toHaveBeenCalledTimes(1);
       expect(whisperService.isModelLoaded()).toBe(false);
       expect(whisperService.getLoadedModelPath()).toBeNull();
+      expect(whisperService.getDevice()).toBeNull();
     });
 
-    it('does nothing when no model loaded', async () => {
-      await whisperService.unloadModel(); // Should not throw
+    it('does nothing when no model is loaded', async () => {
+      await whisperService.unloadModel();
       expect(whisperService.isModelLoaded()).toBe(false);
     });
   });
 
-  // ========================================================================
-  // requestPermissions
-  // ========================================================================
   describe('requestPermissions', () => {
-    const originalOS = Platform.OS;
-
-    afterEach(() => {
-      Object.defineProperty(Platform, 'OS', { get: () => originalOS });
-    });
-
     describe('Android', () => {
       beforeEach(() => {
         Object.defineProperty(Platform, 'OS', { get: () => 'android' });
@@ -454,518 +377,256 @@ describe('WhisperService', () => {
     });
   });
 
-  // ========================================================================
-  // startRealtimeTranscription
-  // ========================================================================
-  describe('startRealtimeTranscription', () => {
-    const originalOS = Platform.OS;
-
+  describe('a live recording', () => {
     beforeEach(() => {
-      // Most tests in this block need a loaded model, which requires valid file mocks
       mockValidModelFile();
+      onPhone('ios'); // grants the microphone by itself
     });
 
-    afterEach(() => {
-      Object.defineProperty(Platform, 'OS', { get: () => originalOS });
-    });
-
-    const loadContext = async (transcript = 'transcribed text') => {
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(() => ({
-          stop: jest.fn(),
-          promise: Promise.resolve({ result: transcript }),
-        })),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-      return mockContext;
+    /** Android asks the person. Resolves with the way to answer once the question is on screen. */
+    const askedForTheMicrophone = () => {
+      onPhone('android');
+      const asked = deferred<(result: string) => void>();
+      jest.spyOn(PermissionsAndroid, 'request').mockImplementationOnce(
+        () => new Promise(answer => asked.resolve(answer as (result: string) => void)) as Promise<any>,
+      ).mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+      return asked.promise;
     };
 
-    it('throws when no model loaded', async () => {
-      await expect(
-        whisperService.startRealtimeTranscription(jest.fn()),
-      ).rejects.toThrow('No Whisper model loaded');
+    it('needs a model', async () => {
+      await expect(whisperService.startRealtimeTranscription(jest.fn())).rejects.toThrow('No Whisper model loaded');
     });
 
-    it('stops existing transcription before starting new one', async () => {
+    it('does not start without the microphone permission', async () => {
       await loadContext();
-      const previousStop = jest.fn();
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = previousStop;
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' }); // auto-grant permissions
+      onPhone('android');
+      jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue(PermissionsAndroid.RESULTS.DENIED);
 
+      await expect(whisperService.startRealtimeTranscription(jest.fn())).rejects.toThrow('Microphone permission denied');
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+    });
+
+    it('records while it listens, and closes the microphone on stop', async () => {
+      await loadContext();
       await whisperService.startRealtimeTranscription(jest.fn());
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(true);
+      expect(whisperService.isCurrentlyTranscribing()).toBe(true);
 
-      expect(previousStop).toHaveBeenCalledTimes(1);
-      expect(lastTranscriber().active).toBe(true);
       await whisperService.stopTranscription();
-    });
-
-    it('throws when permission denied', async () => {
-      await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      jest
-        .spyOn(PermissionsAndroid, 'request')
-        .mockResolvedValue(PermissionsAndroid.RESULTS.DENIED);
-
-      await expect(
-        whisperService.startRealtimeTranscription(jest.fn()),
-      ).rejects.toThrow('Microphone permission denied');
-    });
-
-    it('stops the exact session when stop arrives while permission is pending', async () => {
-      await loadContext();
-      const sessionsBefore = sessions().length;
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      let answerPermission!: (result: string) => void;
-      let permissionRequests = 0;
-      jest.spyOn(PermissionsAndroid, 'request').mockImplementation(() => {
-        permissionRequests += 1;
-        if (permissionRequests > 1) {
-          return Promise.resolve(PermissionsAndroid.RESULTS.GRANTED);
-        }
-        return new Promise(resolve => {
-          answerPermission = resolve;
-        }) as Promise<any>;
-      });
-
-      const start = whisperService.startRealtimeTranscription(jest.fn());
-      await Promise.resolve();
-      const stop = whisperService.stopTranscription();
-      await Promise.resolve();
-      expect(sessions().length).toBe(sessionsBefore);
-
-      answerPermission(PermissionsAndroid.RESULTS.GRANTED);
-      await Promise.all([start, stop]);
-
-      expect(sessions().length).toBe(sessionsBefore + 1);
-      expect(lastTranscriber().active).toBe(false);
       expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
       expect(whisperService.isCurrentlyTranscribing()).toBe(false);
     });
 
-    it('decodes the live preview in the chosen language', async () => {
+    it('closes the recording that is opening when stop arrives during the permission question', async () => {
       await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
+      const question = askedForTheMicrophone();
+      const start = whisperService.startRealtimeTranscription(jest.fn());
+      const answer = await question;
+      const stop = whisperService.stopTranscription();
+      answer(PermissionsAndroid.RESULTS.GRANTED);
+      await Promise.all([start, stop]);
 
-      await whisperService.startRealtimeTranscription(jest.fn(), {
-        language: 'fr',
-        maxLen: 100,
-      });
-
-      expect(lastTranscriber().options.transcribeOptions).toEqual(
-        expect.objectContaining({
-          language: 'fr',
-          translate: false,
-          beamSize: 5,
-          maxLen: 100,
-        }),
-      );
-      await whisperService.stopTranscription();
-    });
-
-    it('records the utterance while the preview runs, and stops recording on stop', async () => {
-      await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-
-      await whisperService.startRealtimeTranscription(jest.fn());
-      expect(audioRecorderService.isCurrentlyRecording()).toBe(true);
-
-      await whisperService.stopTranscription();
-      await (whisperService as any).transcriptionFullyStopped;
       expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+      await until(() => !lastTranscriber().active);
     });
 
-    it('shows every decoded slice, in order, as the live preview', async () => {
+    it('gives the microphone back when the model is freed during the permission question', async () => {
       await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-      const resultCb = jest.fn();
-      await whisperService.startRealtimeTranscription(resultCb);
+      const question = askedForTheMicrophone();
+      const start = whisperService.startRealtimeTranscription(jest.fn());
+      const refused = expect(start).rejects.toThrow('stopped before it started');
+      const answer = await question;
+      const unloaded = whisperService.unloadModel();
+      answer(PermissionsAndroid.RESULTS.GRANTED);
+      await Promise.all([refused, unloaded]);
 
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+    });
+
+    it('shows the words in the order they were said while the person speaks', async () => {
+      await loadContext();
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult);
       lastTranscriber().emitSlice('world', 1);
       lastTranscriber().emitSlice('hello', 0);
 
-      expect(resultCb).toHaveBeenLastCalledWith({
-        text: 'hello world',
-        isCapturing: true,
-        processTime: 10,
-        recordingTime: 500,
-      });
-      await whisperService.stopTranscription();
+      expect(onResult).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'hello world', isCapturing: true }));
     });
 
-    it('takes the final text from the recording, which hears the last words the preview missed', async () => {
-      await loadContext('hello world and goodbye');
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-      const resultCb = jest.fn();
-      await whisperService.startRealtimeTranscription(resultCb);
+    it('takes the final text from the recording, which has the last words the live pass missed', async () => {
+      await loadContext(engineModel('hello world and goodbye'));
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult);
       lastTranscriber().emitSlice('hello world');
-
       await whisperService.stopTranscription();
-      await (whisperService as any).transcriptionFullyStopped;
 
-      expect(resultCb).toHaveBeenLastCalledWith(
-        expect.objectContaining({ text: 'hello world and goodbye', isCapturing: false }),
-      );
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+      expect(await finalText(onResult)).toBe('hello world and goodbye');
     });
 
-    it('falls back to the preview when the recording cannot be transcribed', async () => {
-      const ctx = await loadContext();
-      ctx.transcribe.mockImplementation(() => ({
-        stop: jest.fn(),
-        promise: Promise.reject(new Error('decode failed')),
-      }));
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
-      const resultCb = jest.fn();
-      await whisperService.startRealtimeTranscription(resultCb);
+    it('keeps the live words when the recording cannot be transcribed', async () => {
+      const broken = Promise.reject(new Error('decode failed'));
+      broken.catch(() => undefined);
+      await loadContext(engineModel(broken as Promise<{ result: string }>));
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult);
       lastTranscriber().emitSlice('hello world');
-
       await whisperService.stopTranscription();
-      await (whisperService as any).transcriptionFullyStopped;
 
-      expect(resultCb).toHaveBeenLastCalledWith(
-        expect.objectContaining({ text: 'hello world', isCapturing: false }),
-      );
+      expect(await finalText(onResult)).toBe('hello world');
     });
 
-    it('keeps the session live when the transcriber reports an error', async () => {
+    it('goes on listening when one part could not be decoded', async () => {
       await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
       await whisperService.startRealtimeTranscription(jest.fn());
-
       lastTranscriber().callbacks.onError('slice decode failed');
 
       expect(whisperService.isCurrentlyTranscribing()).toBe(true);
       expect(lastTranscriber().active).toBe(true);
-      await whisperService.stopTranscription();
     });
 
-    it('gives the microphone back when the model is released while permission is pending', async () => {
-      await loadContext();
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      let answerPermission!: (result: string) => void;
-      jest.spyOn(PermissionsAndroid, 'request').mockImplementationOnce(
-        () => new Promise(resolve => { answerPermission = resolve; }) as Promise<any>,
-      ).mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+    it('hears the chosen language, live and in the recording, and never translates', async () => {
+      const model = await loadContext(engineModel('नमस्ते दुनिया'));
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult, { language: 'hi' });
+      await whisperService.stopTranscription();
+      expect(await finalText(onResult)).toBe('नमस्ते दुनिया');
 
-      const start = whisperService.startRealtimeTranscription(jest.fn());
-      while (!answerPermission) await new Promise(resolve => setImmediate(resolve));
-      // The context goes away while the permission prompt is open.
-      (whisperService as any).context = null;
-      answerPermission(PermissionsAndroid.RESULTS.GRANTED);
+      const hindi = { language: 'hi', translate: false, temperature: 0, beamSize: 5 };
+      expect(lastTranscriber().options.transcribeOptions).toEqual(hindi);
+      expect(model.transcribe).toHaveBeenCalledWith(RECORDED_FILE, hindi);
+    });
 
-      await expect(start).rejects.toThrow('Whisper context was released before transcription could start');
+    it('stops the running recording when a new one starts, and delivers its words', async () => {
+      await loadContext(engineModel('what I said'));
+      const first = jest.fn();
+      await whisperService.startRealtimeTranscription(first);
+      const earlier = lastTranscriber();
+      await whisperService.startRealtimeTranscription(jest.fn());
+
+      expect(await finalText(first)).toBe('what I said');
+      expect(earlier.active).toBe(false);
+      await waitUntil(() => lastTranscriber() !== earlier);
+      expect(lastTranscriber().active).toBe(true);
+    });
+
+    it('records again at once, and works the words out after those of the last recording', async () => {
+      const words = deferred<{ result: string }>();
+      await loadContext(engineModel(words.promise));
+      const before = sessions().length;
+      const first = jest.fn();
+      await whisperService.startRealtimeTranscription(first);
+      await whisperService.stopTranscription();
+
+      // The microphone is open: the person can speak.
+      await whisperService.startRealtimeTranscription(jest.fn());
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(true);
+      expect(sessions().length).toBe(before + 1);
+
+      words.resolve({ result: 'what I said' });
+      await waitUntil(() => sessions().length === before + 2);
+      // The first recording finishing must not end the second one.
+      expect(whisperService.isCurrentlyTranscribing()).toBe(true);
+      expect(await finalText(first)).toBe('what I said');
+    });
+
+    it('closes the microphone at once when a recording that waits is dropped, and hears nothing of it', async () => {
+      const words = deferred<{ result: string }>();
+      const model = await loadContext(engineModel(words.promise));
+      await whisperService.startRealtimeTranscription(jest.fn());
+      await whisperService.stopTranscription();
+      const dropped = jest.fn();
+      await whisperService.startRealtimeTranscription(dropped);
+
+      const reset = whisperService.forceReset();
       expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+      words.resolve({ result: 'what I said' });
+      await reset;
+      expect(model.transcribe).toHaveBeenCalledTimes(1);
+      expect(dropped).not.toHaveBeenCalled();
     });
 
-    it('keeps the selected language when the final text comes from the recorded file', async () => {
-      const mockContext = await loadContext('नमस्ते दुनिया');
-      Object.defineProperty(Platform, 'OS', { get: () => 'ios' });
+    it('delivers the words once when stop arrives twice', async () => {
+      const model = await loadContext();
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult);
+      await Promise.all([whisperService.stopTranscription(), whisperService.stopTranscription()]);
+      await finalText(onResult);
+      await flush();
 
-      const resultCb = jest.fn();
-      await whisperService.startRealtimeTranscription(resultCb, {
-        language: 'hi',
-      });
+      expect(model.transcribe).toHaveBeenCalledTimes(1);
+      expect(onResult.mock.calls.filter(([result]) => !result.isCapturing)).toHaveLength(1);
+    });
+
+    it('can be stopped when nothing is recording', async () => {
       await whisperService.stopTranscription();
-      await (whisperService as any).transcriptionFullyStopped;
-
-      expect(mockContext.transcribe).toHaveBeenCalledWith(
-        RECORDED_FILE,
-        expect.objectContaining({
-          language: 'hi',
-          translate: false,
-          temperature: 0,
-          beamSize: 5,
-        }),
-      );
-      const decodeOptions = (
-        mockContext.transcribe.mock.calls as unknown as Array<
-          [string, Record<string, unknown>]
-        >
-      )[0][1];
-      expect(decodeOptions).not.toHaveProperty('prompt');
-      expect(resultCb).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: 'नमस्ते दुनिया',
-          isCapturing: false,
-        }),
-      );
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
     });
   });
 
-  // ========================================================================
-  // one native job at a time
-  // ========================================================================
-  describe('native job lane', () => {
-    function deferred<T>() {
-      let resolve!: (value: T) => void;
-      const promise = new Promise<T>(r => {
-        resolve = r;
-      });
-      return { promise, resolve };
-    }
-    const flush = () => new Promise<void>(r => setImmediate(r));
-
-    it('releases the context only after a running file transcription has finished', async () => {
-      const job = deferred<{ result: string }>();
-      const events: string[] = [];
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(async () => {
-          events.push('release');
-        }),
-        transcribe: jest.fn(() => ({ stop: jest.fn(), promise: job.promise })),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
+  describe('forceReset', () => {
+    it('drops the recording and its words, and closes the microphone', async () => {
       mockValidModelFile();
-      await whisperService.loadModel('/path/model.bin');
+      onPhone('ios');
+      const model = await loadContext();
+      const onResult = jest.fn();
+      await whisperService.startRealtimeTranscription(onResult);
+      await whisperService.forceReset();
 
-      const transcript = whisperService.transcribeFile('/clip.wav').then(text => {
-        events.push('transcribed');
-        return text;
-      });
+      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
+      expect(audioRecorderService.isCurrentlyRecording()).toBe(false);
+      expect(lastTranscriber().active).toBe(false);
+      expect(model.transcribe).not.toHaveBeenCalled();
+      expect(onResult).not.toHaveBeenCalled();
+    });
+
+    it('settles only once the engine is out of the model', async () => {
+      mockValidModelFile();
+      onPhone('ios');
+      const words = deferred<{ result: string }>();
+      const model = await loadContext(engineModel(words.promise));
+      await whisperService.startRealtimeTranscription(jest.fn());
+      await whisperService.stopTranscription();
+      await until(() => model.transcribe.mock.calls.length === 1);
+
+      let settled = false;
+      const reset = whisperService.forceReset().then(() => { settled = true; });
       await flush();
+      expect(settled).toBe(false);
+      words.resolve({ result: '' });
+      await reset;
+    });
+  });
+
+  describe('transcribeFile', () => {
+    it('needs a model', async () => {
+      await expect(whisperService.transcribeFile('/path/to/audio.wav')).rejects.toThrow('No Whisper model loaded');
+    });
+
+    it('returns the words in the recording', async () => {
+      mockValidModelFile();
+      const model = await loadContext();
+
+      expect(await whisperService.transcribeFile('/audio.wav')).toBe('transcribed text');
+      expect(model.transcribe).toHaveBeenCalledWith('/audio.wav', expect.objectContaining({ language: 'en' }));
+    });
+
+    it('frees the model only after the recording is transcribed', async () => {
+      mockValidModelFile();
+      const words = deferred<{ result: string }>();
+      const model = await loadContext(engineModel(words.promise));
+      const transcript = whisperService.transcribeFile('/clip.wav');
+      await until(() => model.transcribe.mock.calls.length === 1);
       const unloaded = whisperService.unloadModel();
       await flush();
-      expect(mockContext.release).not.toHaveBeenCalled();
+      expect(model.release).not.toHaveBeenCalled();
 
-      job.resolve({ result: 'hello there' });
-      await expect(transcript).resolves.toBe('hello there');
+      words.resolve({ result: 'hello there' });
+      expect(await transcript).toBe('hello there');
       await unloaded;
-      expect(events).toEqual(['transcribed', 'release']);
+      expect(model.release).toHaveBeenCalledTimes(1);
       expect(whisperService.isModelLoaded()).toBe(false);
-    });
-
-    it('starts the next live session only after the previous one has finished its file pass', async () => {
-      const fileJob = deferred<{ result: string }>();
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(() => ({ stop: jest.fn(), promise: fileJob.promise })),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      mockValidModelFile();
-      await whisperService.loadModel('/path/model.bin');
-      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
-      jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
-      const sessionsBefore = sessions().length;
-
-      const firstResult = jest.fn();
-      await whisperService.startRealtimeTranscription(firstResult);
-      // The utterance ends; the recording is transcribed for the final text.
-      await whisperService.stopTranscription();
-
-      // The user taps the mic again while that file job is still running.
-      const second = whisperService.startRealtimeTranscription(jest.fn());
-      await flush();
-      expect(sessions().length).toBe(sessionsBefore + 1);
-
-      fileJob.resolve({ result: 'what I said' });
-      await second;
-      expect(sessions().length).toBe(sessionsBefore + 2);
-      // The first session finishing must not clear the live second one.
-      expect(whisperService.isCurrentlyTranscribing()).toBe(true);
-      expect(firstResult).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'what I said', isCapturing: false }),
-      );
-      await whisperService.stopTranscription();
-    });
-  });
-
-  // ========================================================================
-  // stopTranscription
-  // ========================================================================
-  describe('stopTranscription', () => {
-    it('calls stored stop function', async () => {
-      const mockStopFn = jest.fn();
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).isTranscribing = true;
-      // Context must exist for stopFn to be called (guard against SIGSEGV on freed context)
-      (whisperService as any).context = { release: jest.fn() };
-
-      await whisperService.stopTranscription();
-
-      expect(mockStopFn).toHaveBeenCalled();
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('skips stopFn when context is already released', async () => {
-      const mockStopFn = jest.fn();
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).context = null; // Context already freed
-
-      await whisperService.stopTranscription();
-
-      expect(mockStopFn).not.toHaveBeenCalled();
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('handles error in stop function gracefully', async () => {
-      (whisperService as any).stopFn = () => {
-        throw new Error('stop error');
-      };
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).context = { release: jest.fn() };
-
-      await whisperService.stopTranscription(); // Should not throw
-
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('is safe to call when not transcribing', async () => {
-      await whisperService.stopTranscription(); // Should not throw
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-  });
-
-  // ========================================================================
-  // transcribeFile
-  // ========================================================================
-  describe('transcribeFile', () => {
-    it('throws when no model loaded', async () => {
-      await expect(
-        whisperService.transcribeFile('/path/to/audio.wav'),
-      ).rejects.toThrow('No Whisper model loaded');
-    });
-
-    it('returns transcription result', async () => {
-      mockValidModelFile();
-      const mockContext = {
-        id: 'ctx',
-        release: jest.fn(),
-        transcribeData: jest.fn(),
-        transcribe: jest.fn(() => ({
-          promise: Promise.resolve({ result: 'transcribed text' }),
-        })),
-      };
-      mockedInitWhisper.mockResolvedValueOnce(mockContext as any);
-      await whisperService.loadModel('/path/model.bin');
-
-      const result = await whisperService.transcribeFile('/audio.wav');
-
-      expect(result).toBe('transcribed text');
-      expect(mockContext.transcribe).toHaveBeenCalledWith(
-        '/audio.wav',
-        expect.objectContaining({
-          language: 'en',
-        }),
-      );
-    });
-  });
-
-  // ========================================================================
-  // forceReset
-  // ========================================================================
-  describe('forceReset', () => {
-    it('resets transcription state', async () => {
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = jest.fn();
-
-      await whisperService.forceReset();
-
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('calls native stopFn when context exists (prevents SIGSEGV)', async () => {
-      const mockStopFn = jest.fn();
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).context = { release: jest.fn() };
-
-      await whisperService.forceReset();
-
-      expect(mockStopFn).toHaveBeenCalled();
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('does not call stopFn when context is null (prevents SIGSEGV on freed context)', async () => {
-      const mockStopFn = jest.fn();
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).context = null;
-
-      await whisperService.forceReset();
-
-      expect(mockStopFn).not.toHaveBeenCalled();
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('handles stopFn error gracefully during forceReset', async () => {
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = () => {
-        throw new Error('stop error');
-      };
-      (whisperService as any).context = { release: jest.fn() };
-
-      // Should not throw
-      await whisperService.forceReset();
-
-      expect(whisperService.isCurrentlyTranscribing()).toBe(false);
-    });
-
-    it('does not finish until the native realtime job has stopped', async () => {
-      let finishNativeStop: (() => void) | undefined;
-      const nativeStop = new Promise<void>(resolve => {
-        finishNativeStop = resolve;
-      });
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = jest.fn(() => nativeStop);
-      (whisperService as any).context = { release: jest.fn() };
-
-      let resetFinished = false;
-      const reset = whisperService.forceReset().then(() => {
-        resetFinished = true;
-      });
-      await Promise.resolve();
-
-      expect(resetFinished).toBe(false);
-      finishNativeStop?.();
-      await reset;
-      expect(resetFinished).toBe(true);
-    });
-  });
-
-  // ========================================================================
-  // stopTranscription — double-stop race condition fix
-  // ========================================================================
-  describe('stopTranscription race condition', () => {
-    it('prevents double-stop by atomically clearing stopFn', async () => {
-      const mockStopFn = jest.fn();
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).context = { release: jest.fn() };
-
-      // Call stopTranscription twice concurrently (simulates trailing audio + clearResult race)
-      await Promise.all([
-        whisperService.stopTranscription(),
-        whisperService.stopTranscription(),
-      ]);
-
-      // Native stop should only be called once, not twice
-      expect(mockStopFn).toHaveBeenCalledTimes(1);
-    });
-
-    it('clears stopFn before calling it to prevent reentry', async () => {
-      let stopFnDuringCall: any = 'not-checked';
-      const mockStopFn = jest.fn(() => {
-        // Check that stopFn is already null while this is executing
-        stopFnDuringCall = (whisperService as any).stopFn;
-      });
-      (whisperService as any).isTranscribing = true;
-      (whisperService as any).stopFn = mockStopFn;
-      (whisperService as any).context = { release: jest.fn() };
-
-      await whisperService.stopTranscription();
-
-      expect(mockStopFn).toHaveBeenCalled();
-      expect(stopFnDuringCall).toBeNull();
     });
   });
 });

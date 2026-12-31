@@ -28,7 +28,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # The published Android engine updates must fit the engine this release carries.
-node scripts/check-engine-packs.mjs HEAD || error "The published engine packs do not fit this release (see above)."
+node node_modules/@ogai/react-native/scripts/check-engine-packs.mjs --react-native "$(node -p 'require("./package-lock.json").packages["node_modules/react-native"].version')" || error "The published engine packs do not fit this release (see above)."
 
 # ── 1. Bump version ────────────────────────────────────────────────
 info "Bumping patch version..."
@@ -106,6 +106,7 @@ info "Building release APK..."
 APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
 APK_DST="android/app/build/outputs/apk/release/OffgridMobile-v${NEW_VERSION}.apk"
 [ -f "$APK_SRC" ] || error "APK not found at $APK_SRC"
+bash scripts/check-app-engines.sh "$APK_SRC" || error "An engine is missing from the APK (see above)"
 mv "$APK_SRC" "$APK_DST"
 info "APK ready: $APK_DST"
 
@@ -117,6 +118,7 @@ info "Building release AAB..."
 AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
 AAB_DST="android/app/build/outputs/bundle/release/OffgridMobile-v${NEW_VERSION}.aab"
 [ -f "$AAB_SRC" ] || error "AAB not found at $AAB_SRC"
+bash scripts/check-app-engines.sh "$AAB_SRC" || error "An engine is missing from the AAB (see above)"
 mv "$AAB_SRC" "$AAB_DST"
 info "AAB ready: $AAB_DST (not uploaded — copy manually for Play Store)"
 
@@ -169,6 +171,7 @@ xcodebuild archive \
   -allowProvisioningUpdates
 
 [ -d "$ARCHIVE_PATH" ] || error "iOS archive not found at $ARCHIVE_PATH"
+bash scripts/check-app-engines.sh "$ARCHIVE_PATH" || error "An engine is missing from the iPhone app (see above)"
 info "iOS archive ready: $ARCHIVE_PATH"
 info "  Open in Xcode to distribute: open \"$ARCHIVE_PATH\""
 echo ""

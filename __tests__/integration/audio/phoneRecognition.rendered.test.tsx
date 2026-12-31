@@ -18,7 +18,7 @@ const CARD = 'transcription-model-card-system';
 
 async function chatWithPhone(opts: { recognizes?: boolean; whisperToo?: boolean } = {}) {
   const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', whisper: true });
-  const phone = installSystemSpeech(h.boundary.litertEvents, { recognizes: opts.recognizes });
+  const phone = installSystemSpeech({ recognizes: opts.recognizes });
   const docs = h.boundary.fs!.DocumentDirectoryPath;
   if (opts.whisperToo) h.boundary.fs!.seedFile(`${docs}/whisper-models/ggml-tiny.en.bin`, 75 * 1024 * 1024);
   const React = require('react');

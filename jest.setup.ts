@@ -162,7 +162,8 @@ jest.mock('@react-navigation/native', () => {
 // Native Module Mocks
 // ============================================================================
 
-// llama.rn mock - use virtual mock since native module may not resolve
+// The llama.cpp engine, faked once for the app and for OGAI-E's SDK, which runs for real above it (not a virtual mock:
+// the SDK asks for it as @ogai/llama.rn, and both names must reach this one file).
 jest.mock('llama.rn', () => ({
   initLlama: jest.fn(() => Promise.resolve({
     id: 'test-context-id',
@@ -204,7 +205,7 @@ jest.mock('llama.rn', () => ({
   stopCompletion: jest.fn(() => Promise.resolve()),
   tokenize: jest.fn(() => Promise.resolve({ tokens: [1, 2, 3] })),
   detokenize: jest.fn(() => Promise.resolve({ text: 'detokenized' })),
-}), { virtual: true });
+}));
 
 // Over-the-air JS updates (src/services/otaUpdates): the HotUpdater TurboModule is native, so a
 // render of App would fail at import. Here the update server has nothing newer for this binary.
@@ -337,7 +338,7 @@ jest.mock('@react-native-community/slider', () => {
 // react-native-executorch mock
 // A voice carries its own assets (embedding + tagger + lexicon) in addition to
 // the two shared core .pte models — mirror that so completeness checks
-// (_activeVoiceSources) have a realistic full asset set to validate against.
+// have a realistic full asset set to validate against.
 const mockKokoroConfig = (voice: string, language: string) => ({
   model: {
     durationPredictorSource: `https://example.test/kokoro/${language}/duration_predictor.pte`,
@@ -354,20 +355,17 @@ const mockKokoroConfig = (voice: string, language: string) => ({
 jest.mock('react-native-executorch/legacy', () => ({
   // Faithful init leaf for the executorch native runtime (a genuine external native boundary):
   // initExecutorch registers the resource fetcher so the runtime is ready to load models through
-  // it. With models faked at the fetcher + useTextToSpeech boundary there is nothing further to
-  // emulate in-process, so it is a ready-signal (EngineBridge calls it at module import — without
-  // this the pro TTS bootstrap throws "initExecutorch is not a function").
+  // it. OGAI-E's SDK calls it before the first voice.
   initExecutorch: () => {},
-  // useTextToSpeech is the executorch boundary the TTS bridge drives. The streaming/playback is
-  // exercised end-to-end by the KokoroTTSBridge suite, which feeds chunks + drives onEnded through
-  // the AudioContext itself; here stream() just resolves (the bridge owns the audio pump).
-  useTextToSpeech: jest.fn(() => ({
-    isReady: true,
-    downloadProgress: 1,
-    error: null,
-    stream: jest.fn(() => Promise.resolve()),
-    streamStop: jest.fn(),
-  })),
+  // The speech runtime. This one loads, and makes no sound; speechDevice.ts installs one that does.
+  TextToSpeechModule: {
+    fromModelName: jest.fn(async () => ({
+      streamInsert: jest.fn(),
+      stream: () => ({ [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true, value: undefined }) }) }),
+      streamStop: jest.fn(),
+      delete: jest.fn(),
+    })),
+  },
   models: {
     text_to_speech: {
       kokoro: {
@@ -459,11 +457,14 @@ jest.mock(
       listDownloadedModels: jest.fn(async () => [] as string[]),
       listDownloadedFiles: jest.fn(async () => [] as string[]),
       deleteResources: jest.fn(async () => {}),
-      fetch: jest.fn(async () => {}),
+      fetch: jest.fn(async (_onProgress: unknown, ...sources: string[]) => ({ paths: sources, wasDownloaded: sources.map(() => true) })),
     },
   }),
   { virtual: true },
 );
+
+// OGAI-E's SDK asks for the same files by the package's own name.
+jest.mock('@dr.pogodin/react-native-fs', () => require('react-native-fs'));
 
 // react-native-fs mock
 jest.mock('react-native-fs', () => {
@@ -596,18 +597,6 @@ jest.mock('react-native-keychain', () => ({
   ACCESS_CONTROL: { BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'BiometryAnyOrDevicePasscode' },
 }));
 
-
-// @react-native-voice/voice mock
-jest.mock('@react-native-voice/voice', () => ({
-  start: jest.fn(() => Promise.resolve()),
-  stop: jest.fn(() => Promise.resolve()),
-  destroy: jest.fn(() => Promise.resolve()),
-  isAvailable: jest.fn(() => Promise.resolve(true)),
-  onSpeechStart: null,
-  onSpeechEnd: null,
-  onSpeechResults: null,
-  onSpeechError: null,
-}));
 
 // @react-native-documents/picker mock
 jest.mock('@react-native-documents/picker', () => ({

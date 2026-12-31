@@ -27,7 +27,7 @@ const MODEL_ID = 'meta/llama-lost';
 const FILE_NAME = 'llama-q4.gguf';
 const MODEL_KEY = `${MODEL_ID}/${FILE_NAME}`;
 /** The name the search shows for the repo: its id without the author. */
-const MODEL_NAME = 'llama-lost';
+const MODEL_NAME = 'Llama lost';
 
 describe('iOS text retry re-issues a rehydrated failed download that lost its downloadId (red-flow)', () => {
   it('tapping Retry on a lost-downloadId failed card re-issues a fresh download (not a silent no-op)', async () => {

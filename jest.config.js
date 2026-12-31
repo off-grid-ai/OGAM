@@ -19,23 +19,29 @@ const proDependentTestPaths = [
   '/__tests__/integration/audio/',
   '__tests__/unit/audioProgressCaption.test.ts',
   '__tests__/unit/mcp/McpToolExtension.test.ts',
-  '__tests__/unit/services/ttsService.test.ts',
   '__tests__/unit/stores/ttsStore.test.ts',
   '__tests__/integration/stores/tts.test.ts',
   '__tests__/rntl/components/ChatInputModeToggle.test.tsx',
   '__tests__/rntl/components/PlaybackControls.test.tsx',
   '__tests__/rntl/components/VoiceModelsPanel.test.tsx',
-  '__tests__/rntl/components/KokoroTTSBridge.test.tsx',
   '__tests__/rntl/components/McpAddServerSheet.test.tsx',
   '__tests__/rntl/components/McpServersScreen.test.tsx',
   '__tests__/unit/tools/mcpPresets.test.ts',
 ];
+
+// Mirrors metro.config.js: OGAI-E's SDK runs from its linked source, for real; only the native engine under it is faked.
+const ogaiSource = name => {
+  const linked = path.resolve(__dirname, 'node_modules/@ogai', name);
+  return path.join(fs.existsSync(linked) ? fs.realpathSync(linked) : linked, 'src/index.ts');
+};
 
 module.exports = {
   preset: 'react-native',
   // Balances CI's --shard runs by recorded suite run time (scripts/jest-timings.json).
   testSequencer: '<rootDir>/scripts/jest-sequencer.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  // On CI the compile cache can be empty or old: the app is compiled before any test's clock starts.
+  ...(process.env.CI ? { globalSetup: '<rootDir>/scripts/compile-before-tests.js' } : {}),
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
   testPathIgnorePatterns: [
     '/node_modules/', '/android/', '/ios/', '/e2e/',
@@ -53,6 +59,15 @@ module.exports = {
   // @offgrid/pro resolves — and so those copies aren't test-collected as duplicates.
   modulePathIgnorePatterns: ['<rootDir>/.claude/worktrees/'],
   moduleNameMapper: {
+    '^@ogai/react-native$': ogaiSource('react-native'),
+    '^@ogai/router$': ogaiSource('router'),
+    '^(@ogai/)?llama\\.rn$': '<rootDir>/node_modules/@ogai/llama.rn',
+    // The speech engines come with OGAI-E's SDK, which asks for them from its own checkout.
+    '^whisper\\.rn$': '<rootDir>/node_modules/whisper.rn',
+    '^whisper\\.rn/realtime-transcription/(.*)$': '<rootDir>/node_modules/whisper.rn/src/realtime-transcription/$1',
+    '^react-native-executorch/legacy$': '<rootDir>/node_modules/react-native-executorch/lib/module/legacy/src/index.js',
+    '^react-native-executorch-bare-resource-fetcher$': '<rootDir>/node_modules/react-native-executorch-bare-resource-fetcher',
+    '^react-native$': '<rootDir>/node_modules/react-native',
     // Mirrors metro.config.js: @offgrid/i18n's JSX runtime lives in the shared repo, which has no React,
     // so its `react/jsx-runtime` must be this app's React.
     '^react/jsx-runtime$': '<rootDir>/node_modules/react/jsx-runtime.js',
@@ -69,6 +84,7 @@ module.exports = {
     // Mirrors the metro alias: 'react-native-fs' resolves to the maintained fork
     // (the only RNFS native module we ship — see metro.config.js).
     '^react-native-fs$': '<rootDir>/src/shims/react-native-fs.ts',
+    '^@dr\\.pogodin/react-native-fs$': '<rootDir>/node_modules/@dr.pogodin/react-native-fs',
     // @offgrid/sync: test against SOURCE (jest transforms the TS) rather than the tsup dist,
     // which references @babel/runtime helpers not resolvable from the out-of-root package. Keep
     // these subpaths in step with metro.config.js's aliases and the package's exports map.

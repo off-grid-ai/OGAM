@@ -1,45 +1,22 @@
-// How much of a GPU or NPU reply the processor did, from the heavy steps the engine counts per device.
-import { getBackendDevicesInfo } from 'llama.rn';
-import { processorShare, type DeviceSteps } from '@offgrid/models';
-import logger from '../utils/logger';
+// The engine counts its steps for the whole app. OGAI-E keeps its own jobs apart; an engine that does not run through it
+// yet (Qwen speech to text) says here when it works, so a reply it overlaps claims no processor share.
+let running = 0;
+let started = 0;
 
-// The counts are for the whole app, so work beside a reply (searching documents, transcribing) would look like its own.
-let otherWorkRunning = 0;
-let otherWorkStarted = 0;
-
-/** Run engine work that is not a chat reply. A reply it overlaps gives no share rather than a wrong one. */
+/** Run engine work that OGAI-E does not know of. */
 export async function besideReplies<T>(work: () => Promise<T>): Promise<T> {
-  otherWorkRunning++;
-  otherWorkStarted++;
+  running++;
+  started++;
   try {
     return await work();
   } finally {
-    otherWorkRunning--;
+    running--;
   }
 }
 
-async function readSteps(): Promise<DeviceSteps[]> {
-  try {
-    return await getBackendDevicesInfo();
-  } catch (error) {
-    logger.warn(`[LLM] The engine's step counts are unavailable: ${String(error)}`);
-    return [];
-  }
-}
-
-/** Call as a reply starts; the function it returns gives the processor's share (0 to 1) once the reply ends. */
-export async function startReplySteps(): Promise<() => Promise<number | undefined>> {
-  const mixed = otherWorkRunning > 0;
-  const startedBefore = otherWorkStarted;
-  const before = await readSteps();
-  return async () => {
-    const after = await readSteps();
-    const overlapped = mixed || otherWorkStarted !== startedBefore;
-    const share = overlapped ? undefined : processorShare(before, after);
-    // The label shows nothing for both a share of 0 and a missed count: this line tells them apart.
-    const counts = after.map(({ deviceName, type, ops }) =>
-      `${deviceName}(${type}) ${before.find(device => device.deviceName === deviceName)?.ops ?? 'none'}->${ops ?? 'none'}`);
-    logger.log(`[LLM] reply steps: ${counts.join(', ') || 'none'}; processor share ${share?.toFixed(4) ?? 'unknown'}${overlapped ? ' (other work ran beside it)' : ''}`);
-    return share;
-  };
+/** Call as a reply starts; the function it returns says whether the reply had the engine to itself. */
+export function watchOtherWork(): () => boolean {
+  const mixed = running > 0;
+  const before = started;
+  return () => !mixed && started === before;
 }

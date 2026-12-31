@@ -13,94 +13,6 @@
     </issue>
 
     <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="                if (currentModelPath == modelPath &amp;&amp; serverProcess?.isAlive == true &amp;&amp; isServerReady) {"
-        errorLine2="                                                                    ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="381"
-            column="69"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="        val alive = serverProcess?.isAlive == true"
-        errorLine2="                                   ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="482"
-            column="36"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="            if (serverProcess?.isAlive != true) {"
-        errorLine2="                               ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="507"
-            column="32"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#waitFor`"
-        errorLine1="                if (!proc.waitFor(5, TimeUnit.SECONDS)) {"
-        errorLine2="                          ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="565"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#destroyForcibly`"
-        errorLine1="                    proc.destroyForcibly()"
-        errorLine2="                         ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="566"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="        safeResolve(promise, serverProcess?.isAlive == true &amp;&amp; isServerReady)"
-        errorLine2="                                            ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="592"
-            column="45"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="        val alive = serverProcess?.isAlive == true"
-        errorLine2="                                   ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="765"
-            column="36"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 26 (current min is 24): `java.lang.Process#isAlive`"
-        errorLine1="            if (!isServerReady || serverProcess?.isAlive != true) {"
-        errorLine2="                                                 ~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="791"
-            column="50"/>
-    </issue>
-
-    <issue
         id="NotificationPermission"
         message="When targeting Android 13 or higher, posting a permission requires holding the `POST_NOTIFICATIONS` permission (usage from com.eko.ResumableDownloadService)">
         <location
@@ -607,28 +519,6 @@
             file="src/main/java/ai/offgridmobile/litert/LiteRTModule.kt"
             line="603"
             column="16"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX function `createBitmap` instead?"
-        errorLine1="            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)"
-        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="157"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX function `createBitmap` instead?"
-        errorLine1="                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)"
-        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/ai/offgridmobile/localdream/LocalDreamModule.kt"
-            line="865"
-            column="30"/>
     </issue>
 
     <issue

@@ -1,8 +1,8 @@
 /**
  * TTS Store Unit Tests
  *
- * The engine-agnostic TTS store over the registry's real Kokoro engine and its executorch bridge
- * (mounted by EngineBridge). Faked, at the device edge only (harness/speechDevice): ExecuTorch's
+ * The engine-agnostic TTS store over the registry's real Kokoro engine and OGAI-E's SDK.
+ * Faked, at the device edge only (harness/speechDevice): ExecuTorch's
  * resource cache (voice files a test can hold or fail), the executorch speech runtime (it records
  * each synthesis request and can hang like a wedged runtime), the audio output, async-storage and
  * RAM. State is reached through the store's own actions, or through what a previous launch saved.
@@ -34,7 +34,7 @@ describe('ttsStore', () => {
     it('speaks the text through the engine, then clears currentMessageId when it has played', async () => {
       await app.rtl.act(async () => { void getState().speak('hello', 'msg1'); });
       await until(() => app.said().length === 1);
-      expect(app.said()).toEqual(['hello']);
+      expect(app.said()).toEqual(['hello.']);
       expect(getState().currentMessageId).toBe('msg1');
 
       await app.play(2);
@@ -50,7 +50,7 @@ describe('ttsStore', () => {
 
       await app.run(() => getState().speak('hello', 'msg1'));
 
-      expect(app.said()).toEqual(['hello']);
+      expect(app.said()).toEqual(['hello.']);
       expect(getState().currentMessageId).toBeNull();
       expect(getState().playbackStatus).toBe('idle');
     });
@@ -103,9 +103,11 @@ describe('ttsStore', () => {
     });
 
     it('distinguishes a first download from preparing a completed voice', async () => {
+      const finish = app.cache.holdNext(0.5);
       let first!: Promise<void>;
       await app.rtl.act(async () => { first = getState().setVoice('am_michael'); });
       expect(getState().voiceSwitchNeedsDownload).toBe(true);
+      finish();
       await app.run(() => first);
       await app.run(() => getState().setVoice('af_heart'));
 
@@ -192,7 +194,7 @@ describe('ttsStore', () => {
     it('synthesizes via the engine when there is no audio file', async () => {
       await app.rtl.act(async () => { void getState().play('msg-x', { text: 'hello world' }); });
       await until(() => app.said().length === 1);
-      expect(app.said()).toEqual(['hello world']);
+      expect(app.said()).toEqual(['hello world.']);
     });
   });
 

@@ -8,10 +8,11 @@ import { useThemedStyles, useTheme } from '../theme';
 import type { ThemeColors } from '../theme';
 import { TEXT_SIZE, useTextSize } from '../theme/textSize';
 import { createStyles } from './ModelCard.styles';
-import { huggingFaceService } from '../services/huggingface';
 import { ModelCredibility } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 
+import { EngineTag } from './EngineTag';
+import { formatFileSize, type ChatEngine } from '@offgrid/models';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../constants';
 const OFF_GRID_LOGO = require('../assets/logo.png');
 
@@ -57,6 +58,7 @@ export interface ModelCardCapabilities {
 }
 
 interface DenseModelCardContentProps {
+  engine?: ChatEngine;
   model: {
     name: string;
     author: string;
@@ -91,6 +93,7 @@ interface DenseModelCardContentProps {
  * name and outcome stay primary; technical facts share one scannable line.
  */
 export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
+  engine,
   model,
   fileSize,
   quantization,
@@ -112,14 +115,15 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
   // The badge's own height, at the text size set on the phone and the one set in the app.
   const { fontScale } = useWindowDimensions();
   const badgeLine = (TYPOGRAPHY.meta.lineHeight * useTextSize() * fontScale) / TEXT_SIZE.normal + 2 * SPACING.xxs;
-  const description = cardDescription(model.description, recommended?.highlightText);
+  // An upload with no words of its own is described by its kind, which the Vision badge already says.
+  const description = cardDescription(model.description === 'Vision' && capabilities?.vision ? undefined : model.description, recommended?.highlightText);
   // "Code" says what a model is good at; "Text" and "Vision" repeat what the icons already say.
   const goodAt = model.modelType === 'code' ? 'Code' : undefined;
   // Only what differs between cards and helps a choice: size, the model's own facts, and the fit.
   // Download counts, the "Text" type and the NPU/GPU chip repeated on nearly every card; the
   // backend choice is made once in settings ("Use fastest settings").
   const facts = [...new Set([
-    fileSize > 0 ? huggingFaceService.formatFileSize(fileSize) : undefined,
+    fileSize > 0 ? formatFileSize(fileSize) : undefined,
     quantization && quantization !== 'Unknown' ? quantization : undefined,
     goodAt,
     model.paramCount ? `${model.paramCount}B params` : undefined,
@@ -143,6 +147,7 @@ export const DenseModelCardContent: React.FC<DenseModelCardContentProps> = ({
         {/* The verified mark sits right after the name, so it is in the same place on every row; at the
             row's far edge it moved with whatever the row's action was (screen review). */}
         <Text style={styles.denseName} numberOfLines={1} testID={nameTestID}>{model.name}</Text>
+        {engine && <EngineTag engine={engine} />}
         <View style={styles.denseSourceGroup}>
           {sourceBadge === 'Remote' ? <Icon name="cloud" size={14} color={colors.textMuted} accessibilityLabel="Remote model" />
             : sourceBadge ? <Text style={styles.denseSource}>{sourceBadge}</Text> : null}
@@ -207,11 +212,11 @@ export const CapabilityBadges: React.FC<{ capabilities?: ModelCardCapabilities; 
     <View style={styles.capabilityRow}>
       {!!capabilities?.moeActiveB && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ moeActiveB: capabilities.moeActiveB })[0]}>
         <Icon name="layers" size={13} color={colors.textSecondary} />
-        <Text style={styles.capabilityText}>{`MoE ${capabilities.moeActiveB}B`}</Text>
+        <Text style={styles.capabilityText}>Fast for its size</Text>
       </View>}
       {capabilities?.mtp && <View style={styles.capabilityBadge} accessibilityLabel={speedDescriptions({ mtp: true })[0]}>
         <Icon name="fast-forward" size={13} color={colors.textSecondary} />
-        <Text style={styles.capabilityText}>MTP</Text>
+        <Text style={styles.capabilityText}>Faster replies</Text>
       </View>}
       {vision && <View style={styles.capabilityBadge} accessibilityLabel="Vision">
         <Icon name="eye" size={13} color={colors.textSecondary} />
@@ -343,15 +348,15 @@ export const ModelInfoBadges: React.FC<ModelInfoBadgesProps> = ({
     <View style={styles.infoRow}>
       {fileSize > 0 && (
         <View style={styles.infoBadge}>
-          <Text style={styles.infoText}>{huggingFaceService.formatFileSize(fileSize)}</Text>
+          <Text style={styles.infoText}>{formatFileSize(fileSize)}</Text>
         </View>
       )}
       {sizeRange && (
         <View style={[styles.infoBadge, styles.sizeBadge]}>
           <Text style={styles.infoText}>
             {sizeRange.min === sizeRange.max
-              ? huggingFaceService.formatFileSize(sizeRange.min)
-              : `${huggingFaceService.formatFileSize(sizeRange.min)} - ${huggingFaceService.formatFileSize(sizeRange.max)}`}
+              ? formatFileSize(sizeRange.min)
+              : `${formatFileSize(sizeRange.min)} - ${formatFileSize(sizeRange.max)}`}
           </Text>
         </View>
       )}
@@ -450,13 +455,12 @@ function DownloadedActions({ modelName, isActive, testID, colors, styles, onSele
   onSelect?: () => void; onDelete?: () => void; onRepairVision?: () => void; isRepairingVision?: boolean;
 }>) {
   const tid = (s: string) => testID ? `${testID}-${s}` : undefined;
-  // Downloaded is a fact, said in words: a tick beside the verified mark read as two checks on one
-  // row (screen review). Emerald stays for "In use" (one accent).
-  // In use or On phone, said in the one place at the row's end so the two line up (hand test 76).
+  // Already on this phone is a phone icon: a tick beside the verified mark read as two checks on one row (screen
+  // review). Emerald stays for "In use" (one accent), said in the same place at the row's end (hand test 76).
   if (!onSelect && !onDelete && !onRepairVision) {
     return isActive
       ? <Text style={styles.denseInUse} testID="model-in-use">In use</Text>
-      : <Text style={styles.downloadedLabel} testID={tid('downloaded')}>On phone</Text>;
+      : <Icon name="smartphone" size={16} color={colors.textMuted} testID={tid('downloaded')} accessibilityLabel="On this phone" />;
   }
   return (
     <>

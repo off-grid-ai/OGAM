@@ -1,4 +1,5 @@
 import type { EngineDevice } from '@offgrid/models';
+import type { appleChip, SocVendor } from '@ogai/react-native';
 import type {
   RecordProvenance,
   SyncedAssistantTimelineEntry,
@@ -38,6 +39,8 @@ export interface ModelInfo {
   activeParams?: number;
   /** An upload of this model carries an MTP head: replies can come faster. */
   hasMtp?: boolean;
+  /** The model Hugging Face says this one was made from. */
+  madeFrom?: string;
   /** A newer model that does this one's job better. */
   newer?: string;
   /** Other uploads of the same model (repo ids), shown as one result. */
@@ -73,9 +76,14 @@ export interface ModelFile {
   // LiteRT-specific: whether this .litertlm file accepts audio input directly
   // (e.g. Gemma 4 E2B/E4B). Same plumbing as liteRTVision.
   liteRTAudio?: boolean;
+  /** The context a LiteRT file was built for, where its publisher says. */
+  contextTokens?: number;
 }
 
-export type ModelEngine = 'llama' | 'litert';
+/** What is saved with a download because the file alone does not say it (savedFileFacts). */
+export type SavedFileFacts = Pick<ModelFile, 'keptProjectorFileName' | 'liteRTVision' | 'liteRTAudio' | 'contextTokens'>;
+
+export type ModelEngine = 'llama' | 'litert' | 'mlx';
 
 /**
  * Where a model's files actually came from, recorded at the moment we fetched them.
@@ -125,21 +133,27 @@ export interface LlamaDownloadedModel extends DownloadedModelBase {
   mmProjFileSize?: number;
 }
 
+/** A model litert.ts runs: a LiteRT file, or on an iPhone an MLX folder (`filePath` is its first weights file). */
 export interface LiteRTDownloadedModel extends DownloadedModelBase {
-  engine: 'litert';
+  engine: 'litert' | 'mlx';
   liteRTVision: boolean;
   // Whether this model accepts audio input directly (no Whisper STT needed).
   // Optional: absent for locally-imported models where capability is unknown.
   liteRTAudio?: boolean;
+  /** The context the file was built for, when known. A larger setting is cut to it. */
+  maxContextTokens?: number;
 }
 
 export type DownloadedModel = LlamaDownloadedModel | LiteRTDownloadedModel;
 
+/** The engines behind litert.ts. Everything else, a record with no engine too, runs in llama.cpp. */
+export const runsInLiteRTService = (engine: string | undefined): boolean => engine === 'litert' || engine === 'mlx';
+
 export function isLiteRTModel(m: DownloadedModel): m is LiteRTDownloadedModel {
-  return m.engine === 'litert';
+  return runsInLiteRTService(m.engine);
 }
 
-export interface PersistedDownloadInfo {
+export interface PersistedDownloadInfo extends SavedFileFacts {
   modelId: string;
   fileName: string;
   quantization: string;
@@ -170,18 +184,11 @@ export interface DownloadProgress {
 }
 
 // SoC detection types
-export type SoCVendor =
-  | 'qualcomm'
-  | 'mediatek'
-  | 'exynos'
-  | 'tensor'
-  | 'apple'
-  | 'unknown';
 export interface SoCInfo {
-  vendor: SoCVendor;
+  vendor: SocVendor;
   hasNPU: boolean;
   qnnVariant?: '8gen2' | '8gen1' | 'min';
-  appleChip?: 'A14' | 'A15' | 'A16' | 'A17Pro' | 'A18';
+  appleChip?: ReturnType<typeof appleChip>;
 }
 
 export interface ImageModelRecommendation {
@@ -593,7 +600,7 @@ export interface DebugInfo {
   contextUsagePercent: number;
 }
 // Remote server types
-export type { RemoteServer, RemoteModel, ServerTestResult, RemoteMediaModelIds, RemoteModelCategory, RemoteModelOption, RemoteModelCatalog } from './remoteServer';
+export type { RemoteServer, RemoteModel, RemoteModelCapabilities, ServerTestResult, RemoteMediaModelIds, RemoteModelCategory, RemoteModelOption, RemoteModelCatalog } from './remoteServer';
 export { remoteServerCapabilities } from './remoteServer';
 
 /** A modality as the shared backend policy names it (@offgrid/models BackendModality, phone subset). */

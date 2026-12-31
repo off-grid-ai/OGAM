@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, ChatMessage } from '../../components';
+import Icon from 'react-native-vector-icons/Feather';
 import { ThinkingIndicator } from '../../components/ThinkingIndicator';
 import { SPACING, TYPOGRAPHY } from '../../constants';
 import { useTheme } from '../../theme';
@@ -28,6 +29,8 @@ type MessageRendererProps = {
   showGenerationDetails: boolean;
   onCopy: (content: string) => void;
   onRetry: (message: Message) => void;
+  /** Ask for this answer again from a smarter model; only the newest answer from a small one has it. */
+  onTrySmarter?: (message: Message) => void;
   onSelectVersion?: (message: Message, direction: -1 | 1) => void;
   onEdit: (message: Message, newContent: string) => void;
   onTranscribeAgain?: (
@@ -55,6 +58,7 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     showGenerationDetails,
     onCopy,
     onRetry,
+    onTrySmarter,
     onSelectVersion,
     onEdit,
     onTranscribeAgain,
@@ -184,11 +188,22 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
       </View>
     </View>
   ) : (
-    withRetry(message)
+    // One shape with and without the button: a different one would mount the reply again and fade it back in.
+    withRetry(
+      <>
+        {message}
+        {onTrySmarter ? (
+          <View style={styles.smarter}>
+            <Button title="Try this with a smarter model" variant="ghost" size="small" icon={<Icon name="trending-up" size={16} color={colors.primary} />} onPress={() => onTrySmarter(msg)} testID="try-smarter" />
+          </View>
+        ) : null}
+      </>
+    )
   );
 };
 
 const styles = StyleSheet.create({
+  smarter: { alignSelf: 'flex-start', marginLeft: SPACING.md },
   remoteStatus: {
     marginLeft: SPACING.xl,
     marginTop: SPACING.md,
@@ -236,6 +251,7 @@ export function messageRendererPropsEqual(
     prev.isGeneratingImage === next.isGeneratingImage &&
     prev.isBusy === next.isBusy &&
     prev.showTryAgain === next.showTryAgain &&
+    !prev.onTrySmarter === !next.onTrySmarter &&
     prev.mediaFailure === next.mediaFailure &&
     prev.showGenerationDetails === next.showGenerationDetails
   );

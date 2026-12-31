@@ -52,7 +52,8 @@ afterEach(() => {
 
 /** A clip made on the paired computer, in a chat, with Continue under it. */
 async function clipInChat(computer: Parameters<typeof serveDesktopModelPulls>[0]): Promise<AnalyticsApp> {
-  app = await launchApp({ release: false });
+  // Too little memory for a start-picture model of its own: the computer is the way on.
+  app = await launchApp({ release: false, totalGb: 6 });
   const { view, rtl, boundary } = app;
   jobs = serveDesktopVideoJobs(boundary.fs!);
   models = serveDesktopModelPulls(computer);

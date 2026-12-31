@@ -4,9 +4,9 @@
  */
 
 import { Platform } from 'react-native';
-import { mobileCopiesWeights } from '@offgrid/models';
+import { copiesWeights } from '@ogai/react-native';
 import { DownloadedModel, ONNXImageModel } from '../../types';
-import { readModelFileType, readModelHeader } from '../modelHeader';
+import { readModelHeader } from '../modelHeader';
 import { buildModelParams } from '../llmHelpers';
 import { hardwareService } from '../hardware';
 import { llmService } from '../llm';
@@ -16,6 +16,7 @@ import {
   MemoryCheckResult,
   MemoryCheckSeverity,
   liteRTIPhoneMemoryMB,
+  mlxMemoryMB,
   LITERT_ANDROID_OVERHEAD_MULTIPLIER,
   textOverheadMultiplier,
   IMAGE_MODEL_OVERHEAD_MULTIPLIER,
@@ -48,6 +49,7 @@ const getMemoryWarningThresholdGB = async (): Promise<number> => {
 
 /** What a text model takes going by its file size alone: the answer until its header is read, and the only one for LiteRT. */
 export function flatTextModelMemoryMB(model: DownloadedModel, inferenceBackend?: string): number {
+  if (model.engine === 'mlx') return mlxMemoryMB(model.fileSize);
   if (model.engine === 'litert' && Platform.OS === 'ios') return liteRTIPhoneMemoryMB(model.fileSize);
   const multiplier = model.engine === 'litert' ? LITERT_ANDROID_OVERHEAD_MULTIPLIER : textOverheadMultiplier(inferenceBackend);
   return Math.ceil(hardwareService.estimateModelRam(model, multiplier) / (1024 * 1024));
@@ -78,7 +80,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
     if (!blocks || !kvHeads || !embedding || !keyLength || !valueLength) {
       return fallbackMB;
     }
-    const params = buildModelParams(model.filePath, settings);
+    const params = buildModelParams(settings);
     const context = Math.min(params.ctxLen, number('attention.sliding_window') ?? params.ctxLen);
     const cacheType = params.usesF16Cache ? 'f16' : settings.cacheType;
     const bytesPerElement = cacheType === 'q4_0' ? 18 / 32
@@ -95,8 +97,7 @@ export async function estimateTextModelMemoryMB(model: DownloadedModel): Promise
 /** True for a chat model this phone copies into memory (Android repacks its weights): it runs
  *  fastest as a copy, and loads mapped when the copy will not fit in free RAM. */
 export async function textPrefersCopy(model: DownloadedModel): Promise<boolean> {
-  if (Platform.OS !== 'android' || model.engine !== 'llama') return false;
-  return mobileCopiesWeights('android', await readModelFileType(model.filePath));
+  return model.engine === 'llama' && copiesWeights(model.filePath);
 }
 
 async function estimateModelMemoryGB(

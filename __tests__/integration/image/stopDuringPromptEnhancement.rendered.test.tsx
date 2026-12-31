@@ -29,7 +29,7 @@ describe('pressing Stop while an image prompt is being enhanced', () => {
   it('stops the enhancement, draws no image and leaves the chat ready for the next message', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama' });
     h.render();
-    await h.placeImageModel({ backend: 'coreml' });
+    await h.placeImageModel();
     await h.cycleImageMode(); // auto -> ON (force)
     await h.rtl.waitFor(() => { expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull(); });
     await enableEnhanceViaUI(h);

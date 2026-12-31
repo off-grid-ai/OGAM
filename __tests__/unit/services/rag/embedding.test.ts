@@ -1,201 +1,109 @@
-import { initLlama } from 'llama.rn';
-import RNFS from 'react-native-fs';
+/**
+ * The search model: loaded once, counted in the RAM budget, freed whole. Real: embeddingService, OGAI-E's SDK, the
+ * residency manager. Faked: the native engine and the disk (embeddingDevice).
+ */
+import { launchEmbeddingDevice, type EmbeddingDevice } from '../../../harness/embeddingDevice';
 
+let device: EmbeddingDevice;
+let service: any;
+let residents: any;
+let llama: any;
 
-const mockInitLlama = initLlama as jest.MockedFunction<typeof initLlama>;
-const mockExists = RNFS.exists as jest.MockedFunction<typeof RNFS.exists>;
-const mockCopyFileAssets = (RNFS as any).copyFileAssets as jest.MockedFunction<any>;
-const mockCopyFile = RNFS.copyFile as jest.MockedFunction<typeof RNFS.copyFile>;
+beforeEach(() => {
+  device = launchEmbeddingDevice();
+  service = require('../../../../src/services/rag/embedding').embeddingService;
+  residents = require('../../../../src/services/modelResidency').modelResidencyManager;
+  llama = require('llama.rn');
+});
 
-// Must import after mocks are set up
-import { embeddingService } from '../../../../src/services/rag/embedding';
-import { modelResidencyManager } from '../../../../src/services/modelResidency';
+const loads = (): Record<string, unknown>[] => llama.initLlama.mock.calls.map(([params]: [Record<string, unknown>]) => params);
+/** The next search model the engine opens answers this way. */
+function nextModelAnswers(embedding: () => Promise<unknown>): { release: jest.Mock } {
+  const open = llama.initLlama.getMockImplementation();
+  const release = jest.fn(async () => {});
+  llama.initLlama.mockImplementationOnce(async (params: unknown) => ({ ...(await open(params)), embedding, release }));
+  return { release };
+}
 
-const mockEmbedding = jest.fn();
-const mockRelease = jest.fn();
-
-describe('EmbeddingService', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    // Reset internal state
-    (embeddingService as any).context = null;
-    (embeddingService as any).loading = null;
-    modelResidencyManager._reset();
-
-    mockEmbedding.mockResolvedValue({ embedding: new Array(384).fill(0.1) });
-    mockRelease.mockResolvedValue(undefined);
-    mockInitLlama.mockResolvedValue({
-      embedding: mockEmbedding,
-      release: mockRelease,
-    } as any);
-    mockExists.mockResolvedValue(false);
+describe('loading', () => {
+  it('reads the bundled model on the CPU, once, however many ask', async () => {
+    await Promise.all([service.load(), service.load()]);
+    await service.load();
+    expect(loads()).toHaveLength(1);
+    expect(loads()[0]).toMatchObject({ embedding: true, n_gpu_layers: 0, n_ctx: 512 });
+    expect(service.isLoaded()).toBe(true);
   });
 
-  describe('load', () => {
-    it('initializes llama context with embedding params', async () => {
-      await embeddingService.load();
+  it('counts in the RAM budget while it is in memory (F2)', async () => {
+    await service.load();
+    const resident = residents.getResidents().find((r: { key: string }) => r.key === 'embedding');
+    expect(resident).toMatchObject({ type: 'embedding' });
+    expect(resident.sizeMB).toBeGreaterThan(0);
+    await service.unload();
+    expect(residents.isResident('embedding')).toBe(false);
+    expect(service.isLoaded()).toBe(false);
+  });
 
-      expect(mockInitLlama).toHaveBeenCalledWith(expect.objectContaining({
-        embedding: true,
-        n_gpu_layers: 0,
-        n_ctx: 512,
-      }));
-      expect(embeddingService.isLoaded()).toBe(true);
-    });
-
-    it('copies model from assets if not already present', async () => {
-      mockExists.mockResolvedValue(false);
-      await embeddingService.load();
-
-      // Should have checked existence and copied
-      expect(mockExists).toHaveBeenCalled();
-    });
-
-    it('skips copy if model already exists', async () => {
-      mockExists.mockResolvedValue(true);
-      await embeddingService.load();
-
-      expect(mockCopyFileAssets).not.toHaveBeenCalled();
-      expect(mockCopyFile).not.toHaveBeenCalled();
-    });
-
-    it('is idempotent — second call is a no-op', async () => {
-      await embeddingService.load();
-      await embeddingService.load();
-
-      expect(mockInitLlama).toHaveBeenCalledTimes(1);
-    });
-
-    it('serializes concurrent calls', async () => {
-      const p1 = embeddingService.load();
-      const p2 = embeddingService.load();
-      await Promise.all([p1, p2]);
-
-      expect(mockInitLlama).toHaveBeenCalledTimes(1);
-    });
-
-    it('registers with the residency manager so its RAM is budgeted (F2)', async () => {
-      await embeddingService.load();
-      expect(modelResidencyManager.isResident('embedding')).toBe(true);
-      const resident = modelResidencyManager.getResidents().find(r => r.key === 'embedding');
-      expect(resident?.type).toBe('embedding');
-      expect(resident?.sizeMB).toBeGreaterThan(0);
-    });
-
-    it('rejects and does not register if the native load times out (F5)', async () => {
-      jest.useFakeTimers();
-      // initLlama never resolves → the timeout must fire and release the lock.
-      mockInitLlama.mockReturnValue(new Promise(() => {}) as any);
-      const loadPromise = embeddingService.load().catch((e: Error) => e);
-      await jest.advanceTimersByTimeAsync(31000);
-      const result = await loadPromise;
-      expect(result).toBeInstanceOf(Error);
-      expect((result as Error).message).toMatch('timed out');
-      expect(embeddingService.isLoaded()).toBe(false);
-      expect(modelResidencyManager.isResident('embedding')).toBe(false);
+  it('gives up on a load that hangs, and holds nothing (F5)', async () => {
+    jest.useFakeTimers();
+    try {
+      llama.initLlama.mockImplementationOnce(() => new Promise(() => {}));
+      const loading = service.load().catch((error: Error) => error);
+      await jest.advanceTimersByTimeAsync(31_000);
+      expect((await loading).message).toMatch('timed out');
+      expect(service.isLoaded()).toBe(false);
+      expect(residents.isResident('embedding')).toBe(false);
+    } finally {
       jest.useRealTimers();
-    });
+    }
+  });
+});
+
+describe('embedding', () => {
+  it('gives one vector for each text, in order', async () => {
+    await service.load();
+    const vectors = await service.embedBatch(['hello', 'world']);
+    expect(vectors.map((v: number[]) => v.length)).toEqual([384, 384]);
+    expect(device.embedded).toEqual(['hello', 'world']);
+    expect(service.getDimension()).toBe(384);
   });
 
-  describe('embed', () => {
-    it('returns embedding vector', async () => {
-      await embeddingService.load();
-      const result = await embeddingService.embed('hello world');
-
-      expect(mockEmbedding).toHaveBeenCalledWith('hello world');
-      expect(result).toHaveLength(384);
-    });
-
-    it('throws if model not loaded', async () => {
-      await expect(embeddingService.embed('test')).rejects.toThrow('not loaded');
-    });
+  it('says so when no model is loaded, and unloading then does nothing', async () => {
+    await expect(service.embed('test')).rejects.toThrow('not loaded');
+    await expect(service.unload()).resolves.toBeUndefined();
   });
 
-  describe('embedBatch', () => {
-    it('embeds multiple texts sequentially', async () => {
-      await embeddingService.load();
-      const results = await embeddingService.embedBatch(['hello', 'world']);
-
-      expect(results).toHaveLength(2);
-      expect(mockEmbedding).toHaveBeenCalledTimes(2);
-    });
+  it.each([['an error', new Error('ggml alloc failed')], ['a plain text', 'OOM string error']])('frees the model when the engine breaks with %s', async (_what, thrown) => {
+    const { release } = nextModelAnswers(() => Promise.reject(thrown));
+    await service.load();
+    await expect(service.embed('test')).rejects.toThrow('Embedding failed (native error)');
+    expect(service.isLoaded()).toBe(false);
+    expect(release).toHaveBeenCalled();
   });
 
-  describe('unload', () => {
-    it('releases the context', async () => {
-      await embeddingService.load();
-      await embeddingService.unload();
-
-      expect(mockRelease).toHaveBeenCalled();
-      expect(embeddingService.isLoaded()).toBe(false);
-    });
-
-    it('releases its residency registration on unload (F2)', async () => {
-      await embeddingService.load();
-      expect(modelResidencyManager.isResident('embedding')).toBe(true);
-      await embeddingService.unload();
-      expect(modelResidencyManager.isResident('embedding')).toBe(false);
-    });
-
-    it('is safe to call when not loaded', async () => {
-      await embeddingService.unload();
-      expect(mockRelease).not.toHaveBeenCalled();
-    });
+  it('keeps the model when only the request failed', async () => {
+    nextModelAnswers(() => Promise.reject(new Error('unexpected error')));
+    await service.load();
+    await expect(service.embed('test')).rejects.toThrow('unexpected error');
+    expect(service.isLoaded()).toBe(true);
   });
 
-  describe('getDimension', () => {
-    it('returns 384', () => {
-      expect(embeddingService.getDimension()).toBe(384);
-    });
+  it('is unloaded even when the engine fails to let go', async () => {
+    const { release } = nextModelAnswers(async () => ({ embedding: [1] }));
+    release.mockRejectedValue(new Error('bridge torn down'));
+    await service.load();
+    await service.unload();
+    expect(service.isLoaded()).toBe(false);
   });
+});
 
-  describe('load — Android copyFileAssets branch', () => {
-    it('copies from assets on Android when file does not exist', async () => {
-      const { Platform } = require('react-native');
-      Platform.OS = 'android';
-      mockExists.mockResolvedValue(false);
-      mockCopyFileAssets.mockResolvedValue(undefined);
-
-      await embeddingService.load();
-
-      expect(mockCopyFileAssets).toHaveBeenCalled();
-      Platform.OS = 'ios'; // restore
-    });
-  });
-
-  describe('embed — error recovery branches', () => {
-    it('unloads model and throws wrapped error on ggml native error', async () => {
-      await embeddingService.load();
-      mockEmbedding.mockRejectedValue(new Error('ggml alloc failed'));
-      mockRelease.mockResolvedValue(undefined);
-
-      await expect(embeddingService.embed('test')).rejects.toThrow('Embedding failed (native error)');
-      expect(embeddingService.isLoaded()).toBe(false);
-    });
-
-    it('uses String(error) fallback when error has no message property', async () => {
-      await embeddingService.load();
-      // Throw a plain string, not an Error object — error?.message is undefined
-      mockEmbedding.mockRejectedValue('OOM string error');
-
-      await expect(embeddingService.embed('test')).rejects.toThrow('Embedding failed (native error)');
-    });
-
-    it('re-throws non-recovery errors unchanged', async () => {
-      await embeddingService.load();
-      mockEmbedding.mockRejectedValue(new Error('unexpected error'));
-
-      await expect(embeddingService.embed('test')).rejects.toThrow('unexpected error');
-    });
-  });
-
-  describe('unload — release error is swallowed', () => {
-    it('sets context to null even when release throws', async () => {
-      await embeddingService.load();
-      mockRelease.mockRejectedValue(new Error('bridge torn down'));
-
-      await embeddingService.unload();
-      expect(embeddingService.isLoaded()).toBe(false);
-    });
-  });
+it('copies the bundled model out of the Android app', async () => {
+  const { installNativeBoundary, GB } = require('../../../harness/nativeBoundary');
+  const boundary = installNativeBoundary({ llama: true, fs: true, ram: { platform: 'android', totalBytes: 8 * GB, availBytes: 4 * GB } });
+  const copied = jest.fn(async (_from: string, to: string) => boundary.fs.seedFile(to, 25 * 1024 * 1024));
+  boundary.fs.module.copyFileAssets = copied;
+  const { embeddingService } = require('../../../../src/services/rag/embedding');
+  await embeddingService.load();
+  expect(copied.mock.calls[0][0]).toBe('models/all-MiniLM-L6-v2-Q8_0.gguf');
+  expect(embeddingService.isLoaded()).toBe(true);
 });

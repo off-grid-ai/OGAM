@@ -41,6 +41,8 @@ export async function launchApp(options: {
   download?: boolean;
   /** The phone's chip, e.g. 'SM8650-AB'. Default: none reported. */
   socModel?: string;
+  /** The phone's memory. Default: 12 GB. */
+  totalGb?: number;
   /** More device boundaries, placed after the native boundary and before the App loads. */
   beforeApp?: (boundary: NativeBoundary) => void;
 }): Promise<AnalyticsApp> {
@@ -50,7 +52,7 @@ export async function launchApp(options: {
     fs: true,
     download: options.download,
     socModel: options.socModel,
-    ram: { platform: options.platform ?? 'android', totalBytes: 12 * GB, availBytes: 8 * GB },
+    ram: { platform: options.platform ?? 'android', totalBytes: (options.totalGb ?? 12) * GB, availBytes: Math.min(8, (options.totalGb ?? 12) * 0.6) * GB },
   });
   const endpoint = installPostHogEndpoint();
   const docs = boundary.fs!.DocumentDirectoryPath;

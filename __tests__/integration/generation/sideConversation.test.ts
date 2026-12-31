@@ -2,7 +2,7 @@
  * On the Pixel 11's NPU, the next-message suggestion runs beside the chat without losing the chat's conversation.
  * On the Pixel 10's NPU, and on LiteRT's GPU and CPU, the chat's conversation is rebuilt on its next turn, as before.
  *
- * Real: liteRTService, engines.standaloneRaw. Faked: the native module, which here keeps conversations
+ * Real: liteRTService, OGAI-E's SDK. Faked: the native module, which here keeps conversations
  * as LiteRTModule.kt does: one in use, one parked, and a message fails when there is none in use.
  */
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
@@ -20,11 +20,11 @@ function native() {
     opened++;
     current = { system, sent: [] };
   });
-  const send = module.sendMessage.getMockImplementation()!;
-  module.sendMessage.mockImplementation(async (text: string) => {
+  const send = module.sendMessageWithMedia.getMockImplementation()!;
+  module.sendMessageWithMedia.mockImplementation(async (text: string, images: string[], audio: string[]) => {
     if (!current) throw new Error('No conversation. Call resetConversation first.');
     current.sent.push(text);
-    return send(text);
+    return send(text, images, audio);
   });
   module.useSideConversation = jest.fn(async (on: boolean) => {
     if (on) {
@@ -36,9 +36,12 @@ function native() {
 }
 
 const lite = () => device.liteRTService;
+let said: Array<{ role: 'user' | 'assistant'; content: string }>;
 async function chatTurn(text: string): Promise<string> {
-  await lite().prepareConversation('chat-1', 'You are helpful.', { history: [] });
-  return lite().generateRaw(text, undefined, {});
+  await lite().prepareConversation('chat-1', 'You are helpful.', { history: said });
+  const answer = await lite().generateRaw(text, undefined, {});
+  said = [...said, { role: 'user', content: text }, { role: 'assistant', content: answer }];
+  return answer;
 }
 
 const PHONES = {
@@ -52,10 +55,9 @@ let modelId: string;
 async function start(phone: keyof typeof PHONES): Promise<void> {
   const { backend, soc, file } = PHONES[phone];
   modelId = file;
-  current = null; parked = null; releaseSide = undefined;
-  device = await launchGeneration({ engine: 'litert', load: false, extraModels: [{ id: file, name: file, engine: 'litert' }] });
+  current = null; parked = null; releaseSide = undefined; said = [];
+  device = await launchGeneration({ engine: 'litert', load: false, tensor: soc ?? undefined, extraModels: [{ id: file, name: file, engine: 'litert' }] });
   native();
-  device.boundary.litert.module.getNpuSupport = jest.fn(async () => ({ supported: soc !== null, soc, reason: null }));
   device.boundary.litert.module.loadModel.mockResolvedValue({ backend, maxNumTokens: 4096 });
   opened = 0;
   await device.activeModelService.loadTextModel(modelId);
@@ -157,5 +159,5 @@ it.each(['Pixel 10 NPU', 'GPU', 'CPU'] as const)('on the %s a suggestion opens n
 it.each([['Pixel 11 NPU', []], ['Pixel 10 NPU', ['Hi']]] as const)('a load on the %s sends these warm-up turns: %j', async (phone, turns) => {
   await start(phone);
   expect(lite().getActiveBackend()).toBe('npu');
-  expect(device.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(turns);
+  expect(device.boundary.litert.calls.sent.map(args => args[0])).toEqual(turns);
 });

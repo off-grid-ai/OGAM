@@ -64,7 +64,7 @@ OffgridMobile is a **privacy-first, on-device AI assistant** built with React Na
 | Text LLM | `llama.rn` ^0.11 | llama.cpp (C++) — Metal (iOS), CPU (Android) |
 | Embeddings (RAG) | `llama.rn` embedding mode | llama.cpp — bundled `all-MiniLM-L6-v2-Q8_0.gguf` |
 | RAG Storage | `@op-engineering/op-sqlite` | Native SQLite |
-| Image Gen | Custom `LocalDreamModule` | `libstable_diffusion_core.so` subprocess on localhost:18081 |
+| Pictures and clips | `@ogai/react-native` `run()` | Local Dream (Android), Core ML (iPhone), stable-diffusion.cpp (both) |
 | Speech-to-Text | `whisper.rn` ^0.5 | whisper.cpp (C++) |
 | Remote LLM | `OpenAICompatibleProvider` | XHR SSE → OpenAI-compatible server |
 
@@ -315,7 +315,6 @@ OffgridMobile/
 │   │   ├── huggingFaceModelBrowser.ts  # Image model browsing
 │   │   ├── coreMLModelBrowser.ts       # iOS Core ML model discovery from Apple HF repos
 │   │   ├── whisperService.ts           # Whisper model download/load/transcribe
-│   │   ├── voiceService.ts             # Native voice input bridge
 │   │   ├── authService.ts              # Passphrase hash + keychain
 │   │   ├── hardware.ts                 # Device info, RAM, recommendations
 │   │   ├── backgroundDownloadService.ts # DownloadManager bridge (Android + iOS)
@@ -334,7 +333,6 @@ OffgridMobile/
 │   ├── hooks/
 │   │   ├── useAppState.ts              # AppState foreground/background tracking
 │   │   ├── useFocusTrigger.ts          # Screen focus trigger hook
-│   │   ├── useVoiceRecording.ts        # Voice recording state machine
 │   │   └── useWhisperTranscription.ts  # Whisper transcription hook
 │   │
 │   ├── types/
@@ -362,9 +360,6 @@ OffgridMobile/
 │   └── app/src/main/java/ai/offgridmobile/
 │       ├── MainActivity.kt              # Main activity
 │       ├── MainApplication.kt           # Application entry point
-│       ├── localdream/
-│       │   ├── LocalDreamModule.kt      # Stable Diffusion native module
-│       │   └── LocalDreamPackage.kt     # Package registration
 │       ├── download/
 │       │   ├── DownloadManagerModule.kt # Background download native module
 │       │   ├── DownloadManagerPackage.kt # Package registration
@@ -375,8 +370,6 @@ OffgridMobile/
 │           └── PDFExtractorPackage.kt   # Package registration
 │
 ├── ios/                                 # iOS native code
-│   ├── CoreMLDiffusionModule.swift      # Core ML image generation (root level)
-│   ├── CoreMLDiffusionModule.m          # ObjC bridge (root level)
 │   ├── DownloadManagerModule.swift      # iOS download manager (root level)
 │   ├── DownloadManagerModule.m          # ObjC bridge (root level)
 │   ├── PDFExtractorModule.swift         # Native PDF text extraction (root level)
@@ -384,8 +377,6 @@ OffgridMobile/
 │   └── OffgridMobile/
 │       ├── AppDelegate.swift            # Application delegate
 │       ├── OffgridMobile-Bridging-Header.h # Swift/ObjC bridging header
-│       ├── CoreMLDiffusion/
-│       │   └── CoreMLDiffusionModule.m  # ObjC bridge (subdirectory)
 │       ├── Download/
 │       │   └── DownloadManagerModule.m  # ObjC bridge (subdirectory)
 │       └── PDFExtractor/
@@ -784,7 +775,7 @@ Lifecycle-independent image generation manager.
 
 **Responsibilities:**
 - Orchestrate the full image generation pipeline
-- Listen to native `LocalDreamProgress` events
+- Hear progress and previews from OGAI-E's `run()`
 - Save generated images to gallery store
 - Insert generated image as assistant message in chat
 - Preview path management during generation
@@ -971,33 +962,11 @@ chunks(id, document_id, project_id, content, position, embedding TEXT)
 
 ### Android Native Modules
 
-#### LocalDreamModule (`android/.../localdream/LocalDreamModule.kt`)
+#### Pictures and clips
 
-Stable Diffusion image generation via a native subprocess.
-
-**Architecture:**
-- Spawns `libstable_diffusion_core.so` as a subprocess
-- Subprocess runs an HTTP server on `localhost:18081`
-- TypeScript layer makes HTTP POST requests for generation
-- Receives SSE (Server-Sent Events) stream with progress + base64 preview images
-
-**Backend support:**
-
-| Backend | Hardware | Model Format | Files |
-|---------|----------|-------------|-------|
-| MNN (CPU) | All Android | `.mnn` | CLIP, UNet, VAE decoder, tokenizer |
-| QNN (NPU) | Qualcomm Snapdragon | `.bin` | Same components, Hexagon DSP optimized |
-
-**Key native methods:**
-- `loadModel(path)`, `unloadModel()`, `isModelLoaded()`
-- `generateImage(prompt, negativePrompt, steps, guidanceScale, width, height, seed)`
-- `cancelGeneration()`
-- `saveRgbAsPng(base64, width, height, path)`
-- `isNpuSupported()` — checks for Qualcomm chipset
-
-**QNN runtime libraries:** Extracted from assets to `runtime_libs/`:
-- `libQnnHtp.so` (Hexagon DSP backend)
-- `libQnnSystem.so` (QNN system library)
+The app has no picture engine of its own. `localDreamGenerator.ts` asks OGAI-E's `run({ type: 'image' })`, which has
+Local Dream for MNN and Qualcomm models (`packages/react-native/local-dream`, under its own licence), Core ML on
+iPhone, and stable-diffusion.cpp on both.
 
 #### DownloadManagerModule (`android/.../download/DownloadManagerModule.kt`)
 
@@ -1018,24 +987,6 @@ Android system DownloadManager integration with foreground service support.
 - Non-fatal: if the service fails to start/stop, download continues normally
 
 ### iOS Native Modules
-
-#### CoreMLDiffusionModule (`ios/.../CoreMLDiffusion/CoreMLDiffusionModule.swift`)
-
-Stable Diffusion image generation via Apple's `ml-stable-diffusion` Core ML pipeline.
-
-**Architecture:**
-- In-process `StableDiffusionPipeline` (no subprocess)
-- Core ML auto-dispatches across CPU, GPU (Metal), and ANE (Apple Neural Engine)
-- DPM-Solver multistep scheduler for faster convergence
-- `reduceMemory` mode for iPhones with limited RAM
-
-**Key native methods:**
-- `loadModel(params)`, `unloadModel()`, `isModelLoaded()`
-- `generateImage(params)` — with step-by-step progress callbacks
-- `cancelGeneration()` — boolean flag checked between steps
-- `isNpuSupported()` — always true (Core ML uses ANE automatically)
-
-**Model format:** `.mlmodelc` compiled Core ML models from Apple's HuggingFace repos.
 
 #### DownloadManagerModule (`ios/.../Download/DownloadManagerModule.swift`)
 
@@ -1352,7 +1303,7 @@ This section expands on every testable flow, grouped by feature area. Each flow 
 
 **Steps:**
 1. Memory check: `estimatedMemory = modelSize * 1.8`
-2. `LocalDreamModule.loadModel(modelPath)` → starts subprocess
+2. OGAI-E's `load({ type: 'image', model })` → puts the model on a chip
 3. Subprocess loads CLIP, UNet, VAE components
 4. Detects backend (MNN vs QNN based on file extensions)
 5. If QNN model on non-Qualcomm device → falls back to MNN
@@ -1491,12 +1442,12 @@ When `showGenerationDetails` is enabled in settings:
    - `width`, `height`: from settings
    - `seed`: random (or specified)
 5. **Progress phase:**
-   - Native module emits `LocalDreamProgress` events
+   - `run()` tells its steps and previews
    - UI shows: step counter ("Step 5/20"), progress bar, preview thumbnail
    - Preview images update every few steps (base64 → PNG → display)
 6. **Completion:**
    - Final RGB data received as base64
-   - Saved as PNG via `LocalDreamModule.saveRgbAsPng()`
+   - OGAI-E writes the PNG into the app's folder
    - `GeneratedImage` created with full metadata
    - Added to `appStore.generatedImages[]`
    - Assistant message added to conversation with image attachment
@@ -1517,7 +1468,7 @@ When `showGenerationDetails` is enabled in settings:
 **Trigger:** User taps Stop during image generation progress.
 
 **Steps:**
-1. `imageGenerationService.cancel()` → `LocalDreamModule.cancelGeneration()`
+1. `imageGenerationService.cancel()` → stops OGAI-E's `run()`
 2. Current partial image may be available (from preview)
 3. Generation state cleared
 4. No image added to gallery or conversation
@@ -1596,7 +1547,7 @@ Auto-selection: If QNN model downloaded and device supports QNN → use QNN. Oth
 2. Check Whisper model availability:
    - Not downloaded → prompt to download (navigate to Voice Settings)
    - Downloaded but not loaded → load model
-3. Start recording → `voiceService.startRecording()`
+3. Start recording → `whisperService.startRealtimeTranscription()`
 4. UI shows: recording indicator, duration timer, waveform visualization
 5. User releases / taps stop → recording ends
 6. Audio sent to `whisperService.transcribeRealtime()`:
@@ -1928,13 +1879,11 @@ User message
 | `services/restore.test.ts` | Download restore after app kill |
 | `services/parallelMmproj.test.ts` | Parallel mmproj download |
 | `services/backgroundDownloadService.test.ts` | Native events, polling lifecycle |
-| `services/localDreamGenerator.test.ts` | Platform routing, iOS/Android delegation |
 | `services/imageGenerator.test.ts` | Image generator helper |
 | `services/imageModelRecommendation.test.ts` | Image model recommendations |
 | `services/coreMLModelBrowser.test.ts` | Model discovery, caching, errors |
 | `services/huggingFaceModelBrowser.test.ts` | Image model browsing |
 | `services/whisperService.test.ts` | Transcription, permissions |
-| `services/voiceService.test.ts` | Voice input bridge |
 | `services/documentService.test.ts` | File types, reading, preview |
 | `services/pdfExtractor.test.ts` | PDF text extraction |
 | `services/huggingface.test.ts` | HuggingFace API client |
@@ -1945,7 +1894,6 @@ User message
 | `hooks/useChatGenerationActions.test.ts` | Chat generation actions |
 | `hooks/useChatModelActions.test.ts` | Chat model actions |
 | `hooks/useNotifRationale.test.ts` | Notification rationale |
-| `hooks/useVoiceRecording.test.ts` | Voice recording state machine |
 | `hooks/useWhisperTranscription.test.ts` | Whisper transcription |
 | `onboarding/checklistComponents.test.tsx` | Checklist ProgressBar, animations |
 | `onboarding/onboardingFlows.test.ts` | Onboarding flow logic |
@@ -1980,7 +1928,6 @@ Tests that verify native module interfaces haven't changed:
 | `llama.rn.test.ts` | llama.rn API shape |
 | `whisper.rn.test.ts` | whisper.rn API shape |
 | `whisper.contract.test.ts` | Whisper service contracts |
-| `localDream.contract.test.ts` | LocalDream module contracts |
 | `llamaContext.contract.test.ts` | LlamaContext lifecycle |
 | `coreMLDiffusion.contract.test.ts` | iOS Core ML parity |
 | `iosDownloadManager.contract.test.ts` | iOS download parity |
@@ -2205,7 +2152,6 @@ ExternalFilesDir/
     └── (moved to Documents/models/ on completion)
 
 assets/
-└── runtime_libs/                  # QNN runtime libraries
     ├── libQnnHtp.so
     └── libQnnSystem.so
 ```

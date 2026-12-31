@@ -22,7 +22,7 @@ export interface UseWhisperTranscriptionParams {
    */
   ensureModelReady: () => Promise<boolean>;
   /**
-   * The capture ended without a stop: whisper.rn closes the session itself at its length cap. The
+   * The capture ended without a stop: whisperService closes the session itself at its length cap. The
    * owner of the voice session must hear this, or it keeps "listening" to a mic that is shut.
    */
   onCaptureEnded?: () => void;
@@ -295,7 +295,7 @@ export const useWhisperTranscription = ({ ensureModelReady, onCaptureEnded }: Us
       }, { language: transcriptionLanguage });
       if (startNonce.current !== currentNonce || !mountedRef.current) return;
       // Do not tell the person to speak before both the fallback recorder and
-      // whisper.rn have installed their native capture handles.
+      // whisperService have opened the microphone.
       setIsStartingRecording(false);
       setIsRecording(true);
       setIsTranscribing(true);

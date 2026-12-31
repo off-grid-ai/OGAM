@@ -2,8 +2,8 @@
 
 ## Current engine
 
-Local generation uses stable-diffusion.cpp at the revision in
-`scripts/video/revision`. Models uses the shared Hugging Face search, catalog,
+Local generation is OGAI-E's `run({ type: 'video' })`: stable-diffusion.cpp, at the
+revision in `@ogai/react-native/native/sdcpp/build/revision`. Models uses the shared Hugging Face search, catalog,
 and architecture-specific pack resolver. The catalog currently includes Wan 2.1,
 Wan 2.2, LTX-2.3, LTX-2.5, and HunyuanVideo 1.5. Each pack must include every
 required weight, encoder, VAE, and connector file. Catalog availability is not
@@ -11,36 +11,18 @@ proof that a model fits or has completed generation on a particular phone.
 
 Video request validation and settings keys live in `@offgrid/models`. Mobile's
 video generation service owns local and OGAD jobs, progress, cancellation,
-recovery, and completed chat/gallery records. The native bridges share the C++
-runtime lifecycle. Pro owns sync and model transfer through existing extension
+recovery, and completed chat/gallery records. OGAI-E owns the engine: memory, chips, steps and stopping. Pro owns sync and model transfer through existing extension
 points.
 
 ## Build setup
 
-CocoaPods builds the pinned iOS framework during `pod install`. Gradle prepares the Android runtime before CMake configuration. Both paths reuse their build cache. For explicit setup, run from the mobile repository after installing JavaScript dependencies:
+OGAI-E builds the engine as a part of the app's own build, and reuses its build cache. The app only asks for it:
+`ogaiMedia = true` in `android/build.gradle`, and `$OgaiMedia = true` in `ios/Podfile`.
 
-```sh
-bash scripts/prepare-video-runtime.sh
-OFFGRID_IOS_DEVICE_ONLY=1 bash scripts/build-video-ios.sh
-(cd ios && pod install)
-```
-
-The command above builds the physical arm64 iPhone framework only. Pass
-`OFFGRID_IOS_DEVICE_ONLY=1` to the physical Xcode build as well. Building requires
-an Xcode SDK with the iOS 26 background task APIs. Deployment remains iOS 17.
-
-For Android, install CMake, Make, Python 3, and the project's Android SDK/NDK:
-
-```sh
-bash scripts/prepare-video-runtime.sh --android
-(cd android && ./gradlew assembleDebug)
-```
-
-Android preparation builds a pinned host shader compiler. The NDK compiler is
-not sufficient for this engine's Vulkan shaders. Generated sources, libraries,
-and compiler tools stay in `.video-build` and are not committed. The small
-Vulkan patch uses the engine's dynamic dispatcher so linking remains compatible
-with the app's Android API 24 minimum.
+- Android needs CMake, Make, Python 3, and the project's Android SDK and NDK.
+- iPhone needs an Xcode SDK with the iOS 26 background task APIs. Deployment remains iOS 17.
+- `OGAI_SDCPP_BUILD_DIR` moves the build cache (CI keeps it between runs); `OGAI_NATIVE_JOBS` limits how many files
+  compile at once.
 
 ## Device limits and recovery
 

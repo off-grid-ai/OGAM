@@ -219,14 +219,8 @@ function chatPlace(lite: boolean) {
 
 /** Where the reply that just finished ran, by the engine's own report, plus any preference it could not keep. */
 function chatReport(lite: boolean, moved: EngineRanOn['fallback_from']): EngineRanOn | undefined {
-  const { settings, loadedSettings } = useAppStore.getState();
-  const reported = lite ? liteRTService.getActiveBackend()?.toUpperCase() : llmService.getGpuInfo().gpuBackend;
-  const ran = chatRanOn(lite, loadedSettings?.inferenceBackend ?? settings.inferenceBackend, reported ?? undefined, {
-    movedBecause: lite ? undefined : llmService.getGpuInfo().movedToCpuBecause,
-  });
-  if (!ran) return undefined;
-  const share = lite ? undefined : llmService.getPerformanceStats().lastProcessorShare;
-  return { ...ran, fallback_from: [...moved, ...ran.fallback_from], ...(share === undefined ? {} : { processor_share: share }) };
+  const ran = chatRanOn((lite ? liteRTService : llmService).getRanOn());
+  return ran && { ...ran, fallback_from: [...moved, ...ran.fallback_from] };
 }
 
 const busyReply = (socket: Socket): void =>

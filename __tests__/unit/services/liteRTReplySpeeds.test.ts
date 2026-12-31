@@ -4,18 +4,6 @@
  * reply, a reply with a tool call, a reply the engine did not measure, and a stopped reply.
  */
 import { installNativeBoundary } from '../../harness/nativeBoundary';
-import { liteRtReplySpeeds } from '../../../src/services/litert';
-
-describe('liteRtReplySpeeds', () => {
-  it('takes the engine figure where it has one', () => {
-    expect(liteRtReplySpeeds({ ttft: 0.4, decodeTokensPerSecond: 25.7, prefillTokensPerSecond: 566 }, { ttft: 0.6, decodeTokensPerSecond: 21 }))
-      .toEqual({ ttft: 0.4, decodeTokensPerSecond: 25.7, prefillTokensPerSecond: 566 });
-  });
-  it('falls back to the clock for a missing, zero or broken engine figure', () => {
-    expect(liteRtReplySpeeds({ decodeTokensPerSecond: 0, prefillTokensPerSecond: Number.NaN }, { ttft: 0.6, decodeTokensPerSecond: 21 }))
-      .toEqual({ ttft: 0.6, decodeTokensPerSecond: 21, prefillTokensPerSecond: 0 });
-  });
-});
 
 const COUNT = '1, 2, 3, 4, 5';
 
@@ -26,7 +14,6 @@ async function reply(turn: Record<string, unknown>) {
   boundary.litert.scriptTurn(turn);
   const onComplete = jest.fn();
   await liteRTService.sendMessage('count', { onToken: jest.fn(), onReasoning: jest.fn(), onComplete, onError: jest.fn() });
-  await new Promise(resolve => setTimeout(resolve, 20));
   return { onComplete, liteRTService, boundary };
 }
 
@@ -56,9 +43,10 @@ describe('LiteRT reply speeds through the service', () => {
     await liteRTService.loadModel('/models/gemma-4-E2B-it.litertlm', 'gpu');
     boundary.litert.scriptPartialThenHang('1, 2,');
     const onComplete = jest.fn();
-    await liteRTService.sendMessage('count', { onToken: jest.fn(), onReasoning: jest.fn(), onComplete, onError: jest.fn() });
+    const stopped = liteRTService.sendMessage('count', { onToken: jest.fn(), onReasoning: jest.fn(), onComplete, onError: jest.fn() });
     await new Promise(resolve => setTimeout(resolve, 20));
     await liteRTService.stopGeneration();
+    await stopped;
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete.mock.calls[0][2]).toBeUndefined();
   });

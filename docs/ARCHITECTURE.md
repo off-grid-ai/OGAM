@@ -102,10 +102,11 @@ Text Prompt → CLIP Tokenizer → Text Encoder (embeddings)
 ```
 
 **Implementation:**
-- `localDreamGeneratorService` (`src/services/localDreamGenerator.ts`) bridges to native via `Platform.select()`
+- `localDreamGeneratorService` (`src/services/localDreamGenerator.ts`) asks OGAI-E: `run({ type: 'image' })`
 - `imageGenerationService` (`src/services/imageGenerationService.ts`) provides orchestration
-- Android: `LocalDreamModule` wraps local-dream C++ lib (MNN/QNN)
-- iOS: `CoreMLDiffusionModule` wraps Apple's `StableDiffusionPipeline` (ANE/CPU)
+- Android: OGAI-E runs MNN and Qualcomm models with Local Dream
+- iOS: OGAI-E runs Core ML models with Apple's `StableDiffusionPipeline` (Neural Engine or Metal)
+- Both: OGAI-E runs GGUF picture models and video models with stable-diffusion.cpp
 - Progress callbacks, preview callbacks, and completion callbacks flow through singleton service
 - Gallery persistence via AsyncStorage with automatic cleanup on conversation deletion
 
@@ -145,7 +146,7 @@ Implementation uses separate message array with enhancement-specific system prom
 
 ### Voice Transcription
 
-On-device speech recognition using whisper.cpp via whisper.rn native bindings:
+On-device speech recognition through OGAI-E's SDK (`run({ type: 'stt', … })`), which brings whisper.cpp, Qwen3-ASR and the phone's own recognition:
 
 - **Multiple Whisper models** - Tiny, Base, Small (speed vs accuracy tradeoff)
 - **Real-time partial transcription** - Streaming word-by-word results
@@ -155,9 +156,8 @@ On-device speech recognition using whisper.cpp via whisper.rn native bindings:
 - **Language support** - Multilingual transcription
 
 **Implementation:**
-- whisper.rn native module handles audio recording and inference
+- `src/services/whisperService.ts` records and asks `@ogai/react-native` for the words; no engine is in the app
 - Transcription results passed via callbacks to React Native
-- Audio temporarily buffered in native code, cleared after transcription
 - Model selection in settings (Tiny: fastest, Base: balanced, Small: most accurate)
 
 ### Document Attachments
@@ -488,7 +488,7 @@ The GPU check runs before `initContextWithFallback()` so the dangerous Metal all
 │                                                                   │
 │   Android:                           iOS:                         │
 │   ┌──────────┐ ┌───────────────┐    ┌──────────────────────┐    │
-│   │local-dream│ │DownloadManager│    │CoreMLDiffusionModule │    │
+│   │local-dream│ │DownloadManager│    │   OGAI-E: Core ML    │    │
 │   │(C++/MNN)  │ │   (Kotlin)    │    │(StableDiffusionPipe) │    │
 │   └──────────┘ └───────────────┘    └──────────────────────┘    │
 ├──────────────────────────────────────────────────────────────────┤
@@ -1055,7 +1055,7 @@ GGUF quantization methods and their trade-offs:
 - **React Native 0.83** - Cross-platform mobile framework
 - **TypeScript 5.x** - Type safety and developer experience
 - **llama.rn** - Native bindings for llama.cpp GGUF inference
-- **whisper.rn** - Native bindings for whisper.cpp speech recognition
+- **@ogai/react-native** - OGAI-E's SDK, which brings speech recognition and voices (whisper.cpp, Qwen3-ASR, Kokoro, OuteTTS)
 - **local-dream** - MNN/QNN Stable Diffusion implementation (Android)
 - **ml-stable-diffusion** - Apple's Core ML Stable Diffusion pipeline (iOS)
 - **Zustand 5.x** - Lightweight state management
@@ -1074,18 +1074,13 @@ GGUF quantization methods and their trade-offs:
 - iOS: Metal GPU acceleration
 - Handles multimodal (vision) via mmproj
 
-**whisper.rn (Android + iOS):**
-- Compiles whisper.cpp for ARM64
-- Real-time audio recording and transcription
-- Multiple model sizes (Tiny, Base, Small, Medium)
-
-**local-dream (Android only):**
+**local-dream (Android only, in `@ogai/react-native`):**
 - C++ implementation of Stable Diffusion
 - MNN backend (CPU, all ARM64 devices)
 - QNN backend (NPU, Snapdragon 8 Gen 1+)
 - Automatic backend detection and fallback
 
-**CoreMLDiffusionModule (iOS only):**
+**Core ML pictures (iOS only, in `@ogai/react-native`):**
 - Swift bridge to Apple's `ml-stable-diffusion` StableDiffusionPipeline
 - Neural Engine (ANE) acceleration via `.cpuAndNeuralEngine` compute units
 - DPM-Solver multistep scheduler for faster convergence
@@ -1168,7 +1163,6 @@ OffgridMobile/
 │   ├── hooks/               # Custom React hooks
 │   │   ├── useAppState.ts         # App lifecycle state
 │   │   ├── useFocusTrigger.ts     # Focus-based animation replay trigger
-│   │   ├── useVoiceRecording.ts   # Voice recording logic
 │   │   └── useWhisperTranscription.ts # Whisper transcription
 │   ├── navigation/          # React Navigation setup
 │   │   └── AppNavigator.tsx       # Tab and stack navigators
@@ -1204,7 +1198,6 @@ OffgridMobile/
 │   │   ├── documentService.ts     # Document attachment processing + RAG ingestion
 │   │   ├── pdfExtractor.ts       # Native PDF text extraction bridge
 │   │   ├── authService.ts         # Passphrase authentication
-│   │   ├── voiceService.ts        # Voice recording
 │   │   ├── whisperService.ts      # Whisper transcription
 │   │   ├── intentClassifier.ts    # Image generation intent detection
 │   │   ├── huggingFaceModelBrowser.ts # HF model browsing
@@ -1243,7 +1236,6 @@ OffgridMobile/
 │   │   └── haptics.ts             # Haptic feedback triggers
 │   └── types/               # TypeScript type definitions
 │       ├── index.ts               # All interfaces and types
-│       └── whisper.rn.d.ts        # Whisper native module types
 ├── android/                 # Android native code
 │   └── app/src/main/java/ai/offgridmobile/
 │       ├── MainActivity.kt        # Main activity
@@ -1253,18 +1245,12 @@ OffgridMobile/
 │       │   ├── DownloadManagerPackage.kt
 │       │   ├── DownloadForegroundService.kt # Keeps downloads alive during doze/battery-saver
 │       │   └── DownloadCompleteBroadcastReceiver.kt
-│       ├── localdream/            # local-dream native module
-│       │   ├── LocalDreamModule.kt
-│       │   └── LocalDreamPackage.kt
 │       └── pdf/                   # PDF text extraction
 │           ├── PdfExtractorModule.kt
 │           └── PdfExtractorPackage.kt
 ├── ios/                     # iOS native code
 │   └── OffgridMobile/
 │       ├── AppDelegate.swift      # Application delegate
-│       ├── CoreMLDiffusion/       # Core ML image generation
-│       │   ├── CoreMLDiffusionModule.swift
-│       │   └── CoreMLDiffusionModule.m
 │       ├── PDFExtractor/          # PDF text extraction
 │       │   └── PDFExtractorModule.swift
 │       └── Download/              # iOS download manager

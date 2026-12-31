@@ -2,12 +2,12 @@
  * VoicePickerSheet tests
  *
  * The TTS voice selector popover shown from the audio-mode input row. It runs on the real TTS
- * stack: the real useTTSStore, the real Kokoro engine from the real registry, and its real
- * executorch bridge, mounted beside the popover as the app mounts it. Voices reach the store the
+ * stack: the real useTTSStore, the real Kokoro engine from the real registry, and
+ * OGAI-E's SDK under it. Voices reach the store the
  * way they do in the app, through setEngine('kokoro') and a model download.
  *
  * Faked: only the device edges. ExecuTorch's resource cache (installKokoroResourceBoundary) holds
- * the files a voice needs; the executorch speech hook (jest.setup) reports the model ready; the
+ * the files a voice needs; the executorch speech runtime (jest.setup) loads and makes no sound; the
  * haptic engine records what it was asked to play. The icon font renders its name.
  *
  * Asserted: what the user sees (voice labels, personas, which row is selected) and what pressing
@@ -17,7 +17,7 @@
 import React from 'react';
 import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import HapticFeedback from 'react-native-haptic-feedback';
-import { useTextToSpeech } from 'react-native-executorch/legacy';
+import { TextToSpeechModule } from 'react-native-executorch/legacy';
 
 jest.mock('react-native-vector-icons/Feather', () => {
   const { Text } = require('react-native');
@@ -26,11 +26,15 @@ jest.mock('react-native-vector-icons/Feather', () => {
 
 import { VoicePickerSheet } from '@offgrid/pro/audio/ui/VoicePickerSheet';
 import { useTTSStore } from '@offgrid/pro/audio/ttsStore';
-import { ttsRegistry, KOKORO_VOICES } from '@offgrid/pro/audio/engine';
+import { ttsRegistry } from '@offgrid/pro/audio/engine';
+import { getKokoroTTSVoices } from '@offgrid/pro/audio/engine/tts/engines/kokoro/voices';
 import { getTheme } from '@offgrid/core/theme';
 import { installKokoroResourceBoundary } from '../../../harness/kokoroResourceBoundary';
 
-const voice = (id: string) => KOKORO_VOICES.find(v => v.id === id)!;
+const voice = (id: string) => {
+  const { label, metadata } = getKokoroTTSVoices().find(v => v.id === id)!;
+  return { id, label, persona: String(metadata?.persona) };
+};
 const HEART = voice('af_heart');
 const MICHAEL = voice('am_michael');
 const { colors } = getTheme('light');
@@ -38,8 +42,6 @@ const { colors } = getTheme('light');
 const baseProps = { visible: true, onClose: jest.fn() };
 
 let cache: ReturnType<typeof installKokoroResourceBoundary>;
-const speechHook = useTextToSpeech as jest.Mock;
-const readySpeechHook = speechHook.getMockImplementation();
 
 /** The Kokoro engine is chosen and its model downloaded, as the voice settings screen does it. */
 async function kokoroReady(): Promise<void> {
@@ -49,16 +51,7 @@ async function kokoroReady(): Promise<void> {
   });
 }
 
-/** The popover, with the active engine's executorch bridge mounted beside it as the app mounts it. */
-function renderPicker(props: Partial<typeof baseProps> = {}) {
-  const Bridge = ttsRegistry.getActiveEngine()?.getBridgeComponent() as React.FC | undefined;
-  return render(
-    <>
-      {Bridge ? <Bridge /> : null}
-      <VoicePickerSheet {...baseProps} {...props} />
-    </>,
-  );
-}
+const renderPicker = (props: Partial<typeof baseProps> = {}) => render(<VoicePickerSheet {...baseProps} {...props} />);
 
 beforeEach(() => {
   cache = installKokoroResourceBoundary();
@@ -66,7 +59,6 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  speechHook.mockImplementation(readySpeechHook);
   await act(async () => {
     useTTSStore.getState().stop();
   });
@@ -129,13 +121,16 @@ describe('VoicePickerSheet', () => {
   it('stops playback first when speaking, then switches voice', async () => {
     await kokoroReady();
     // The executorch runtime accepts the text and keeps streaming: speech is in flight.
-    speechHook.mockImplementation(() => ({
-      isReady: true,
-      downloadProgress: 1,
-      error: null,
-      stream: () => new Promise<void>(() => {}),
+    (TextToSpeechModule.fromModelName as jest.Mock).mockResolvedValueOnce({
+      streamInsert: jest.fn(),
+      stream: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) }),
       streamStop: jest.fn(),
-    }));
+      delete: jest.fn(),
+    });
+    await act(async () => {
+      await useTTSStore.getState().releaseEngine();
+      await useTTSStore.getState().initializeEngine();
+    });
     const { getByRole } = renderPicker();
     await waitFor(() => expect(ttsRegistry.getActiveEngine()?.getPhase()).toBe('ready'));
     act(() => {

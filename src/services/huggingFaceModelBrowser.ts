@@ -35,6 +35,8 @@ export interface HFImageModel {
   minRamGb?: number;
   /** A newer catalog model replaces it: an install keeps working, but it is not offered. */
   supersededBy?: string;
+  /** The public text-to-image vote (ModelEntry.publicScore), where the board tests the model. */
+  publicScore?: number;
 }
 
 interface HFTreeEntry {
@@ -200,6 +202,7 @@ export function getSDImageModels(): HFImageModel[] {
       huggingFaceFiles: model.files.map(file => ({ path: file.name, size: file.sizeBytes ?? 0, downloadUrl: file.url, sha256: file.sha256 })),
       minRamGb: model.minRamGb,
       supersededBy: model.supersededBy,
+      publicScore: model.publicScore,
     }));
 }
 
@@ -345,7 +348,7 @@ export async function resolveSDImagePack(_modelId: string, modelPath: string) {
 }
 
 /**
- * Speech-to-text models from Hugging Face that whisper.rn can run: speech-recognition repos (the
+ * Speech-to-text models from Hugging Face that the Whisper engine can run: speech-recognition repos (the
  * shared search scopes by task) whose files include a whisper GGML weight (ggml-*.bin, resolved by
  * the shared resolver). Anything else is left out.
  */
@@ -388,7 +391,15 @@ export const NPU_SEARCH_MODEL = {
 } as const;
 
 /** Pinned Hugging Face files; runtime validation is still required on each phone. */
+// In order of the public MTEB retrieval score: BGE Small 51.7, MiniLM L12 42.7 (the built-in L6 has 42.0).
+// The multilingual one is for documents in other languages, which that English test doesn't cover.
 export const RECOMMENDED_EMBEDDING_MODELS = [
+  {
+    id: 'CompendiumLabs/bge-small-en-v1.5-gguf@d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf',
+    name: 'BGE Small', description: 'English text search. Finds the right passage more often.', size: 36806944,
+    downloadUrl: 'https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf',
+    sha256: 'ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514',
+  },
   {
     id: 'leliuga/all-MiniLM-L12-v2-GGUF@f048c4f3577816f9825989a59a7eed3c9afa3f1d/all-MiniLM-L12-v2.Q8_0.gguf',
     name: 'MiniLM L12', description: 'English text search, 12-layer encoder.', size: 36413728,

@@ -31,6 +31,8 @@ local.properties
 *.iml
 *.hprof
 .cxx/
+# The engine's NPU files, which its Gradle build copies here from OGAI-E's node_modules.
+android/app/src/main/assets/ggml-hexagon/
 *.keystore
 !debug.keystore
 .kotlin/
@@ -99,9 +101,8 @@ docs/wire-captures/
 # Scratch renders derived from scripts/e2e/fixtures (regenerable, not versioned)
 /tmp/
 
-# Generated native video runtime
-.video-build/
-native/video/*.xcframework/
+# The video engine's build parts, kept here by CI (OGAI_SDCPP_BUILD_DIR)
+android/.video-build/
 
 # Translation preview build (npm run build:preview)
 preview/dist/

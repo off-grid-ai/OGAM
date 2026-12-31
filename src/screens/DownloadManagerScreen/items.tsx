@@ -15,7 +15,7 @@ import { createStyles } from './styles';
 import { presentProgress } from '../../utils/progressPresentation';
 import { SPACING } from '../../constants';
 import { isMMProjFile } from '../../services/mmproj';
-import { isRawModelName, modelDisplayName, splitGgufModelName } from '@offgrid/models';
+import { isRawModelName, modelDisplayName, splitGgufModelName, type ChatEngine } from '@offgrid/models';
 
 /** The name a person knows a download by: the model's own name, else what the shared resolver
  *  reads from its file ("K2 Horizon 3.7B", never `K2-Horizon-4B-Q4_K_M`). Stripping the extension
@@ -48,7 +48,7 @@ export type DownloadItem = {
   canResume?: boolean;
   downloadedAt?: string;
   filePath?: string;
-  engine?: string;
+  engine?: ChatEngine;
   isVisionModel?: boolean;
   mmProjPath?: string;
   mmProjFileName?: string;
@@ -179,7 +179,7 @@ export const ActiveDownloadCard: React.FC<ActiveDownloadCardProps> = ({
               <TouchableOpacity
                 style={styles.transferIconButton}
                 accessibilityRole="button"
-                accessibilityLabel={`${item.canResume ? 'Resume' : 'Pause'} ${item.fileName}`}
+                accessibilityLabel={`${item.canResume ? 'Resume' : 'Pause'} ${downloadDisplayName(item)}`}
                 hitSlop={6}
                 onPress={() =>
                   item.canResume ? onResume(item) : onPause(item)
@@ -214,6 +214,7 @@ export const ActiveDownloadCard: React.FC<ActiveDownloadCardProps> = ({
       model={{ id: item.modelId, name: downloadDisplayName(item), author: item.author,
         modelType: item.isVisionModel ? 'vision' : item.modelType === 'text' ? 'text' : undefined }}
       file={{ name: splitGgufModelName(item.fileName), size: item.fileSize, quantization: item.quantization, downloadUrl: '' }}
+        engine={item.modelType === 'text' ? item.engine : undefined}
       trailing={transferActions}
       facts={[
         item.modelType === 'tts'
@@ -341,6 +342,7 @@ export const CompletedDownloadCard: React.FC<CompletedDownloadCardProps> = ({
               : undefined,
         }}
         file={{ name: splitGgufModelName(item.fileName), size: item.fileSize, quantization: item.quantization, downloadUrl: '' }}
+        engine={item.modelType === 'text' ? item.engine : undefined}
         // The date joins size and quant on the one Mono line, not a sentence line of its own.
         facts={item.downloadedAt ? [formatShortDate(item.downloadedAt)] : undefined}
         isDownloaded

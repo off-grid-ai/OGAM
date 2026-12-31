@@ -7,6 +7,7 @@ import { TYPOGRAPHY, SPACING } from '../constants';
 import { AnimatedPressable } from './AnimatedPressable';
 import { chatCardStyles } from './chatCardStyles';
 import { useAppStore } from '../stores';
+import { runsInLiteRTService } from '../types';
 import { modelSupportsMtp } from '../services/mtpDetection';
 
 /**
@@ -29,7 +30,7 @@ export const MtpAdviceCard: React.FC<{ onEnable: () => void }> = ({ onEnable }) 
   const [supported, setSupported] = useState(false);
   const { settings, updateSettings, downloadedModels, activeModelId } = useAppStore();
   const activeModel = downloadedModels.find(m => m.id === activeModelId);
-  const modelPath = activeModel?.engine === 'litert' ? undefined : activeModel?.filePath;
+  const modelPath = runsInLiteRTService(activeModel?.engine) ? undefined : activeModel?.filePath;
 
   useEffect(() => {
     let cancelled = false;

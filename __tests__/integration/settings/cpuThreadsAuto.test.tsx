@@ -1,8 +1,8 @@
 /**
  * UI integration — what "CPU Threads" tells you when you have not chosen a number.
  *
- * Real CpuThreadsSlider + real useTextGenerationAdvanced + real hardwareService + real
- * cpuTopologyReader + real rule. Only the filesystem is faked, at the native line (react-native-fs),
+ * Real CpuThreadsSlider + real useTextGenerationAdvanced + the real OGAI-E SDK, which reads the cores
+ * and has the rule. Only the filesystem is faked, at the native line (react-native-fs),
  * and it serves the EXACT sysfs values read off the devices — so the count the screen shows is
  * emergent from the kernel's own topology rather than programmed by the test.
  *
@@ -12,13 +12,18 @@
  *  - Auto was floor(cores * 0.8) = 6, spilling two threads onto efficiency cores. The device runs
  *    fastest on its four performance cores.
  */
-import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
-import RNFS from 'react-native-fs';
-import { Platform } from 'react-native';
-import { CpuThreadsSlider } from '../../../src/components/settings/textGenAdvancedSections';
-import { useAppStore } from '../../../src/stores';
-import { hardwareService } from '../../../src/services/hardware';
+/** Each case is a fresh start of the app: the count is worked out once per start. */
+function startApp() {
+  jest.resetModules();
+  const { Platform } = require('react-native');
+  Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+  const React = require('react');
+  const { render, waitFor } = require('@testing-library/react-native/pure') as typeof import('@testing-library/react-native');
+  const { CpuThreadsSlider } = require('../../../src/components/settings/textGenAdvancedSections');
+  const { useAppStore } = require('../../../src/stores') as typeof import('../../../src/stores');
+  useAppStore.getState().updateSettings({ nThreads: 0 }); // unset: the app's own default
+  return { view: render(React.createElement(CpuThreadsSlider)), waitFor, useAppStore };
+}
 
 /** Real per-core sysfs values. cpu_capacity is the scheduler's 0-1024 rating. */
 const TOPOLOGIES = {
@@ -53,47 +58,33 @@ const FREQUENCY_TOPOLOGIES = {
   },
 };
 
-/** The filesystem, faked at the native line: /proc/cpuinfo lists the cores and each cpuN publishes
- *  its capacity, exactly as the kernel does. */
+const mockKernel = jest.fn();
+jest.mock('react-native-fs', () => ({ readFile: (path: string) => mockKernel(path) }));
+
+/** The filesystem, faked at the native line: each cpuN publishes its capacity, exactly as the kernel does. */
 function serveTopology(capacities: number[]): void {
-  const cpuinfo = capacities.map((_unused, cpu) => `processor\t: ${cpu}\n`).join('\n');
-  (RNFS.readFile as jest.Mock).mockImplementation((path: string) => {
-    if (path === '/proc/cpuinfo') return Promise.resolve(cpuinfo);
+  mockKernel.mockImplementation((path: string) => {
     const match = /\/sys\/devices\/system\/cpu\/cpu(\d+)\/cpu_capacity$/.exec(path);
-    if (match) return Promise.resolve(`${capacities[Number(match[1])]}\n`);
+    if (match && capacities[Number(match[1])]) return Promise.resolve(`${capacities[Number(match[1])]}\n`);
     return Promise.reject(new Error(`ENOENT: ${path}`));
   });
 }
 
 /** A kernel without cpu_capacity: only the per-core maximum frequency is published. */
 function serveFrequencies(maxFreqsKhz: number[]): void {
-  const cpuinfo = maxFreqsKhz.map((_unused, cpu) => `processor\t: ${cpu}\n`).join('\n');
-  (RNFS.readFile as jest.Mock).mockImplementation((path: string) => {
-    if (path === '/proc/cpuinfo') return Promise.resolve(cpuinfo);
+  mockKernel.mockImplementation((path: string) => {
     const match = /\/sys\/devices\/system\/cpu\/cpu(\d+)\/cpufreq\/cpuinfo_max_freq$/.exec(path);
-    if (match) return Promise.resolve(`${maxFreqsKhz[Number(match[1])]}\n`);
+    if (match && maxFreqsKhz[Number(match[1])]) return Promise.resolve(`${maxFreqsKhz[Number(match[1])]}\n`);
     return Promise.reject(new Error(`ENOENT: ${path}`));
   });
 }
 
 describe('CPU Threads — what the screen says when you have not chosen', () => {
-  const realOS = Platform.OS;
-
-  beforeEach(() => {
-    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
-    // The topology is cached for the process, as it is in the app; each case starts fresh.
-    (hardwareService as unknown as { performanceCores: number | null }).performanceCores = null;
-    useAppStore.getState().updateSettings({ nThreads: 0 }); // unset: the app's own default
-  });
-  afterEach(() => {
-    Object.defineProperty(Platform, 'OS', { value: realOS, configurable: true });
-  });
-
   it.each(Object.entries(TOPOLOGIES))(
     'reads %s and offers its performance cores, never a bare "1"',
     async (_name, { capacities, expected }) => {
       serveTopology(capacities);
-      const view = render(<CpuThreadsSlider />);
+      const { view, waitFor } = startApp();
 
       // It names the setting as automatic and shows the count that will actually run — the "1" this
       // replaces was the slider's own minimum standing in for an unset value.
@@ -108,7 +99,7 @@ describe('CPU Threads — what the screen says when you have not chosen', () => 
     'reads %s from its core frequencies when cpu_capacity is missing',
     async (_name, { maxFreqsKhz, expected }) => {
       serveFrequencies(maxFreqsKhz);
-      const view = render(<CpuThreadsSlider />);
+      const { view, waitFor } = startApp();
 
       await waitFor(() => {
         expect(view.queryByText(`Auto (${expected})`)).not.toBeNull();
@@ -119,7 +110,7 @@ describe('CPU Threads — what the screen says when you have not chosen', () => 
 
   it('shows the number you chose, once you choose one', async () => {
     serveTopology(TOPOLOGIES['CPH2707 (3+4+1)'].capacities);
-    const view = render(<CpuThreadsSlider />);
+    const { view, waitFor, useAppStore } = startApp();
     await waitFor(() => { expect(view.queryByText('Auto (4)')).not.toBeNull(); });
 
     // A number the user picked is theirs, and the screen stops calling it automatic.

@@ -1,10 +1,16 @@
-import { CATALOG, isLoadableOnDevice, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitBudget, type ModelEntry, type PickCandidate } from '@offgrid/models';
+import { CATALOG, cleanModelName, fitTier, givesGoodAnswers, isLoadableOnDevice, modelSmarts, modelStory, type HelperLevel, isSplitGgufPart, pickModelsForDevice, PHONE_FIT_BUDGET, type FitTier, type ModelEntry, type PickCandidate,
+  pickMediaForDevice,
+  type DevicePicks,
+} from '@offgrid/models';
 import { textModelBudget } from './memoryBudget';
 import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalogStore';
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
 import type { DownloadedModel, ModelFile, ModelInfo } from '../types';
 import { isClassifierModel } from './classifierModel';
 import { isSuspiciousRecoveredTextModel } from '../utils/modelSelectorFilters';
+
+/** The repo a pick downloads from: the one its download and its record on the phone are kept under. */
+export const pickRepo = (pick: DevicePick): string => pick.repoId ?? pick.model.id;
 
 /** A catalog model this phone may offer: not replaced by a newer one, and loadable by its engine. */
 function isOfferable(entry: Pick<ModelEntry, 'supersededBy' | 'minLlamaBuild'>): boolean {
@@ -24,6 +30,8 @@ export interface DevicePick {
   file: ModelFile;
   /** Weights plus the vision projector: what the phone downloads. */
   sizeBytes: number;
+  /** The repo `file` comes from, when it is another engine's version of the model (modelVersions asBestVersion). */
+  repoId?: string;
 }
 
 registerBundledCatalog('models', CATALOG);
@@ -89,23 +97,30 @@ function catalogEntryToDownload(entry: ModelEntry): { model: ModelInfo; file: Mo
  *  phone downloads (weights plus projector) against the phone budget, the same measure the picks
  *  use. Undefined when the catalog has no size for it. */
 export function loadsOnPhone(id: string, ramGB: number, catalog: readonly ModelEntry[] = phoneCatalog()): boolean | undefined {
+  const tier = phoneFit(id, ramGB, catalog);
+  return tier === undefined ? undefined : tier !== 'wontFit';
+}
+
+/** How a catalog model fits this phone, by the same measure. Undefined when the catalog has no size for it. */
+export function phoneFit(id: string, ramGB: number, catalog: readonly ModelEntry[] = phoneCatalog()): FitTier | undefined {
   const entry = catalog.find(candidate => candidate.id === id);
   const download = entry ? catalogEntryToDownload(entry) : null;
   if (!download) return undefined;
-  const bytes = download.file.size + (download.file.mmProjFile?.size ?? 0);
-  return isLoadableOnDevice(bytes / 1e9, ramGB, textModelBudget(ramGB));
+  return fitTier((download.file.size + (download.file.mmProjFile?.size ?? 0)) / 1e9, ramGB, textModelBudget(ramGB));
 }
 
-/** Fast, Balanced and Best among any kind of model (chat, image, speech) by the shared rule with the
- *  phone budget, in that order; empty slots are left out. */
+/** Best, Balanced and Fast among image or transcription models: the public test of that kind sets the order
+ *  (shared rule), with the phone budget. The highest score comes first; empty slots are left out. */
 export function picksAmong<T>(
   items: readonly T[],
   describe: (item: T) => PickCandidate,
   ramGB: number,
-  budget: FitBudget = PHONE_FIT_BUDGET,
 ): { slot: PickSlot; item: T }[] {
+  return inSlots(items, describe, pickMediaForDevice(items.map(describe), ramGB, PHONE_FIT_BUDGET, 'runsWell')).reverse();
+}
+
+function inSlots<T>(items: readonly T[], describe: (item: T) => PickCandidate, picks: DevicePicks): { slot: PickSlot; item: T }[] {
   const byId = new Map(items.map(item => [describe(item).id, item]));
-  const picks = pickModelsForDevice(items.map(describe), ramGB, budget, 'runsWell', engineLlamaBuild() ?? 0);
   return (['fast', 'balanced', 'best'] as const).flatMap(slot => {
     const item = picks[slot] ? byId.get(picks[slot]!) : undefined;
     return item ? [{ slot, item }] : [];
@@ -141,13 +156,14 @@ export function starterPick(ramGB: number, catalog: readonly ModelEntry[] = phon
 }
 
 function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): DevicePick[] {
-  // The catalog's own facts drive the choice: quality ranks, active parameters set the speed, and
-  // replaced, research-only or too-new models are never picked. Picks come from makers people know.
-  return picksAmong(downloads, d => ({
+  // The catalog's own facts drive the choice: the public score ranks, active parameters set the speed, and
+  // replaced or too-new models are never picked.
+  const describe = (d: (typeof downloads)[number]): PickCandidate => ({
     id: d.model.id,
     sizeBytes: d.sizeBytes,
     params: d.model.paramCount,
     org: d.entry.org,
+    publicScore: d.entry.publicScore,
     quality: d.entry.quality,
     activeParams: d.entry.activeParams,
     supersededBy: d.entry.supersededBy,
@@ -155,7 +171,10 @@ function pickChat(downloads: ReturnType<typeof chatDownloads>, ramGB: number): D
     sourceModelId: d.entry.sourceModelId,
     nonCommercial: d.entry.nonCommercial,
     minLlamaBuild: d.entry.minLlamaBuild,
-  }), ramGB, textModelBudget(ramGB))
+    kind: d.entry.kind,
+  });
+  const picks = pickModelsForDevice(downloads.map(describe), ramGB, textModelBudget(ramGB), 'runsWell', engineLlamaBuild() ?? 0);
+  return inSlots(downloads, describe, picks)
     .map(({ slot, item }) => ({ slot, ...item }));
 }
 
@@ -185,4 +204,67 @@ export function smallerChatModel(
   if (!starter || starter.sizeBytes >= refused.fileSize) return null;
   if (downloaded.some(model => model.fileName === starter.file.name)) return null;
   return { kind: 'download', pick: starter };
+}
+
+/** A step up from the chat model in use: a smarter one already on the phone, or one to download. */
+export type SmarterChatModel =
+  | { kind: 'use'; model: DownloadedModel }
+  | { kind: 'download'; pick: DevicePick };
+
+/** The most a step up downloads when there is a choice: bigger files finish far less often on a phone. */
+const STEP_UP_MAX_BYTES = 4e9;
+
+/** What we can say about a model on the phone. Its id is its repo and its file; a curated LiteRT file shares one
+ *  parent id with the others, and an imported file has no repo, so then the file's own name says which model it is. */
+export function downloadedModelStory(model: Pick<DownloadedModel, 'id' | 'fileName'>): { level?: HelperLevel; smarts?: number } {
+  const known = [model.id.split('/').slice(0, 2).join('/'), `file/${cleanModelName(model.fileName).replace(/ /g, '-')}`].find(id => modelSmarts(id) !== undefined);
+  const story = known === undefined ? undefined : modelStory(known);
+  return story?.kind === 'known' ? { level: story.level, smarts: modelSmarts(known!) } : {};
+}
+
+/** Whether the model that gave an answer, known by the name it was recorded under, is less smart than `current`. */
+export function answeredByWeaker(
+  answeredBy: string | undefined, current: Pick<DownloadedModel, 'id' | 'fileName' | 'name'>, downloaded: readonly DownloadedModel[],
+): boolean {
+  if (!answeredBy || answeredBy === current.name) return false;
+  const model = downloaded.find(item => item.name === answeredBy);
+  const before = model ? downloadedModelStory(model).smarts : downloadedModelStory({ id: '', fileName: answeredBy }).smarts;
+  const now = downloadedModelStory(current).smarts;
+  return before !== undefined && now !== undefined && before < now;
+}
+
+const readsPhotos = (model: DownloadedModel): boolean =>
+  ('liteRTVision' in model && !!model.liteRTVision) || ('mmProjPath' in model && !!model.mmProjPath) || ('isVisionModel' in model && !!model.isVisionModel);
+
+/**
+ * The smarter chat model to offer in place of `current`, always one that reads photos, so one step up serves both a
+ * better answer and a photo. It has to give good answers (about 4B and up): one already on the phone first, else the
+ * smartest under STEP_UP_MAX_BYTES, or the smallest of them. Only when the phone runs none of those, the smartest it
+ * does run, again one already here first. Null when the phone runs nothing smarter, or
+ * when `current` is a model we can't speak for: then we don't know what is better.
+ */
+export function smarterChatModel(
+  current: Pick<DownloadedModel, 'id' | 'fileName'>,
+  downloaded: readonly DownloadedModel[],
+  ramGB: number,
+  opts: { classifierModelId?: string | null; catalog?: readonly ModelEntry[] } = {},
+): SmarterChatModel | null {
+  const { smarts } = downloadedModelStory(current);
+  if (smarts === undefined) return null;
+  const catalog = opts.catalog ?? phoneCatalog();
+  const onPhone = downloaded
+    .filter(model => model.id !== current.id && readsPhotos(model)
+      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model)
+      && isLoadableOnDevice(model.fileSize / 1e9, ramGB, textModelBudget(ramGB)))
+    .map(model => ({ model, ...downloadedModelStory(model) }))
+    .filter(item => (item.smarts ?? 0) > smarts)
+    .sort((a, b) => (b.smarts ?? 0) - (a.smarts ?? 0))[0];
+  const use = onPhone ? { kind: 'use' as const, model: onPhone.model } : null;
+  if (use && onPhone.level !== 'quick' && onPhone.level !== 'everyday') return use;
+  const picks = devicePicks(ramGB, catalog.filter(entry => entry.kind === 'vision' && (modelSmarts(entry.id) ?? 0) > smarts))
+    .sort((a, b) => (modelSmarts(b.model.id) ?? 0) - (modelSmarts(a.model.id) ?? 0));
+  const good = picks.filter(item => givesGoodAnswers(item.model.id));
+  if (use && good.length === 0) return use;
+  const pick = good.find(item => item.sizeBytes <= STEP_UP_MAX_BYTES) ?? [...good].sort((a, b) => a.sizeBytes - b.sizeBytes)[0] ?? picks[0];
+  return pick ? { kind: 'download', pick } : null;
 }

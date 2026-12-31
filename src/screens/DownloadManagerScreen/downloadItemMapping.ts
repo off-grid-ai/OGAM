@@ -1,9 +1,10 @@
+import { chatEngineOfFile } from '@offgrid/models';
 import { DownloadEntry } from '../../stores/downloadStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
 import { hardwareService } from '../../services';
 import { DownloadedModel, ONNXImageModel } from '../../types';
 import type { VideoModel } from '../../services/videoModelFiles';
-import { videoModelDisplayName } from '../../utils/modelHelpers';
+import { videoModelDisplayName, chatModelName } from '../../utils/modelHelpers';
 import { DownloadItem } from './items';
 import { parseEntryMetadata } from './retryHandlers';
 import { imageBackendLabel } from '../../utils/imageBackend';
@@ -85,6 +86,7 @@ export function queuedToActiveItem(q: {
     // same id the finished model carries; other types pass the modelId through.
     modelId: q.modelType === 'text' ? q.modelKey : q.modelId,
     fileName: q.fileName,
+    ...(q.modelType === 'text' ? { name: chatModelName({ id: q.modelId, fileName: q.fileName }), engine: chatEngineOfFile(q.fileName) } : {}),
     author: '',
     quantization: '',
     fileSize: q.totalBytes,
@@ -104,7 +106,8 @@ export function entryToActiveItem(entry: DownloadEntry): DownloadItem {
   return {
     type: 'active',
     modelType: whisperId ? 'stt' : entry.modelType,
-    ...(whisperId ? { name: transcriptionModelName(whisperId) } : {}),
+    ...(whisperId ? { name: transcriptionModelName(whisperId) }
+      : entry.modelType === 'text' ? { name: chatModelName({ id: entry.modelId, fileName: entry.fileName }), engine: chatEngineOfFile(entry.fileName) } : {}),
     downloadId: entry.downloadId,
     modelKey: entry.modelKey,
     // A Whisper row goes by the Whisper id, the id its downloaded model carries, so a leftover row

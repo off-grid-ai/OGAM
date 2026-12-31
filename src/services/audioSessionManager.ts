@@ -119,8 +119,8 @@ class AudioSessionManager {
    * AND surface the result (this is also what triggers the iOS mic-permission
    * prompt — activating a record session prompts on first use).
    *
-   * This exists so the realtime STT path no longer talks to whisper.rn's
-   * AudioSessionIos directly: doing so set the category/active flag WITHOUT
+   * This exists so the realtime STT path does not set the iOS audio
+   * session itself: doing so set the category/active flag WITHOUT
    * updating this owner's `mode`, so a later TTS ensurePlayback() saw a stale
    * `mode` and could make the wrong session decision (silent TTS after STT).
    * Routing through here keeps `mode` authoritative.

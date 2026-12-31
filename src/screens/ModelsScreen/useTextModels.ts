@@ -1,10 +1,10 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Keyboard, BackHandler } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { showAlert, hideAlert, AlertState } from '../../components/CustomAlert';
-import { CATALOG, type MobileTextCatalogModel } from '@offgrid/models';
+import { smartestThatFits, CATALOG, CHAT_ENGINE_NAMES, modelFamilyKey, modelsWithEngine, type MobileTextCatalogModel } from '@offgrid/models';
 import { RECOMMENDED_MODELS, TRENDING_FAMILIES, MODEL_ORGS } from '../../constants';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
 import { useAppStore } from '../../stores';
@@ -12,14 +12,16 @@ import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget'
 import { useDownloadStore } from '../../stores/downloadStore';
 import { huggingFaceService, modelManager, hardwareService, activeModelService } from '../../services';
 import { startModelDownload } from '../../services/startModelDownload';
+import { curatedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
+import { curatedLiteRTOf } from '../../services/modelVersions';
 import { hfUploadNeedsNewerEngine } from '../../services/llamaEngineSupport';
-import { loadsOnPhone } from '../../services/devicePicks';
+import { loadsOnPhone, phoneFit } from '../../services/devicePicks';
 import { ramFitScore } from '../../utils/recommendedModels';
 import { modelSupportsNpuGpu } from '../../utils/acceleration';
 import { ModelInfo, ModelFile, DownloadedModel } from '../../types';
-import { FilterDimension, FilterState, ModelTypeFilter, CredibilityFilter, SizeFilter, SortOption } from './types';
+import { EngineFilter, FilterDimension, FilterState, ModelTypeFilter, CredibilityFilter, SizeFilter, SortOption } from './types';
 import { initialFilterState, SIZE_OPTIONS, VISION_PIPELINE_TAG, CODE_FALLBACK_QUERY } from './constants';
-import { getModelType } from './utils';
+import { catalogDownloadBytes, getModelType } from './utils';
 import logger from '../../utils/logger';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { catalogModelFiles } from '../../services/modelCatalogFiles';
@@ -38,11 +40,16 @@ function bestFitScore(model: ModelInfo, ramGB: number): number {
   return ramFitScore(model.minRamGB ?? (model.paramCount ?? 0) * 0.75, ramGB);
 }
 
+/** What a model costs to download: the catalog's own size, or about 0.65 GB per billion parameters for one it doesn't list. */
+function expectedBytes(model: ModelInfo): number {
+  return catalogDownloadBytes(model.id) ?? (model.paramCount ?? parseParamCount(model) ?? 0) * 0.65e9;
+}
+
 function applySort<T extends ModelInfo>(models: T[], sort: SortOption, ramGB = 0): T[] {
   if (sort === 'recommended') return models;
   return [...models].sort((a, b) => {
     if (sort === 'bestfit') return bestFitScore(a, ramGB) - bestFitScore(b, ramGB);
-    if (sort === 'size') return (a.paramCount ?? parseParamCount(a) ?? 0) - (b.paramCount ?? parseParamCount(b) ?? 0);
+    if (sort === 'size') return expectedBytes(a) - expectedBytes(b);
     if (sort === 'downloads') return (b.downloads ?? 0) - (a.downloads ?? 0);
     const da = a.lastModified ? new Date(a.lastModified).getTime() : 0;
     const db = b.lastModified ? new Date(b.lastModified).getTime() : 0;
@@ -72,14 +79,17 @@ function matchesCuratedFilters(model: MobileTextCatalogModel, filterState: Filte
 }
 
 /** Whether a search names something of ours by one of its texts. An empty search (filters only) names everything. */
-export function searchNames(query: string, texts: readonly string[]): boolean {
+function searchNames(query: string, texts: readonly string[]): boolean {
   const needle = query.trim().toLowerCase();
   return texts.some(text => text.toLowerCase().includes(needle));
 }
 
 /** A curated model a search names: by its name, repo, maker or description. */
 function matchesCatalogSearch(query: string, model: MobileTextCatalogModel): boolean {
-  return searchNames(query, [model.name, model.id, model.org, model.description]);
+  // "Gemma 4 LiteRT" finds the models we have our own LiteRT build of.
+  const liteRT = /litert/i.test(query) && curatedLiteRTOf(model.name, curatedLiteRTEntries()).length > 0;
+  return searchNames(query, [model.name, model.id, model.org, model.description])
+    || (liteRT && searchNames(query.replace(/lite\s?rt(?:-?lm)?/i, ''), [model.name, model.org]));
 }
 
 /** A Q4_K_M download is about 4.8 bits per weight: 0.6 GB per billion parameters. */
@@ -153,6 +163,9 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   /** The last search could not reach Hugging Face: the list keeps the catalog's matches and says so. */
   const [searchUnreachable, setSearchUnreachable] = useState(false);
   const [searchResults, setSearchResults] = useState<ModelInfo[]>([]);
+  /** The models that have the filtered engine, by family. Undefined with no such filter, or before the answer. */
+  const [engineFamilies, setEngineFamilies] = useState<ReadonlySet<string>>();
+  const latestSearch = useRef(0);
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null);
   const [modelFiles, setModelFiles] = useState<ModelFile[]>([]);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
@@ -198,12 +211,17 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   );
 
   const runSearch = async () => {
+    // A slow answer to an earlier search or filter never replaces a newer one's.
+    const search = ++latestSearch.current;
+    const isLatest = () => search === latestSearch.current;
+    // Every GGUF model runs on llama.cpp: only the other engines need looking up.
+    const engine = filterState.engine === 'all' || filterState.engine === 'llama' ? undefined : filterState.engine;
     const hasQuery = searchQuery.trim().length > 0;
     const hasTypeFilter = filterState.type !== 'all';
     const hasOrgFilter = filterState.orgs.length > 0;
     const hasSizeFilter = filterState.size !== 'all';
-    if (!hasQuery && !hasTypeFilter && !hasOrgFilter && !hasSizeFilter) {
-      setHasSearched(false); setSearchResults([]); return;
+    if (!hasQuery && !hasTypeFilter && !hasOrgFilter && !hasSizeFilter && !engine) {
+      setHasSearched(false); setSearchResults([]); setEngineFamilies(undefined); setIsLoading(false); return;
     }
     let pipelineTag: string | undefined;
     let effectiveQuery = searchQuery.trim();
@@ -211,16 +229,21 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     else if (filterState.type === 'code' && !effectiveQuery) effectiveQuery = CODE_FALLBACK_QUERY;
     setIsLoading(true); setHasSearched(true); setSearchUnreachable(false);
     try {
-      const results = await huggingFaceService.searchModels(effectiveQuery, { limit: 30, pipelineTag });
+      const families = engine ? await modelsWithEngine(effectiveQuery, engine) : undefined;
+      const results = await huggingFaceService.searchModels(effectiveQuery, { limit: 30, pipelineTag, families });
+      if (!isLatest()) return;
+      setEngineFamilies(families);
       setSearchResults(results);
     } catch (error) {
       // Offline or a network that blocks Hugging Face: the catalog's own matches still list (see
       // filteredResults), and an empty list says why. No error sheet over the screen.
       logger.warn('[ModelsScreen] Search could not reach Hugging Face:', error);
+      if (!isLatest()) return;
+      setEngineFamilies(undefined);
       setSearchResults([]);
       setSearchUnreachable(true);
     } finally {
-      setIsLoading(false);
+      if (isLatest()) setIsLoading(false);
     }
   };
 
@@ -231,19 +254,19 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   };
 
   useEffect(() => {
-    if (!searchQuery.trim()) { setHasSearched(false); setSearchResults([]); return; }
+    // Clearing the words keeps the filters: they then list on their own.
+    if (!searchQuery.trim()) { runSearch(); return; }
     const timer = setTimeout(() => { runSearch(); }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
-  // Auto-search when searchable filters change (type/size/org) even with empty query
+  // Auto-search when searchable filters change (engine/type/size/org) even with empty query
   // Uses runSearch directly to avoid collapsing the expanded filter dimension
   useEffect(() => {
-    if (filterState.type === 'all' && filterState.size === 'all' && filterState.orgs.length === 0) return;
     runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterState.type, filterState.size, filterState.orgs.length]);
+  }, [filterState.engine, filterState.type, filterState.size, filterState.orgs.length]);
 
   const handleSelectModel = async (model: ModelInfo) => {
     setSelectedModel(model); setIsLoadingFiles(true);
@@ -337,7 +360,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     const sizeMB = Math.round(hardwareService.getModelTotalSize(model) / (1024 * 1024));
     setAlertState(showAlert(
       'Delete Model',
-      `Delete "${model.name}"? This will free up about ${sizeMB} MB.`,
+      `Delete "${model.name}" (${CHAT_ENGINE_NAMES[model.engine]})? This will free up about ${sizeMB} MB.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {
@@ -376,6 +399,8 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
       orgs: prev.orgs.includes(orgKey) ? prev.orgs.filter(o => o !== orgKey) : [...prev.orgs, orgKey],
     }));
   }, []);
+  const setEngineFilter = useCallback((engine: EngineFilter) =>
+    setFilterState(prev => ({ ...prev, engine, expandedDimension: null })), []);
   const setTypeFilter = useCallback((type: ModelTypeFilter) =>
     setFilterState(prev => ({ ...prev, type, expandedDimension: null })), []);
   const setSourceFilter = useCallback((source: CredibilityFilter) =>
@@ -397,7 +422,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
       (loadsOnPhone(m.id, ramGB, catalog) ?? m.minRam <= ramGB) && (!m.maxRam || ramGB <= m.maxRam),
     [ramGB, catalog],
   );
-  const hasActiveFilters = filterState.orgs.length > 0 || filterState.type !== 'all' ||
+  const hasActiveFilters = filterState.engine !== 'all' || filterState.orgs.length > 0 || filterState.type !== 'all' ||
     filterState.source !== 'all' || filterState.size !== 'all' || filterState.quant !== 'all' ||
     filterState.sort !== 'recommended';
 
@@ -405,14 +430,13 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     const models = recommended
       .filter(m => fitsThisPhone(m))
       .filter(m => matchesCuratedFilters(m, filterState))
+      .filter(m => filterState.engine === 'all' || filterState.engine === 'llama' || !!engineFamilies?.has(modelFamilyKey(m.id)))
       .map(m => mapCuratedModel(m, recommendedModelDetails));
-    const sorted = applySort(models, filterState.sort, ramGB);
-    // Prioritize NPU/GPU-accelerable models (LiteRT or Q4_0/Q8_0) to the top of the
-    // recommended list, keeping the existing order stable within each group. Only for
-    // the editorial 'recommended' sort — explicit sorts (size/downloads/…) are honored.
-    if (filterState.sort !== 'recommended') return sorted;
-    return [...sorted].sort((a, b) => Number(modelSupportsNpuGpu(b)) - Number(modelSupportsNpuGpu(a)));
-  }, [recommended, fitsThisPhone, filterState, recommendedModelDetails, ramGB]);
+    if (filterState.sort !== 'recommended') return applySort(models, filterState.sort, ramGB);
+    // The smartest that runs well here comes first; between equals, the one this phone's NPU or GPU speeds up.
+    const accelerated = [...models].sort((a, b) => Number(modelSupportsNpuGpu(b)) - Number(modelSupportsNpuGpu(a)));
+    return smartestThatFits(accelerated, model => phoneFit(model.id, ramGB, catalog));
+  }, [recommended, fitsThisPhone, filterState, engineFamilies, recommendedModelDetails, ramGB, catalog]);
 
   // A search lists the curated models it matches first, under the same filters and fit as the
   // curated list, then Hugging Face results, without repeating a curated model.
@@ -449,7 +473,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
     filteredResults, recommendedAsModelInfo, trendingAsModelInfo,
     handleSearch, handleSelectModel, handleDownload, handleRepairMmProj, handleCancelDownload, handleDeleteModel, loadDownloadedModels,
     clearFilters, toggleFilterDimension, toggleOrg,
-    setTypeFilter, setSourceFilter, setSizeFilter, setQuantFilter, setSortOption,
+    setEngineFilter, setTypeFilter, setSourceFilter, setSizeFilter, setQuantFilter, setSortOption,
     isModelDownloaded, getDownloadedModel, isRepairingVisionModel,
   };
 }

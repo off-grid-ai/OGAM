@@ -38,6 +38,9 @@ export const HeaderStatusFill: React.FC = () => {
 
 const fillStyles = StyleSheet.create({ fill: { position: 'absolute', left: 0, right: 0 } });
 
+/** Every icon in a header bar, Back included: the title's own size, so the title leads and the icons sit beside it. */
+export const HEADER_ICON = 16;
+
 interface ScreenHeaderProps {
   title: string;
   /** Omitted on a tab root, which has nothing to go back to (Settings). */
@@ -115,7 +118,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
           accessibilityLabel="Back"
           testID={backTestID}
         >
-          <Icon name="arrow-left" size={20} color={colors.text} />
+          <Icon name="arrow-left" size={HEADER_ICON} color={colors.text} />
         </TouchableOpacity>
       ) : null}
       {onTitlePress ? (

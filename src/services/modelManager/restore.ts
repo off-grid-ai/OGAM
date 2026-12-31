@@ -1,5 +1,5 @@
 import RNFS from 'react-native-fs';
-import { PersistedDownloadInfo, ModelFile, BackgroundDownloadInfo } from '../../types';
+import { PersistedDownloadInfo, ModelFile, BackgroundDownloadInfo, SavedFileFacts } from '../../types';
 import { backgroundDownloadService } from '../backgroundDownloadService';
 import {
   BackgroundDownloadContext,
@@ -8,6 +8,7 @@ import {
 } from './types';
 import logger from '../../utils/logger';
 import { mmProjLocalName } from './download';
+import { savedFileFacts } from './savedFileFacts';
 import { isMmProjFileName } from '../downloadHydration';
 
 export interface RestoreDownloadsOpts {
@@ -91,6 +92,7 @@ function buildFileInfo(metadata: PersistedDownloadInfo): ModelFile {
     mmProjFile: metadata.mmProjFileName
       ? { name: metadata.mmProjFileName, downloadUrl: '', size: mmProjFileSize }
       : undefined,
+    ...savedFileFacts(metadata),
   };
 }
 
@@ -129,12 +131,14 @@ function buildMetadataFromActiveDownload(
   // This is the most reliable source — the heuristic misses cases where combinedTotal
   // equals mainFileSize (already-complete sidecar counted into the delta calculation).
   let derivedMmProjFileName: string | undefined;
+  let facts: SavedFileFacts = {};
   if (download.metadataJson) {
     try {
       const parsed = JSON.parse(download.metadataJson) as Record<string, unknown>;
       if (typeof parsed.mmProjFileName === 'string' && parsed.mmProjFileName) {
         derivedMmProjFileName = parsed.mmProjFileName;
       }
+      facts = savedFileFacts(parsed);
     } catch {
       /* non-fatal: fall through to heuristic */
     }
@@ -156,6 +160,7 @@ function buildMetadataFromActiveDownload(
       ? `${modelsDir}/${derivedMmProjFileName}`
       : null,
     mmProjDownloadId: download.mmProjDownloadId,
+    ...facts,
   };
 }
 

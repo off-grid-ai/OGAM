@@ -572,3 +572,197 @@ it('a content report PostHog refuses is reported as not sent', async () => {
   }
   expect(endpoint.events).toEqual([]);
 });
+
+/** Every property a new event may carry. Anything else, a word of the chat above all, fails the test. */
+const COMMON = ['platform', 'app_version', 'channel', 'pro', 'device_class', 'ram_gb', 'os_version', 'locale'];
+const ownKeys = (event: { properties: Record<string, unknown> }) =>
+  Object.keys(event.properties).filter(key => !key.startsWith('$') && !COMMON.includes(key)).sort();
+
+it('leaving before a reply says how far it got, once, and carries only times and fixed codes', async () => {
+  const { analytics, endpoint, flush, boundary } = await setup({ usage: true });
+  const leave = async () => {
+    await flush();
+    boundary.emitAppStateChange('active');
+  };
+  await require('@react-native-async-storage/async-storage').removeItem('offgrid.analytics.firstMessageSent');
+  const send = () => analytics.messageSent({ hasImage: false, hasDocument: false, toolsEnabled: false });
+  const facts = { model: 'custom', engine: 'llama.cpp', backend: 'cpu' } as const;
+
+  // Waiting on a chat model that is still coming down.
+  analytics.downloadStarted('text:a', { model: 'custom', modelType: 'text' });
+  send();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await leave();
+  // Leaving again with nothing new asked adds nothing.
+  await leave();
+  // The download failed while they waited.
+  send();
+  analytics.downloadEnded('text:a', 'failed', { code: 'network_lost' });
+  await leave();
+  // The model is going into memory.
+  let loaded: () => void = () => {};
+  const load = analytics.trackModelLoad(facts, () => new Promise<void>(resolve => { loaded = resolve; }));
+  send();
+  await leave();
+  loaded();
+  await load;
+  // The model runs, no word yet; then words are showing.
+  send();
+  const first = analytics.generationStarted('text', facts);
+  await leave();
+  first('stopped');
+  send();
+  const second = analytics.generationStarted('text', facts);
+  analytics.replyWordsShown();
+  await leave();
+  second('done');
+  // An answered message is not missed.
+  send();
+  analytics.generationStarted('text', facts)('done');
+  await leave();
+
+  await waitFor(() => expect(endpoint.named('reply_missed')).toHaveLength(5));
+  const missed = endpoint.named('reply_missed');
+  expect(missed.map(e => [e.properties.stage, e.properties.end, e.properties.error_code])).toEqual([
+    ['model_downloading', 'left', undefined],
+    ['waiting', 'blocked', 'network_lost'],
+    ['model_loading', 'left', undefined],
+    ['before_first_word', 'left', undefined],
+    ['writing', 'left', undefined],
+  ]);
+  expect(missed.map(e => e.properties.first_ever)).toEqual([true, false, false, false, false]);
+  const allowed = ['end', 'error_code', 'first_ever', 'stage', 'waited_ms'];
+  for (const event of missed) expect(allowed).toEqual(expect.arrayContaining(ownKeys(event)));
+});
+
+it('setup ends at the first reply, not at the first message', async () => {
+  const { analytics, endpoint, flush } = await setup({ usage: true });
+  analytics.flowStarted('onboarding', 'setup_shown');
+  analytics.messageSent({ hasImage: false, hasDocument: false, toolsEnabled: false });
+  await flush();
+  expect(endpoint.named('flow_finished')).toEqual([]);
+  analytics.generationStarted('text', { model: 'custom', engine: 'llama.cpp', backend: 'cpu' })('done');
+  await flush();
+  await waitFor(() => expect(endpoint.named('flow_finished')).toHaveLength(1));
+  expect(endpoint.named('flow_finished')[0].properties).toMatchObject({ flow: 'onboarding', outcome: 'done' });
+  expect(endpoint.named('flow_step').map(e => e.properties.step)).toEqual(['setup_shown', 'first_message', 'first_reply']);
+});
+
+it('the offer of a smarter model is seen once per session per moment, and every choice is counted', async () => {
+  const { analytics, endpoint, flush } = await setup({ usage: true });
+  analytics.stepUp('first_answer', 'shown', 'quick');
+  analytics.stepUp('first_answer', 'shown', 'quick');
+  analytics.stepUp('ready', 'shown', 'quick');
+  analytics.stepUp('ready', 'switch', 'quick');
+  await flush();
+  await waitFor(() => expect(endpoint.named('step_up')).toHaveLength(3));
+  expect(endpoint.named('step_up').map(e => [e.properties.moment, e.properties.action, e.properties.from_level])).toEqual([
+    ['first_answer', 'shown', 'quick'],
+    ['ready', 'shown', 'quick'],
+    ['ready', 'switch', 'quick'],
+  ]);
+  expect(ownKeys(endpoint.named('step_up')[0])).toEqual(['action', 'from_level', 'moment']);
+});
+
+it('with Anonymous stats off, none of the new events leave and no download is written down', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  const { analytics, endpoint, flush } = await setup({ crashes: true });
+  analytics.downloadStarted('text:a', { model: 'custom', modelType: 'text' });
+  analytics.messageSent({ hasImage: false, hasDocument: false, toolsEnabled: false });
+  analytics.messageBlocked('no_model');
+  analytics.stepUp('asked', 'shown', 'quick');
+  analytics.downloadDropped('text:a');
+  analytics.downloadFoundFailed('text:a', 'disk_full');
+  await flush();
+  expect(endpoint.events.map(e => e.event)).toEqual([]);
+  expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toBeNull();
+});
+
+it('a download open when the app closed reports its end on the next launch', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  const row = (modelKey: string, downloadId: string, status: string) => ({
+    modelKey, downloadId, modelId: modelKey, fileName: 'f', quantization: '', modelType: 'text', status,
+    bytesDownloaded: 0, totalBytes: GB, combinedTotalBytes: 0, progress: 0, createdAt: 0,
+  });
+  const before = await setup({ usage: true });
+  const firstStore = require('../../../src/stores/downloadStore').useDownloadStore;
+  for (const key of ['org/arrived-GGUF', 'org/broke-GGUF', 'org/going-GGUF']) firstStore.getState().add(row(key, `n:${key}`, 'pending'));
+  await waitFor(async () => expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toContain('going'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await before.flush();
+  before.stop();
+  before.endpoint.restore();
+
+  // One model arrived while the app was closed.
+  await AsyncStorage.setItem('local-llm-app-storage', JSON.stringify({
+    state: { settings: { analyticsUsage: true }, downloadedModels: [{ id: 'org/arrived-GGUF', name: 'a', fileSize: 1 }] }, version: 0,
+  }));
+  const { endpoint, flush } = await setup(null);
+  // The phone says one of the other two failed.
+  const { useDownloadStore } = require('../../../src/stores/downloadStore');
+  useDownloadStore.getState().hydrate([
+    { ...row('org/broke-GGUF', 'n2', 'failed'), errorCode: 'disk_full' },
+    row('org/going-GGUF', 'n3', 'running'),
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await flush();
+  await waitFor(() => expect(endpoint.named('model_download_failed')).toHaveLength(1));
+  expect(endpoint.named('model_download_finished').map(e => [e.properties.model, e.properties.resumed])).toEqual([['org/arrived-GGUF', true]]);
+  expect(endpoint.named('model_download_failed')[0].properties).toMatchObject({ model: 'org/broke-GGUF', error_code: 'disk_full', resumed: true });
+  expect(endpoint.named('model_download_started')).toEqual([]);
+  expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toContain('going');
+});
+
+describe('downloads left open when the app closed', () => {
+  const facts = { model: 'custom', modelType: 'text' as const };
+
+  /** Start these downloads, close the app, and open it again with Usage still on. */
+  async function reopenWith(...keys: string[]): Promise<Rig> {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const before = await setup({ usage: true });
+    for (const key of keys) before.analytics.downloadStarted(key, facts);
+    await waitFor(async () => expect(await AsyncStorage.getItem('offgrid.analytics.openDownloads')).toContain(keys[keys.length - 1]));
+    await before.flush();
+    before.stop();
+    before.endpoint.restore();
+    await AsyncStorage.setItem('local-llm-app-storage', JSON.stringify({ state: { settings: { analyticsUsage: true } }, version: 0 }));
+    return setup(null);
+  }
+
+  it('one cancelled and one failed are each reported as what they were, and one that was never ours is not', async () => {
+    const { analytics, endpoint, flush } = await reopenWith('text:cancelled', 'text:broke');
+    // The phone names these before the last launch's downloads are read.
+    analytics.downloadFoundFailed('text:cancelled', 'user_cancelled');
+    analytics.downloadFoundFailed('text:stranger', 'disk_full');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    // And this one after.
+    analytics.downloadFoundFailed('text:broke', 'disk_full');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await flush();
+    await waitFor(() => expect(endpoint.named('model_download_failed')).toHaveLength(1));
+    expect(endpoint.named('model_download_failed')[0].properties).toMatchObject({ error_code: 'disk_full', resumed: true });
+    expect(endpoint.named('model_download_cancelled')).toHaveLength(1);
+  });
+
+  it('one started again straight away is the new attempt, not the old one', async () => {
+    const { analytics, endpoint, flush } = await reopenWith('text:again');
+    analytics.downloadStarted('text:again', facts);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    analytics.downloadEnded('text:again', 'done');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await flush();
+    await waitFor(() => expect(endpoint.named('model_download_finished')).toHaveLength(1));
+    expect(endpoint.named('model_download_started')).toHaveLength(1);
+    expect(endpoint.named('model_download_finished')[0].properties.resumed).not.toBe(true);
+  });
+});
+
+it('a cancelled download is its own event, never a failure', async () => {
+  const { analytics, endpoint, flush } = await setup({ usage: true });
+  analytics.downloadStarted('image:sd', { model: 'custom', modelType: 'image' });
+  analytics.downloadDropped('image:sd');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await flush();
+  await waitFor(() => expect(endpoint.named('model_download_cancelled')).toHaveLength(1));
+  expect(endpoint.named('model_download_failed')).toEqual([]);
+});

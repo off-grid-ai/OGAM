@@ -560,6 +560,51 @@ describe('Parallel mmproj download', () => {
       expect(progress.at(-1)).toEqual(expect.objectContaining({ bytesDownloaded: 2_500_000_000 }));
     });
 
+    // "Download again" on a model whose repo dropped its projector: the app is killed while the weights arrive.
+    describe('a projector kept from the old copy, after the app restarts', () => {
+      const KEPT = 'old-mmproj-F16.gguf';
+      const keptPath = () => `${modelsDir()}/${KEPT}`;
+
+      /** The weights are on their way, the app was killed, and nothing of the download is left in memory. */
+      async function killedMidway() {
+        device.fs.seedFile(keptPath(), 1024 * 1024);
+        const { mainId } = await start({ ...createModelFile({ name: 'vision.gguf', size: 4_000_000_000 }), keptProjectorFileName: KEPT });
+        bgContext.clear();
+        return mainId;
+      }
+
+      it('is linked to the model that arrives', async () => {
+        const id = await killedMidway();
+        await restoreNow();
+        const { done } = watch(id);
+        await device.finishDownload(id, 4_000_000_000);
+        await device.settle();
+        expect(done.map(m => (m.engine === 'llama' ? m.mmProjPath : null))).toEqual([keptPath()]);
+      });
+
+      it('stays on the phone when the download is cancelled', async () => {
+        const id = await killedMidway();
+        const { modelManager } = require('../../../src/services/modelManager');
+        await modelManager.restoreInProgressDownloads();
+        await modelManager.cancelBackgroundDownload(id);
+        expect(await onDisk(KEPT)).toBe(true);
+      });
+    });
+
+    // Nothing in the file's name says any of this: only the model list did, when the download began.
+    it('a LiteRT model still reads pictures and keeps its chat limit when the app restarts midway', async () => {
+      const file = createModelFile({ name: 'scout-4b.litertlm', size: 500_000_000 });
+      const { mainId } = await start({ ...file, mmProjFile: undefined, liteRTVision: true, contextTokens: 2048 });
+      bgContext.clear();
+
+      await restoreNow();
+      const { done } = watch(mainId);
+      await device.finishDownload(mainId, 500_000_000);
+      await device.settle();
+
+      expect(done).toEqual([expect.objectContaining({ engine: 'litert', liteRTVision: true, maxContextTokens: 2048 })]);
+    });
+
     // iPhone, 2026-12-25: the downloader's rows carry no link between a model and its projector.
     // TranslateGemma was saved without vision, and its finished 812 MB projector stayed in staging.
     it('finds the projector by the name the download was started with, and finishes the model with vision', async () => {

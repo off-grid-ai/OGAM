@@ -53,7 +53,7 @@ describe('streaming TTS — full answer is spoken to the end', () => {
 
     for (let i = 0; i < 8 && app.streaming.isStreamingSpeechActive(); i++) await finishSentence();
 
-    expect(app.said()).toEqual(['One.', 'Two.', 'Three.', 'And finally four']);
+    expect(app.said()).toEqual(['One.', 'Two.', 'Three.', 'And finally four.']);
     expect(app.streaming.isStreamingSpeechActive()).toBe(false);
     expect(app.output.sounding()).toEqual([]);
     expect(app.store().playbackStatus).toBe('idle'); // settled, not stuck mid-playback
@@ -66,7 +66,7 @@ describe('streaming TTS — full answer is spoken to the end', () => {
     expect(app.store().currentMessageId).toBe('assistant-42');
     await finishSentence();
     expect(app.store().currentMessageId).toBe('assistant-42'); // "Second part" still playing
-    expect(app.said()).toEqual(['Hello world.', 'Second part']);
+    expect(app.said()).toEqual(['Hello world.', 'Second part.']);
   });
 });
 
@@ -133,7 +133,9 @@ describe('streaming TTS — interruption semantics', () => {
 
     // A brand-new stream engages and is actually spoken — the lock was cleared.
     await feed('Recovered and speaking.');
-    expect(app.said()).toEqual(['Stuck sentence.', 'Recovered and speaking.']);
+    // OGAI-E gives the stuck voice two seconds to stop, then loads it afresh.
+    await app.rtl.waitFor(() => expect(app.said()).toEqual(['Stuck sentence.', 'Recovered and speaking.']), { timeout: 6000 });
+    await app.settle();
     expect(app.output.sounding()).toHaveLength(1);
   });
 });

@@ -1,10 +1,10 @@
 import { baseModelKey, type ModelEntry } from '@offgrid/models';
-import { runningLlamaBuild } from './enginePacks/running';
+import { llamaBuild } from '@ogai/react-native';
 
 /** The llama.cpp build this app's engine runs (an Android engine pack's, else llama.rn's bundled one),
  *  or undefined when unknown. */
 export function engineLlamaBuild(): number | undefined {
-  return runningLlamaBuild();
+  return llamaBuild();
 }
 
 /** Whether this app's engine loads a catalog model. An unknown engine build never loads a model

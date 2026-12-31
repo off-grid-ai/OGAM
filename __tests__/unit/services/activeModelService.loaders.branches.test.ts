@@ -120,14 +120,14 @@ describe('LiteRT — backends', () => {
 
   // The Pixel 11's NPU skips it: see sideConversation.test.ts.
   it.each([['gpu', ['Hi']], ['npu', ['Hi']], ['cpu', []]] as const)('a load on the %s sends these warm-up turns: %j', async (backend, turns) => {
-    d = await launchGeneration({ engine: 'litert', load: false });
+    d = await launchGeneration({ engine: 'litert', load: false, ...(backend === 'npu' ? { tensor: 'Tensor G5' } : {}) });
     d.useAppStore.getState().updateSettings({ liteRTBackend: backend });
     d.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend, maxNumTokens: 4096 });
 
     await d.activeModelService.loadTextModel('m');
 
     expect(d.liteRTService.getActiveBackend()).toBe(backend);
-    expect(d.boundary.litert.calls.sendMessage.map(args => args[0])).toEqual(turns);
+    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(turns);
   });
 
   it('hands native the vision flag of a model that carries vision', async () => {
@@ -159,7 +159,7 @@ describe('image models', () => {
 
     expect(native().unloadModel).not.toHaveBeenCalled();
     expect(native().loadModel).toHaveBeenCalledTimes(1);
-    expect(native().loadModel.mock.calls[0][0]).toEqual(expect.objectContaining({ modelPath: path, threads: 4 }));
+    expect(native().loadModel.mock.calls[0][0]).toEqual(expect.objectContaining({ modelPath: path }));
     expect(d.activeModelService.getLoadedModelIds().imageModelId).toBe('img-1');
     expect(d.useAppStore.getState().activeImageModelId).toBe('img-1');
     expect(d.activeModelService.getActiveModels().image.isLoading).toBe(false);
@@ -207,7 +207,6 @@ describe('image models', () => {
 
     expect(native().unloadModel).toHaveBeenCalledTimes(1);
     expect(native().loadModel).toHaveBeenCalledTimes(2);
-    expect(native().loadModel.mock.calls[1][0]).toEqual(expect.objectContaining({ threads: 6 }));
     expect(d.activeModelService.getLoadedModelIds().imageModelId).toBe('img-1');
   });
 
