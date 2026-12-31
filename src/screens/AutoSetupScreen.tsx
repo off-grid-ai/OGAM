@@ -30,7 +30,7 @@ import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { useGetPro } from '../hooks/useGetPro';
-import { takeChatModelOnHand, useArrivingChatModel, useChatModelOnHand } from '../services/arrivingChatModel';
+import { takeChatModelOnHand, useArrivingChatModel, useChatModelOnHand, waitingForConnection } from '../services/arrivingChatModel';
 import { smallerArrivingModelAction } from '../services/smallerModelOffer';
 import { t } from '@offgrid/i18n';
 import { PickedChips } from './OnboardingPicks/PickedChips';
@@ -149,8 +149,11 @@ export const AutoSetupScreen: React.FC<Props> = ({
   // It cannot arrive on a full phone: say so here, not that it is on its way.
   const arriving = useArrivingChatModel();
   const smaller = arriving?.noSpace ? smallerArrivingModelAction(arriving) : undefined;
+  const waiting = arriving && waitingForConnection(arriving);
   const heroLine = arriving?.noSpace
     ? arriving.noSpace
+    : waiting
+    ? `${waiting} ${t('Ask now. It answers as soon as it is on your phone.')}`
     : arriving?.heldBytes
     ? `${arriving.name} · ${formatBytes(arriving.heldBytes)}. ${t('Ask now. It answers as soon as it is on your phone.')}`
     : onHand?.name

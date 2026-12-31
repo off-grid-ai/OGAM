@@ -85,6 +85,26 @@ describe('the first chat model on its way', () => {
     expect(view.queryByTestId('queue-indicator')).toBeNull();
   });
 
+  it('says it waits for the internet, never a percent, and goes back to it once online', async () => {
+    const { h, row } = await firstModelDownloading();
+    const view = await h.openScreen('Chat', {});
+    await h.rtl.act(async () => {
+      h.boundary.download!.events.emit('DownloadProgress', {
+        downloadId: row.downloadId, fileName: row.fileName, modelId: row.modelId,
+        bytesDownloaded: 0, totalBytes: FILE.size, status: 'waiting_for_network',
+      });
+    });
+    const waiting = 'Waiting for the internet. It carries on by itself.';
+    await h.rtl.waitFor(() => expect(view.getByTestId('empty-chat-hint').props.children).toContain(waiting));
+    expect(view.getByTestId('empty-chat-hint').props.children).not.toMatch(/%/);
+
+    await h.tapSend('hello');
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toBe(waiting));
+
+    await progress(h, row, 0.1);
+    await h.rtl.waitFor(() => expect(view.getByTestId('queue-waiting-label').props.children).toMatch(/^10%/));
+  });
+
   it('offers Retry where the message waits when the download stops', async () => {
     const { h, row } = await firstModelDownloading();
     const view = await h.openScreen('Chat', {});

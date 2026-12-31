@@ -399,6 +399,18 @@ class DownloadManagerModuleTest {
         assertEquals("whole model", source.readText())
     }
 
+    // ── No internet ──
+
+    /** WorkManager keeps such work ENQUEUED, never BLOCKED: read as plain pending, the app said "downloading: 0%". */
+    @Test
+    fun queuedWorkWithNoInternetWaitsForIt() {
+        assertTrue(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.QUEUED, online = false))
+        assertTrue(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.RETRYING, online = false))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.QUEUED, online = true))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.PAUSED, online = false))
+        assertFalse(DownloadManagerModule.startsWaitingForInternet(DownloadStatus.WAITING_FOR_NETWORK, online = false))
+    }
+
     // ── Work watchers ─────────────────────────────────────────────────────────
 
     /** Resuming a download watches it again. The first watcher stayed on, progress came in twice and the speed read 0 B/s. */

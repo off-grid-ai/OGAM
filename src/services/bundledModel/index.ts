@@ -10,6 +10,9 @@
  * (startModelDownload). A pack that fails is asked for once more; if it fails again, the regular download
  * takes over by itself on Wi-Fi, and by Retry on mobile data (1.5 GB may cost the person money). With no packs at all, a fresh install runs that regular download of the same model at once, on Wi-Fi.
  *
+ * With no internet nothing is asked of Play or the downloader: the row says it waits, and everything above
+ * starts once the phone is online, on a later launch too.
+ *
  * It waits for a tap instead ("held") when that download would run on mobile data, and when the person
  * skips setup: the row stays, paused, and the chat and setup offer it with its size.
  */
@@ -28,7 +31,7 @@ import { buildDownloadedModel, persistDownloadedModel } from '../modelManager/st
 import { rememberStart, restartNeverStarted } from '../queuedStarts';
 import { selectArrivedChatModel, startModelDownload } from '../startModelDownload';
 import type { DownloadedModel } from '../../types';
-import { BUNDLED_MODEL, BUNDLED_PACKS, BUNDLED_ROW_PREFIX, bundledModelFile } from './model';
+import { BUNDLED_MODEL, BUNDLED_PACKS, BUNDLED_ROW_PREFIX, WAITS_FOR_WIFI, bundledModelFile } from './model';
 import { bundledModelPort, type BundledModelPort, type PackState } from './port';
 import { asksForPacks, bundledModelState, type BundledModelState } from './rule';
 
@@ -41,11 +44,16 @@ const LOCAL_MMPROJ = mmProjLocalName(BUNDLED_MODEL.weights.name, BUNDLED_MODEL.m
 
 /**
  * The person decides about this model from here on: no launch fetches it by itself. 'waiting' while it is
- * offered for a tap, 'answered' once they started it, removed it, or got another model.
+ * offered for a tap, 'answered' once they started it, removed it, or got another model. 'offline' is not
+ * theirs to decide: the first launch had no internet, so a later one still fetches it, setup finished or not.
  */
 const HELD_KEY = 'local-llm-first-model-held';
-type Hold = 'waiting' | 'answered';
+type Hold = 'waiting' | 'offline' | 'answered';
 const saveHold = (hold: Hold): Promise<void> => AsyncStorage.setItem(HELD_KEY, hold);
+
+/** How often a phone with no internet is asked whether it has it again. */
+const RECHECK_MS = 3000;
+const isOnline = (port: BundledModelPort): Promise<boolean> => port.isOnline().catch(() => true);
 
 let running: Promise<void> | null = null;
 /** The first open's own download, until the phone's downloader has it. */
@@ -116,8 +124,8 @@ async function follow(port: BundledModelPort): Promise<void> {
   }
   const hold = await AsyncStorage.getItem(HELD_KEY);
   if (hold === 'answered') return;
-  if (hold) {
-    if (useAppStore.getState().downloadedModels.length > 0) { await saveHold('answered'); return; }
+  if (hold && useAppStore.getState().downloadedModels.length > 0) { await saveHold('answered'); return; }
+  if (hold === 'waiting') {
     // The app can close after Skip and before the download stopped: Android carries it on.
     await stopFetching(port);
     showHeld();
@@ -127,6 +135,7 @@ async function follow(port: BundledModelPort): Promise<void> {
   const early: PackState[] = [];
   let onState: (state: PackState) => void = state => { early.push(state); };
   const stop = port.onPack(state => onState(state));
+  let recheck: ReturnType<typeof setInterval> | undefined;
   try {
     const packs: Record<string, PackState> = { ...(await port.getPacks(BUNDLED_PACKS)) };
     const ask = async (): Promise<void> => {
@@ -139,16 +148,26 @@ async function follow(port: BundledModelPort): Promise<void> {
       if (handedOver) await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
     };
     // One ask per launch. A build with no packs refuses it, and stays absent.
-    if (asksForPacks(packs, BUNDLED_PACKS)) await ask();
+    let owed = hold === 'offline';
+    /** With no internet the ask would only fail: wait for it, then ask. False when the person gave the model up. */
+    const askOnline = async (): Promise<boolean> => {
+      if ((owed || wantsFirstModel()) && !(await isOnline(port))) {
+        owed = true;
+        if (!(await waitForInternet(port))) return false;
+      }
+      await ask();
+      return true;
+    };
+    if (asksForPacks(packs, BUNDLED_PACKS) && !(await askOnline())) return;
     for (const state of early.splice(0)) packs[state.name] = state;
     let askedAgain = false;
     const next = async (): Promise<boolean> => {
       const state = bundledModelState(packs, BUNDLED_PACKS, SIZES);
-      if (state.kind !== 'stopped' || state.reason === 'pack_canceled' || askedAgain) return settle(port, state);
+      if (state.kind !== 'stopped' || state.reason === 'pack_canceled' || askedAgain) return settle(port, state, owed);
       askedAgain = true;
       logger.log(`[BundledModel] ${state.reason}; asking for the packs again`);
-      await ask();
-      return settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES));
+      if (!(await askOnline())) return true;
+      return settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES), owed);
     };
     if (await next()) return;
     await new Promise<void>(resolve => {
@@ -163,18 +182,53 @@ async function follow(port: BundledModelPort): Promise<void> {
       };
       // Anything that came in while the first answer was shown.
       early.splice(0).forEach(onState);
+      // Play says nothing when the internet goes: the row would stand at its last percent.
+      let online = true;
+      recheck = setInterval(() => {
+        isOnline(port).then(now => {
+          if (now === online) return;
+          online = now;
+          turn = turn.then(done => done || next());
+          turn.then(done => { if (done) resolve(); }, () => resolve());
+        }, () => {});
+      }, RECHECK_MS);
     });
   } finally {
+    clearInterval(recheck);
     stop();
   }
 }
 
+/** A fresh install with no chat model: the one a launch fetches a model for by itself. */
+function wantsFirstModel(): boolean {
+  const app = useAppStore.getState();
+  return !app.hasCompletedOnboarding && app.downloadedModels.length === 0 && !useDownloadStore.getState().downloads[MODEL_KEY];
+}
+
+/**
+ * The row says it waits for the internet until the phone has it. False when it should not go on: the
+ * person skipped setup or took the row away, or got another model meanwhile.
+ */
+async function waitForInternet(port: BundledModelPort): Promise<boolean> {
+  await saveHold('offline');
+  showRow('waiting_for_network', 0, BUNDLED_MODEL.weights.sizeBytes + BUNDLED_MODEL.mmproj.sizeBytes);
+  while (!(await isOnline(port))) {
+    await new Promise<void>(resolve => { setTimeout(resolve, RECHECK_MS); });
+    if (handedOver) return false;
+    if (useDownloadStore.getState().downloads[MODEL_KEY]?.downloadId !== DOWNLOAD_ID) {
+      await saveHold('answered');
+      return false;
+    }
+  }
+  return !handedOver;
+}
+
 /** Shows `state` to the person; true once nothing more will happen this launch. */
-async function settle(port: BundledModelPort, state: BundledModelState): Promise<boolean> {
+async function settle(port: BundledModelPort, state: BundledModelState, owed = false): Promise<boolean> {
   if (handedOver) return true;
   switch (state.kind) {
     case 'absent':
-      if (port.inApp) await startWithoutPacks(port);
+      if (port.inApp) await startWithoutPacks(port, owed);
       return true;
     case 'arrived':
       try {
@@ -186,7 +240,9 @@ async function settle(port: BundledModelPort, state: BundledModelState): Promise
       }
       return true;
     case 'arriving':
-      showRow(state.waitsForWifi ? 'waiting_for_network' : 'running', state.bytes, state.total);
+      if (!(await isOnline(port))) showRow('waiting_for_network', state.bytes, state.total);
+      else if (state.waitsForWifi) showRow('waiting_for_network', state.bytes, state.total, WAITS_FOR_WIFI);
+      else showRow('running', state.bytes, state.total);
       return false;
     case 'stopped':
       await stopped(port, state.bytes, state.total, state.reason);
@@ -205,13 +261,19 @@ async function stopped(port: BundledModelPort, bytes: number, total: number, rea
  * the same model itself at first open, so the first chat is the one a store install gets. Not for a phone
  * that already finished onboarding or holds a model: an update never starts a download on its own.
  */
-async function startWithoutPacks(port: BundledModelPort): Promise<void> {
+async function startWithoutPacks(port: BundledModelPort, owed: boolean): Promise<void> {
   const app = useAppStore.getState();
-  if (app.hasCompletedOnboarding || app.downloadedModels.length > 0) return;
-  if (useDownloadStore.getState().downloads[MODEL_KEY]) return;
+  if (!owed && !wantsFirstModel()) return;
+  if (app.downloadedModels.length > 0) return;
+  const row = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (row && row.downloadId !== DOWNLOAD_ID) return;
   const free = await port.onFreeNetwork().catch(() => false);
   if (handedOver) return;
   if (!free) { showHeld(); return; }
+  // The row that waited for the internet makes room for the download's own, which is the person's from here:
+  // cancelled, no later launch starts it again.
+  if (row) useDownloadStore.getState().remove(MODEL_KEY);
+  if (owed) await saveHold('answered');
   starting = startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), { autoSelectIfEmpty: true }).catch(err => {
     logger.error('[BundledModel] download without packs failed to start', err);
   });
@@ -255,7 +317,7 @@ function showRow(status: 'running' | 'waiting_for_network' | 'paused' | 'failed'
       code: reason,
     });
   } else {
-    useDownloadStore.getState().setStatus(DOWNLOAD_ID, status);
+    useDownloadStore.getState().setStatus(DOWNLOAD_ID, status, reason ? { message: '', code: reason } : undefined);
   }
 }
 

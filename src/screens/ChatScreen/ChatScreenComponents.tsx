@@ -23,7 +23,7 @@ import { SPACING } from '../../constants';
 import { useTheme } from '../../theme';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { t } from '@offgrid/i18n';
-import type { ArrivingChatModel } from '../../services/arrivingChatModel';
+import { waitingForConnection, type ArrivingChatModel } from '../../services/arrivingChatModel';
 import { smallerArrivingModelAction } from '../../services/smallerModelOffer';
 import { QUICK_STARTER_PROMPTS, STARTER_PROMPTS } from './starterPrompts';
 import { formatBytes } from '../../utils/formatBytes';
@@ -210,6 +210,8 @@ function arrivingHint(model: ArrivingChatModel): string {
   if (model.noSpace) return model.noSpace;
   if (model.failed) return t('{0} stopped downloading.', model.name);
   if (model.heldBytes) return t('Download {0} to start chatting. It is {1}. Ask now, and it answers when it is ready.', model.name, formatBytes(model.heldBytes));
+  const waiting = waitingForConnection(model);
+  if (waiting) return `${waiting} ${t('Ask now. It answers when it is ready.')}`;
   const percent = Math.round(model.progress * 100);
   return model.paused
     ? t('{0} is paused at {1}%. Ask now. It answers once the download finishes.', model.name, percent)

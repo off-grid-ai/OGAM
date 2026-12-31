@@ -113,7 +113,6 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                 withContext(Dispatchers.IO) {
                     downloadDao.insertDownload(entity)
                 }
-                registerObserver(downloadId, fileName, modelId)
                 WorkerDownload.enqueue(reactApplicationContext, downloadId)
 
                 val result = Arguments.createMap().apply {
@@ -122,6 +121,9 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                     putString("modelId", modelId)
                 }
                 SafePromise(promise, NAME).resolve(result)
+                // After the answer: with no internet the first event is the only one for a while, and JS
+                // drops an event for an id it does not know yet. LiveData replays the current state.
+                registerObserver(downloadId, fileName, modelId)
             } catch (e: Exception) {
                 SafePromise(promise, NAME).reject("DOWNLOAD_ERROR", "Failed to start download: ${e.message}", e)
             }
@@ -130,11 +132,6 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun retryDownload(downloadId: String, promise: Promise) {
-        if (!isNetworkAvailable(reactApplicationContext)) {
-            SafePromise(promise, NAME).reject("RETRY_ERROR", "No network. Please check and retry.")
-            return
-        }
-
         scope.launch {
             try {
                 val download = withContext(Dispatchers.IO) { downloadDao.getDownload(downloadId) }
@@ -460,14 +457,12 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                     scope.launch {
                         val d = withContext(Dispatchers.IO) { downloadDao.getDownload(downloadId) }
                             ?: return@launch
-                        // BLOCKED with our only constraint (NetworkType.CONNECTED)
-                        // means we're waiting for the network to come back. Persist
-                        // that to the DB so a restart while still offline restores
-                        // the visible state. ENQUEUED with no prior network failure
-                        // is plain pending.
-                        if (info.state == WorkInfo.State.BLOCKED &&
-                            d.status != DownloadStatus.WAITING_FOR_NETWORK
-                        ) {
+                        // WorkManager keeps work whose network constraint is not met ENQUEUED
+                        // (BLOCKED is only for work that waits for other work), so the phone's
+                        // own connection tells waiting for the internet from plain pending.
+                        // Persist it so a restart while still offline restores the visible
+                        // state. The work starts by itself when the internet is back.
+                        if (startsWaitingForInternet(d.status, isNetworkAvailable(reactApplicationContext))) {
                             withContext(Dispatchers.IO) {
                                 downloadDao.updateStatus(downloadId, DownloadStatus.WAITING_FOR_NETWORK)
                             }
@@ -555,6 +550,10 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
         const val DOWNLOADS_KEY = "downloads"
 
         private val moves = Mutex()
+
+        /** Whether queued work now has to be shown as waiting for the internet (once: a row that says so stays). */
+        internal fun startsWaitingForInternet(status: DownloadStatus, online: Boolean): Boolean =
+            !online && status != DownloadStatus.WAITING_FOR_NETWORK && status != DownloadStatus.PAUSED
 
         /**
          * True when [target] resolves inside one of [allowedDirs]. Compares whole path segments, so
