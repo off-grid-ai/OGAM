@@ -24,7 +24,7 @@ import { pastDoubleTap } from '../../harness/pastDoubleTap';
 jest.unmock('@react-navigation/native');
 
 const STOPPED_EARLY = /Reply stopped early\. Retry to continue\./;
-const NO_RESPONSE = /The model returned nothing/;
+const NO_RESPONSE = /No answer came back/;
 
 describe('switching apps during a reply (iOS Metal, rendered)', () => {
   it('marks the cut reply as stopped early, and the next send answers in this chat and a new one', async () => {

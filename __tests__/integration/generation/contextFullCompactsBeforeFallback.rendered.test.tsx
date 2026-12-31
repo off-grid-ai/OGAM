@@ -59,7 +59,7 @@ describe('context full in a tool-enabled chat', () => {
 
     await h.rtl.waitFor(() => expect(h.view!.queryByText(/Reply cut off/)).not.toBeNull());
     expect(h.view!.getByText('First, the long list the person is reading')).toBeTruthy();
-    expect(h.view!.queryByText('Context window full')).toBeNull();
+    expect(h.view!.queryByText('This chat is too long')).toBeNull();
     expect(h.view!.queryByText('A second answer nobody asked for')).toBeNull();
     expect(h.view!.queryByTestId('stop-button')).toBeNull();
   });
@@ -73,9 +73,9 @@ describe('context full in a tool-enabled chat', () => {
     await h.tapSend('Hi');
 
     await h.rtl.waitFor(() => {
-      expect(h.view!.queryByText('Context window full')).not.toBeNull();
+      expect(h.view!.queryByText('This chat is too long')).not.toBeNull();
     }, { timeout: 8000 });
-    expect(h.view!.getByText(/A new chat can also hit this limit/)).toBeTruthy();
+    expect(h.view!.getByText(/Start a new chat, or send a shorter message/)).toBeTruthy();
     expect(h.view!.getByText(/Max Tokens only limits the reply/)).toBeTruthy();
     expect(h.view!.queryByText('No response')).toBeNull();
     expect(h.view!.queryByTestId('tool-result-label-model_fallback')).toBeNull();

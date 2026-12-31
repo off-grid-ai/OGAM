@@ -27,6 +27,7 @@ import {
   contextCompactionService,
 } from '../../services';
 import { compactionSummaryTurns } from '../../services/contextCompaction';
+import { engineWords } from '../../utils/modelLoadErrors';
 import { learnRemoteContextLimit, remoteContextUnknown } from '../../services/contextWindow';
 import { getToolExtensions } from '../../services/tools/extensions';
 import {
@@ -235,10 +236,11 @@ function blockedImageForNonVisionModel(
   );
   return true;
 }
+const CHAT_TOO_LONG = 'This chat is too long for the model. Start a new chat, or send a shorter message.';
+
 /** The model said the request did not fit its context window. */
 function isContextOverflowError(error: unknown): boolean {
-  const msg =
-    (error as { message?: string } | null)?.message || String(error ?? '');
+  const msg = engineWords(error);
   return (
     contextCompactionService.isContextFullError(error) ||
     msg.includes('too long') ||
@@ -1007,8 +1009,8 @@ export async function startGenerationFn(
     if (isContextOverflow) {
       deps.setAlertState({
         ...showAlert(
-          'Context window full',
-          'This request did not fit in the loaded context window. A new chat can also hit this limit when the message or tool definitions are large.\n\nIncrease Context Length in Settings and reload, reduce enabled tools, or shorten the message. Max Tokens only limits the reply.',
+          'This chat is too long',
+          CHAT_TOO_LONG,
           [
             {
               text: 'Settings',
@@ -1090,7 +1092,7 @@ export async function startGenerationFn(
     reportModelFailure('text', 'The model produced no output', {
       title: 'No response',
       message:
-        'The model returned nothing. This can happen when it runs on an incompatible backend (a K-quant on NPU/GPU falls back to CPU and may emit nothing). Try again, or switch the backend/model.',
+        'No answer came back. Try again, or pick another model.',
       onRetry: () => {
         void startGenerationFn(deps, call);
       },
@@ -1380,12 +1382,12 @@ export async function handleQueuedSendFn(
     assistantEnabled?: boolean,
   ) => Promise<void>,
 ): Promise<void> {
-  try {
-    await dispatchGenerationFn(
   // The question carries its queue ids into the chat, whichever kind of turn it becomes.
   const queuedIds = item.ids ?? [item.id];
   const addMessage: GenerationDeps['addMessage'] = (conversationId, message) =>
     deps.addMessage(conversationId, message.role === 'user' ? { ...message, queuedIds } : message);
+  try {
+    await dispatchGenerationFn(
       { ...deps, addMessage },
       {
         text: item.text,
@@ -1773,8 +1775,8 @@ export async function regenerateResponseFn(
     if (isContextOverflow) {
       deps.setAlertState({
         ...showAlert(
-          'Context window full',
-          'This request did not fit in the loaded context window. A new chat can also hit this limit when the message or tool definitions are large.\n\nIncrease Context Length in Settings and reload, reduce enabled tools, or shorten the message. Max Tokens only limits the reply.',
+          'This chat is too long',
+          CHAT_TOO_LONG,
           [
             {
               text: 'Settings',

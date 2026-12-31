@@ -26,6 +26,12 @@ export function isOverridableMemoryError(err: unknown): err is OverridableMemory
   );
 }
 
+/** What the engine itself said: kept beside the plain words a person reads, for the log and for code that must tell causes apart. */
+export function engineWords(error: unknown): string {
+  const { detail, message } = (error ?? {}) as { detail?: unknown; message?: string };
+  return typeof detail === 'string' ? detail : message || String(error ?? '');
+}
+
 /**
  * The model needs more memory than this phone has. Unlike OverridableMemoryError, neither freeing
  * memory nor forcing the load can help, so the failure card offers neither.
