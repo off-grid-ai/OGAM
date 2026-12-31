@@ -10,6 +10,7 @@ import logger from '../utils/logger';
 import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
 import { audioRecorderService } from './audioRecorderService';
+import { discardRecording } from './recordings';
 import { cleanTranscription, transcriptionResidentSizeMB } from './whisperModels';
 import { modelResidencyManager } from './modelResidency';
 import { EMPTY_LIVE_TRANSCRIPT, liveTranscriptText, type LiveTranscript } from '@offgrid/speech';
@@ -415,6 +416,8 @@ class WhisperService {
         endAnalytics(name && !outcome.failed ? 'done' : 'failed', { error });
       }
     } finally {
+      // Its words are written, or nobody waits for them.
+      discardRecording(file).catch(() => {});
       endTurn();
     }
     if (session === this.latest) this.publishLive(EMPTY_LIVE_TRANSCRIPT);

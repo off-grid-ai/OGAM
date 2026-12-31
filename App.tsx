@@ -47,6 +47,7 @@ import { initModelCatalog } from './src/stores/modelCatalogStore';
 import { initActiveDownloadPersistence } from './src/services/activeDownloadPersistence';
 import { restoreQueuedDownloads } from './src/services/restoreQueuedDownloads';
 import { startBundledModel } from './src/services/bundledModel';
+import { clearUnusedRecordings } from './src/services/unusedRecordings';
 import { ShareCardHost } from './src/components/ShareCard/ShareCardHost';
 import { startLoadPolicySync } from './src/services/loadPolicySync';
 import { startModelThinkingSync } from './src/services/modelThinkingSync';
@@ -462,6 +463,9 @@ function App() {
 
       // Settings are hydrated: analytics starts only now, and only if the person opted in.
       stopAnalytics = startAnalytics(featureSnapshot, usageSnapshot);
+
+      // Recordings no chat, message or queued question points to. Off the boot gate; it never throws.
+      clearUnusedRecordings().catch(logger.warn);
 
       // Android: settle an engine pack on trial (test prompt) and look for a newer llama.cpp.
       // Off the boot gate; it never throws, and iOS does nothing here.

@@ -2,6 +2,7 @@ import { AudioRecorder, FileFormat, FileDirectory, BitDepth, IOSAudioQuality, Fl
 import { PermissionsAndroid, Platform } from 'react-native';
 import { audioSessionManager } from './audioSessionManager';
 import { noteMicPermissionRefused } from './micPermission';
+import { discardRecording, RECORDING_PREFIX, RECORDINGS_FOLDER } from './recordings';
 import logger from '../utils/logger';
 
 /** Supported formats for llama.rn audio input */
@@ -208,8 +209,8 @@ class AudioRecorderService {
     rec.enableFileOutput({
       format: FileFormat.Wav,
       directory: FileDirectory.Document,
-      subDirectory: 'audio-input',
-      fileNamePrefix: `input_${Date.now()}`,
+      subDirectory: RECORDINGS_FOLDER,
+      fileNamePrefix: `${RECORDING_PREFIX}${Date.now()}`,
       channelCount: 1,
       preset: {
         sampleRate: 16000,
@@ -261,7 +262,8 @@ class AudioRecorderService {
 
   cancelRecording(): void {
     if (!this.isRecording || !this.recorder) return;
-    this.recorder.stop();
+    const result = this.recorder.stop();
+    if (result?.status === 'success') discardRecording(result.path).catch(() => {});
     this.isRecording = false;
     this.recorder = null;
     // Best-effort session restore (fire-and-forget — keep this method sync).

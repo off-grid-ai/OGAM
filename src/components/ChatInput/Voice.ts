@@ -4,6 +4,7 @@ import { useWhisperTranscription } from '../../hooks/useWhisperTranscription';
 import { useWhisperStore, useAppStore, useRemoteServerStore } from '../../stores';
 import { activeModelService } from '../../services/activeModelService';
 import { audioRecorderService } from '../../services/audioRecorderService';
+import { discardRecording } from '../../services/recordings';
 import { whisperService } from '../../services/whisperService';
 import { recordingController } from '../../services/recordingController';
 import { useSilenceEndpoint, type SilenceEndpoint } from './useSilenceEndpoint';
@@ -293,6 +294,8 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
     try {
       const { path, durationSeconds } = await stopAndFinalise(silence);
       setIsDirectRecording(false);
+      // Only a voice note keeps its file: the chat plays it.
+      let isVoiceNote = false;
       if (!recordingConversationIdRef.current || recordingConversationIdRef.current === conversationId) {
         const stillOwned = turnResult.claim();
         const format = audioRecorderService.getFormat();
@@ -320,9 +323,12 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
         // room, transcribe to nothing, arm again - three turns in eight seconds with no output. Two
         // verdicts end the session; a person tapping the mic resumes it.
         else if (!outcome.dispatch) reportNothingHeard(outcome.message, 2);
-        else if (autoSend) onAutoSendRef.current?.(outcome.text, { uri: path, format, durationSeconds });
-        else onTranscriptRef.current(outcome.text);
+        else if (autoSend) {
+          isVoiceNote = true;
+          onAutoSendRef.current?.(outcome.text, { uri: path, format, durationSeconds });
+        } else onTranscriptRef.current(outcome.text);
       }
+      if (!isVoiceNote) await discardRecording(path);
       recordingConversationIdRef.current = null;
     } catch (err) {
       setIsDirectRecording(false);
@@ -337,6 +343,7 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
       setIsAudioModeRecording(false);
       if (recordingConversationIdRef.current && recordingConversationIdRef.current !== conversationId) {
         recordingConversationIdRef.current = null;
+        await discardRecording(path);
         return;
       }
       const stillOwned = turnResult.claim();
@@ -357,8 +364,10 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
       const outcome = resolveTranscription(whisperReady, transcript);
       if (!stillOwned()) {
         turnResult.drop();
+        await discardRecording(path);
       } else if (!outcome.dispatch) {
         reportNothingHeard(outcome.message, 1);
+        await discardRecording(path);
       } else if (onAutoSendRef.current) {
         onAutoSendRef.current(outcome.text, { uri: path, format: 'wav', durationSeconds });
       } else {
