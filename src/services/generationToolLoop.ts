@@ -25,9 +25,12 @@ import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService,
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
 import {
+  BRACKET_TOOL_CALL_SOURCE,
+  stripStreamingControlTokens,
   XML_TOOL_CALL_FUNCTION_MARKER,
   XML_TOOL_CALL_PARAMETER_MARKER,
 } from '../utils/messageContent';
+import { KNOWLEDGE_SEARCH_TOOL } from './documents/searchableKnowledge';
 import {
   callsWithinToolBudget,
   estimateTextTokens,
@@ -509,9 +512,9 @@ async function executeToolCalls(
   let executed = 0;
   for (const tc of toolCalls) {
     if (ctx.isAborted()) break;
-    // Small models often call web_search with empty args — use user's message as fallback
+    // Small models often call a search tool with empty args — use user's message as fallback
     if (
-      tc.name === 'web_search' &&
+      (tc.name === 'web_search' || tc.name === KNOWLEDGE_SEARCH_TOOL) &&
       (!tc.arguments.query ||
         typeof tc.arguments.query !== 'string' ||
         !tc.arguments.query.trim())
@@ -1339,6 +1342,19 @@ function parseBareJsonToolCall(text: string, offered: ReadonlySet<string>): Tool
   return null;
 }
 
+/**
+ * LFM3 VL 2B's `[use tool: NAME]`. It is a call only when the reply is nothing else, or the tag and its
+ * arguments: beside a real answer the answer stands, and the tag is only taken out.
+ */
+function parseBracketToolCall(text: string): { cleanText: string; toolCalls: ToolCall[] } {
+  const name = new RegExp(BRACKET_TOOL_CALL_SOURCE, 'i').exec(text)?.[1];
+  if (!name) return { cleanText: text, toolCalls: [] };
+  const rest = stripStreamingControlTokens(text).trim();
+  if (rest && !(rest.startsWith('{') && rest.endsWith('}'))) return { cleanText: rest, toolCalls: [] };
+  const call = parseToolCallBody(`${name}${rest}`, 0);
+  return call ? { cleanText: '', toolCalls: [call] } : { cleanText: rest, toolCalls: [] };
+}
+
 /** If no structured tool calls, try parsing tool-call markup (<tool_call>, <invoke>, namespaced
  *  wrappers, <function_call>) or Gemma's native format from text. Also collects tool calls from
  *  any registered extensions and strips their syntax from display text. */
@@ -1374,11 +1390,10 @@ function resolveToolCalls(
         displayResponse = parsed.cleanText;
       }
     } else {
-      const call = parseBareJsonToolCall(fullResponse, offered);
-      if (call) {
-        effectiveToolCalls = [call];
-        displayResponse = '';
-      }
+      const bracket = parseBracketToolCall(fullResponse);
+      const call = bracket.toolCalls[0] ?? parseBareJsonToolCall(fullResponse, offered);
+      if (call) effectiveToolCalls = [call];
+      displayResponse = call ? '' : bracket.cleanText;
     }
   }
 
