@@ -107,15 +107,22 @@ describe('BackgroundDownloadService', () => {
   // startDownload
   // ========================================================================
   describe('startDownload', () => {
-    it('asks for notifications on the first download only, so "Don\'t allow" is not asked over again', async () => {
+    it('asks for notifications once, after setup, so "Don\'t allow" is not asked over again', async () => {
       const ask = jest.fn();
       NativeModules.DownloadManagerModule = { ...mockDownloadManagerModule, requestNotificationPermission: ask };
       mockDownloadManagerModule.startDownload.mockResolvedValue({ downloadId: 42, fileName: 'a.gguf', modelId: 'test/model' });
       let fresh: any;
+      let app: any;
       jest.isolateModules(() => {
         fresh = new (require('../../../src/services/backgroundDownloadService').backgroundDownloadService.constructor)();
+        app = require('../../../src/stores/appStore').useAppStore;
       });
+      app.setState({ hasCompletedOnboarding: false });
       await fresh.startDownload({ url: 'https://example.com/a.gguf', fileName: 'a.gguf', modelId: 'test/model' });
+      // The first model downloads at the first launch: the question does not cover the first screens.
+      expect(ask).not.toHaveBeenCalled();
+      app.getState().setOnboardingComplete(true);
+      expect(ask).toHaveBeenCalledTimes(1);
       await fresh.startDownload({ url: 'https://example.com/b.gguf', fileName: 'b.gguf', modelId: 'test/model' });
       expect(ask).toHaveBeenCalledTimes(1);
     });
