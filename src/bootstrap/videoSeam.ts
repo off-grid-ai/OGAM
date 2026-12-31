@@ -5,6 +5,8 @@ export interface VideoJob {
   phase: string;
   conversationId?: string | null;
   progress?: { step: number; total: number } | null;
+  /** Why it is on its way out: being stopped, or paused with the app away. */
+  error?: string | null;
 }
 
 const nothingToHear = () => undefined;

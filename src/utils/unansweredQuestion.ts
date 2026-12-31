@@ -36,3 +36,10 @@ export function unansweredQuestionId(messages: readonly Message[]): string | und
   if (last.role === 'assistant' && before?.role === 'user' && !hasVisibleReply(last)) return before.id;
   return undefined;
 }
+
+/** A picture or clip that ended with no failure to show was stopped: say so, or only "Try again" is left. */
+export function stoppedMediaNote(question: Message | undefined): string | null {
+  if (question?.turnKind === 'image') return 'Picture stopped.';
+  if (question?.turnKind === 'video') return 'Clip stopped.';
+  return null;
+}

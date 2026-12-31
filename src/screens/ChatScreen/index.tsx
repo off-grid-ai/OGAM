@@ -29,7 +29,7 @@ import { createStyles } from './styles';
 import { useChatScreen } from './useChatScreen';
 import { useStepUp } from './useStepUp';
 import { MessageRenderer } from './MessageRenderer';
-import { unansweredQuestionId } from '../../utils/unansweredQuestion';
+import { stoppedMediaNote, unansweredQuestionId } from '../../utils/unansweredQuestion';
 import { NoModelScreen, ChatHeader } from './ChatScreenComponents';
 import {
   openDocumentPage,
@@ -93,7 +93,8 @@ export const ChatScreen: React.FC = () => {
   const [mediaOpen, setMediaOpen] = useState(false);
   const unansweredId = unansweredQuestionId(chat.displayMessages as Message[]);
   // Under the question it happened to: a text question asked after a failed picture is not that failure's.
-  const unansweredAt = (chat.displayMessages as Message[]).find(message => message.id === unansweredId)?.timestamp ?? 0;
+  const unanswered = (chat.displayMessages as Message[]).find(message => message.id === unansweredId);
+  const unansweredAt = unanswered?.timestamp ?? 0;
   const mediaFailure = useModelFailureStore(
     s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error'
       && f.conversationId === chat.activeConversationId && (f.reportedAt ?? 0) >= unansweredAt)?.title ?? null,
@@ -327,14 +328,15 @@ export const ChatScreen: React.FC = () => {
       showTryAgain={item.id === unansweredId}
       onTrySmarter={item.id === trySmarterId ? onTrySmarter : undefined}
       mediaFailure={mediaOpen ? null : mediaFailure}
+      stoppedNote={mediaOpen || mediaFailure ? null : stoppedMediaNote(unanswered)}
       onMediaOptions={() => setMediaOpen(true)}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
       onRetry={message => {
-        const selected = assistantSelectedRef.current;
-        setAssistantSelected(false);
         // Asking again means the last answer was not it: no moment for a rating.
         noteTurnNotGood();
+        const selected = assistantSelectedRef.current;
+        setAssistantSelected(false);
         return chat.handleRetryMessage(message, selected);
       }}
       onEdit={chat.handleEditMessage}
