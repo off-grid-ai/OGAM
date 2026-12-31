@@ -77,9 +77,10 @@ it('Retry draws the turn again in the style it was made in, whatever the chat pi
   await h.pressImageCardStop();
   await h.settle(200);
   // The chat moves on to another style; the first turn keeps its own.
-  await h.cycleImageMode(); // image mode again: the row shows this chat's Watercolor
+  // Image mode is still on, folded to the line that names Watercolor; Clear opens the styles again.
+  h.rtl.fireEvent.press(await view.findByTestId('style-row-clear'));
   h.rtl.fireEvent.press(await view.findByTestId('style-row-sketch'));
-  await h.cycleImageMode(); // and off again; the chat now picks Sketch
+  await h.cycleImageMode(); // image mode off; the chat now picks Sketch
   h.boundary.llama!.scriptCompletion({ text: 'a cosy cabin on a ridge at first light' });
   await resendLastUserMessage(h);
   await h.rtl.waitFor(() => expect(h.boundary.diffusion.calls.generateImage.length).toBe(2), { timeout: 8000 });

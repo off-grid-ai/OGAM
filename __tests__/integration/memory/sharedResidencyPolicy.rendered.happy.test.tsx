@@ -33,6 +33,12 @@ async function expectResidents(h: Harness, expected: string) {
   await h.rtl.waitFor(() => expect(residents(h)).toBe(expected), { timeout: 6000 });
 }
 
+/** Image mode stays On until the person turns it off: the next message is for the text model. */
+async function turnImageModeOff(h: Harness) {
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => expect(h.view!.queryByTestId('image-mode-force-badge')).toBeNull());
+}
+
 async function sendAndSeeAnswer(h: Harness, prompt: string, answer: string) {
   await h.send(prompt, { text: answer });
   await h.rtl.waitFor(
@@ -69,6 +75,7 @@ describe('model residency on the shared policy', () => {
     await expectResidents(h, 'image,text');
 
     // A further message needs no reload and unloads nothing.
+    await turnImageModeOff(h);
     await sendAndSeeAnswer(h, 'and again', 'Still here.');
     await expectResidents(h, 'image,text');
   });
@@ -87,6 +94,7 @@ describe('model residency on the shared policy', () => {
     await expectResidents(h, 'image');
 
     // The next message loads text again; the image model is the one that goes.
+    await turnImageModeOff(h);
     await sendAndSeeAnswer(h, 'and again', 'Back again.');
     await expectResidents(h, 'text');
   });

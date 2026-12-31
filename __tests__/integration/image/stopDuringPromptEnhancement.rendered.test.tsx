@@ -65,8 +65,10 @@ describe('pressing Stop while an image prompt is being enhanced', () => {
     expect(fs.listFiles(`${fs.DocumentDirectoryPath}/generated_images`)).toHaveLength(0);
 
     // A following ordinary message works: ask a question, the reply renders.
-    // The send already put image mode back to Auto (the composer resets Force after every send).
-    expect(view.queryByTestId('image-mode-force-badge')).toBeNull();
+    // Image mode stays On until the person turns it off.
+    expect(view.queryByTestId('image-mode-force-badge')).not.toBeNull();
+    await h.cycleImageMode();
+    await h.rtl.waitFor(() => expect(view.queryByTestId('image-mode-force-badge')).toBeNull());
     expect(view.queryByText(/The capital of France is Paris\./)).toBeNull();
     await h.send('what is the capital of France', { text: 'The capital of France is Paris.' });
     await h.rtl.waitFor(() => { expect(view.queryByText(/The capital of France is Paris\./)).not.toBeNull(); });

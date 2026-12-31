@@ -261,6 +261,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [assistantTransitioning, setAssistantTransitioning] = useState(false);
   const [assistantGateOpen, setAssistantGateOpen] = useState(false);
   const [chosenImageMode, setImageMode] = useState<ImageModeState>('auto');
+  // The person's own On stays on until they change it. A chat opened to make a picture is on for its first one.
+  const imageStaysOn = useRef(false);
   // A mode whose feature was switched off in Settings › Features is no longer chosen.
   const imageMode: ImageModeState =
     (chosenImageMode === 'force' && !imagesOn) || (chosenImageMode === 'video' && !videoOn) ? 'auto' : chosenImageMode;
@@ -417,7 +419,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     setMessage('');
     clearAttachments();
     inputRef.current?.focus();
-    if (imageMode === 'force' || imageMode === 'video') {
+    if ((imageMode === 'force' && !imageStaysOn.current) || imageMode === 'video') {
       setImageMode('auto');
       onImageModeChange?.('auto');
     }
@@ -460,6 +462,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       setActiveImageModelId(downloadedImageModels[0].id);
     }
     const newMode = IMAGE_MODE_CYCLE[(IMAGE_MODE_CYCLE.indexOf(imageMode) + 1) % IMAGE_MODE_CYCLE.length];
+    imageStaysOn.current = newMode === 'force';
     setImageMode(newMode);
     onImageModeChange?.(newMode);
   };
@@ -551,7 +554,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (startMode === 'video' ? !videoOn : !imagesOn) return;
     if (startMode === 'video') modeSwitches.current.video();
     // The image switch cycles auto → on → off: from auto, one press turns it on.
-    else modeSwitches.current.image();
+    else {
+      modeSwitches.current.image();
+      imageStaysOn.current = false;
+    }
   }, [startMode, imagesOn, videoOn]);
 
   const handleVisionPress = () => {
@@ -682,13 +688,13 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         voiceAvailable={voiceAvailable}
         isModelLoading={isModelLoading}
         isTranscribing={isTranscribing}
+        voiceNotice={transcriptionNotice}
         error={error}
         onStartRecording={startRecordingGuarded}
         onStopRecording={stopRecording}
         onCancelRecording={cancelRecording}
         onStop={onStop}
         onImageModeToggle={handleImageModeToggle}
-        voiceNotice={transcriptionNotice}
         onVideoModeToggle={handleVideoModeToggle}
         onThinkingToggle={handleThinkingToggle}
         onToolsPress={onToolsPress}

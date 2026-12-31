@@ -42,4 +42,23 @@ describe('a chat opened to make pictures', () => {
     expect(view.queryByTestId('empty-chat-image')).toBeNull();
     expect(view.queryByTestId('style-row')).toBeNull();
   });
+
+  it('Image turned On by hand stays on after a picture; a chat opened for one picture goes back', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+    h.render();
+    await h.placeImageModel();
+    const view = h.view!;
+    const typed = async (text: string) => {
+      h.rtl.fireEvent.changeText(view.getByTestId('chat-input'), text);
+      h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('send-button')));
+    };
+
+    await h.openScreen('Chat', {});
+    h.rtl.fireEvent.press(view.getByTestId('quick-settings-button'));
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('quick-image-mode')));
+    await h.rtl.waitFor(() => expect(view.getByPlaceholderText('Describe a picture')).toBeTruthy());
+    await typed('A green door');
+    await h.rtl.waitFor(() => expect(h.boundary.diffusion.calls.generateImage.length).toBe(1), { timeout: 8000 });
+    expect(view.getByPlaceholderText('Describe a picture')).toBeTruthy();
+  });
 });

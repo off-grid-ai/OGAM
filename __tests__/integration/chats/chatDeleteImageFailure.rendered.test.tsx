@@ -140,7 +140,6 @@ describe.each<DeleteSurface>(['Home recents', 'project detail'])('Deleting a cha
 
     // Draw two images in the chat.
     await h.generateImageViaUI({ prompt: 'a lake at dawn' });
-    await h.cycleImageMode(); // image mode is on for one message; turn it on again for the next
     await rtl.waitFor(() => expect(h.view!.queryByTestId('image-mode-force-badge')).not.toBeNull());
     await h.tapSend('a lake at dusk');
     await rtl.waitFor(() => expect(h.view!.queryAllByTestId('generated-image')).toHaveLength(2));
