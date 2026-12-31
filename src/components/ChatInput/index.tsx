@@ -688,6 +688,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         onCancelRecording={cancelRecording}
         onStop={onStop}
         onImageModeToggle={handleImageModeToggle}
+        voiceNotice={transcriptionNotice}
         onVideoModeToggle={handleVideoModeToggle}
         onThinkingToggle={handleThinkingToggle}
         onToolsPress={onToolsPress}

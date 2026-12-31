@@ -5,7 +5,7 @@ import { useWhisperStore, useAppStore, useRemoteServerStore } from '../../stores
 import { activeModelService } from '../../services/activeModelService';
 import { audioRecorderService } from '../../services/audioRecorderService';
 import { discardRecording } from '../../services/recordings';
-import { whisperService } from '../../services/whisperService';
+import { whisperService, TranscriptionFailure } from '../../services/whisperService';
 import { recordingController } from '../../services/recordingController';
 import { useSilenceEndpoint, type SilenceEndpoint } from './useSilenceEndpoint';
 import { finaliseRecording, type RecordedAudio } from './finaliseRecording';
@@ -15,8 +15,14 @@ import { resolveTranscription } from './transcriptionOutcome';
 import { ensureWhisperForTranscription } from '../../services/ensureWhisperForTranscription';
 import logger from '../../utils/logger';
 
+/** What a recording gave: its words, or why there are none. */
+interface Transcribed {
+  whisperReady: boolean;
+  transcript: string;
+  failure?: string;
+}
 /** A hands-free wait nobody spoke in: there is nothing to transcribe. */
-const NOBODY_SPOKE = { whisperReady: true, transcript: '' };
+const NOBODY_SPOKE: Transcribed = { whisperReady: true, transcript: '' };
 
 interface UseVoiceInputParams {
   conversationId?: string | null;
@@ -76,9 +82,18 @@ function createWhisperReadiness(
 /** How long a one-line transcription notice stays in the composer. */
 const NOTICE_MS = 5000;
 
-/** The latest one-line notice about a transcription (a Qwen3-ASR failure or its Whisper fallback). */
-function useTranscriptionNotice(): string | null {
+/**
+ * The latest one line about a recording: why its words are missing (nothing heard, no voice model), or
+ * what stood in for the chosen model. Without it a recording that gave no words ended in silence.
+ */
+function useTranscriptionNotice(error: string | null): string | null {
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    setNotice(error);
+    if (!error) return undefined;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = whisperService.onNotice(message => {
@@ -149,7 +164,6 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
 
   const [isTranscribingFile, setIsTranscribingFile] = useState(false);
   const [directError, setDirectError] = useState<string | null>(null);
-  const transcriptionNotice = useTranscriptionNotice();
 
   const supportsDirectAudio = (): boolean =>
     activeModelService.supportsAudioInput() && audioRecorderService.supportsDirectAudioInput();
@@ -195,6 +209,7 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
   const isTranscribing = isWhisperTranscribing || isTranscribingFile;
   const isRecording = isDirectRecording || isAudioModeRecording || isWhisperRecording;
   const error = directError ?? whisperError;
+  const transcriptionNotice = useTranscriptionNotice(error);
 
   // voiceAvailable: direct audio OR whisper downloaded
   const voiceAvailable = supportsDirectAudio() || !!downloadedModelId || remoteTranscriptionAvailable;
@@ -272,25 +287,28 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
   const reportNothingHeard = (message: string, strikes: number) => {
     for (let i = 0; i < strikes; i++) voiceSession.dispatch('nothingHeard');
     setDirectError(message);
-    setTimeout(() => setDirectError(null), 3000);
+    setTimeout(() => setDirectError(null), NOTICE_MS);
   };
 
   // Transcribe a just-recorded file, toggling the transcribing flag around the work.
   // whisperReady tracks whether the MODEL loaded — a throw from transcribeFile after a
-  // successful load is a transcription miss (not a load failure), so whisperReady stays
-  // true and the user gets "couldn't hear that", not "couldn't load the voice model".
-  const transcribeRecordedFile = async (path: string, errLabel: string): Promise<{ whisperReady: boolean; transcript: string }> => {
+  // successful load is not a load failure, so whisperReady stays true and `failure` says why.
+  const transcribeRecordedFile = async (path: string, errLabel: string): Promise<Transcribed> => {
     let whisperReady = false;
     let transcript = '';
+    let failure: string | undefined;
     if (downloadedModelId || remoteTranscriptionAvailable) {
       setIsTranscribingFile(true);
       try {
         whisperReady = await ensureWhisper();
         if (whisperReady) transcript = await whisperService.transcribeFile(path, { language: transcriptionLanguage });
-      } catch (err) { logger.error(errLabel, err); }
+      } catch (err) {
+        logger.error(errLabel, err);
+        failure = err instanceof TranscriptionFailure ? err.message : "Couldn't turn that into words, try again";
+      }
       setIsTranscribingFile(false);
     }
-    return { whisperReady, transcript };
+    return { whisperReady, transcript, failure };
   };
 
   // Direct-audio model: after stopping, transcribe and either auto-send (Audio Mode) or
@@ -315,14 +333,14 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
         // for the user to review/edit/send; do NOT build a voice-note attachment (that was the litert-only
         // divergence). The temp recording file is transient there.
         const autoSend = !!onAutoSendRef.current && isInAudioInterfaceMode();
-        const { whisperReady, transcript } = silence.endedUnheard()
+        const { whisperReady, transcript, failure } = silence.endedUnheard()
           ? NOBODY_SPOKE
           : await transcribeRecordedFile(
             path,
             autoSend ? '[Voice] transcription error:' : '[Voice] chat-mode dictation transcription error:',
           );
         // NEVER dispatch an empty transcript — that misroutes to the text model.
-        const outcome = resolveTranscription(whisperReady, transcript);
+        const outcome = resolveTranscription(whisperReady, transcript, failure);
         if (!stillOwned()) turnResult.drop();
         // Nothing to send. Hands-free must NOT re-open the mic: on device that spun - record, hear the
         // room, transcribe to nothing, arm again - three turns in eight seconds with no output. Two
@@ -352,21 +370,12 @@ export function useVoiceInput({ conversationId, interfaceMode, onTranscript, onA
         return;
       }
       const stillOwned = turnResult.claim();
-      let { whisperReady, transcript } = NOBODY_SPOKE;
-      if (!silence.endedUnheard()) {
-        whisperReady = false;
-        setIsTranscribingFile(true);
-        try {
-          whisperReady = await ensureWhisper();
-          if (whisperReady) transcript = await whisperService.transcribeFile(path, { language: transcriptionLanguage });
-        } catch (transcribeErr) {
-          logger.error('[Voice] File transcription error:', transcribeErr);
-        }
-        setIsTranscribingFile(false);
-      }
+      const { whisperReady, transcript, failure } = silence.endedUnheard()
+        ? NOBODY_SPOKE
+        : await transcribeRecordedFile(path, '[Voice] File transcription error:');
       recordingConversationIdRef.current = null;
       // NEVER dispatch an empty transcript — that misroutes to the text model.
-      const outcome = resolveTranscription(whisperReady, transcript);
+      const outcome = resolveTranscription(whisperReady, transcript, failure);
       if (!stillOwned()) {
         turnResult.drop();
         await discardRecording(path);

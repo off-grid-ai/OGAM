@@ -1,3 +1,5 @@
+import { NOTHING_HEARD } from '../../services/whisperModels';
+
 /**
  * The single decision for "what happens after we try to transcribe a voice note":
  * dispatch the turn, or surface a retry message. Pure so it is unit-testable and so
@@ -13,7 +15,7 @@
  *  - whisperReady = false → the transcription model couldn't be loaded (memory) →
  *    guide the user to free memory and retry.
  *  - whisperReady = true but empty transcript → the clip was silence / too short →
- *    "couldn't hear that".
+ *    NOTHING_HEARD.
  */
 export type TranscriptionOutcome =
   | { dispatch: true; text: string }
@@ -22,13 +24,15 @@ export type TranscriptionOutcome =
 export function resolveTranscription(
   whisperReady: boolean,
   rawTranscript: string,
+  /** Why the transcription failed, when it did: a failure is not silence. */
+  failure?: string,
 ): TranscriptionOutcome {
   const text = rawTranscript.trim();
   if (text) return { dispatch: true, text };
   return {
     dispatch: false,
     message: whisperReady
-      ? "Couldn't hear that — try again"
+      ? failure ?? NOTHING_HEARD
       : "Couldn't load the voice model — free some memory and try again",
   };
 }
