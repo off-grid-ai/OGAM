@@ -210,4 +210,50 @@ describe('the first chat model on its way', () => {
     });
     await h.rtl.waitFor(() => expect(view.queryByTestId('queue-pick-model-button')).toBeNull());
   });
+
+  describe('the app closes before the model lands', () => {
+    /** What the next launch of the app starts from: the same disk, nothing in memory. */
+    const nextLaunch = async () => {
+      const disk = require('@react-native-async-storage/async-storage');
+      const storage = disk.default ?? disk;
+      const saved = await storage.multiGet(await storage.getAllKeys());
+      jest.resetModules();
+      const freshDisk = require('@react-native-async-storage/async-storage');
+      await (freshDisk.default ?? freshDisk).multiSet(saved);
+      const { generationService } = require('../../../src/services/generationService');
+      const { useChatStore } = require('../../../src/stores/chatStore');
+      return { generationService, useChatStore };
+    };
+    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+
+    it('keeps the question in its chat, waiting for the model', async () => {
+      const { h } = await firstModelDownloading();
+      await h.openScreen('Chat', {});
+      await h.tapSend('Plan a quiet weekend');
+      await h.rtl.waitFor(() => expect(h.view!.getByText('1 queued')).toBeTruthy());
+      await h.rtl.act(settle);
+
+      const next = await nextLaunch();
+      await h.rtl.waitFor(() => expect(next.generationService.getState().queuedMessages).toHaveLength(1));
+      const [question] = next.generationService.getState().queuedMessages;
+      expect(question).toMatchObject({ text: 'Plan a quiet weekend', waitsForModel: true });
+      expect(next.useChatStore.getState().conversations.map((chat: { id: string }) => chat.id)).toContain(question.conversationId);
+    });
+
+    it('does not bring back a question the person removed', async () => {
+      const { h } = await firstModelDownloading();
+      await h.openScreen('Chat', {});
+      await h.tapSend('Never mind this one');
+      await h.rtl.waitFor(() => expect(h.view!.getByText('1 queued')).toBeTruthy());
+      const { generationService } = require('../../../src/services/generationService');
+      await h.rtl.act(async () => {
+        generationService.removeFromQueue(generationService.getState().queuedMessages[0].id);
+        await settle();
+      });
+
+      const next = await nextLaunch();
+      await settle();
+      expect(next.generationService.getState().queuedMessages).toEqual([]);
+    });
+  });
 });
