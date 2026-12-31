@@ -80,6 +80,8 @@ export async function holdBundledModel(port: BundledModelPort = bundledModelPort
 /** The model as a row that waits for a tap; the hold ends when the row goes (started, or removed). */
 function showHeld(): void {
   held = true;
+  // Kept for the next launch too: the offer, and the questions asked meanwhile, need it.
+  AsyncStorage.setItem(HELD_KEY, '1').catch(err => logger.warn('[BundledModel] hold not saved', err));
   showRow('paused', 0, BUNDLED_MODEL.weights.sizeBytes + BUNDLED_MODEL.mmproj.sizeBytes);
   const stop = useDownloadStore.subscribe(({ downloads }) => {
     if (downloads[MODEL_KEY]?.downloadId === DOWNLOAD_ID) return;

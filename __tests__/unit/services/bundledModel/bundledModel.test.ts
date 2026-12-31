@@ -403,6 +403,28 @@ describe('startBundledModel', () => {
       await device.settle();
     };
 
+    /** The same disk, nothing in memory, setup finished. */
+    const nextLaunch = async () => {
+      const disk = () => { const m = require('@react-native-async-storage/async-storage'); return m.default ?? m; };
+      const saved = await disk().multiGet(await disk().getAllKeys());
+      device = await installModelManagerDevice();
+      await disk().multiSet(saved);
+      require('../../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
+      svc = require('../../../../src/services/bundledModel');
+      stores().useAppStore.setState({ hasCompletedOnboarding: true, activeModelId: null, lastTextModelId: null });
+    };
+
+    it('on mobile data the offer is still there on the next launch', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await svc.holdBundledModel(noPacks(false));
+      await device.settle();
+      await nextLaunch();
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
     it('on mobile data nothing downloads until the person taps Download', async () => {
       await svc.startBundledModel(noPacks(false));
       await device.settle();
@@ -425,14 +447,7 @@ describe('startBundledModel', () => {
       expect(device.nativeRows()).toHaveLength(0);
       expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
 
-      // The next launch: the same disk, nothing in memory.
-      const disk = () => { const m = require('@react-native-async-storage/async-storage'); return m.default ?? m; };
-      const saved = await disk().multiGet(await disk().getAllKeys());
-      device = await installModelManagerDevice();
-      await disk().multiSet(saved);
-      require('../../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
-      svc = require('../../../../src/services/bundledModel');
-      stores().useAppStore.setState({ hasCompletedOnboarding: true, activeModelId: null, lastTextModelId: null });
+      await nextLaunch();
       await svc.startBundledModel(play);
       await device.settle();
       expect(device.nativeRows()).toHaveLength(0);
