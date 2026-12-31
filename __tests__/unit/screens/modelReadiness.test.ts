@@ -52,7 +52,7 @@ describe('modelNotReadyAlert', () => {
   });
 
   it('uses a safe fallback message when no detail is given', () => {
-    expect(modelNotReadyAlert('load-threw').message).toBe('The model failed to load. Please try again.');
+    expect(modelNotReadyAlert('load-threw').message).toBe('Try again, or choose another model.');
   });
 
   it('insufficient-memory prompts the user to close other apps (the kill-apps prompt)', () => {

@@ -13,15 +13,28 @@ export type ModelNotReadyReason =
   | 'insufficient-memory' // could not fit the model in the residency budget
   | 'too-big-for-phone' // needs more memory than the phone has; freeing memory cannot help
   | 'load-in-progress' // a load is already running; do not start a second
-  | 'unloadable-file' // the file is damaged or of a kind the engine cannot read
+  | 'unloadable-file' // the file is damaged
+  | 'unsupported-model' // a whole file of a kind this app cannot run: a fresh copy fails the same
+  | 'needs-update' // newer than this version of the app
   | 'load-threw'; // the native load attempt failed
+
+/** Codes (utils/modelLoadCause) of a whole file of a kind this engine cannot run: a fresh copy fails the same. */
+export const WRONG_KIND: ReadonlySet<string> = new Set(['model_unsupported', 'not_a_chat_model']);
+
+/** Codes that say nothing about the file: it is not worth gigabytes again. */
+const NOT_THE_FILE: ReadonlySet<string> = new Set(['engine_start_failed', 'model_load_unexplained']);
 
 /** Map a thrown load error to a typed reason (the one place this heuristic lives). */
 export function reasonFromLoadError(err: unknown): ModelNotReadyReason {
   // The engine says what failed when it knows (llmHelpers' loadFailure); trust that over the wording.
   const typed = (err as { loadFailure?: string } | null)?.loadFailure;
   if (typed === 'out-of-memory') return 'insufficient-memory';
-  if (typed === 'unloadable-file') return 'unloadable-file';
+  if (typed === 'unloadable-file') {
+    const code = (err as { code?: string }).code ?? '';
+    if (code === 'engine_outdated') return 'needs-update';
+    if (WRONG_KIND.has(code)) return 'unsupported-model';
+    return NOT_THE_FILE.has(code) ? 'load-threw' : 'unloadable-file';
+  }
   if (typed === 'too-big-for-phone') return 'too-big-for-phone';
   const msg = err instanceof Error ? err.message : String(err);
   if (/not found|no such file|missing|does not exist/i.test(msg)) return 'not-downloaded';
@@ -63,18 +76,21 @@ export function modelNotReadyAlert(
       };
     case 'unloadable-file':
       return {
-        title: "This model file can't be loaded",
-        message:
-          "This model file can't be loaded (damaged or unsupported). " +
-          'Delete it on the Models screen and download it again, or choose another model.',
+        title: "This model's file is damaged",
+        message: 'Delete it on the Models screen and download it again, or choose another model.',
+      };
+    case 'unsupported-model':
+      return { title: "This model can't run here", message: 'Choose another model to carry on.' };
+    case 'needs-update':
+      return {
+        title: 'This model needs a newer app',
+        message: 'Update the app to use this model, or choose another one.',
       };
     case 'load-threw':
     default:
       return {
-        title: 'Failed to load model',
-        message: detail
-          ? `The model failed to load: ${detail}`
-          : 'The model failed to load. Please try again.',
+        title: "The model didn't load",
+        message: detail ?? 'Try again, or choose another model.',
       };
   }
 }

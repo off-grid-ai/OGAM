@@ -56,7 +56,7 @@ describe('loadModelWithOverride', () => {
 
     // Second failure (override attempt) shows a plain Error, not another Load Anyway.
     const lastAlert = deps.setAlertState.mock.calls.at(-1)?.[0];
-    expect(lastAlert.title).toBe('Error');
+    expect(lastAlert.title).toBe("The model didn't load");
     expect(deps.onError).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +65,7 @@ describe('loadModelWithOverride', () => {
     const deps = makeDeps();
     await loadModelWithOverride(load, deps);
     const alert = deps.setAlertState.mock.calls.at(-1)?.[0];
-    expect(alert.title).toBe('Error');
+    expect(alert.title).toBe("The model didn't load");
     expect(alert.message).toContain('Model not found');
     expect(deps.onError).toHaveBeenCalledTimes(1);
     expect(deps.onSuccess).not.toHaveBeenCalled();

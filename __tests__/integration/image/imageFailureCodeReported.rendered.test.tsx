@@ -66,7 +66,7 @@ it('a model that cannot load reports the load code', async () => {
 
   await h.tapSend('a fox in the snow');
   await h.openMediaSheet();
-  expect(await h.view!.findByText(/Failed to load model/)).toBeTruthy();
+  expect(await h.view!.findByText(/The model didn't load/)).toBeTruthy();
 
   expect(await finishedEvent(h)).toMatchObject({ modality: 'image', outcome: 'failed', error_code: 'SERVER_FAILED' });
 });

@@ -58,7 +58,7 @@ describe('LiteRT load below a usable context', () => {
       () => view.getByText(/Not enough free memory to run this model right now/),
       { timeout: 20000 },
     );
-    expect(String(([] as unknown[]).concat(error.props.children).join('')).match(/Failed to load model/g) ?? []).toHaveLength(1);
+    expect(String(([] as unknown[]).concat(error.props.children).join('')).match(/Not enough free memory/g) ?? []).toHaveLength(1);
     await h.settle();
     expect(assistantLines(h)).toEqual([]);
   }, 60000);
