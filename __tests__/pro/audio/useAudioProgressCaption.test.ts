@@ -90,6 +90,15 @@ describe('useAudioProgressCaption — phase derivation', () => {
     expect(result.current).toBe('Waiting for Gemma');
   });
 
+  it('while a picture or clip is made it says so, and never names the text model', () => {
+    const { result, rerender } = renderHook((p: ProgressSignals) => useAudioProgressCaption(p), {
+      initialProps: base({ modelName: 'Gemma', making: 'image' }),
+    });
+    expect(result.current).toBe('Making your picture');
+    rerender(base({ modelName: 'Gemma', making: 'video' }));
+    expect(result.current).toBe('Making your clip');
+  });
+
   it('THINKING when reasoning present but no answer yet', () => {
     const { result } = renderHook((p: ProgressSignals) => useAudioProgressCaption(p), {
       initialProps: base({ hasReasoning: true }),
