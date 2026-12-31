@@ -71,7 +71,6 @@ function nativePort(canMoveFiles: boolean, native: {
     getPacks: names => native.getPacks([...names]),
     fetch: names => native.fetch([...names]),
     removePack: name => native.removePack(name),
-    // iOS has no answer yet: a stopped pack there waits for Retry.
     onFreeNetwork: async () => (await native.onFreeNetwork?.()) ?? false,
     onPack: listener => {
       const sub = emitter.addListener(EVENT, listener);

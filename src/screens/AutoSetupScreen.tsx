@@ -151,6 +151,8 @@ export const AutoSetupScreen: React.FC<Props> = ({
   const smaller = arriving?.noSpace ? smallerArrivingModelAction(arriving) : undefined;
   const heroLine = arriving?.noSpace
     ? arriving.noSpace
+    : arriving?.heldBytes
+    ? `${arriving.name} · ${formatBytes(arriving.heldBytes)}. ${t('Ask now. It answers as soon as it is on your phone.')}`
     : onHand?.name
     ? onHand.arriving
       ? t('{0} is on its way to this phone. Ask now. It answers as soon as it arrives.', onHand.name)

@@ -25,6 +25,7 @@ import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { t } from '@offgrid/i18n';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
 import { smallerArrivingModelAction } from '../../services/smallerModelOffer';
+import { formatBytes } from '../../utils/formatBytes';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
 
 type StylesType = ReturnType<typeof createStyles>;
@@ -222,6 +223,7 @@ export const ChatHeader: React.FC<{
 function arrivingHint(model: ArrivingChatModel): string {
   if (model.noSpace) return model.noSpace;
   if (model.failed) return t('{0} stopped downloading.', model.name);
+  if (model.heldBytes) return t('Download {0} to start chatting. It is {1}. Ask now, and it answers when it is ready.', model.name, formatBytes(model.heldBytes));
   const percent = Math.round(model.progress * 100);
   return model.paused
     ? t('{0} is paused at {1}%. Ask now. It answers once the download finishes.', model.name, percent)
@@ -290,6 +292,17 @@ export const EmptyChat: React.FC<{
         testID="empty-chat-smaller-model"
       >
         <Text style={styles.starterText}>{smaller.label}</Text>
+      </TouchableOpacity>
+    )}
+    {arriving?.heldBytes && onRetryArriving && (
+      <TouchableOpacity
+        style={[styles.starterChip, styles.starterChipLast]}
+        onPress={onRetryArriving}
+        accessibilityRole="button"
+        accessibilityLabel={`Download ${arriving.name}`}
+        testID="empty-chat-download"
+      >
+        <Text style={styles.starterText}>{t('Download ({0})', formatBytes(arriving.heldBytes))}</Text>
       </TouchableOpacity>
     )}
     {arriving?.failed && onRetryArriving && (

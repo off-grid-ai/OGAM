@@ -185,6 +185,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "embedding-models-tab",
   "embedding-search-input",
   "embedding-tab",
+  "empty-chat-download",
   "empty-chat-hint",
   "empty-chat-retry-download",
   "empty-chat-smaller-model",

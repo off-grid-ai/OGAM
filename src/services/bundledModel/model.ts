@@ -41,3 +41,6 @@ export function bundledModelFile(): ModelFile {
     mmProjFile: { name: mmproj.name, size: mmproj.sizeBytes, downloadUrl: mmproj.url, sha256: mmproj.sha256 },
   };
 }
+
+/** The download row of the bundled model while it is not a regular download. */
+export const BUNDLED_ROW_PREFIX = 'bundled-pack:';

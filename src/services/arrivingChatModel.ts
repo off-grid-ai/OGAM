@@ -13,6 +13,7 @@ import type { DownloadEntry, DownloadStatus } from '../utils/downloadStatus';
 import { useDownloadStore } from '../stores/downloadStore';
 import { useAppStore } from '../stores/appStore';
 import { activeModelService } from './activeModelService';
+import { BUNDLED_ROW_PREFIX } from './bundledModel/model';
 import { isClassifierModel } from './classifierModel';
 import { modelDownloadService } from './modelDownloadService';
 import { uniformDownloadId } from './modelDownloadService/uniformId';
@@ -33,6 +34,8 @@ export interface ArrivingChatModel {
   noSpace?: string;
   /** The person paused the download: it arrives once they resume it. */
   paused: boolean;
+  /** It has not started and waits for a tap: how much it downloads. */
+  heldBytes?: number;
 }
 
 /** Statuses after which the model will not arrive on its own. A failed download can still be retried. */
@@ -63,6 +66,8 @@ export function arrivingChatModel(
     ...(entry.status === 'failed' && entry.errorCode === 'disk_full'
       ? { noSpace: entry.errorMessage || getUserFacingDownloadMessage(undefined, 'disk_full') } : {}),
     paused: entry.status === 'paused',
+    ...(entry.status === 'paused' && entry.downloadId.startsWith(BUNDLED_ROW_PREFIX)
+      ? { heldBytes: entry.combinedTotalBytes } : {}),
   };
 }
 
@@ -138,11 +143,13 @@ export function useChatModelOnHand(): ChatModelOnHand | null {
  * A chat model is already on hand: chosen, on the phone, or on its way (a bundled model pack, or a
  * download started earlier). With none chosen, the one on the phone is chosen: the last pick when it
  * is still here, else the first chat model. Setup's Start chatting then opens the chat for it, rather
- * than download a second model.
+ * than download a second model. One that waits for a tap starts: this is the tap.
  */
 export function takeChatModelOnHand(): boolean {
   const app = useAppStore.getState();
-  if (app.activeModelId !== null || currentArrivingChatModel()) return true;
+  const arriving = currentArrivingChatModel();
+  if (app.activeModelId === null && arriving?.heldBytes) retryArrivingChatModel(arriving).catch(() => undefined);
+  if (app.activeModelId !== null || arriving) return true;
   const model = chatModelToChoose({ ...app, classifierModelId: app.settings.classifierModelId });
   if (!model) return false;
   activeModelService.selectTextModel(model.id);

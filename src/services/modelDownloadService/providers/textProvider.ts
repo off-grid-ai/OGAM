@@ -184,6 +184,8 @@ export const textProvider: DownloadProvider = {
   async resume(id: string): Promise<void> {
     const entry = findEntry(keyOf(id));
     if (!entry) return;
+    // Waiting for a tap (the first model on mobile data, or after Skip): nothing to resume, so it starts.
+    if (await restartNeverStarted(entry)) return;
     await backgroundDownloadService.resumeDownload(entry.downloadId);
     useDownloadStore.getState().setStatus(entry.downloadId, 'running');
     if (entry.mmProjDownloadId && entry.mmProjStatus === 'paused') {
