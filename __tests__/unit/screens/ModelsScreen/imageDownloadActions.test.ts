@@ -152,6 +152,16 @@ describe('a Hugging Face multi-file download', () => {
     expect(await registeredIds()).toEqual(['test-hf-model']);
   });
 
+  it('gives the phone the known hash of each part, so a damaged one is caught', async () => {
+    const start = jest.spyOn(boundary.download!.module, 'startDownload');
+    await actions.downloadHuggingFaceModel(hfModel({ huggingFaceFiles: [
+      { path: 'unet/model.onnx', size: 500000, sha256: 'a'.repeat(64) },
+      { path: 'vae/model.onnx', size: 500000 },
+    ] }), deps());
+
+    expect(start.mock.calls.map(([params]) => (params as { sha256?: string }).sha256)).toEqual(['a'.repeat(64), undefined]);
+  });
+
   it('marks the row failed with the network reason, removes the partial folder and does not register', async () => {
     device.serve(UNET_URL, { failReason: 'Network failed' });
 
