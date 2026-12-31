@@ -1045,8 +1045,8 @@ export function downloadDropped(key: string): void {
 
 export function downloadEnded(key: string, outcome: 'done' | 'failed', error?: unknown): void {
   // Before the early return: a person who has not opted in has no download entry, and they are
-  // the ones the failure prompt is for.
-  if (outcome === 'failed') maybePromptAfterFailure();
+  // the ones the failure prompt is for. A full phone is not ours to fix: the screen says what to do.
+  if (outcome === 'failed' && errorCode(error) !== 'disk_full') maybePromptAfterFailure();
   const entry = closeDownload(key);
   if (!entry) return;
   const resumed = resumedDownloads.delete(key);

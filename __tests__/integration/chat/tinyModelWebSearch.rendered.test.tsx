@@ -46,4 +46,11 @@ describe('web search on a tiny local model', () => {
 
     expect(await toolsSentWith(h, 'llama', 'What is the capital of France?', 'Paris.')).toContain('web_search');
   }, 60000);
+
+  it('the app\'s own suggestion stays off the web on a larger model; the next question gets it back', async () => {
+    const h = await start('llama', 'Llama-3.2-3B-Instruct-Q4_0.gguf');
+
+    expect(await toolsSentWith(h, 'llama', 'Plan a relaxed weekend near the mountains', 'Friday: arrive.')).not.toContain('web_search');
+    expect(await toolsSentWith(h, 'llama', 'Which trains run there on Friday?', 'The 6 pm.')).toContain('web_search');
+  }, 60000);
 });

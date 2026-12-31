@@ -30,7 +30,8 @@ import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { useGetPro } from '../hooks/useGetPro';
-import { takeChatModelOnHand, useChatModelOnHand } from '../services/arrivingChatModel';
+import { takeChatModelOnHand, useArrivingChatModel, useChatModelOnHand } from '../services/arrivingChatModel';
+import { smallerArrivingModelAction } from '../services/smallerModelOffer';
 import { t } from '@offgrid/i18n';
 import { PickedChips } from './OnboardingPicks/PickedChips';
 import { PicksBody } from './OnboardingPicks/PicksBody';
@@ -145,7 +146,14 @@ export const AutoSetupScreen: React.FC<Props> = ({
   // Start chatting uses a chat model already on hand rather than download Quick start's, so the line
   // names the model the person gets.
   const onHand = useChatModelOnHand();
-  const heroLine = onHand?.name
+  // It cannot arrive on a full phone: say so here, not that it is on its way.
+  const arriving = useArrivingChatModel();
+  const smaller = arriving?.noSpace ? smallerArrivingModelAction(arriving) : undefined;
+  const heroLine = arriving?.noSpace
+    ? arriving.noSpace
+    : arriving?.heldBytes
+    ? `${arriving.name} · ${formatBytes(arriving.heldBytes)}. ${t('Ask now. It answers as soon as it is on your phone.')}`
+    : onHand?.name
     ? onHand.arriving
       ? t('{0} is on its way to this phone. Ask now. It answers as soon as it arrives.', onHand.name)
       : t('{0} is ready on this phone. Ask now.', onHand.name)
@@ -247,6 +255,15 @@ export const AutoSetupScreen: React.FC<Props> = ({
               disabled={(!onHand && !quickStartChat) || startingChat}
               testID="auto-setup-start-chatting"
             />
+            {smaller && (
+              <Button
+                title={smaller.label}
+                variant="outline"
+                onPress={smaller.onPress}
+                disabled={startingChat}
+                testID="auto-setup-smaller-model"
+              />
+            )}
             <Button
               title="Choose another"
               variant="ghost"

@@ -1,5 +1,5 @@
 import { setupChatScreen } from '../../harness/chatHarness';
-import { STARTER_PROMPTS } from '../../../src/screens/ChatScreen/ChatScreenComponents';
+import { STARTER_PROMPTS } from '../../../src/screens/ChatScreen/starterPrompts';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');

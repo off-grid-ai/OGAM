@@ -13,9 +13,11 @@ import type { DownloadEntry, DownloadStatus } from '../utils/downloadStatus';
 import { useDownloadStore } from '../stores/downloadStore';
 import { useAppStore } from '../stores/appStore';
 import { activeModelService } from './activeModelService';
+import { BUNDLED_ROW_PREFIX } from './bundledModel/model';
 import { isClassifierModel } from './classifierModel';
 import { modelDownloadService } from './modelDownloadService';
 import { uniformDownloadId } from './modelDownloadService/uniformId';
+import { getUserFacingDownloadMessage } from '../utils/downloadErrors';
 import { chatModelName } from '../utils/modelHelpers';
 
 export interface ArrivingChatModel {
@@ -28,9 +30,16 @@ export interface ArrivingChatModel {
   progress: number;
   /** The download stopped with an error: it needs Retry before it can arrive. */
   failed: boolean;
+  /** It stopped because the phone has no room: what it needs and what is free, in words. */
+  noSpace?: string;
   /** The person paused the download: it arrives once they resume it. */
   paused: boolean;
+  /** It has not started and waits for a tap: how much it downloads. */
+  heldBytes?: number;
 }
+
+/** The codes of a download the phone has no room for: the downloader's own, and Play's for a model pack. */
+const NO_ROOM: ReadonlySet<string | undefined> = new Set(['disk_full', 'pack_storage']);
 
 /** Statuses after which the model will not arrive on its own. A failed download can still be retried. */
 const GONE: ReadonlySet<DownloadStatus> = new Set(['completed', 'cancelled']);
@@ -57,7 +66,11 @@ export function arrivingChatModel(
     name: chatModelName({ id: entry.modelId, fileName: entry.fileName }),
     progress: Math.min(1, Math.max(0, entry.progress ?? 0)),
     failed: entry.status === 'failed',
+    ...(entry.status === 'failed' && NO_ROOM.has(entry.errorCode)
+      ? { noSpace: entry.errorMessage || getUserFacingDownloadMessage(undefined, 'disk_full') } : {}),
     paused: entry.status === 'paused',
+    ...(entry.status === 'paused' && entry.downloadId.startsWith(BUNDLED_ROW_PREFIX)
+      ? { heldBytes: entry.combinedTotalBytes } : {}),
   };
 }
 
@@ -133,11 +146,13 @@ export function useChatModelOnHand(): ChatModelOnHand | null {
  * A chat model is already on hand: chosen, on the phone, or on its way (a bundled model pack, or a
  * download started earlier). With none chosen, the one on the phone is chosen: the last pick when it
  * is still here, else the first chat model. Setup's Start chatting then opens the chat for it, rather
- * than download a second model.
+ * than download a second model. One that waits for a tap starts: this is the tap.
  */
 export function takeChatModelOnHand(): boolean {
   const app = useAppStore.getState();
-  if (app.activeModelId !== null || currentArrivingChatModel()) return true;
+  const arriving = currentArrivingChatModel();
+  if (app.activeModelId === null && arriving?.heldBytes) retryArrivingChatModel(arriving).catch(() => undefined);
+  if (app.activeModelId !== null || arriving) return true;
   const model = chatModelToChoose({ ...app, classifierModelId: app.settings.classifierModelId });
   if (!model) return false;
   activeModelService.selectTextModel(model.id);

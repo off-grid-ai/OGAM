@@ -1,3 +1,4 @@
+import { BUNDLED_ROW_PREFIX } from './bundledModel/model';
 import { backgroundDownloadService } from './backgroundDownloadService';
 import { useDownloadStore, DownloadEntry, DownloadStatus, ModelType, isActiveStatus } from '../stores/downloadStore';
 import { makeModelKey, ModelKey } from '../utils/modelKey';
@@ -174,6 +175,7 @@ function isVideoPackRow(entry: DownloadEntry): boolean {
  * and a video pack's paused row stays paused — no native task ever backed it (its files
  * are separate native downloads), and Resume re-checks the files on disk (device
  * 2026-11-06: a paused Wan 2.1 FP16 vanished from Models and Downloads on every foreground).
+ * The first model waiting for a tap has no native download either: it stays on offer.
  */
 /**
  * A prior entry whose number now belongs to another model's download lets it go. iOS builds before
@@ -216,7 +218,7 @@ function strandInterruptedEntries(
       continue;
     }
     if (hydratedKeys.has(prior.modelKey)) continue; // still has a live native row (Android WorkManager survives → never stranded)
-    if (prior.status === 'failed' || (prior.status === 'paused' && isVideoPackRow(prior))) {
+    if (prior.status === 'failed' || (prior.status === 'paused' && (isVideoPackRow(prior) || prior.downloadId.startsWith(BUNDLED_ROW_PREFIX)))) {
       stranded.push(prior);
       continue;
     }

@@ -1,6 +1,7 @@
 import Foundation
 import React
 import BackgroundAssets
+import Network
 import System
 
 /// The bundled chat model's asset packs for JS (src/services/bundledModel): the same contract as
@@ -59,6 +60,19 @@ class BundledModelModule: RCTEventEmitter {
     Task {
       do { try await AssetPackManager.shared.remove(assetPackWithID: name); resolve(true) } catch { resolve(false) }
     }
+  }
+
+  /// A connection that is not counted by the byte (Wi-Fi, not mobile data or a hotspot).
+  @objc(onFreeNetwork:rejecter:)
+  func onFreeNetwork(_ resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { path in
+      // The first answer is the one asked for: cancel stops any later call.
+      monitor.pathUpdateHandler = nil
+      monitor.cancel()
+      resolve(path.status == .satisfied && !path.isExpensive)
+    }
+    monitor.start(queue: DispatchQueue(label: "co.getoffgridai.bundled-model.network"))
   }
 
   override func invalidate() {

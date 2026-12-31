@@ -116,6 +116,8 @@ class BundledModelModule(reactContext: ReactApplicationContext) : ReactContextBa
             apkPackDir(name).deleteRecursively()
             adoptedMarker(name).apply { parentFile?.mkdirs() }.writeText("")
         }
+        // One still on its way stops first (setup was skipped); one that landed is not affected.
+        manager.cancel(listOf(name))
         manager.removePack(name)
             .addOnSuccessListener { promise.resolve(true) }
             .addOnFailureListener { promise.resolve(false) }

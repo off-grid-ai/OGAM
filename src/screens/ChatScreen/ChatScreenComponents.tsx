@@ -24,6 +24,10 @@ import { useTheme } from '../../theme';
 import { getSlot, SLOTS } from '../../bootstrap/slotRegistry';
 import { t } from '@offgrid/i18n';
 import type { ArrivingChatModel } from '../../services/arrivingChatModel';
+import { smallerArrivingModelAction } from '../../services/smallerModelOffer';
+import { QUICK_STARTER_PROMPTS, STARTER_PROMPTS } from './starterPrompts';
+import { formatBytes } from '../../utils/formatBytes';
+import { Button } from '../../components/Button';
 import { chatTitle, NEW_CHAT_TITLE } from '../../utils/chatTitle';
 
 type StylesType = ReturnType<typeof createStyles>;
@@ -86,22 +90,6 @@ const NoModelReadiness: React.FC<{ hasAvailableModels: boolean; onChooseModel: (
   const shown = hasAvailableModels && !readiness.also ? modelReadiness({ need: 'chat', ready: false, canChoose: true }) : readiness;
   return <ReadinessCard readiness={shown} onAction={onAction} testID="no-model-readiness" />;
 };
-
-/** What a new person can ask straight away: everyday, answered well by a small on-device model. */
-export const STARTER_PROMPTS = [
-  'Plan a relaxed weekend near the mountains',
-  'Explain how compound interest works',
-  'Write a short, kind thank-you note',
-] as const;
-
-/** The same for the small first model: ones Qwen 3.5 0.8B answered well three times out of three (30 Dec 2026). It got
- *  compound interest wrong and once answered how to boil an egg with "YES", and a wrong first answer is the one
- *  people review. */
-export const QUICK_STARTER_PROMPTS = [
-  'Give me three tips to sleep better',
-  'Give me 5 names for a cat',
-  'Write a birthday message for a friend',
-] as const;
 
 /** What an empty chat suggests: questions, pictures (image mode on) or clips (video mode on). */
 export type StarterMode = 'chat' | 'image' | 'video';
@@ -219,7 +207,9 @@ export const ChatHeader: React.FC<{
 
 /** What an empty chat says while its first model downloads. */
 function arrivingHint(model: ArrivingChatModel): string {
+  if (model.noSpace) return model.noSpace;
   if (model.failed) return t('{0} stopped downloading.', model.name);
+  if (model.heldBytes) return t('Download {0} to start chatting. It is {1}. Ask now, and it answers when it is ready.', model.name, formatBytes(model.heldBytes));
   const percent = Math.round(model.progress * 100);
   return model.paused
     ? t('{0} is paused at {1}%. Ask now. It answers once the download finishes.', model.name, percent)
@@ -245,6 +235,7 @@ export const EmptyChat: React.FC<{
   /** Starts the first chat model's stopped download again. */
   onRetryArriving?: () => void;
 }> = ({ styles, colors, activeModel, activeModelName, activeProject, setShowProjectSelector, isRemote, onStarter, mode = 'chat', arriving, quickStarter, onRetryArriving }) => {
+  const smaller = arriving?.noSpace ? smallerArrivingModelAction(arriving) : undefined;
   const starters = STARTERS[mode];
   const prompts = mode === 'chat' && quickStarter ? QUICK_STARTER_PROMPTS : starters.prompts;
   return (
@@ -278,16 +269,29 @@ export const EmptyChat: React.FC<{
             : 'Ask anything.')}
       </Text>
     </AnimatedEntry>
-    {arriving?.failed && onRetryArriving && (
-      <TouchableOpacity
-        style={[styles.starterChip, styles.starterChipLast]}
+    {smaller && (
+      <Button title={smaller.label} size="small" style={styles.emptyChatAction} onPress={smaller.onPress} testID="empty-chat-smaller-model" />
+    )}
+    {arriving?.heldBytes && onRetryArriving && (
+      <Button
+        title={t('Download ({0})', formatBytes(arriving.heldBytes))}
+        size="small"
+        style={styles.emptyChatAction}
         onPress={onRetryArriving}
-        accessibilityRole="button"
+        accessibilityLabel={`Download ${arriving.name}`}
+        testID="empty-chat-download"
+      />
+    )}
+    {arriving?.failed && onRetryArriving && (
+      <Button
+        title="Retry download"
+        variant={smaller ? 'secondary' : 'primary'}
+        size="small"
+        style={styles.emptyChatAction}
+        onPress={onRetryArriving}
         accessibilityLabel={`Retry downloading ${arriving.name}`}
         testID="empty-chat-retry-download"
-      >
-        <Text style={styles.starterText}>Retry download</Text>
-      </TouchableOpacity>
+      />
     )}
     {onStarter && (
       <AnimatedEntry index={3} staggerMs={60}>

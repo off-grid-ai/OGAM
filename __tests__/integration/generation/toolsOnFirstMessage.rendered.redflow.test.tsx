@@ -13,6 +13,7 @@ jest.unmock('@react-navigation/native');
 const toolNames = (call: unknown[]): string[] =>
   ((call[0] as { tools?: { function: { name: string } }[] }).tools ?? []).map(t => t.function.name);
 
+// An ordinary question: the app's own suggestions go without web tools (tinyModelWebSearch.rendered.test.tsx).
 describe('tools on the message that loads the model', () => {
   it('sends the same tools with the first message as with the second', async () => {
     const h = await setupChatScreen({ navigation: 'real', engine: 'llama', deferInitialLoad: true });
@@ -22,7 +23,7 @@ describe('tools on the message that loads the model', () => {
     const { completion, initLlama } = h.boundary.llama!.calls;
     expect(initLlama).toHaveLength(0);
 
-    await h.send('Explain how compound interest works', { text: 'It earns interest on interest.' });
+    await h.send('How does interest on savings add up', { text: 'It earns interest on interest.' });
     await h.rtl.waitFor(() => expect(h.view!.queryByText(/interest on interest/)).not.toBeNull());
     await h.send('How does inflation change that', { text: 'It eats into the return.' });
     await h.rtl.waitFor(() => expect(h.view!.queryByText(/eats into the return/)).not.toBeNull());

@@ -8,31 +8,52 @@
  * starts no second copy. When the packs arrive, their files come into the models folder (a rename on
  * Android; a copy out of the system's storage on iOS) and the model registers and is chosen exactly as a finished download is
  * (startModelDownload). A pack that fails is asked for once more; if it fails again, the regular download
- * takes over by itself on Wi-Fi, and by Retry on mobile data (1.5 GB may cost the person money). With no packs at all, a fresh install runs that regular download of the same model at once.
+ * takes over by itself on Wi-Fi, and by Retry on mobile data (1.5 GB may cost the person money). With no packs at all, a fresh install runs that regular download of the same model at once, on Wi-Fi.
+ *
+ * It waits for a tap instead ("held") when that download would run on mobile data, and when the person
+ * skips setup: the row stays, paused, and the chat and setup offer it with its size.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import { useAppStore } from '../../stores';
 import { isActiveStatus, useDownloadStore } from '../../stores/downloadStore';
+import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { makeModelKey } from '../../utils/modelKey';
 import logger from '../../utils/logger';
+import { modelDownloadService } from '../modelDownloadService';
+import { uniformDownloadId } from '../modelDownloadService/uniformId';
 import { modelManager } from '../modelManager';
 import { mmProjLocalName } from '../modelManager/download';
 import { buildDownloadedModel, persistDownloadedModel } from '../modelManager/storage';
 import { rememberStart, restartNeverStarted } from '../queuedStarts';
 import { selectArrivedChatModel, startModelDownload } from '../startModelDownload';
 import type { DownloadedModel } from '../../types';
-import { BUNDLED_MODEL, BUNDLED_PACKS, bundledModelFile } from './model';
+import { BUNDLED_MODEL, BUNDLED_PACKS, BUNDLED_ROW_PREFIX, bundledModelFile } from './model';
 import { bundledModelPort, type BundledModelPort, type PackState } from './port';
 import { asksForPacks, bundledModelState, type BundledModelState } from './rule';
 
 
 const SIZES = { [BUNDLED_MODEL.weights.pack]: BUNDLED_MODEL.weights.sizeBytes, [BUNDLED_MODEL.mmproj.pack]: BUNDLED_MODEL.mmproj.sizeBytes };
 const MODEL_KEY = makeModelKey(BUNDLED_MODEL.modelId, BUNDLED_MODEL.weights.name);
-const DOWNLOAD_ID = `bundled-pack:${MODEL_KEY}`;
+const DOWNLOAD_ID = `${BUNDLED_ROW_PREFIX}${MODEL_KEY}`;
 const REGISTERED_ID = `${BUNDLED_MODEL.modelId}/${BUNDLED_MODEL.weights.name}`;
 const LOCAL_MMPROJ = mmProjLocalName(BUNDLED_MODEL.weights.name, BUNDLED_MODEL.mmproj.name);
 
+/**
+ * The person decides about this model from here on: no launch fetches it by itself. 'waiting' while it is
+ * offered for a tap, 'answered' once they started it, removed it, or got another model.
+ */
+const HELD_KEY = 'local-llm-first-model-held';
+type Hold = 'waiting' | 'answered';
+const saveHold = (hold: Hold): Promise<void> => AsyncStorage.setItem(HELD_KEY, hold);
+
 let running: Promise<void> | null = null;
+/** The first open's own download, until the phone's downloader has it. */
+let starting: Promise<void> = Promise.resolve();
+/** The model is on offer, waiting for a tap. */
+let held = false;
+/** It was held in this launch: whatever the launch had under way starts no download anymore. */
+let handedOver = false;
 
 /** Once per launch, after the download store has hydrated: adopt the packs, or follow them in. */
 export function startBundledModel(port: BundledModelPort = bundledModelPort): Promise<void> {
@@ -45,6 +66,46 @@ export function startBundledModel(port: BundledModelPort = bundledModelPort): Pr
 /** @public For tests: forget this launch's run. */
 export function resetBundledModelForTests(): void {
   running = null;
+  starting = Promise.resolve();
+  held = false;
+  handedOver = false;
+}
+
+/**
+ * "Skip, I'll set it up": the download that started by itself stops, and the model waits for a tap. A model
+ * already on the phone stays.
+ */
+export async function holdBundledModel(port: BundledModelPort = bundledModelPort): Promise<void> {
+  if (!port.inApp || held || useAppStore.getState().downloadedModels.length > 0) return;
+  held = true;
+  handedOver = true;
+  // Written first: closing the app right after Skip must not start the download again.
+  await saveHold('waiting');
+  await starting;
+  await stopFetching(port);
+  showHeld();
+}
+
+/** Whatever fetches the model now stops: the regular download, or Play's packs. */
+async function stopFetching(port: BundledModelPort): Promise<void> {
+  const row = useDownloadStore.getState().downloads[MODEL_KEY];
+  if (row && row.downloadId !== DOWNLOAD_ID) await modelDownloadService.cancel(uniformDownloadId('text', MODEL_KEY));
+  else await letGoOfPacks(port);
+}
+
+/** The model as a row that waits for a tap; the hold ends when the row goes (started, or removed). */
+function showHeld(): void {
+  held = true;
+  handedOver = true;
+  // Kept for the next launch too: the offer, and the questions asked meanwhile, need it.
+  saveHold('waiting').catch(err => logger.warn('[BundledModel] hold not saved', err));
+  showRow('paused', 0, BUNDLED_MODEL.weights.sizeBytes + BUNDLED_MODEL.mmproj.sizeBytes);
+  const stop = useDownloadStore.subscribe(({ downloads }) => {
+    if (downloads[MODEL_KEY]?.downloadId === DOWNLOAD_ID) return;
+    stop();
+    held = false;
+    saveHold('answered').catch(err => logger.warn('[BundledModel] hold not answered', err));
+  });
 }
 
 async function follow(port: BundledModelPort): Promise<void> {
@@ -53,19 +114,32 @@ async function follow(port: BundledModelPort): Promise<void> {
     await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
     return;
   }
+  const hold = await AsyncStorage.getItem(HELD_KEY);
+  if (hold === 'answered') return;
+  if (hold) {
+    if (useAppStore.getState().downloadedModels.length > 0) { await saveHold('answered'); return; }
+    // The app can close after Skip and before the download stopped: Android carries it on.
+    await stopFetching(port);
+    showHeld();
+    return;
+  }
   // Listen before asking, so a pack that lands while the ask is answered is not missed.
   const early: PackState[] = [];
   let onState: (state: PackState) => void = state => { early.push(state); };
   const stop = port.onPack(state => onState(state));
   try {
     const packs: Record<string, PackState> = { ...(await port.getPacks(BUNDLED_PACKS)) };
-    // One ask per launch. A build with no packs refuses it, and stays absent.
-    if (asksForPacks(packs, BUNDLED_PACKS)) {
+    const ask = async (): Promise<void> => {
+      if (handedOver) return;
       Object.assign(packs, await port.fetch(BUNDLED_PACKS).catch(err => {
         logger.log('[BundledModel] no packs to fetch; the regular download serves', err);
         return {};
       }));
-    }
+      // Skipped while Play answered: what it just started goes back.
+      if (handedOver) await Promise.all(BUNDLED_PACKS.map(name => port.removePack(name)));
+    };
+    // One ask per launch. A build with no packs refuses it, and stays absent.
+    if (asksForPacks(packs, BUNDLED_PACKS)) await ask();
     for (const state of early.splice(0)) packs[state.name] = state;
     let askedAgain = false;
     const next = async (): Promise<boolean> => {
@@ -73,7 +147,7 @@ async function follow(port: BundledModelPort): Promise<void> {
       if (state.kind !== 'stopped' || state.reason === 'pack_canceled' || askedAgain) return settle(port, state);
       askedAgain = true;
       logger.log(`[BundledModel] ${state.reason}; asking for the packs again`);
-      Object.assign(packs, await port.fetch(BUNDLED_PACKS).catch(() => ({})));
+      await ask();
       return settle(port, bundledModelState(packs, BUNDLED_PACKS, SIZES));
     };
     if (await next()) return;
@@ -97,9 +171,10 @@ async function follow(port: BundledModelPort): Promise<void> {
 
 /** Shows `state` to the person; true once nothing more will happen this launch. */
 async function settle(port: BundledModelPort, state: BundledModelState): Promise<boolean> {
+  if (handedOver) return true;
   switch (state.kind) {
     case 'absent':
-      if (port.inApp) startWithoutPacks();
+      if (port.inApp) await startWithoutPacks(port);
       return true;
     case 'arrived':
       try {
@@ -122,7 +197,7 @@ async function settle(port: BundledModelPort, state: BundledModelState): Promise
 /** The packs will not serve: the row says so with Retry, and on Wi-Fi the regular download takes over by itself. */
 async function stopped(port: BundledModelPort, bytes: number, total: number, reason: string): Promise<void> {
   showRow('failed', bytes, total, reason);
-  if (reason !== 'pack_canceled' && await port.onFreeNetwork().catch(() => false)) await takeOver();
+  if (reason !== 'pack_canceled' && await port.onFreeNetwork().catch(() => false) && !handedOver) await takeOver();
 }
 
 /**
@@ -130,11 +205,14 @@ async function stopped(port: BundledModelPort, bytes: number, total: number, rea
  * the same model itself at first open, so the first chat is the one a store install gets. Not for a phone
  * that already finished onboarding or holds a model: an update never starts a download on its own.
  */
-function startWithoutPacks(): void {
+async function startWithoutPacks(port: BundledModelPort): Promise<void> {
   const app = useAppStore.getState();
   if (app.hasCompletedOnboarding || app.downloadedModels.length > 0) return;
   if (useDownloadStore.getState().downloads[MODEL_KEY]) return;
-  startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), { autoSelectIfEmpty: true }).catch(err => {
+  const free = await port.onFreeNetwork().catch(() => false);
+  if (handedOver) return;
+  if (!free) { showHeld(); return; }
+  starting = startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), { autoSelectIfEmpty: true }).catch(err => {
     logger.error('[BundledModel] download without packs failed to start', err);
   });
 }
@@ -145,7 +223,7 @@ async function takeOver(): Promise<void> {
   if (row?.downloadId === DOWNLOAD_ID) await restartNeverStarted(row);
 }
 
-function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: number, total: number, reason?: string): void {
+function showRow(status: 'running' | 'waiting_for_network' | 'paused' | 'failed', bytes: number, total: number, reason?: string): void {
   const downloads = useDownloadStore.getState();
   const existing = downloads.downloads[MODEL_KEY];
   // The regular downloader already fetches this model: that row is the one to follow.
@@ -172,7 +250,10 @@ function showRow(status: 'running' | 'waiting_for_network' | 'failed', bytes: nu
   }
   useDownloadStore.getState().updateProgress(DOWNLOAD_ID, bytes, total);
   if (status === 'failed') {
-    useDownloadStore.getState().setStatus(DOWNLOAD_ID, 'failed', { message: 'The download stopped. Retry downloads it again.', code: reason });
+    useDownloadStore.getState().setStatus(DOWNLOAD_ID, 'failed', {
+      message: reason === 'pack_storage' ? getUserFacingDownloadMessage(undefined, 'disk_full') : 'The download stopped. Retry downloads it again.',
+      code: reason,
+    });
   } else {
     useDownloadStore.getState().setStatus(DOWNLOAD_ID, status);
   }

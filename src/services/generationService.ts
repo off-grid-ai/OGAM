@@ -6,6 +6,8 @@ import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines }
 import { activeModelService } from './activeModelService';
 import { remoteServerManager } from './remoteServerManager';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
+import { waitForChatPersistence } from '../stores/chatStore';
+import { keepWaitingQuestions } from './waitingQuestions';
 import { isLiteRTModel, Message, GenerationMeta, MediaAttachment } from '../types';
 import type { MediaStyleKind } from '@offgrid/models';
 
@@ -94,6 +96,8 @@ export interface GenerationState {
   streamingContent: string;
   startTime: number | null;
   queuedMessages: QueuedMessage[];
+  /** The queued messages whose turn has started and has not settled. */
+  sendingTurn?: QueuedMessage[];
   /** Why the queue is waiting for the user: a Stop ('stop') or a failed reply ('failure'). */
   queueHold?: ChatQueueHold;
 }
@@ -678,6 +682,12 @@ class GenerationService {
     this.notifyListeners();
   }
 
+  /** Questions the last launch left waiting for the first chat model (keepWaitingQuestions). */
+  restoreWaiting(entries: QueuedMessage[]): void {
+    this.state = { ...this.state, queuedMessages: [...entries, ...this.state.queuedMessages] };
+    this.notifyListeners();
+  }
+
   /** Send one queued message at once. The caller stops the running reply; a stop never holds this one. */
   sendQueuedNow(id: string): void {
     this.state = {
@@ -743,7 +753,7 @@ class GenerationService {
     const { batch: all, rest } = takeNextQueuedTurn(queue);
     // A send-now message is the user's answer to the Stop it caused: the rest wait behind its reply, not paused.
     const queueHold = all[0]?.now ? chatQueueHoldAfter('resume') : this.state.queueHold;
-    this.state = { ...this.state, queuedMessages: rest, queueHold };
+    this.state = { ...this.state, queuedMessages: rest, sendingTurn: all, queueHold };
     this.notifyListeners();
     const combined: QueuedMessage = all.length === 1 ? all[0] : {
       id: all[0].id, conversationId: all[0].conversationId,
@@ -765,6 +775,8 @@ class GenerationService {
       .catch(e => { logger.error('[GenerationService] Queue processor error:', e); })
       .finally(() => {
         this.sendingQueuedTurn = false;
+        this.state = { ...this.state, sendingTurn: undefined };
+        this.notifyListeners();
         // The turn has settled: send what queued behind it (its own end may have found it still sending).
         if (!this.state.isGenerating) this.processNextInQueue();
       });
@@ -818,3 +830,4 @@ class GenerationService {
 }
 
 export const generationService = new GenerationService();
+keepWaitingQuestions(generationService, useChatStore, waitForChatPersistence);

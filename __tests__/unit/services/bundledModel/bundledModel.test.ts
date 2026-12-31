@@ -388,6 +388,188 @@ describe('startBundledModel', () => {
     expect(stores().useAppStore.getState().downloadedModels.map(m => m.id)).not.toContain(KEY);
   });
 
+  describe('the first model waits for a tap', () => {
+    // As the app does at launch.
+    beforeEach(() => { require('../../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders(); });
+    const noPacks = (free: boolean) => {
+      const play = fakePlay({ chat_model: pack('chat_model', 'not_installed'), chat_mmproj: pack('chat_mmproj', 'not_installed') });
+      play.onFreeNetwork = async () => free;
+      return play;
+    };
+    const arriving = () => require('../../../../src/services/arrivingChatModel').currentArrivingChatModel();
+    const tapDownload = async () => {
+      const { retryArrivingChatModel } = require('../../../../src/services/arrivingChatModel');
+      await retryArrivingChatModel(arriving());
+      await device.settle();
+    };
+
+    /** The same disk, nothing in memory, setup finished. */
+    const nextLaunch = async () => {
+      const disk = () => { const m = require('@react-native-async-storage/async-storage'); return m.default ?? m; };
+      const saved = await disk().multiGet(await disk().getAllKeys());
+      device = await installModelManagerDevice();
+      await disk().multiSet(saved);
+      require('../../../../src/services/modelDownloadService/registerProviders').registerCoreDownloadProviders();
+      svc = require('../../../../src/services/bundledModel');
+      stores().useAppStore.setState({ hasCompletedOnboarding: true, activeModelId: null, lastTextModelId: null });
+    };
+
+    it('on mobile data the offer is still there on the next launch', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await svc.holdBundledModel(noPacks(false));
+      await device.settle();
+      await nextLaunch();
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('on mobile data nothing downloads until the person taps Download', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+
+      await tapDownload();
+      expect(device.nativeRows().length).toBeGreaterThan(0);
+      expect(arriving().heldBytes).toBeUndefined();
+    });
+
+    it('Skip stops the download that started by itself, and the next launch starts none', async () => {
+      const play = noPacks(true);
+      await svc.startBundledModel(play);
+      await device.settle();
+      expect(isActive(downloads().downloads[KEY].status)).toBe(true);
+
+      await svc.holdBundledModel(play);
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+
+      await nextLaunch();
+      await svc.startBundledModel(play);
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+      await tapDownload();
+      expect(device.nativeRows().length).toBeGreaterThan(0);
+    });
+
+    it('stays on offer after the app comes back from the background', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await require('../../../../src/services/downloadHydration').hydrateDownloadStore();
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('Skip also stops a pack the store is bringing', async () => {
+      const play = fakePlay({ chat_model: pack('chat_model', 'downloading'), chat_mmproj: pack('chat_mmproj', 'pending') });
+      const following = svc.startBundledModel(play);
+      await flush();
+      await svc.holdBundledModel(play);
+      play.emit(pack('chat_model', 'canceled'));
+      await following;
+      expect(play.removed).toEqual(expect.arrayContaining(['chat_model', 'chat_mmproj']));
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ, failed: false });
+    });
+
+    /** A store install whose packs can be asked for; `asked` counts the asks. */
+    const storeInstall = (free = true) => {
+      const play = noPacks(free);
+      const asked: string[][] = [];
+      play.fetch = async names => {
+        asked.push([...names]);
+        // The person's answer in the store ends it, so a wrong ask fails the test instead of hanging it.
+        return Object.fromEntries(names.map(n => [n, pack(n, 'canceled')]));
+      };
+      return Object.assign(play, { asked });
+    };
+    const ownModel = () => stores().useAppStore.getState().addDownloadedModel({
+      id: 'own/other.gguf', name: 'Other', author: 'own', filePath: '/models/other.gguf', fileName: 'other.gguf',
+      fileSize: 5, quantization: 'Q4_K_M', downloadedAt: new Date().toISOString(), engine: 'llama',
+    });
+
+    it('after Skip and another model, no later launch asks the store for this one', async () => {
+      await svc.startBundledModel(noPacks(true));
+      await device.settle();
+      await svc.holdBundledModel(noPacks(true));
+      for (let launch = 0; launch < 2; launch += 1) {
+        await nextLaunch();
+        ownModel();
+        const play = storeInstall();
+        await svc.startBundledModel(play);
+        await device.settle();
+        expect(play.asked).toEqual([]);
+        expect(device.nativeRows()).toHaveLength(0);
+      }
+    });
+
+    it('after Skip and taking the offer away, the next launch fetches nothing', async () => {
+      await svc.startBundledModel(noPacks(false));
+      await device.settle();
+      downloads().remove(KEY);
+      await device.settle();
+      await nextLaunch();
+      const play = storeInstall();
+      await svc.startBundledModel(play);
+      await device.settle();
+      expect(play.asked).toEqual([]);
+      expect(arriving()).toBeNull();
+    });
+
+    it('a download that outlived the app after Skip stops at the next launch', async () => {
+      await svc.startBundledModel(noPacks(true));
+      await device.settle();
+      await svc.holdBundledModel(noPacks(true));
+      await nextLaunch();
+      const { startModelDownload } = require('../../../../src/services/startModelDownload');
+      await startModelDownload(BUNDLED_MODEL.modelId, bundledModelFile(), { autoSelectIfEmpty: true });
+      await device.settle();
+      expect(device.nativeRows().length).toBeGreaterThan(0);
+      await svc.startBundledModel(noPacks(true));
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('Skip while the store is still answering asks for no pack', async () => {
+      const play = storeInstall();
+      let answer: () => void = () => {};
+      const first = play.getPacks;
+      play.getPacks = async names => { await new Promise<void>(resolve => { answer = resolve; }); return first(names); };
+      const following = svc.startBundledModel(play);
+      await flush();
+      await svc.holdBundledModel(play);
+      answer();
+      await following;
+      expect(play.asked).toEqual([]);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('Skip while a failed pack checks for Wi-Fi starts no regular download', async () => {
+      const failed = (n: string) => pack(n, 'failed', { errorCode: -6 });
+      const play = fakePlay({ chat_model: failed('chat_model'), chat_mmproj: failed('chat_mmproj') });
+      let answer: (free: boolean) => void = () => {};
+      play.onFreeNetwork = () => new Promise<boolean>(resolve => { answer = resolve; });
+      const following = svc.startBundledModel(play);
+      await flush();
+      await flush();
+      await svc.holdBundledModel(play);
+      answer(true);
+      await following;
+      await device.settle();
+      expect(device.nativeRows()).toHaveLength(0);
+      expect(arriving()).toMatchObject({ heldBytes: WEIGHTS + MMPROJ });
+    });
+
+    it('a pack the phone has no room for says so, with a smaller model to get', async () => {
+      const full = (n: string) => pack(n, 'failed', { errorCode: -10 });
+      await svc.startBundledModel(fakePlay({ chat_model: full('chat_model'), chat_mmproj: full('chat_mmproj') }));
+      const { getUserFacingDownloadMessage } = require('../../../../src/utils/downloadErrors');
+      expect(arriving()).toMatchObject({ failed: true, noSpace: getUserFacingDownloadMessage(undefined, 'disk_full') });
+    });
+  });
+
   it('with no packs, a phone that finished onboarding starts no download on its own (an update)', async () => {
     stores().useAppStore.setState({ hasCompletedOnboarding: true });
     await svc.startBundledModel(fakePlay({}));

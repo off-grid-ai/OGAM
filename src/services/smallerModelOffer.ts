@@ -4,12 +4,14 @@
  * "Load Anyway", so a refusal is never a dead end for a person who does not know which model fits.
  */
 import { useAppStore } from '../stores/appStore';
+import { useDownloadStore } from '../stores/downloadStore';
 import { formatBytes } from '../utils/formatBytes';
 import { activeModelService } from './activeModelService';
-import { pickRepo, smallerChatModel } from './devicePicks';
+import type { ArrivingChatModel } from './arrivingChatModel';
+import { pickRepo, smallerChatModel, type DevicePick } from './devicePicks';
 import { hardwareService } from './hardware';
 import { asBestVersion } from './modelVersions';
-import { startModelDownload } from './startModelDownload';
+import { startModelDownload, type StartModelDownloadOpts } from './startModelDownload';
 
 export interface SmallerModelAction {
   label: string;
@@ -39,17 +41,40 @@ export function smallerModelAction(refusedModelId: string, onUse: () => void): S
       },
     };
   }
-  const { pick } = choice;
+  // The refused model stays on the phone; only the selection moves to the one on its way.
+  return getPick(
+    choice.pick,
+    { onRegistered: model => activeModelService.selectTextModel(model.id) },
+    () => activeModelService.unloadTextModel(false),
+  );
+}
+
+function getPick(pick: DevicePick, chosen: StartModelDownloadOpts, before: () => Promise<unknown> = async () => undefined): SmallerModelAction {
   return {
     label: `Get ${pick.model.name} (${formatBytes(pick.sizeBytes)})`,
     onPress: () => {
-      // The refused model stays on the phone; only the selection moves to the one on its way.
-      activeModelService.unloadTextModel(false)
+      before()
         .then(() => asBestVersion(pick))
-        .then(best => startModelDownload(pickRepo(best), best.file, {
-          onRegistered: model => activeModelService.selectTextModel(model.id),
-        }))
+        .then(best => startModelDownload(pickRepo(best), best.file, chosen))
         .catch(() => undefined);
     },
   };
+}
+
+/**
+ * The smaller-model button for a first chat model the phone has no room for, or undefined when none is
+ * smaller. The chat then shows the smaller one on its way, and what waited for the first waits for it.
+ */
+export function smallerArrivingModelAction(model: ArrivingChatModel): SmallerModelAction | undefined {
+  const entry = useDownloadStore.getState().downloads[model.key];
+  if (!model.noSpace || !entry) return undefined;
+  const app = useAppStore.getState();
+  const refused = { id: model.key, fileSize: Math.max(entry.totalBytes, entry.combinedTotalBytes) };
+  const choice = smallerChatModel(refused, app.downloadedModels, hardwareService.getTotalMemoryGB(), {
+    classifierModelId: app.settings.classifierModelId,
+  });
+  if (!choice) return undefined;
+  // Chosen on arrival only when nothing is: a model picked while it downloads stays the chat model.
+  if (choice.kind === 'download') return getPick(choice.pick, { autoSelectIfEmpty: true });
+  return { label: `Use ${choice.model.name}`, onPress: () => activeModelService.selectTextModel(choice.model.id) };
 }
