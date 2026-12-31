@@ -64,6 +64,8 @@ describe('the Enhanced prompt card renders as a card from the first token', () =
 
     // It reads as the "Enhanced prompt" card, not as a status line.
     expect(view.getByTestId('thinking-block-title').props.children).toBe('Enhanced prompt');
+    // The card has the three-dot loader, and it is the only one.
+    expect(view.getAllByTestId('thinking-indicator')).toHaveLength(1);
 
     // Nothing of the machinery is on screen: not the container tags, not the label sentinel, not the
     // model's own reasoning tags.
@@ -108,6 +110,7 @@ describe('the Enhanced prompt card renders as a card from the first token', () =
     });
     await h.rtl.waitFor(() => {
       expect(view.getByTestId('thinking-block-title').props.children).toBe('Enhanced prompt');
+      expect(view.queryByTestId('thinking-indicator')).toBeNull();
     });
     expect(view.queryByText(/__LABEL:/)).toBeNull();
   });

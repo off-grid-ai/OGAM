@@ -54,6 +54,28 @@ it('the icon comes with the picture, nothing stacks above the message box, and t
   }, { timeout: 5000 });
 });
 
+it('the chat shows its three-dot loader until the picture is there, beside the icon in the header', async () => {
+  const h = await drawing();
+  const view = h.view!;
+  const inChat = () => h.rtl.within(view.getByTestId('chat-message-list'));
+  await h.rtl.waitFor(() => expect(inChat().queryByTestId('thinking-indicator')).not.toBeNull());
+  expect(view.queryByTestId('media-jobs-icon')).not.toBeNull();
+  expect(stackedAboveTheBox(h)).toEqual([]);
+
+  await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
+  await h.rtl.waitFor(() => expect(view.queryByTestId('generated-image')).not.toBeNull());
+  await h.rtl.waitFor(() => expect(inChat().queryByTestId('thinking-indicator')).toBeNull());
+});
+
+it('Cancel takes the loader out of the chat', async () => {
+  const h = await drawing();
+  const inChat = () => h.rtl.within(h.view!.getByTestId('chat-message-list'));
+  await h.rtl.waitFor(() => expect(inChat().queryByTestId('thinking-indicator')).not.toBeNull());
+  await h.openMediaSheet();
+  h.rtl.fireEvent.press(h.view!.getByTestId('image-job-cancel'));
+  await h.rtl.waitFor(() => expect(inChat().queryByTestId('thinking-indicator')).toBeNull());
+});
+
 it('Cancel in the sheet stops the picture', async () => {
   const h = await drawing();
   await h.openMediaSheet();

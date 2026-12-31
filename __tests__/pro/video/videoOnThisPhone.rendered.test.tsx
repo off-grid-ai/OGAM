@@ -138,7 +138,9 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
-  // In flight on the phone: the engine's step count, and no clip card yet.
+  // In flight on the phone: the chat shows its loader, and the sheet has the engine's step count. No clip card yet.
+  const working = () => rtl.within(view.getByTestId('chat-message-list')).queryAllByTestId('thinking-indicator');
+  await rtl.waitFor(() => expect(working()).toHaveLength(1), { timeout: 15_000 });
   await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
@@ -147,6 +149,7 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
+  await rtl.waitFor(() => expect(working()).toHaveLength(0));
   expect(current.engine.generations).toHaveLength(1);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
   expect(current.engine.generations[0].prompt).toMatch(/^a hummingbird hovering over a red flower\. Realistic video footage/);
