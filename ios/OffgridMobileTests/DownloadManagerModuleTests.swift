@@ -476,6 +476,41 @@ final class DownloadManagerModuleTests: XCTestCase {
     XCTAssertEqual(DownloadManagerModule.shownStatus("paused", waiting: true), "paused")
   }
 
+  func testAnAddressThatIsNotFoundIsThePhoneBeingOffline() {
+    for code in [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost] {
+      XCTAssertEqual(DownloadManagerModule.reasonCode(for: NSError(domain: NSURLErrorDomain, code: code)), "network_lost")
+    }
+    XCTAssertEqual(DownloadManagerModule.reasonCode(for: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost)), "server_unavailable")
+  }
+
+  /// Ends a download's task with `code`, after `tried` tries already, and gives what the person is shown.
+  private func shownAfter(_ code: Int, tried: Int) -> String? {
+    let task = URLSession.shared.downloadTask(with: URL(string: "https://huggingface.co/x/resolve/main/m.gguf")!)
+    defer { task.cancel() }
+    module.queue.sync(flags: .barrier) {
+      var info = self.entry("81", status: "running", key: 9)
+      info.task = task
+      self.module.downloads["81"] = info
+      self.module.taskToDownloadId = [9: "81"]
+      self.module.autoRetries["81"] = tried
+      self.module.offlineRetries["81"] = tried
+    }
+    module.handleError(taskId: 9, error: NSError(domain: NSURLErrorDomain, code: code))
+    return module.queue.sync(flags: .barrier) {
+      guard let info = self.module.downloads["81"] else { return nil }
+      let shown = DownloadManagerModule.shownStatus(info.status, waiting: self.module.isWaitingForNetwork(info))
+      // Paused, so the retry this scheduled leaves the network alone when its wait is over.
+      self.module.downloads["81"]?.status = "paused"
+      return shown
+    }
+  }
+
+  func testOfflineWaitsWithNoLimitAndAServerThatFailsDoesNot() {
+    XCTAssertEqual(shownAfter(NSURLErrorCannotFindHost, tried: 50), "waiting_for_network")
+    XCTAssertEqual(shownAfter(NSURLErrorTimedOut, tried: 1), "pending")
+    XCTAssertEqual(shownAfter(NSURLErrorTimedOut, tried: DownloadManagerModule.maxAutoRetries), "failed")
+  }
+
   // A hand-off retires the old task; the download must stop pointing at it, or a progress poll reads
   // its .canceling state as "failed" and the hand-off never continues (CodeRabbit, OGAM#786).
   func testDetachTaskForgetsTheTaskBeingHandedOff() {

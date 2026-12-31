@@ -243,6 +243,8 @@ class DownloadManagerModule: RCTEventEmitter {
   /// Automatic retries after a dropped connection, per download. Reset by a fresh start.
   static let maxAutoRetries = 5
   var autoRetries: [String: Int] = [:]
+  /// Tries in a row that found no internet, per download: it waits, with no limit, until bytes arrive.
+  var offlineRetries: [String: Int] = [:]
   /// Downloads that were running when the app was closed. The app starts them again once (interruptedDownloads.ts).
   var closedWithApp: Set<String> = []
   /// Task keys the module let go of on purpose (a hand-off, a cancel, a retry, a failed multi-file
@@ -1001,6 +1003,7 @@ extension DownloadManagerModule {
       self.downloads[downloadId] = info
       self.taskToDownloadId[key] = downloadId
       self.autoRetries[downloadId] = 0
+      self.offlineRetries[downloadId] = nil
       self.persistStateLocked()
       NSLog("[DownloadManager] Stored download #%@ in state (total: %d, taskMap: %d)",
             downloadId, self.downloads.count, self.taskToDownloadId.count)
@@ -1113,6 +1116,7 @@ extension DownloadManagerModule {
         self.taskToDownloadId[key] = downloadId
       }
       self.autoRetries[downloadId] = 0
+      self.offlineRetries[downloadId] = nil
       self.persistStateLocked()
       NSLog("[DownloadManager] Stored multi-file download #%@ in state (taskMap entries: %d)",
             downloadId, self.taskToDownloadId.count)
@@ -1214,7 +1218,7 @@ extension DownloadManagerModule {
           "downloadId": info.downloadId,
           "fileName": info.fileName,
           "modelId": info.modelId,
-          "status": info.status,
+          "status": DownloadManagerModule.shownStatus(info.status, waiting: isWaitingForNetwork(info)),
           "bytesDownloaded": NSNumber(value: info.bytesDownloaded),
           "totalBytes": NSNumber(value: info.totalBytes),
           "startedAt": NSNumber(value: info.startedAt),
@@ -1438,13 +1442,13 @@ extension DownloadManagerModule {
   /// The session waits for a connection without an error or a timeout, which looked like a download
   /// stuck at 0%. A running download that iOS holds back is shown as waiting, as on Android.
   static func shownStatus(_ status: String, waiting: Bool) -> String {
-    status == "running" && waiting ? "waiting_for_network" : status
+    ["running", "pending"].contains(status) && waiting ? "waiting_for_network" : status
   }
 
   /// Call on `queue`.
   func isWaitingForNetwork(_ info: DownloadInfo) -> Bool {
     let keys = info.isMultiFile ? Array(info.fileTasks.keys) : [info.taskIdentifier].compactMap { $0 }
-    return keys.contains { waitingTaskKeys.contains($0) }
+    return offlineRetries[info.downloadId] != nil || keys.contains { waitingTaskKeys.contains($0) }
   }
 
   func handleWaitingForConnectivity(taskId: Int) {
@@ -1463,6 +1467,7 @@ extension DownloadManagerModule {
                                   totalBytesExpected: Int64) {
     queue.async(flags: .barrier) {
       self.waitingTaskKeys.remove(taskId)
+      if let id = self.taskToDownloadId[taskId] { self.offlineRetries[id] = nil }
       guard let downloadId = self.taskToDownloadId[taskId],
             var info = self.downloads[downloadId] else {
         NSLog("[DownloadManager] handleProgress: task#%d NOT FOUND in taskToDownloadId (map has %d entries)",
@@ -1785,13 +1790,15 @@ extension DownloadManagerModule {
     if error.domain == badResponseDomain { return error.userInfo[badResponseCodeKey] as? String ?? "unknown_error" }
     if error.domain == NSURLErrorDomain {
       switch error.code {
+      // The phone can say it is online with no internet behind it (a VPN left on): an address that is not
+      // found is the phone being offline too, as on Android (PhoneNetwork.kt) and the computer.
       case NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
-           NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff:
+           NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff,
+           NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
         return "network_lost"
       case NSURLErrorTimedOut:
         return "network_timeout"
-      case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed,
-           NSURLErrorBadServerResponse:
+      case NSURLErrorCannotConnectToHost, NSURLErrorBadServerResponse:
         return "server_unavailable"
       case NSURLErrorCancelled:
         return error.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] != nil ? "download_interrupted" : "user_cancelled"
@@ -1815,7 +1822,7 @@ extension DownloadManagerModule {
       || code == "download_interrupted" || code == "empty_response" || code == "http_429"
   }
 
-  fileprivate func handleError(taskId: Int, error: Error?) {
+  func handleError(taskId: Int, error: Error?) {
     NSLog("[DownloadManager] handleError: task#%d, error=%@", taskId, error?.localizedDescription ?? "nil")
     queue.async(flags: .barrier) {
       guard let downloadId = self.taskToDownloadId[taskId],
@@ -1825,13 +1832,20 @@ extension DownloadManagerModule {
       }
       let code = DownloadManagerModule.reasonCode(for: error)
 
-      // A dropped connection retries by itself from the bytes already here, up to five times with a
-      // growing wait, before the person is asked to tap retry.
-      let attempts = self.autoRetries[downloadId] ?? 0
-      if DownloadManagerModule.isTransient(code), attempts < DownloadManagerModule.maxAutoRetries,
+      // A dropped connection retries by itself from the bytes already here, with a growing wait: while
+      // offline with no limit, and up to five times for a server that was reached, before the person is
+      // asked to tap retry.
+      let offline = code == "network_lost"
+      let attempts = (offline ? self.offlineRetries[downloadId] : self.autoRetries[downloadId]) ?? 0
+      if DownloadManagerModule.isTransient(code), offline || attempts < DownloadManagerModule.maxAutoRetries,
          let old = info.isMultiFile ? info.fileTasks[taskId]?.task : info.task,
          let url = old.originalRequest?.url ?? old.currentRequest?.url {
-        self.autoRetries[downloadId] = attempts + 1
+        if offline {
+          self.offlineRetries[downloadId] = attempts + 1
+        } else {
+          self.offlineRetries[downloadId] = nil
+          self.autoRetries[downloadId] = attempts + 1
+        }
         self.taskToDownloadId.removeValue(forKey: taskId)
         self.retiredTaskKeys.insert(taskId)
         // While it waits, the finished task must not be polled: its state would read "completed".
@@ -1842,8 +1856,8 @@ extension DownloadManagerModule {
         self.persistStateLocked()
         let resumeData = (error as NSError?)?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         let delay = min(30.0, pow(2.0, Double(attempts + 1)))
-        NSLog("[DownloadManager] Download #%@ stopped (%@); retry %d/%d in %.0fs %@ resume data",
-              downloadId, code, attempts + 1, DownloadManagerModule.maxAutoRetries, delay, resumeData == nil ? "without" : "with")
+        NSLog("[DownloadManager] Download #%@ stopped (%@); retry %d in %.0fs %@ resume data",
+              downloadId, code, attempts + 1, delay, resumeData == nil ? "without" : "with")
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
           self.continueDownload(downloadId, from: old, oldKey: taskId, url: url, resumeData: resumeData, in: self.currentSession)
         }
