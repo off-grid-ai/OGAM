@@ -658,6 +658,33 @@ describe('Auto Setup release journey', () => {
     ui.unmount();
   });
 
+  it('offline, setup waits calmly with no error, and the plans load by themselves', async () => {
+    let online = false;
+    const catalog: AutoSetupCatalogBoundaries = {
+      ...catalogBoundaries,
+      imageModels: async () => {
+        if (!online) throw new TypeError('Network request failed');
+        return catalogBoundaries.imageModels();
+      },
+    };
+    const ui = render(
+      <AutoSetupScreen
+        navigation={navigation}
+        sessionFactory={() => createAutoSetupSession({ catalog, downloads: downloadBoundaries, offlineRecheckMs: 5 })}
+      />,
+    );
+
+    expect(await ui.findByTestId('auto-setup-waiting')).toBeTruthy();
+    expect(ui.queryByTestId('auto-setup-retry')).toBeNull();
+    expect(ui.queryByText(/Network request failed|could not find the models/)).toBeNull();
+
+    online = true;
+    await waitFor(() => expect(ui.queryByTestId('auto-setup-waiting')).toBeNull());
+    fireEvent.press(ui.getByTestId('auto-setup-choose-another'));
+    expect(ui.getByTestId('auto-setup-plan-lean')).toBeTruthy();
+    ui.unmount();
+  });
+
   it('ends a stalled catalog request at its deadline', async () => {
     const stalledCatalog: AutoSetupCatalogBoundaries = {
       ...catalogBoundaries,

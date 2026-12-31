@@ -31,6 +31,7 @@ import { useTheme, useThemedStyles } from '../theme';
 import type { ThemeColors, ThemeShadows } from '../theme';
 import { useGetPro } from '../hooks/useGetPro';
 import { takeChatModelOnHand, useArrivingChatModel, useChatModelOnHand, waitingForConnection } from '../services/arrivingChatModel';
+import { downloadWaitMessage } from '../utils/downloadErrors';
 import { smallerArrivingModelAction } from '../services/smallerModelOffer';
 import { t } from '@offgrid/i18n';
 import { PickedChips } from './OnboardingPicks/PickedChips';
@@ -296,6 +297,13 @@ export const AutoSetupScreen: React.FC<Props> = ({
           </Card>
         )}
 
+        {/* Once: the line above Start chatting already says it when the model itself waits. */}
+        {snapshot.waitingForInternet && !(waiting && !showPlans) && (
+          <Text style={styles.secondary} testID="auto-setup-waiting">
+            {downloadWaitMessage('waiting_for_network')}
+          </Text>
+        )}
+
         <View style={styles.consentRow}>
           <Pressable
             style={styles.consentToggle}
@@ -517,7 +525,7 @@ export const AutoSetupScreen: React.FC<Props> = ({
           />
         ) : null}
 
-        {!selected && (
+        {!selected && !snapshot.error && !snapshot.waitingForInternet && (
           <Card style={styles.errorCard}>
             <Text style={styles.error}>
               Auto Setup could not find the models it needs to show a plan.
