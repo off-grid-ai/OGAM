@@ -24,7 +24,7 @@ beforeEach(async () => {
 /** The native tokenizer: 10 tokens for the system prompt, `perMessage` for anything else. */
 function tokenizer(perMessage: number) {
   d.nativeContext()!.tokenize.mockImplementation(async (text: string) => ({
-    tokens: new Array(text.startsWith('System') ? 10 : perMessage).fill(1),
+    tokens: new Array(text === 'System' ? 10 : perMessage).fill(1),
   }));
 }
 

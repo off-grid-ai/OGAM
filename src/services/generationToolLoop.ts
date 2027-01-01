@@ -24,7 +24,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
-import { dateContext, exactTimeNote, withDate } from './dateAndTimes';
+import { dateContext, exactTimeNote } from './dateAndTimes';
 import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
@@ -289,7 +289,7 @@ async function executeToolCalls(
     const settings = useAppStore.getState().settings;
     const resultBudget = toolResultCharBudget({
       contextLength: activeContextTokens(),
-      promptChars: toolPromptChars(withDate(loopMessages), tools),
+      promptChars: toolPromptChars(loopMessages, tools),
       replyReserveTokens: settings.maxTokens,
     });
     const resultContent = toolResultModelContent(result, resultBudget);
@@ -777,7 +777,7 @@ function augmentSystemPromptForTools(
   const sysIdx = messages.findIndex(m => m.role === 'system');
   if (sysIdx === -1) {
     logger.log(
-      `[ToolLoop] augmentSystemPrompt: NO system message - tool guidance NOT injected (enabledToolIds=[${enabledToolIds.join(
+      `[ToolLoop] augmentSystemPrompt: NO system message - date NOT injected (enabledToolIds=[${enabledToolIds.join(
         ',',
       )}])`,
     );
@@ -797,10 +797,13 @@ function augmentSystemPromptForTools(
         .filter(hint => !!hint.text);
   const extHints = extHintParts.map(hint => hint.text).join('');
   for (const hint of extHintParts) hints[hint.id] = (hints[hint.id] ?? '') + hint.text;
+  // One reading of the clock, so the date and the exact time can never disagree across midnight.
+  const now = new Date();
   hints.toolGuidance = TOOL_BEHAVIOR_GUIDANCE;
+  hints.date = dateContext(now);
   const out = [...messages];
-  out[sysIdx] = { ...sys, content: existing + TOOL_BEHAVIOR_GUIDANCE + extHints };
-  const exactTime = exactTimeNote(enabledToolIds);
+  out[sysIdx] = { ...sys, content: existing + TOOL_BEHAVIOR_GUIDANCE + hints.date + extHints };
+  const exactTime = exactTimeNote(enabledToolIds, now);
   const asked = out.map(m => m.role).lastIndexOf('user');
   if (exactTime && asked >= 0) {
     out[asked] = { ...out[asked], content: out[asked].content + exactTime };
@@ -926,17 +929,15 @@ async function callLLMWithRetry(
       } liteRT=${isLiteRTActive()} useRemote=${useRemote} nativeToolCalling=${nativeToolCalling}`,
   );
   const hintTexts: Record<string, string> = {};
-  const dated = withDate(messages);
-  hintTexts.date = dateContext();
   const augmentedMessages =
     !finalAnswerOnly && (tools.length > 0 || extCount > 0)
       ? augmentSystemPromptForTools(
-          dated,
+          messages,
           ctx?.enabledToolIds,
           nativeToolCalling,
           hintTexts,
         )
-      : dated;
+      : messages;
   logger.log(
     `[ToolLoop] prompt breakdown ${JSON.stringify(
       loopPromptBreakdown(augmentedMessages, tools, hintTexts),
@@ -1022,7 +1023,7 @@ function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[]
   const last = ctx.messages.map(message => message.role).lastIndexOf('user');
   const found = results.join('\n\n').slice(0, toolResultCharBudget({
     contextLength: activeContextTokens(),
-    promptChars: toolPromptChars(withDate(ctx.messages)),
+    promptChars: toolPromptChars(ctx.messages),
     replyReserveTokens: useAppStore.getState().settings.maxTokens,
   }));
   const note = found

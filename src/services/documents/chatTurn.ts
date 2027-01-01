@@ -15,7 +15,6 @@ import {
 import { useChatStore } from '../../stores/chatStore';
 import type { DocumentCitation, MediaAttachment, Message } from '../../types';
 import { attachmentSource } from './conversation';
-import { dateContext } from '../dateAndTimes';
 import { documentTurns } from '.';
 import { shownMessages } from '../../utils/chatThread';
 
@@ -125,7 +124,7 @@ export async function prepareTurnDocuments(input: {
     budget: {
       ctx,
       replyReserve: Math.min(1024, Math.max(256, Math.floor(ctx * 0.1))),
-      systemTokens: estimateTokens(input.systemPrompt + dateContext()), // as it is sent
+      systemTokens: estimateTokens(input.systemPrompt),
       requiredToolTokens: 0,
       historyTokens: messages.reduce((sum, message) => sum + estimateTokens(message.content), 0),
       questionTokens: estimateTokens(input.question),

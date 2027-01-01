@@ -20,7 +20,6 @@ import { useChatStore } from '../stores/chatStore';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { providerRegistry } from './providers/registry';
 import { configuredContextTokens } from './contextWindow';
-import { dateContext } from './dateAndTimes';
 import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import { Message } from '../types';
 import logger from '../utils/logger';
@@ -127,7 +126,7 @@ class ContextCompactionService {
 
       const ctxLength = opts.contextLength ?? settingsContextLength();
       const summaryTokenBudget = Math.floor(ctxLength * SUMMARY_BUDGET_RATIO);
-      const systemTokens = await this.countTokens(systemPrompt + dateContext()); // as it is sent
+      const systemTokens = await this.countTokens(systemPrompt);
       const recentTokenBudget = Math.max(0, Math.floor(ctxLength * CONTEXT_PROMPT_BUDGET_RATIO) - summaryTokenBudget - systemTokens);
 
       const nonSystem = allMessages.filter(m => m.role !== 'system' && !isSummaryTurn(m));
