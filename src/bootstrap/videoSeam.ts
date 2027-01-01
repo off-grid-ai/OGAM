@@ -19,6 +19,8 @@ export const videoSeam = {
   available: (): boolean => hasHook(HOOKS.videoGenerate),
   isBusy: (): boolean => callHook<boolean>(HOOKS.videoIsBusy) === true,
   job: (): VideoJob | null => callHook<VideoJob>(HOOKS.videoJob) ?? null,
+  /** The chat a film (an Extend, a new angle, a story) is being made for. Its card there has the progress. */
+  filmChat: (): string | null => callHook<string | null>(HOOKS.videoFilmChat) ?? null,
   subscribe: (listener: () => void): (() => void) =>
     callHook<() => void>(HOOKS.videoJobSubscribe, listener) ?? nothingToHear,
   hasPending: (): boolean => callHook<boolean>(HOOKS.videoHasPending) === true,

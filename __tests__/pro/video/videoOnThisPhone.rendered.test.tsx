@@ -214,6 +214,30 @@ it('Free memory & retry says it is freeing memory at once, then makes the clip',
   expect(view.queryByText(/^Freeing memory\.\.\./)).toBeNull();
 }, 90_000);
 
+it('Extend on the phone: Stop in the message box stops it, and its shot is not a clip of its own in the chat', async () => {
+  const current = await launch();
+  const { view, rtl, engine } = current;
+  await downloadVideoModel(current);
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+  await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  const rows = () => useChatStore.getState().conversations[0].messages.length;
+  const before = rows();
+  const { startClip } = require('../../../pro/video/studio/clips');
+  engine.hold();
+  await rtl.act(async () => {
+    await startClip({ prompt: 'the kite dips', conversationId: useChatStore.getState().activeConversationId, place: 'phone' });
+  });
+  await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).not.toBeNull(), { timeout: 10_000 });
+  expect(rows()).toBe(before + 1); // its card
+  await pastDoubleTap();
+  rtl.fireEvent.press(view.getByTestId('stop-button'));
+  await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull(), { timeout: 10_000 });
+  expect(rows()).toBe(before + 1);
+  engine.release();
+}, 90_000);
+
 it('stops a clip midway', async () => {
   const current = await launch();
   const { view, rtl } = current;

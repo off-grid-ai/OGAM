@@ -55,6 +55,9 @@ it('Extend asks what happens next, sends the clip\'s last frame with those words
   expect(sent.story.shots[0]).toMatchObject({ start: 'continue', initImageSource: 'generated' });
   expect(sent.story.shots[0].prompt).toContain(CLIP);
   expect(sent.story.shots[0].prompt).toContain('the fox leaps over a log');
+  // It is being made for this chat, so the message box has Stop, as for any clip. Its card shows how far it is.
+  expect(view.queryByTestId('stop-button')).not.toBeNull();
+  expect(rtl.within(view.getByTestId('chat-message-list')).queryByTestId('thinking-indicator')).toBeNull();
 
   // It is named after its source and its place in line, not the source's words run into the next ones.
   const { useStudioStore } = require('../../../pro/video/studio/studioStore');
@@ -67,6 +70,7 @@ it('Extend asks what happens next, sends the clip\'s last frame with those words
   // The next clip is ready in the chat, with its own Extend under it.
   expect(view.getAllByTestId('video-continue')).toHaveLength(1);
   await rtl.waitFor(() => expect(view.getAllByTestId('video-continue')).toHaveLength(2), { timeout: 30_000 });
+  await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
 
   // Extend the first clip again: the next place in line, never a second "· 2".
   rtl.fireEvent.press(view.getAllByTestId('video-continue')[0]);
