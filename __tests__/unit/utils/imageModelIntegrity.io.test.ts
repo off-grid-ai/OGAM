@@ -28,12 +28,13 @@ function seedModelDir(dir: string, entries: ZipEntries) {
 /** How many extractions the native unzip module was asked for. */
 const unzipCalls = () => (require('react-native-zip-archive').unzip as jest.Mock).mock.calls.length;
 
-/** A directory the OS refuses to list (permission denied / storage gone). */
-function makeUnreadable(dir: string) {
+/** A directory the OS refuses to list (permission denied / storage gone), from the start or after some reads. */
+function makeUnreadable(dir: string, readsFirst = 0) {
   const readDir = boundary.fs!.module.readDir;
   const real = readDir.getMockImplementation()!;
+  let reads = 0;
   readDir.mockImplementation(async (path: string) => {
-    if (path === dir) throw new Error(`EACCES ${path}`);
+    if (path === dir && reads++ >= readsFirst) throw new Error(`EACCES ${path}`);
     return real(path);
   });
 }
@@ -143,6 +144,12 @@ describe('validateImageModelDir', () => {
     const res = await integrity.validateImageModelDir('/m', 'mnn');
     expect(res.complete).toBe(false);
     expect(res.missing).toContain('<unreadable model dir>');
+  });
+
+  it('reports unreadable when the storage goes away after the model was found', async () => {
+    seedModelDir('/m', COMPLETE_MNN);
+    makeUnreadable('/m', 1);
+    expect(await integrity.validateImageModelDir('/m', 'mnn')).toEqual({ complete: false, missing: ['<unreadable model dir>'] });
   });
 });
 
