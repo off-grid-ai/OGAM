@@ -241,7 +241,6 @@ const COPIED_RULES: [
       says: /enable_thinking|reasoning_strength|reasoning_format|(?:THINKING|TOOLS)_NAME_PATTERNS/,
       left: {
         'src/services/llmHelpers.ts': 'piece 5',
-        'src/utils/ggufCapabilities.ts': 'no piece',
         'src/utils/messageContent.ts': 'piece 1',
       },
       stays: {

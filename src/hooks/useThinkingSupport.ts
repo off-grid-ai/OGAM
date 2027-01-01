@@ -4,6 +4,7 @@ import { useAppStore, useRemoteServerStore } from '../stores';
 import { activeTextCapabilities } from '../services/engines';
 import { isLiteRTModel, type DownloadedModel, type RemoteModel } from '../types';
 import { useActiveTextModel } from './useActiveTextModel';
+import { useModelHeader } from './useModelHeader';
 
 const OLLAMA_PORT = ':11434';
 
@@ -23,6 +24,7 @@ export function useThinkingSupport(): { support: ThinkingSupport; modelName: str
   const isLoadingModel = useAppStore(s => s.isLoadingModel);
   const loadedTextModelId = useAppStore(s => s.loadedTextModelId);
 
+  const header = useModelHeader(active.isRemote ? null : active.model as DownloadedModel | null);
   const support = useMemo<ThinkingSupport>(() => {
     if (!active.model) return { kind: 'none' };
     if (active.isRemote) {
@@ -41,9 +43,9 @@ export function useThinkingSupport(): { support: ThinkingSupport; modelName: str
     const local = active.model as DownloadedModel;
     if (!activeTextCapabilities({ isRemote: false, model: local }).thinking) return { kind: 'none' };
     return thinkingSupportOf('enable-thinking', { tokenBudget: !isLiteRTModel(local) });
-    // isLoadingModel / loadedTextModelId: llama reports thinking once the model is loaded.
+    // header, isLoadingModel, loadedTextModelId: the file says it thinks once read, the engine once loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active.model, active.isRemote, servers, isLoadingModel, loadedTextModelId]);
+  }, [active.model, active.isRemote, servers, header, isLoadingModel, loadedTextModelId]);
 
   // This phone's own engine ends thinking before the reply runs out; a server decides that for itself.
   const keepsAnswerRoom = !active.isRemote && support.kind === 'budget';

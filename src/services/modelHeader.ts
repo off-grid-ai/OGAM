@@ -9,6 +9,10 @@ import logger from '../utils/logger';
  */
 const cache = new Map<string, Record<string, unknown> | null>();
 
+/** The header when it has been read already. */
+export const knownModelHeader = (modelPath: string | undefined): Record<string, unknown> | null =>
+  (modelPath && cache.get(modelPath)) || null;
+
 export async function readModelHeader(modelPath: string | undefined): Promise<Record<string, unknown> | null> {
   if (!modelPath) return null;
   if (cache.has(modelPath)) return cache.get(modelPath) ?? null;

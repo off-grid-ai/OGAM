@@ -1,32 +1,14 @@
 /**
- * Capability PREDICTION for a llama (GGUF) model that is SELECTED but not yet loaded.
+ * What a model that is picked but not loaded can do. A model loads on the first message, and until then the loaded
+ * engine has nothing to say: a just-picked Gemma 4 showed no Tools or Thinking settings (device, 2026-07-13). Once it
+ * is loaded, the engine's own answer counts (engines.ts).
  *
- * The authoritative tools/thinking capability comes from the loaded native context (the gguf's
- * chat template — supportsNativeThinking / chatTemplates.jinja.toolUse). But models load LAZILY
- * (on first send), so between selecting a model and sending, the loaded context does not exist —
- * and deriving "false" hid the Tools/Thinking settings for a Gemma 4 the user had just selected
- * (device-reported 2026-07-13): they only appeared after the first send loaded the model.
- *
- * This predicts from what we know statically — the model's name/id/file (same precedent as
- * looksLikeVisionModel in visionModel.ts) and its on-disk mmproj (vision is DATA: a downloaded
- * projector IS the capability). The prediction is used ONLY while the engine is not loaded; once
- * loaded, the live template-derived capability takes over and is authoritative.
- *
- * Unknown names predict false — an unrecognized model keeps today's behavior (affordances appear
- * on load) rather than promising a capability we cannot honor.
+ * Tools and thinking are OGAI-E's to tell (expectedAbilities): by the template in the file, or by the name until the
+ * file is here and read. Seeing photos is a fact about the files: a downloaded projector.
  */
-
+import { expectedAbilities } from '@ogai/react-native';
+import { knownModelHeader } from '../services/modelHeader';
 import { isLiteRTModel, type DownloadedModel } from '../types';
-
-/** Model families whose GGUF chat templates emit native reasoning (thinking). */
-export const GGUF_THINKING_NAME_PATTERNS: readonly string[] = [
-  'gemma-4', 'gemma4', 'qwen3', 'deepseek-r1', 'smollm3', 'gpt-oss', 'magistral', 'minicpm5',
-];
-
-/** Model families whose GGUF chat templates support tool calling. */
-export const GGUF_TOOLS_NAME_PATTERNS: readonly string[] = [
-  'gemma-4', 'gemma4', 'qwen', 'llama-3', 'llama3', 'mistral', 'smollm3', 'deepseek', 'gpt-oss', 'hermes', 'minicpm5', 'lfm2', 'lfm-2', 'lfm3', 'lfm-3',
-];
 
 export interface PredictedGgufCapabilities {
   tools: boolean;
@@ -35,19 +17,14 @@ export interface PredictedGgufCapabilities {
 }
 
 export function predictGgufCapabilities(
-  model: { id?: string; name?: string; fileName?: string; mmProjPath?: string } | null | undefined,
+  model: { id?: string; name?: string; fileName?: string; filePath?: string; mmProjPath?: string; reasoning?: boolean } | null | undefined,
 ): PredictedGgufCapabilities {
   if (!model) return { tools: false, thinking: false, vision: false };
-  // Normalize separators so a display name ("Gemma 4 E2B"), a repo id ("unsloth/gemma-4-…") and a
-  // file name ("gemma-4-…gguf") all reduce to the same hyphenated form the patterns use.
-  const hay = `${model.id ?? ''} ${model.name ?? ''} ${model.fileName ?? ''}`
-    .toLowerCase()
-    .replace(/[\s_]+/g, '-');
-  return {
-    tools: GGUF_TOOLS_NAME_PATTERNS.some((p) => hay.includes(p)),
-    thinking: GGUF_THINKING_NAME_PATTERNS.some((p) => hay.includes(p)),
-    vision: !!model.mmProjPath,
-  };
+  const { tools, thinking } = expectedAbilities({
+    names: [model.id, model.name, model.fileName],
+    template: knownModelHeader(model.filePath)?.['tokenizer.chat_template'],
+  });
+  return { tools, thinking: thinking && model.reasoning !== false, vision: !!model.mmProjPath };
 }
 
 /** The same prediction for a downloaded model on either engine. A LiteRT build carries its picture
