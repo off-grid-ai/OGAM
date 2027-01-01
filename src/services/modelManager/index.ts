@@ -25,7 +25,6 @@ import { registerTransferredModelFile } from './transferAdmission';
 import {
   performBackgroundDownload,
   watchBackgroundDownload,
-  syncCompletedBackgroundDownloads,
   getOrphanedTextFiles,
   getOrphanedImageDirs,
   mmProjLocalName,
@@ -252,14 +251,6 @@ class ModelManager {
     this.backgroundDownloadMetadataCallback?.(downloadId, null);
   }
 
-  async syncBackgroundDownloads(
-    persistedDownloads: Record<string, PersistedDownloadInfo>,
-    clearDownloadCallback: (downloadId: string) => void,
-  ): Promise<DownloadedModel[]> {
-    if (!this.isBackgroundDownloadSupported()) return [];
-    await this.initialize();
-    return syncCompletedBackgroundDownloads({ persistedDownloads, modelsDir: this.modelsDir, clearDownloadCallback });
-  }
   async syncCompletedImageDownloads(
     persistedDownloads: Record<string, PersistedDownloadInfo>,
     clearDownloadCallback: (downloadId: string) => void,

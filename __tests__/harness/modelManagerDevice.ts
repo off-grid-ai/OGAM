@@ -59,7 +59,7 @@ export interface ModelManagerDevice {
   /** The next copy writes half the bytes, then the disk refuses the rest. */
   failNextCopy(message: string): void;
   /** The next native move of a finished download fails, leaving the file where it was (disk full). */
-  failNextMove(message: string): void;
+  failNextMove(message: string, code?: string): void;
   /** Let pending promise chains and native-event handlers settle. */
   settle(): Promise<void>;
 }
@@ -86,14 +86,14 @@ export async function installModelManagerDevice(
   const rowOf = (id: string): NativeRow | undefined =>
     download?.active().find(row => row.downloadId === id) as NativeRow | undefined;
 
-  let nextMoveError: string | undefined;
+  let nextMoveError: { message: string; code: string } | undefined;
   if (download) {
     download.module.moveCompletedDownload.mockImplementation(async (id: string, target: string) => {
       if (nextMoveError) {
-        const message = nextMoveError;
+        const { message, code } = nextMoveError;
         nextMoveError = undefined;
         // As the native module rejects it: a promise rejection carries its code.
-        throw Object.assign(new Error(message), { code: 'MOVE_FAILED' });
+        throw Object.assign(new Error(message), { code });
       }
       const row = rowOf(id);
       if (!row || row.status !== 'completed' || !row.localUri) {
@@ -200,8 +200,8 @@ export async function installModelManagerDevice(
       };
       return { release: () => release() };
     },
-    failNextMove: message => {
-      nextMoveError = message;
+    failNextMove: (message, code = 'MOVE_FAILED') => {
+      nextMoveError = { message, code };
     },
     failNextCopy: message => {
       nextCopy = async (from, to) => {

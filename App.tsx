@@ -41,6 +41,7 @@ import { registerToolExtension } from './src/services/tools/extensions';
 import { selfSetupExtension } from './src/services/selfSetup/selfSetupExtension';
 import { folderExtension } from './src/services/folders/folderExtension';
 import { hydrateDownloadStore } from './src/services/downloadHydration';
+import { reattachTextDownloads } from './src/services/modelDownloadService/providers/textProvider';
 import { continueSttDownloads } from './src/services/sttDownloadRecovery';
 import { continueInterruptedDownloads } from './src/services/interruptedDownloads';
 import { initModelCatalog } from './src/stores/modelCatalogStore';
@@ -228,27 +229,6 @@ function App() {
     setLastBackgroundTime,
   } = useAuthStore();
 
-  const reattachTextDownloadRecovery = useCallback(async () => {
-    const restoredIds = await modelManager.restoreInProgressDownloads();
-    modelManager.startBackgroundDownloadPolling();
-    restoredIds.forEach((downloadId) => {
-      modelManager.watchDownload(
-        downloadId,
-        async () => {
-          const models = await modelManager.getDownloadedModels();
-          setDownloadedModels(models);
-          useDownloadStore.getState().remove(
-            useDownloadStore.getState().downloadIdIndex[downloadId] ?? '',
-          );
-        },
-        (error: Error) => {
-          logger.error('[App] Restored text download failed:', error);
-          useDownloadStore.getState().setStatus(downloadId, 'failed', { message: error.message });
-        },
-      );
-    });
-  }, [setDownloadedModels]);
-
   // Handle app state changes for auto-lock
   useAppState({
     onBackground: useCallback(() => {
@@ -271,11 +251,11 @@ function App() {
           logger.error('[App] Failed to hydrate download store on foreground:', error);
         })
         .finally(() => {
-          reattachTextDownloadRecovery().catch((error) => {
+          reattachTextDownloads().catch((error) => {
             logger.error('[App] Failed to restore text downloads on foreground:', error);
           });
         });
-    }, [reattachTextDownloadRecovery]),
+    }, []),
   });
 
   const ensureAppStoreHydrated = useCallback(async () => {
@@ -302,7 +282,7 @@ function App() {
       await hydrateDownloadStore().catch((error) => {
         logger.error('[App] Failed to hydrate download store during startup:', error);
       });
-      await reattachTextDownloadRecovery();
+      await reattachTextDownloads();
       // Speech downloads Android kept going. Not awaited: it follows them until they land.
       continueSttDownloads().catch((error) => {
         logger.error('[App] Failed to continue speech downloads during startup:', error);
@@ -310,8 +290,8 @@ function App() {
 
       // Register the core download providers so the unified service is reactive for
       // any screen (registration only subscribes — no writes). NOTE: do NOT call
-      // modelDownloadService.reconcile() here yet — the existing reattachTextDownload
-      // Recovery (above) + the image-resume path are still the owners of post-launch
+      // modelDownloadService.reconcile() here yet — the existing reattachTextDownloads
+      // (above) + the image-resume path are still the owners of post-launch
       // recovery, and running provider reconcile() alongside them = two writers to
       // downloadStore (a download one restores, the other strands). reconcile()
       // becomes the SINGLE owner only once the Download Manager consumes the service
@@ -353,7 +333,6 @@ function App() {
       logger.error('[App] Download-state recovery failed:', error);
     });
   }, [
-    reattachTextDownloadRecovery,
     setDownloadedModels,
     setDownloadedImageModels,
   ]);
@@ -405,8 +384,7 @@ function App() {
       // Scan for any models that may have been downloaded externally or
       // while the app was killed. hydrateDownloadStore (called on cold start
       // and foreground resume) repopulates in-flight downloads directly
-      // from the native Room DB, replacing the old metadata-callback +
-      // syncBackgroundDownloads recovery path.
+      // from the native Room DB.
       const { textModels, imageModels } = await modelManager.refreshModelLists();
       setDownloadedModels(textModels);
       setDownloadedImageModels(imageModels);

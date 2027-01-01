@@ -21,14 +21,13 @@ describe('modelManager background downloads', () => {
       device = await installModelManagerDevice({ backgroundDownloads: false });
     });
 
-    it('refuses to start, cancel or sync, and reports no active downloads', async () => {
+    it('refuses to start or cancel, and reports no active downloads', async () => {
       const { modelManager } = device;
       expect(modelManager.isBackgroundDownloadSupported()).toBe(false);
       await expect(modelManager.downloadModelBackground('test/model', createModelFile())).rejects.toThrow(
         'Background downloads not supported',
       );
       await expect(modelManager.cancelBackgroundDownload('42')).rejects.toThrow('Background downloads not supported');
-      await expect(modelManager.syncBackgroundDownloads({}, () => {})).resolves.toEqual([]);
       await expect(modelManager.getActiveBackgroundDownloads()).resolves.toEqual([]);
       // Polling is a no-op rather than a crash when there is no native module to poll.
       expect(() => modelManager.startBackgroundDownloadPolling()).not.toThrow();
@@ -192,59 +191,6 @@ describe('modelManager background downloads', () => {
         await device.finishDownload(info.downloadId, 4_000_000_000);
 
         expect(done).toEqual([expect.objectContaining({ id: 'test/model/model.gguf', isVisionModel: false })]);
-      });
-    });
-
-    describe('syncBackgroundDownloads (downloads that ended while the app was closed)', () => {
-      const persisted = (fileName: string, modelId: string, extra: Record<string, unknown> = {}) => ({
-        modelId, fileName, quantization: 'Q4_K_M', author: 'test', totalBytes: 4_000_000_000, ...extra,
-      });
-
-      it('moves a completed download into the models folder and registers it', async () => {
-        const { modelManager, modelsDir } = device;
-        device.seedFinishedNativeRow({ downloadId: 'dl-1', fileName: 'model.gguf', modelId: 'test/model', sizeBytes: 4_000_000_000 });
-        const cleared: string[] = [];
-
-        const result = await modelManager.syncBackgroundDownloads(
-          { 'dl-1': persisted('model.gguf', 'test/model') },
-          id => cleared.push(id),
-        );
-
-        expect(result).toEqual([expect.objectContaining({ id: 'test/model/model.gguf', fileSize: 4_000_000_000 })]);
-        expect(cleared).toEqual(['dl-1']);
-        expect(await device.fs.exists(`${modelsDir}/model.gguf`)).toBe(true);
-        expect(await device.readRegistry()).toEqual([expect.objectContaining({ id: 'test/model/model.gguf' })]);
-      });
-
-      it('clears a failed download and cancels its projector', async () => {
-        device.seedFinishedNativeRow({ downloadId: 'dl-2', fileName: 'failed.gguf', modelId: 'test/failed', sizeBytes: 4000, status: 'failed' });
-        device.seedFinishedNativeRow({ downloadId: 'dl-3', fileName: 'failed-mmproj.gguf', modelId: 'test/failed', sizeBytes: 400, status: 'running' });
-        const cleared: string[] = [];
-
-        await device.modelManager.syncBackgroundDownloads(
-          { 'dl-2': persisted('failed.gguf', 'test/failed', { mmProjDownloadId: 'dl-3' }) },
-          id => cleared.push(id),
-        );
-        await device.settle();
-
-        expect(cleared).toEqual(['dl-2']);
-        expect(device.nativeRows().map(r => r.downloadId)).not.toContain('dl-3');
-        expect(await device.readRegistry()).toEqual([]);
-      });
-
-      it('skips a download it has no metadata for, and leaves a running one alone', async () => {
-        device.seedFinishedNativeRow({ downloadId: 'dl-9', fileName: 'unknown.gguf', modelId: 'unknown', sizeBytes: 4000 });
-        device.seedFinishedNativeRow({ downloadId: 'dl-4', fileName: 'running.gguf', modelId: 'test/running', sizeBytes: 4000, status: 'running' });
-        const cleared: string[] = [];
-
-        const result = await device.modelManager.syncBackgroundDownloads(
-          { 'dl-4': persisted('running.gguf', 'test/running') },
-          id => cleared.push(id),
-        );
-
-        expect(result).toEqual([]);
-        expect(cleared).toEqual([]);
-        expect(await device.readRegistry()).toEqual([]);
       });
     });
 

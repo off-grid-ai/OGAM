@@ -14,7 +14,7 @@ import {
 import { savedFileFacts } from './savedFileFacts';
 import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
 import logger from '../../utils/logger';
-import { DownloadFailedError, downloadEventError, failureDetails } from '../../utils/downloadErrors';
+import { DownloadFailedError, downloadEventError, failureDetails, toUserMessage } from '../../utils/downloadErrors';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { makeModelKey } from '../../utils/modelKey';
 import { extractBaseName } from './scan';
@@ -201,7 +201,6 @@ function makeAlreadyDownloadedId(modelId: string, fileName: string): string {
 export {
   getOrphanedTextFiles,
   getOrphanedImageDirs,
-  syncCompletedBackgroundDownloads,
 } from './downloadHelpers';
 ;
 
@@ -260,6 +259,19 @@ async function saveFinishedTransfer(modelId: string, file: ModelFile, localPath:
   } catch (error) {
     logger.warn(`[ModelManager] could not save the finished download of ${file.name}`, error);
   }
+}
+
+/**
+ * Whether the downloader still has all the bytes of a transfer it finished. Its file can be cut short or removed
+ * before it is saved as a model; then there is nothing to save. A row that names no file is not judged.
+ */
+async function finishedFileIsWhole(downloadId: string): Promise<boolean> {
+  const row = (await backgroundDownloadService.getActiveDownloads()).find(r => r.downloadId === downloadId && r.status === 'completed');
+  if (!row?.localUri) return true;
+  const path = row.localUri.startsWith('file://') ? decodeURIComponent(row.localUri.slice('file://'.length)) : row.localUri;
+  if (!(await RNFS.exists(path))) return false;
+  const size = (await statFile(path))?.size;
+  return size === undefined || size >= row.bytesDownloaded * 0.999;
 }
 
 /** True when the model's weights are here, whole. A short file is removed, so it downloads again. */
@@ -726,7 +738,9 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
       // failed copy left short, is a real failure.
       let movedNatively = true;
       let finalPath: string;
+      const arrived = await finishedFileIsWhole(downloadId);
       try {
+        if (!arrived) throw new DownloadFailedError(toUserMessage(undefined, 'files_missing'), 'files_missing');
         finalPath = await backgroundDownloadService.moveCompletedDownload(downloadId, ctx.localPath);
       } catch (moveErr) {
         if (await weightsAreWhole(ctx.localPath, ctx.modelId, ctx.file)) {
@@ -790,9 +804,10 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
         error: error instanceof Error ? error.message : String(error),
       });
       // The bytes arrived; saving the model failed. Its own code keeps it apart from a transfer failure.
-      // Always finalize_failed, whatever the native code (an iOS MOVE_FAILED): it is what tells Retry
-      // to save the bytes on disk instead of downloading the model again.
-      onError?.(new DownloadFailedError(failureDetails(error).message, 'finalize_failed'));
+      // finalize_failed, whatever the native code (an iOS MOVE_FAILED), except for the two that tell the
+      // person something else: the phone is full, or the bytes are no longer there.
+      const { message, code } = failureDetails(error);
+      onError?.(new DownloadFailedError(message, code === 'files_missing' || code === 'disk_full' ? code : 'finalize_failed'));
     }
   };
 

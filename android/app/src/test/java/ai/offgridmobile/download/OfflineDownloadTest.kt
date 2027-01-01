@@ -5,22 +5,30 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.Data
 import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker.Result
 import androidx.work.ProgressUpdater
+import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.futures.SettableFuture
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.Promise
 import java.io.File
 import java.io.IOException
+import java.lang.reflect.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -29,6 +37,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowStatFs
 
 /** The phone says it is online throughout, as it does behind a VPN left on. */
 @RunWith(RobolectricTestRunner::class)
@@ -110,6 +120,70 @@ class OfflineDownloadTest {
         assertEquals(List(20) { DownloadStatus.WAITING_FOR_NETWORK }, seen.drop(1))
         // So does its notification, until bytes arrive again.
         assertEquals(listOf("Downloading model", "Waiting for the internet", "Downloading model"), notified)
+    }
+
+    /** Android downloads landed on shared storage before 2027: one half done there when the app updates goes on there. */
+    @Test
+    fun `a download half done where they used to land finishes there and is saved as the model`() {
+        val old = File(context.getExternalFilesDir("Download"), "d_m.gguf").apply { writeText("ab") }
+        ShadowStatFs.registerStats(old.parentFile, 1000, 1000, 1000) // The fake phone is full unless told otherwise.
+        val ranges = mutableListOf<String?>()
+        WorkerDownload.httpClient = OkHttpClient.Builder().addInterceptor { chain ->
+            ranges += chain.request().header("Range")
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial")
+                .body("c".toResponseBody()).build()
+        }.build()
+        val model = File(context.filesDir, "models/m.gguf")
+        runBlocking {
+            dao.insertDownload(row(old, DownloadStatus.QUEUED))
+            assertEquals(Result.success(), worker(tries = 0).doWork())
+            assertEquals("abc", old.readText())
+            call { module().moveCompletedDownload("d", model.path, it) }
+            assertEquals(null, dao.getDownload("d"))
+        }
+        assertEquals(listOf<String?>("bytes=2-"), ranges)
+        assertEquals("abc", model.readText())
+        assertFalse(old.exists())
+    }
+
+    @Test
+    fun `a pause keeps what arrived, a cancel leaves nothing behind`() {
+        val part = File(DownloadManagerModule.downloadsDir(context), "d_m.gguf").apply { writeText("ab") }
+        runBlocking { dao.insertDownload(row(part, DownloadStatus.RUNNING)) }
+
+        call { module().pauseDownload("d", it) }
+        assertEquals("ab", part.readText())
+        assertEquals(DownloadStatus.PAUSED, runBlocking { dao.getDownload("d")!!.status })
+
+        call { module().cancelDownload("d", it) }
+        assertFalse(part.exists())
+    }
+
+    private fun row(at: File, status: DownloadStatus) = DownloadEntity(
+        id = "d", url = "https://huggingface.co/x/resolve/main/m.gguf", fileName = "m.gguf", modelId = "x/m",
+        destination = at.path, totalBytes = 3, downloadedBytes = at.length(), status = status, createdAt = 0,
+    )
+
+    private fun module(): DownloadManagerModule {
+        runCatching { WorkManager.initialize(context, Configuration.Builder().build()) }
+        return DownloadManagerModule(BridgeReactContext(context))
+    }
+
+    /** Makes the call the app makes and waits for its answer. */
+    private fun call(ask: (Promise) -> Unit) {
+        val answer = CountDownLatch(1)
+        var refused: Any? = null
+        ask(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Promise::class.java)) { _, method, args ->
+            if (method.name == "reject") refused = args?.joinToString()
+            answer.countDown()
+            null
+        } as Promise)
+        for (i in 0 until 200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (answer.await(25, TimeUnit.MILLISECONDS)) break
+        }
+        assertEquals(0L, answer.count)
+        assertEquals(null, refused)
     }
 
     @Test

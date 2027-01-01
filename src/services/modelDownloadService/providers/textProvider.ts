@@ -113,6 +113,10 @@ async function linkKeptProjector(modelKey: string): Promise<void> {
     .catch(err => logger.error('[DL-SM] kept projector not linked', err));
 }
 
+/** Its transfer is done and only saving it failed (a full phone): the bytes are here, so Retry saves them. */
+const arrivedButNotSaved = async (downloadId: string): Promise<boolean> =>
+  (await backgroundDownloadService.getActiveDownloads()).some(row => row.downloadId === downloadId && row.status === 'completed');
+
 /** Re-attach the finalizer to a retried text download (move+register+persist on
  *  complete, mark failed on error) — the same recovery the manager used. */
 function reattach(downloadId: string, chooseOnArrival: boolean, ofModel = ''): void {
@@ -134,6 +138,16 @@ function reattach(downloadId: string, chooseOnArrival: boolean, ofModel = ''): v
       useDownloadStore.getState().setStatus(downloadId, 'failed', failureDetails(error));
     },
   );
+}
+
+/**
+ * Follow every chat model download the phone kept while the app was closed, to its end: one still running, and one
+ * that finished, which becomes a model now. Runs at every start and every return to the app.
+ */
+export async function reattachTextDownloads(): Promise<void> {
+  const downloadIds = await modelManager.restoreInProgressDownloads();
+  modelManager.startBackgroundDownloadPolling();
+  downloadIds.forEach(downloadId => reattach(downloadId, false));
 }
 
 export const textProvider: DownloadProvider = {
@@ -210,7 +224,14 @@ export const textProvider: DownloadProvider = {
     if (!entry) return;
     // Never reached the downloader (refused for space): nothing to resume, so it starts again.
     if (await restartNeverStarted(entry)) return;
-    if (entry.errorCode === 'finalize_failed' && entry.downloadId) {
+    if (entry.errorCode === 'files_missing') {
+      // The downloader finished this one and its file is gone or cut short: nothing to resume or save.
+      await backgroundDownloadService.purgeNativeRecord(entry.downloadId);
+      await restartTextDownload(entry);
+      backgroundDownloadService.startProgressPolling();
+      return;
+    }
+    if (entry.downloadId && (entry.errorCode === 'finalize_failed' || await arrivedButNotSaved(entry.downloadId))) {
       // The download finished and saving it failed: save it again from the bytes on disk. The native
       // row is completed, so a native retry refused it and the person had to download it all again.
       useDownloadStore.getState().setStatus(entry.downloadId, 'processing');
@@ -305,6 +326,7 @@ export const textProvider: DownloadProvider = {
     const registered = new Set(useAppStore.getState().downloadedModels.map(m => m.id));
     for (const e of textEntries()) {
       if (!isActiveStatus(e.status)) continue;
+      if (e.status === 'processing') continue; // It arrived and is being saved (reattachTextDownloads).
       if (registered.has(e.modelKey)) {
         // Already on disk — this in-flight row is stale (a re-start of a completed
         // model). Compare by modelKey: downloadedModels are keyed by model.id which IS
