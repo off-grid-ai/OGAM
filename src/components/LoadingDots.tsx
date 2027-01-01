@@ -6,11 +6,19 @@ import { useTheme } from '../theme';
 import { SPACING } from '../constants';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 const WAVE_MS = 1050;
+const FADE_MS = 1800;
 
 const wave = css.keyframes({
   '0%': { transform: [{ translateY: 0 }] },
   '50%': { transform: [{ translateY: -7 }] },
   '100%': { transform: [{ translateY: 0 }] },
+});
+
+/** With Animations off nothing moves, but work in progress still has to show: each dot dims in turn. */
+const fade = css.keyframes({
+  '0%': { opacity: 1 },
+  '50%': { opacity: 0.25 },
+  '100%': { opacity: 1 },
 });
 
 const waveStyles = css.create({
@@ -26,6 +34,18 @@ const waveStyles = css.create({
   // often enough that it crashed Android (SIGSEGV in DelayedItemsManager::pop).
   second: { animationDelay: 160 - WAVE_MS },
   third: { animationDelay: 320 - WAVE_MS },
+});
+
+// The same negative delays, for the reason above.
+const fadeStyles = css.create({
+  dot: {
+    animationName: fade,
+    animationDuration: FADE_MS,
+    animationTimingFunction: 'ease-in-out',
+    animationIterationCount: 'infinite',
+  },
+  second: { animationDelay: FADE_MS / 3 - FADE_MS },
+  third: { animationDelay: (2 * FADE_MS) / 3 - FADE_MS },
 });
 
 interface LoadingDotsProps {
@@ -50,7 +70,7 @@ export const LoadingDots: React.FC<LoadingDotsProps> = ({
   testID,
 }) => {
   const { colors } = useTheme();
-  const reducedMotion = useReducedMotion();
+  const motion = useReducedMotion() ? fadeStyles : waveStyles;
 
   const dotStyle = {
     width: size,
@@ -66,9 +86,9 @@ export const LoadingDots: React.FC<LoadingDotsProps> = ({
       accessibilityRole="progressbar"
       accessibilityLabel="Working"
     >
-      <Animated.View style={[styles.dot, dotStyle, reducedMotion ? undefined : waveStyles.dot]} />
-      <Animated.View style={[styles.dot, dotStyle, reducedMotion ? undefined : waveStyles.dot, waveStyles.second]} />
-      <Animated.View style={[styles.dot, dotStyle, reducedMotion ? undefined : waveStyles.dot, waveStyles.third]} />
+      <Animated.View style={[styles.dot, dotStyle, motion.dot]} />
+      <Animated.View style={[styles.dot, dotStyle, motion.dot, motion.second]} />
+      <Animated.View style={[styles.dot, dotStyle, motion.dot, motion.third]} />
     </View>
   );
 };
