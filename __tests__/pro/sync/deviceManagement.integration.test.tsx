@@ -1155,6 +1155,16 @@ describe('Pro mobile saved-device management journey', () => {
       expect(useSyncStore.getState().syncPort).toBe(40123);
     });
 
+    // A phone hidden from new devices says so in words, not only with a red dot.
+    expect(ui.getByTestId('sync-this-device-status').props.children).toBe('This device');
+    fireEvent.press(ui.getByTestId('sync-open-device-settings'));
+    fireEvent(await waitFor(() => ui!.getByTestId('sync-toggle-discoverable')), 'valueChange', false);
+    await waitFor(() =>
+      expect(ui!.getByTestId('sync-this-device-status').props.children).toBe(
+        'This device is hidden from new devices',
+      ),
+    );
+
     await syncService.stop();
     ui.unmount();
     ui = undefined;
