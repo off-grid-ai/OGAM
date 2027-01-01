@@ -173,8 +173,18 @@ function render({ fixed, patterns }) {
 
 module.exports = { collect, render, normalizeActionId, OUT };
 
+/** Without the pro submodule its testIDs can't be seen, and a new list would drop every one of them. */
+function hasProSource(root = ROOT) {
+  const pro = path.join(root, 'pro');
+  return fs.existsSync(pro) && sourceFiles(pro).length > 0;
+}
+
 if (require.main === module) {
-  const result = collect();
-  fs.writeFileSync(OUT, render(result));
-  process.stdout.write(`${result.fixed.length} fixed ids, ${result.patterns.length} templates → ${path.relative(ROOT, OUT)}\n`);
+  if (hasProSource()) {
+    const result = collect();
+    fs.writeFileSync(OUT, render(result));
+    process.stdout.write(`${result.fixed.length} fixed ids, ${result.patterns.length} templates → ${path.relative(ROOT, OUT)}\n`);
+  } else {
+    process.stderr.write('collect-action-ids: pro/ is not checked out, so the action id list is left as it is.\n');
+  }
 }

@@ -7,3 +7,6 @@ set -euo pipefail
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 git config core.hooksPath "$MAIN/.husky/_"
+# Pro has its own hooks. Only when it is checked out: in an empty pro/, git finds this repository
+# instead, and the line below would turn off every hook here.
+if [ -e pro/.git ]; then git -C pro config core.hooksPath .githooks; fi
