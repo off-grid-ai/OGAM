@@ -29,7 +29,6 @@ import {
   parseGatewayRequest,
   readGatewayChat,
   readGatewayRun,
-  routeGatewayRequest,
   type EngineRanOn,
   type EngineRequest,
   type GatewayChatTurn,
@@ -37,6 +36,7 @@ import {
   type GatewayModelEntry,
   type GatewayRunRoute,
 } from '@offgrid/models';
+import { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';
 import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
@@ -373,6 +373,13 @@ async function answer(socket: Socket, request: GatewayHttpRequest, isOpen: () =>
   const route = routeGatewayRequest(request.method, request.path);
   if (route === 'preflight') return reply(socket, 204);
   if (route === 'health') return reply(socket, 200, { ok: true, app: 'Off Grid AI', model: servedModelName() });
+  // Open without the key, like health: the page holds no key and nothing of the person's.
+  if (route === 'docs') {
+    const at = request.headers.host ?? usePhoneGatewayStore.getState().address ?? '';
+    const page = new TextEncoder().encode(gatewayDocsPage(`http://${at}/v1`));
+    send(socket, gatewayBytesHead('text/html; charset=utf-8', page.length));
+    return finish(socket, page);
+  }
   if (route === 'not-found') return reply(socket, 404, gatewayError(t('This phone serves {0}.', GATEWAY_PATHS.join(', '))));
   if (route === 'method-not-allowed') return reply(socket, 405, gatewayError(t('That method is not used on this path.')));
   const key = cachedKey ?? (cachedKey = await phoneGatewayKey());

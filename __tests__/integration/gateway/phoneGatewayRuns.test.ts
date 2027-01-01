@@ -440,3 +440,13 @@ it('asks for the key on every path that runs a model', async () => {
     expect((await call(path, {}, { key: 'wrong' })).status).toBe(401);
   }
 });
+
+it('tells you how to use it at /docs, without a key and without giving one away', async () => {
+  await setup();
+  const page = await call('/docs', undefined, { method: 'GET', key: 'none' });
+  expect(page.status).toBe(200);
+  expect(page.head).toContain('Content-Type: text/html');
+  const text = page.body.toString();
+  for (const type of ['chat', 'image', 'video', 'stt', 'tts', 'embed', 'rerank']) expect(text).toContain(`&quot;type&quot;:&quot;${type}&quot;`);
+  expect(text).not.toContain(key);
+});
