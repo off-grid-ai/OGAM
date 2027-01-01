@@ -20,10 +20,11 @@ describe('buildModelParams — batch and MTP draft length', () => {
     expect(buildModelParams({ nBatch: 256, flashAttn: false }).load).toMatchObject({ batch: 256, flash_attention: false });
   });
 
-  it('loads the NPU as every release has: batch 128 unless chosen, and never flash attention', () => {
+  it('leaves the NPU to OGAI-E too: nothing is sent unless the person chose it', () => {
     const npu = (nBatch: number) => buildModelParams({ nBatch, flashAttn: true, inferenceBackend: INFERENCE_BACKENDS.HTP });
-    expect(npu(0)).toMatchObject({ nBatch: 128, load: { batch: 128, flash_attention: false } });
-    expect(npu(256)).toMatchObject({ nBatch: 256, load: { batch: 256, flash_attention: false } });
+    expect(npu(0).load).not.toHaveProperty('batch');
+    expect(npu(0).load).not.toHaveProperty('flash_attention');
+    expect(npu(256)).toMatchObject({ nBatch: 256, load: { batch: 256 } });
   });
 
   it('auto batch is the one OGAI-E gives the chip; a chosen batch wins', () => {

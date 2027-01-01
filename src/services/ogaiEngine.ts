@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { liteRtNpuDriverSentence } from '@ogai/react-native';
+import { liteRtNpuDriverSentence, phone } from '@ogai/react-native';
 import type { EngineDevice, EngineRanOn, PhoneFacts } from '@offgrid/models';
 import type { GeneratedImage, InferenceBackend } from '../types';
 import { hardwareService } from './hardware';
@@ -13,6 +13,7 @@ import logger from '../utils/logger';
 
 let facts: PhoneFacts | null = null;
 let loading: Promise<PhoneFacts> | null = null;
+let hexagonArch: number | undefined;
 
 /** What this phone reports about itself, read once (the SoC does not change while the app runs). */
 export function loadPhoneFacts(): Promise<PhoneFacts> {
@@ -21,6 +22,7 @@ export function loadPhoneFacts(): Promise<PhoneFacts> {
     const os = Platform.OS === 'ios' ? 'ios' : 'android';
     const gpu = os === 'android' ? (await hardwareService.getGpuCapability()).device ?? '' : '';
     const npu = await hardwareService.getLiteRtNpu();
+    hexagonArch = await phone().then(here => here.hexagonArch, () => undefined);
     facts = { os, vendor: soc.vendor, hexagon: soc.vendor === 'qualcomm' && soc.hasNPU, opencl: /opencl/i.test(gpu), vulkan: /vulkan/i.test(gpu), tensorTpu: !!npu?.usable };
     const blocked = npu && liteRtNpuDriverSentence(npu);
     if (blocked) facts.tensorTpuBlocked = blocked;
@@ -34,6 +36,9 @@ export function loadPhoneFacts(): Promise<PhoneFacts> {
 export function phoneFacts(): PhoneFacts | null {
   return facts;
 }
+
+/** The Snapdragon NPU's version, for llamaDeviceRow. Undefined on other phones, and before loadPhoneFacts() finishes. */
+export const phoneHexagonArch = (): number | undefined => hexagonArch;
 
 const SETTING_DEVICE: Record<InferenceBackend, EngineDevice> = {
   cpu: 'cpu',

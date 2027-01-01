@@ -10,6 +10,7 @@ import { validateModelFile } from './llmSafetyChecks';
 import { modelMemoryBudgetMB } from './memoryBudget';
 import { readModelHeader } from './modelHeader';
 import { modelResidencyManager } from './modelResidency';
+import { loadPhoneFacts } from './ogaiEngine';
 import { resolveSpeculative } from './mtpDetection';
 
 /** Check a model file and turn the person's settings into a load. Throws when the file cannot load. Whether it fits
@@ -21,6 +22,7 @@ export async function prepareModelLoad(modelPath: string): Promise<ModelLoadPara
   // A split model with a part gone is a missing file: a fresh copy brings it back.
   if (validation.missingPart) throw Object.assign(new Error(`Cannot load model: ${validation.reason}`), { code: 'model_part_missing' });
   if (!validation.valid) throw unloadableFile(`Cannot load model: ${validation.reason}`);
+  await loadPhoneFacts(); // the automatic batch depends on the chip
   const settings = useAppStore.getState().settings;
   logger.log(`[LLM] User settings: threads=${settings.nThreads}, batch=${settings.nBatch}, ctx=${settings.contextLength}, gpu=${settings.enableGpu}, flashAttn=${settings.flashAttn}, cache=${settings.cacheType}`);
   const speculative = await resolveSpeculative(modelPath, settings.speculativeDecoding, settings.speculativeMode);

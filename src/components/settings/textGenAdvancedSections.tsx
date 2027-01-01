@@ -23,6 +23,7 @@ import {
 } from '../../hooks/useTextGenerationAdvanced';
 import { hardwareService } from '../../services/hardware';
 import { batchForBackend } from '../../services/llmHelpers';
+import { loadPhoneFacts } from '../../services/ogaiEngine';
 import { chooseTextHardware } from '../../services/textHardware';
 import { chipsMeasuredFor } from '../../utils/measuredChips';
 import {
@@ -326,6 +327,13 @@ export const CpuThreadsSlider: React.FC = () => {
 export const BatchSizeSlider: React.FC = () => {
   const styles = useThemedStyles(createTextGenAdvancedStyles);
   const { settings, updateSettings } = useAppStore();
+  // The automatic batch depends on the chip, so the slider is drawn again once the phone has named it.
+  const [, drawAgain] = useState(false);
+  useEffect(() => {
+    let shown = true;
+    loadPhoneFacts().then(() => shown && drawAgain(true), () => undefined);
+    return () => { shown = false; };
+  }, []);
   return (
     <View style={styles.container}>
       <SliderSetting

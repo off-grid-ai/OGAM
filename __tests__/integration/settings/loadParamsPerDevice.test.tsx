@@ -119,12 +119,16 @@ describe('load params follow the model header and the device', () => {
     expect(params.use_mmap).toBe(true);
   });
 
-  it('Android with an NPU: choosing the NPU shows "Auto (128)" and loads on HTP0 with batch 128', async () => {
+  it.each([
+    // Snapdragon 8 Gen 3, as every release loaded it; 8 Elite, measured faster with big steps (OGAI-E's chips.ts).
+    ['SM8650', 128, 'off'],
+    ['SM8750', 512, 'auto'],
+  ])('Android with an NPU (%s): choosing the NPU shows and loads with batch %i', async (socModel, batch, flash) => {
     const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama',
       deferInitialLoad: true,
       deviceHardware: 'qcom',
-      socModel: 'SM8650', // Snapdragon 8 Gen 3: Hexagon NPU
+      socModel,
       modelFileName: 'qwen3-1.7b-q4.gguf',
       modelFileSizeBytes: 500 * MB,
       llamaModelInfo: { 'general.architecture': 'qwen3', 'general.file_type': FILE_TYPE.Q4_0 },
@@ -136,15 +140,15 @@ describe('load params follow the model header and the device', () => {
     await h.rtl.waitFor(() => {
       expect(section.getByTestId('backend-htp-button').props.accessibilityState?.selected ?? h.useAppStore.getState().settings.inferenceBackend === 'htp').toBe(true);
     });
-    expect(batchShown(section)).toBe('Auto (128)');
+    expect(batchShown(section)).toBe(`Auto (${batch})`);
     section.unmount();
 
     const params = await firstSendLoads(h);
     // CPU is named as the fallback so a missing HTP0 never resolves to llama.rn's OpenCL default.
     expect(params.devices).toEqual(['HTP0', 'CPU']);
-    expect(params.n_batch).toBe(128);
-    expect(params.n_ubatch).toBe(128);
-    expect(params.flash_attn_type).toBe('off');
+    expect(params.n_batch).toBe(batch);
+    expect(params.n_ubatch).toBe(batch);
+    expect(params.flash_attn_type).toBe(flash);
   });
 
   it('a batch you chose yourself is used as-is, and the slider stops saying Auto', async () => {

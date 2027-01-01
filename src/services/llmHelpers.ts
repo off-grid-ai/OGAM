@@ -1,4 +1,4 @@
-import { LLAMA_DEVICE_ROWS, OgaiError, deviceWord, engineFallbackSentence, type ChatParams, type LlamaChip, type LoadSettings } from '@ogai/react-native';
+import { llamaDeviceRow, OgaiError, deviceWord, engineFallbackSentence, type ChatParams, type LlamaChip, type LoadSettings } from '@ogai/react-native';
 import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_MTP_DRAFT_TOKENS } from '@offgrid/models';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
@@ -11,6 +11,7 @@ import { OverridableMemoryError } from '../utils/modelLoadErrors';
 import { errorCode } from './analytics/values';
 import { writingSpeed } from '../utils/writingSpeed';
 import { recentNativeLog, loadFailure } from './llmNativeLog';
+import { phoneHexagonArch } from './ogaiEngine';
 
 const BYTES_PER_GB = 1024 ** 3;
 const RESPONSE_RESERVE = 512;
@@ -24,12 +25,10 @@ function chipOf(backend: string | undefined): LlamaChip {
   if (backend === INFERENCE_BACKENDS.CPU) return 'cpu';
   return Platform.OS === 'ios' ? 'metal' : 'cpu';
 }
-/** How this app has always loaded chat on a Snapdragon NPU. OGAI-E's own values are for the newest chips. */
-const NPU_BATCH = 128;
-/** nBatch 0 is "auto": what OGAI-E gives the chip, except on the NPU. */
+const rowOf = (backend: string | undefined) => llamaDeviceRow(chipOf(backend), phoneHexagonArch());
+/** nBatch 0 is "auto": what OGAI-E gives the chip on this phone. */
 export function batchForBackend(nBatch: number | undefined, backend: string | undefined): number {
-  const chip = chipOf(backend);
-  return nBatch || (chip === 'hexagon' ? NPU_BATCH : LLAMA_DEVICE_ROWS[chip].batch);
+  return nBatch || rowOf(backend).batch;
 }
 export interface ModelLoadParams {
   /** The same settings as OGAI-E takes them. */
@@ -51,7 +50,7 @@ export interface ModelLoadParams {
  * never shows one cache type while the model ran another.
  */
 export function backendForcesF16Cache(backend: string | undefined): boolean {
-  return !LLAMA_DEVICE_ROWS[chipOf(backend)].quantizedKv;
+  return !rowOf(backend).quantizedKv;
 }
 
 /** The KV cache type that will ACTUALLY be used, after backend coercion to f16. */
@@ -81,17 +80,15 @@ export function buildModelParams(
   const nGpuLayers = gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
   const chosenCache = settings.cacheType || (settings.flashAttn === false ? 'f16' : undefined);
   const cacheType = effectiveCacheType(backend, chosenCache);
-  const onNpu = chipOf(backend) === 'hexagon';
   const draftTokens = settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS;
   return {
     load: {
       context: ctxLen,
-      // What the person chose, and the NPU's own values. OGAI-E works out the rest for this phone, and keeps a chip off
-      // what it can't take.
+      // Only what the person chose. OGAI-E works out the rest for this phone, and keeps a chip off what it can't take.
       ...(settings.nThreads ? { threads: settings.nThreads } : {}),
-      ...(settings.nBatch || onNpu ? { batch: nBatch } : {}),
+      ...(settings.nBatch ? { batch: nBatch } : {}),
       ...(chosenCache ? { kv_cache: chosenCache as LoadSettings['kv_cache'] } : {}),
-      ...(settings.flashAttn === false || onNpu ? { flash_attention: false } : {}),
+      ...(settings.flashAttn === false ? { flash_attention: false } : {}),
       ...(load.memoryLimitMb ? { memory_limit_mib: load.memoryLimitMb } : {}),
       ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
       ...(load.speculative
