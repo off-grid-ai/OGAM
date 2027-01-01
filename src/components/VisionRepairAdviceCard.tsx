@@ -9,7 +9,7 @@ import { AnimatedPressable } from './AnimatedPressable';
 import { LoadingDots } from './LoadingDots';
 import { useAppStore } from '../stores';
 import { modelManager } from '../services';
-import { needsVisionRepair } from '../utils/visionRepair';
+import { needsVisionRepair } from '../services/visionRepair';
 import { visionRepairMessage } from '../services/modelManager/visionRepairMessage';
 
 /**

@@ -7,7 +7,7 @@
  * file is here and read. Seeing photos is a fact about the files: a downloaded projector.
  */
 import { expectedAbilities } from '@ogai/react-native';
-import { knownModelHeader } from '../services/modelHeader';
+import { knownModelHeader } from './modelHeader';
 import { isLiteRTModel, type DownloadedModel } from '../types';
 
 export interface PredictedGgufCapabilities {

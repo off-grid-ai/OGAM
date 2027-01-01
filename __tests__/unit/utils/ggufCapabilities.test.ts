@@ -2,7 +2,7 @@
  * What a picked, not yet loaded model can do. Which names and templates mean what is OGAI-E's (its abilities.test.mjs);
  * here: what the app adds from its own record of the model.
  */
-import { predictGgufCapabilities, predictModelCapabilities } from '../../../src/utils/ggufCapabilities';
+import { predictGgufCapabilities, predictModelCapabilities } from '../../../src/services/ggufCapabilities';
 import { createDownloadedModel } from '../../utils/factories';
 
 describe('predictGgufCapabilities', () => {

@@ -39,7 +39,7 @@ import {
   isTinyLocalModelLoaded,
   summarizeWithActiveEngine,
 } from '../../services/engines';
-import { needsVisionRepair } from '../../utils/visionRepair';
+import { needsVisionRepair } from '../../services/visionRepair';
 import { ensureDefaultClassifier } from '../../services/classifierProvisioning';
 import { abortPreload } from '../../services/modelPreloader';
 import { modelResidencyManager } from '../../services/modelResidency';

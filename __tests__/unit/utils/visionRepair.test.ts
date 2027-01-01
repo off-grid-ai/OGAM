@@ -1,4 +1,4 @@
-import { needsVisionRepair } from '../../../src/utils/visionRepair';
+import { needsVisionRepair } from '../../../src/services/visionRepair';
 
 describe('visionRepair', () => {
   describe('needsVisionRepair', () => {

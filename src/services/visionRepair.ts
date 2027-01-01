@@ -1,6 +1,6 @@
 import { ModelFile, runsInLiteRTService } from '../types';
 import { predictGgufCapabilities } from './ggufCapabilities';
-import { namesOpenVisionModel } from './visionModel';
+import { namesOpenVisionModel } from '../utils/visionModel';
 
 interface VisionRepairCandidate {
   engine?: string;

@@ -4,7 +4,7 @@ import { llmService } from './llm';
 import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, runsInLiteRTService, type DownloadedModel, type Message } from '../types';
-import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
+import { predictGgufCapabilities, type PredictedGgufCapabilities } from './ggufCapabilities';
 import { parseParamCount } from '@offgrid/models';
 import logger from '../utils/logger';
 import { parseModelOutput } from '../utils/messageContent';

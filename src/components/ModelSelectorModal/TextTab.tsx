@@ -17,7 +17,7 @@ import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
 import { createAllStyles } from './styles';
 import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget';
 import { useResidentRows } from '../models/useResidentRows';
-import { predictModelCapabilities } from '../../utils/ggufCapabilities';
+import { predictModelCapabilities } from '../../services/ggufCapabilities';
 import { LoadingDots } from '../LoadingDots';
 import { textRowState } from './rowState';
 import { useDownloadedSpeedBadges } from './useDownloadedSpeedBadges';
