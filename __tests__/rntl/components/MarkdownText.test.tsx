@@ -183,6 +183,13 @@ describe('dropDanglingBold (a reply cut off mid-bold)', () => {
   });
 });
 
+describe('text shows as the model wrote it', () => {
+  it.each(['{"name": "Ann", "age": 30}', "npm test --watch, it's (c) 2026"])('keeps %s', written => {
+    const view = render(<MarkdownText>{written}</MarkdownText>);
+    expect(view.getByText(written, { exact: false })).toBeTruthy();
+  });
+});
+
 describe('plainMathSpans (maths in an answer reads as text, hand test 22)', () => {
   // Through the one entry point the renderer uses.
   const plainMathSpans = preprocessMarkdown;

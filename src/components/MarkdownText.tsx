@@ -10,7 +10,8 @@ import { Pressable } from './Touchable';
 import type { ThemeColors } from '../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 
-const chatMarkdownParser = MarkdownIt({ typographer: true, linkify: true });
+// No typographer: it curls quotes and swaps -- and (c), so JSON or a command would not show as it was written.
+const chatMarkdownParser = MarkdownIt({ typographer: false, linkify: true });
 
 /**
  * Escape asterisks used as multiplication operators (digit*digit) so
