@@ -49,6 +49,20 @@ describe.each(['android', 'ios'] as const)('a download that finished as the app 
     expect(starts()).toEqual([]);
   });
 
+  it('is the chat model in use when none was chosen, so a question kept for it goes', async () => {
+    finished();
+    await openApp();
+    expect(require('../../../src/stores').useAppStore.getState().activeModelId).toBe(KEY);
+  });
+
+  it('leaves the chat model someone already uses alone', async () => {
+    require('../../../src/stores').useAppStore.getState().setActiveModelId('my/model');
+    finished();
+    await openApp();
+    expect(onThisPhone()).toContain(KEY);
+    expect(require('../../../src/stores').useAppStore.getState().activeModelId).toBe('my/model');
+  });
+
   it('comes with its photo file', async () => {
     const projector = 'model-Q4_K_M-mmproj.gguf';
     device.seedFinishedNativeRow({ downloadId: 'side', fileName: projector, modelId: MODEL, sizeBytes: 500 });

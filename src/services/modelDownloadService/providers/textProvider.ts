@@ -143,12 +143,15 @@ function reattach(downloadId: string, chooseOnArrival: boolean, ofModel = ''): v
 
 /**
  * Follow every chat model download the phone kept while the app was closed, to its end: one still running, and one
- * that finished, which becomes a model now. Runs at every start and every return to the app.
+ * that finished, which becomes a model now. Runs at every start and every return to the app. Each arrives as a
+ * download that was watched all along does: the first chat model is the one in use, so a question kept over the
+ * restart goes.
  */
 export async function reattachTextDownloads(): Promise<void> {
   const downloadIds = await modelManager.restoreInProgressDownloads();
   modelManager.startBackgroundDownloadPolling();
-  downloadIds.forEach(downloadId => reattach(downloadId, false));
+  const chooseOnArrival = mayChooseOnArrival();
+  downloadIds.forEach(downloadId => reattach(downloadId, chooseOnArrival));
 }
 
 export const textProvider: DownloadProvider = {
