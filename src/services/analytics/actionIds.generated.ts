@@ -837,6 +837,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "sync-share-file",
   "sync-show-pairing-qr",
   "sync-this-device",
+  "sync-this-device-status",
   "sync-toggle-browsing",
   "sync-toggle-discoverable",
   "system-info-message",

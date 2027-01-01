@@ -14,12 +14,16 @@ import type { ToolCall, ToolResult, ToolErrorCategory } from './types';
 import {
   boundToolResult,
   MAX_TOOL_RESULT_CHARS,
+  WEB_SEARCH_REASONS,
+  WebSearchUnavailableError,
 } from '@offgrid/models';
 
 export { MAX_TOOL_RESULT_CHARS } from '@offgrid/models';
 
 /** Best-effort classification of a failure from its message (one place this lives). */
 export function classifyToolError(err: unknown): ToolErrorCategory {
+  // No search service could be reached at all: this phone has no internet.
+  if (err instanceof WebSearchUnavailableError && err.reasons.every(reason => reason === WEB_SEARCH_REASONS.unreachable)) return 'network';
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   if (/abort|timed out|timeout/.test(msg)) return 'timeout';
   if (/network|fetch|enotfound|econn|unreachable|not connected|no server owns|offline|socket/.test(msg)) return 'network';
@@ -40,6 +44,14 @@ export function toolErrorResult(call: ToolCall, err: unknown, startMs: number): 
     status: 'error',
     durationMs: Math.max(0, Date.now() - startMs),
   };
+}
+
+/** What the person reads on a failed tool's row; undefined when the tool worked. */
+export function toolErrorForPerson(result: ToolResult): string | undefined {
+  if (result.status !== 'error') return undefined;
+  return result.errorCategory === 'network'
+    ? 'No connection. Check your internet and try again.'
+    : result.error;
 }
 
 /** Fill in toolCallId + status (and errorCategory for errors) on a returned result.

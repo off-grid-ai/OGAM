@@ -47,9 +47,10 @@ function getToolIcon(toolName?: string): string {
   }
 }
 
-function getToolLabel(toolName?: string, content?: string): string {
+function getToolLabel(toolName?: string, content?: string, error?: string): string {
   switch (toolName) {
     case 'web_search': {
+      if (error) return "Couldn't search the web";
       const queryMatch = content
         ? /^No results found for "([^"]+)"/.exec(content)
         : null;
@@ -332,7 +333,7 @@ export const ToolResultMessage: React.FC<{
 }> = ({ message, styles, colors }) => {
   const TaskToolDetail = useSlot(SLOTS.taskToolDetail);
   const toolIcon = getToolIcon(message.toolName);
-  const toolLabel = getToolLabel(message.toolName, message.content);
+  const toolLabel = getToolLabel(message.toolName, message.content, message.toolError);
   const durationLabel =
     message.generationTimeMs == null ? '' : ` (${message.generationTimeMs}ms)`;
   const isTaskTool = isTaskToolName(message.toolName);
@@ -360,7 +361,7 @@ export const ToolResultMessage: React.FC<{
           toolLabel={toolLabel}
           toolName={message.toolName || 'unknown'}
           durationLabel={durationLabel}
-          content={message.content}
+          content={message.toolError ?? message.content}
           hasDetails={hasDetails}
           styles={styles}
           colors={colors}
@@ -402,11 +403,11 @@ export const SyncedToolArtifacts: React.FC<{
             toolLabel={
               running
                 ? `${getRunningLabel(artifact.name)}…`
-                : getToolLabel(artifact.name, artifact.result)
+                : getToolLabel(artifact.name, artifact.result, artifact.error)
             }
             toolName={artifact.name}
             durationLabel=""
-            content={artifact.result}
+            content={artifact.error ?? artifact.result}
             hasDetails={
               isTaskTool
                 ? Boolean(TaskToolDetail)

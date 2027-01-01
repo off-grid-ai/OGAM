@@ -357,6 +357,8 @@ export interface Message {
   attachments?: MediaAttachment[];
   /** ASSISTANT messages: the document passages this answer could cite, in [S#] order. */
   documentSources?: DocumentCitation[];
+  /** TOOL messages: what went wrong, in words for the person, when the tool failed. `content` is the model's copy. */
+  toolError?: string;
   /** Generation duration in milliseconds */
   generationTimeMs?: number;
   /** Metadata about how the message was generated */

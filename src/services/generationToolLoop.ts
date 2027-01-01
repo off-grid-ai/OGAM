@@ -13,6 +13,7 @@ import {
   normalizeToolResult,
   toolErrorResult,
   toolResultModelContent,
+  toolErrorForPerson,
 } from './tools/toolResult';
 import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
 import { getToolExtensions } from './tools/extensions';
@@ -294,6 +295,7 @@ async function executeToolCalls(
       timestamp: Date.now(),
       toolCallId: tc.id,
       toolName: tc.name,
+      toolError: toolErrorForPerson(result),
       generationTimeMs: result.durationMs,
     };
     loopMessages.push(toolResultMsg);
@@ -635,6 +637,7 @@ function buildLiteRTToolCallHandler(
       content: resultContent,
       toolCallId: toolCall.id,
       toolName: name,
+      toolError: toolErrorForPerson(result),
       timestamp: Date.now(),
     };
     useChatStore.getState().addMessage(conversationId, toolCallMsg);
@@ -747,22 +750,13 @@ async function callLiteRTForLoop(
 const TOOL_BEHAVIOR_GUIDANCE =
   '\n\nMake good use of the tools available to you. If you are uncertain or lack current information, use the appropriate tool rather than guessing. Never refuse or say you cannot help when a tool is available. For multiple distinct items, make a separate tool call for each. Call tools silently — do not announce them first. To find or look up content, prefer a general search tool (e.g. a tool whose name contains "search" or "fetch") before specialized query tools. If a tool returns an error, try a different tool that could accomplish the task before giving up.';
 
-/** Tools that need precise time-of-day to resolve relative phrases like "in half an hour". */
-const TIME_SENSITIVE_TOOL_IDS = [
-  'create_calendar_event',
-  'read_calendar_events',
-];
-
 // Shared current-time parts, computed at send-time (on-device models have no clock).
-function nowParts() {
-  const now = new Date();
+function nowParts(now = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0');
   const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
     now.getDate(),
   )}`;
-  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(
-    now.getSeconds(),
-  )}`;
+  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   let dayOfWeek = '';
   let tz = '';
   try {
@@ -786,20 +780,33 @@ function buildDateContext(parts: ReturnType<typeof nowParts>): string {
   const { dateStr, dayOfWeek, tz } = parts;
   const dayPart = dayOfWeek ? ` Today is ${dayOfWeek}.` : '';
   const tzPart = tz ? ` Timezone: ${tz}.` : '';
-  return `\n\nThe current date is ${dateStr} (device local date, format YYYY-MM-DD).${dayPart}${tzPart} When the user refers to relative dates such as "today", "tomorrow", or "next Friday", resolve them against this current date.`;
+  return `\n\nThe current date is ${dateStr} (device local date, format YYYY-MM-DD).${dayPart}${tzPart} When the user refers to relative dates such as "today", "tomorrow", or "next Friday", resolve them against this current date.${LOCAL_TIME_RULE}`;
 }
 
+/** How the model reads the times below. In the system prompt, so it never changes between turns. */
+const LOCAL_TIME_RULE =
+  ' Each user message ends with the local time it was sent, in 24-hour form. The latest one is the time now. Use it only for questions about the time, and never mention it otherwise.';
+
+/** A question answered later than this after it was sent (from the queue, or a retry) carries the time now. */
+const SENT_JUST_NOW_MS = 5 * 60 * 1000;
+
 /**
- * Exact current time, appended to the LATEST USER MESSAGE rather than the system
- * prompt. The latest user turn is new (uncached) every time anyway, so carrying the
- * volatile timestamp here costs nothing extra and keeps the system+tools prefix
- * stable for cache reuse. Lets the model resolve "now" / "in half an hour" precisely.
- * Only added when a time-sensitive (calendar) tool is enabled.
+ * The local time on every user message, so a model with no clock can answer "what time is it" and
+ * "in half an hour". Each message keeps its own sent time, so earlier turns stay byte-identical and
+ * the phone reuses what it has already read.
  */
-function buildExactTimeNote(parts: ReturnType<typeof nowParts>): string {
-  const { dateStr, timeStr, tz } = parts;
-  const tzPart = tz ? `, ${tz}` : '';
-  return `\n\n(Current local date and time: ${dateStr}T${timeStr}${tzPart}. Use this only to resolve relative times like "now", "right now", or "in half an hour" — do not mention or comment on the current date or time in your reply unless the user explicitly asks.)`;
+function withLocalTimes(messages: Message[], now = Date.now()): { messages: Message[]; latest: string } {
+  const last = messages.map(m => m.role).lastIndexOf('user');
+  let latest = '';
+  const timed = messages.map((message, index) => {
+    // Nothing was typed: a time alone would read as a question.
+    if (message.role !== 'user' || !message.content?.trim()) return message;
+    const late = index === last && now - message.timestamp > SENT_JUST_NOW_MS;
+    const note = `\n\n[Local time ${nowParts(new Date(late ? now : message.timestamp)).timeStr}]`;
+    if (index === last) latest = note;
+    return { ...message, content: message.content + note };
+  });
+  return { messages: timed, latest };
 }
 
 function augmentSystemPromptForTools(
@@ -832,8 +839,6 @@ function augmentSystemPromptForTools(
         .filter(hint => !!hint.text);
   const extHints = extHintParts.map(hint => hint.text).join('');
   for (const hint of extHintParts) hints[hint.id] = (hints[hint.id] ?? '') + hint.text;
-  // Snapshot the current time ONCE so the system-prompt date and the exact-time note
-  // can never disagree across a midnight/second rollover (both read the same snapshot).
   const parts = nowParts();
   // System prompt gets only the STABLE date (changes once a day) + tool guidance, so the
   // system+tools prefix stays cacheable turn-to-turn.
@@ -844,39 +849,17 @@ function augmentSystemPromptForTools(
     ...sys,
     content: existing + TOOL_BEHAVIOR_GUIDANCE + dateContext + extHints,
   };
-  const out = [
+  const { messages: out, latest } = withLocalTimes([
     ...messages.slice(0, sysIdx),
     updatedSys,
     ...messages.slice(sysIdx + 1),
-  ];
-
-  // For time-sensitive (calendar) tools, append the EXACT time to the latest user
-  // message instead of the system prefix — keeps the big prefix cacheable while still
-  // giving the model sub-day precision.
-  const precise = enabledToolIds.some(id =>
-    TIME_SENSITIVE_TOOL_IDS.includes(id),
-  );
-  let exactTimeAppended = false;
-  if (precise) {
-    for (let i = out.length - 1; i >= 0; i--) {
-      if (out[i].role === 'user' && typeof out[i].content === 'string') {
-        const exactTime = buildExactTimeNote(parts);
-        hints.exactTime = exactTime;
-        out[i] = {
-          ...out[i],
-          content: (out[i].content as string) + exactTime,
-        };
-        exactTimeAppended = true;
-        break;
-      }
-    }
-  }
+  ]);
+  hints.exactTime = latest;
   logger.log(
     `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(
       ',',
     )}] ` +
-      `timeSensitive(precise)=${precise} nativeToolCalling=${nativeToolCalling} ` +
-      `dateInSystem=true exactTimeOnLatestUser=${exactTimeAppended}`,
+      `nativeToolCalling=${nativeToolCalling} dateInSystem=true localTimeOnMessages=${!!latest}`,
   );
   return out;
 }

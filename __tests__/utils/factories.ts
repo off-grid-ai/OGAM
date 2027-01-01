@@ -57,6 +57,7 @@ export interface MessageFactoryOptions {
   toolArtifacts?: Message['toolArtifacts'];
   timeline?: Message['timeline'];
   toolName?: string;
+  toolError?: string;
   reasoningContent?: string;
 }
 
@@ -78,6 +79,7 @@ export const createMessage = (
   toolArtifacts: options.toolArtifacts,
   timeline: options.timeline,
   toolName: options.toolName,
+  toolError: options.toolError,
   reasoningContent: options.reasoningContent,
 });
 

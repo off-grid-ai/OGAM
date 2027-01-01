@@ -37,6 +37,7 @@ export function serializeMessageContext(
     | 'toolArtifacts'
     | 'toolCallId'
     | 'toolName'
+    | 'toolError'
     | 'generationTimeMs'
     | 'generationMeta'
     | 'isSystemInfo'
@@ -101,7 +102,7 @@ export function serializeMessageContext(
           tool: {
             callId: message.toolCallId,
             name: message.toolName,
-            status: 'completed',
+            status: message.toolError ? 'failed' : 'completed',
             durationMs: message.generationTimeMs,
           },
         }
