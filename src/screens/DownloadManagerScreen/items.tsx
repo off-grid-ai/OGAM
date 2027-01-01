@@ -7,7 +7,7 @@ import { GROUPED_CARD_ROW } from '../../components/ListGroup';
 import { useTheme, useThemedStyles } from '../../theme';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { BackgroundDownloadReasonCode } from '../../types';
-import { needsVisionRepair as checkNeedsVisionRepair } from '../../utils/visionRepair';
+import { needsVisionRepair as checkNeedsVisionRepair } from '../../services/visionRepair';
 import { downloadWaitMessage, getDownloadStatusLabel, isRetryable } from '../../utils/downloadErrors';
 import { formatShortDate } from '../../utils/localTime';
 import { downloadStatusIcon } from '../../utils/downloadStatusIcon';

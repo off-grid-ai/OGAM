@@ -53,8 +53,6 @@ function loadEmailCalendarExtension(): ToolExtension | null {
 const mcpLikeExtension: ToolExtension = {
   id: 'mcp',
   getSystemPromptHint: () => '',
-  parseToolCalls: () => [],
-  stripFromVisibleText: (t: string) => t,
   canHandle: () => false,
   execute: async () => ({ name: 'x', content: '', durationMs: 0 }),
   enabledToolCount: () => 0,

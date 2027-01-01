@@ -11,8 +11,6 @@ const extensionWith = (definitions?: Partial<ToolDefinition>[]): ToolExtension =
   id: `ext-${definitions?.length ?? 'none'}`,
   getSystemPromptHint: () => '',
   ...(definitions ? { getToolDefinitions: () => definitions as ToolDefinition[] } : {}),
-  parseToolCalls: () => [],
-  stripFromVisibleText: (text: string) => text,
   canHandle: () => false,
   execute: () => Promise.resolve({ name: '', content: '', durationMs: 0 }),
   enabledToolCount: () => 0,

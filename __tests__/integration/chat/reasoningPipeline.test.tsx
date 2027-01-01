@@ -16,7 +16,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { useChatStore } from '../../../src/stores/chatStore';
 import { ChatMessage } from '../../../src/components/ChatMessage';
 import { REASONING_DELIMITERS } from '../../../src/utils/messageContent';
-import { ThinkTagParser } from '../../../src/services/providers/openAICompatibleStream';
+import { ThinkingReader } from '@ogai/react-native';
 import { resetStores, getChatState } from '../../utils/testHelpers';
 import type { Message } from '../../../src/types';
 
@@ -69,18 +69,17 @@ describe('reasoning pipeline — stream → finalize → render, real seams', ()
         ).toBeNull(); // no raw markup on screen
       });
 
-      it('REMOTE flow: ThinkTagParser split → store → finalize keeps reasoning out of the answer (DR1)', () => {
+      it('REMOTE flow: ThinkingReader split → store → finalize keeps reasoning out of the answer (DR1)', () => {
         const store = useChatStore.getState();
         const convId = store.createConversation('remote-model');
         store.startStreaming(convId);
         // Remote (OpenAI-compatible) path: the streaming parser routes reasoning vs answer live,
         // feeding the two store channels. Same grammar, different seam.
-        const parser = new ThinkTagParser();
-        parser.process(
-          raw,
-          t => useChatStore.getState().appendToStreamingMessage(t),
-          r => useChatStore.getState().appendToStreamingReasoningContent(r),
-        );
+        for (const { text, thinking } of new ThinkingReader().add(raw)) {
+          const live = useChatStore.getState();
+          if (thinking) live.appendToStreamingReasoningContent(text);
+          else live.appendToStreamingMessage(text);
+        }
         store.finalizeStreamingMessage(convId);
 
         const msg = finalizedMessage(convId);

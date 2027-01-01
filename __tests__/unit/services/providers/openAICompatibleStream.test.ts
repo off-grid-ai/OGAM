@@ -1,11 +1,12 @@
 /**
- * openAICompatibleStream — the reasoning/answer split of a streamed reply (ThinkTagParser, processDelta) and
+ * openAICompatibleStream — the reasoning/answer split of a streamed reply (processDelta) and
  * Ollama's native chat stream (generateOllamaChatImpl).
  *
  * Real: the stream code, httpClient's NDJSON streaming request and parser, the logger. Faked (network,
  * harness/chatStreamServer): Ollama's /api/chat at the streaming XMLHttpRequest.
  */
-import { ThinkTagParser, processDelta, generateOllamaChatImpl } from '../../../../src/services/providers/openAICompatibleStream';
+import { ThinkingReader } from '@ogai/react-native';
+import { finishContent, processDelta, generateOllamaChatImpl } from '../../../../src/services/providers/openAICompatibleStream';
 import { installChatStreamServer, type ChatStreamServer } from '../../../harness/chatStreamServer';
 import type { OpenAIStreamState } from '../../../../src/services/providers/openAICompatibleTypes';
 
@@ -25,116 +26,27 @@ function makeCtx(thinkingEnabled = true) {
   const onToken = jest.fn();
   const onReasoning = jest.fn();
   const callbacks = { onToken, onReasoning, onError: jest.fn(), onComplete: jest.fn() };
-  const thinkTagParser = new ThinkTagParser();
-  return { thinkingEnabled, callbacks, thinkTagParser, onToken, onReasoning };
+  const reader = new ThinkingReader();
+  return { thinkingEnabled, callbacks, reader, onToken, onReasoning };
 }
-
-// ---------------------------------------------------------------------------
-// ThinkTagParser
-// ---------------------------------------------------------------------------
-
-describe('ThinkTagParser', () => {
-  it('routes plain text to onToken', () => {
-    const parser = new ThinkTagParser();
-    const onToken = jest.fn();
-    const onReasoning = jest.fn();
-    parser.process('hello world', onToken, onReasoning);
-    expect(onToken).toHaveBeenCalledWith('hello world');
-    expect(onReasoning).not.toHaveBeenCalled();
-  });
-
-  it('routes <think>...</think> content to onReasoning', () => {
-    const parser = new ThinkTagParser();
-    const onToken = jest.fn();
-    const onReasoning = jest.fn();
-    parser.process('<think>reasoning here</think>', onToken, onReasoning);
-    expect(onReasoning).toHaveBeenCalledWith('reasoning here');
-    expect(onToken).not.toHaveBeenCalled();
-  });
-
-  it('splits content before and after think block', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    parser.process('before<think>inside</think>after', t => tokens.push(t), r => reasoning.push(r));
-    expect(tokens.join('')).toBe('beforeafter');
-    expect(reasoning.join('')).toBe('inside');
-  });
-
-  it('handles think tag split across two chunks', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    const cb = (t: string) => tokens.push(t);
-    const rc = (r: string) => reasoning.push(r);
-    // First chunk ends mid-tag
-    parser.process('hi<thi', cb, rc);
-    parser.process('nk>thought</think>done', cb, rc);
-    expect(tokens.join('')).toBe('hidone');
-    expect(reasoning.join('')).toBe('thought');
-  });
-
-  it('handles close tag split across two chunks', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    parser.process('<think>partial</thi', t => tokens.push(t), r => reasoning.push(r));
-    parser.process('nk>rest', t => tokens.push(t), r => reasoning.push(r));
-    // reasoning gets 'partial', 'rest' goes to onToken after close tag
-    expect(reasoning.join('')).toBe('partial');
-    expect(tokens.join('')).toBe('rest');
-  });
-
-  it('emits text before think tag via onToken', () => {
-    const parser = new ThinkTagParser();
-    const onToken = jest.fn();
-    parser.process('prefix<think>x</think>', onToken, jest.fn());
-    expect(onToken).toHaveBeenCalledWith('prefix');
-  });
-
-  // DR1: remote providers can stream Gemma/Qwen channel reasoning as delta.content.
-  // The streaming parser must recognise ALL reasoning formats (the shared grammar),
-  // not just <think>, or the reasoning leaks into the visible answer.
-  it('routes Gemma 4 channel thought to onReasoning (not the visible answer)', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    parser.process('<|channel>thought\nweighing options<channel|>Here is the answer.', t => tokens.push(t), r => reasoning.push(r));
-    expect(reasoning.join('')).toBe('weighing options');
-    expect(tokens.join('')).toBe('Here is the answer.');
-  });
-
-  it('routes Qwen analysis/final channel to onReasoning (not the visible answer)', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    parser.process('<|channel|>analysis<|message|>step by step<|channel|>final<|message|>Final answer.', t => tokens.push(t), r => reasoning.push(r));
-    expect(reasoning.join('')).toBe('step by step');
-    expect(tokens.join('')).toBe('Final answer.');
-  });
-
-  it('handles a Gemma channel open split across two chunks', () => {
-    const parser = new ThinkTagParser();
-    const tokens: string[] = [];
-    const reasoning: string[] = [];
-    const cb = (t: string) => tokens.push(t);
-    const rc = (r: string) => reasoning.push(r);
-    parser.process('hi<|chan', cb, rc);
-    parser.process('nel>thought\ndeep<channel|>done', cb, rc);
-    expect(tokens.join('')).toBe('hidone');
-    expect(reasoning.join('')).toBe('deep');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // processDelta
 // ---------------------------------------------------------------------------
 
 describe('processDelta', () => {
+  it('shows the end of an answer that looked like the start of a mark', () => {
+    const state = makeState();
+    const { reader, callbacks } = makeCtx();
+    processDelta({ content: '1 <' }, state, { thinkingEnabled: true, callbacks, reader });
+    finishContent(state, { thinkingEnabled: true, callbacks, reader });
+    expect(state.fullContent).toBe('1 <');
+  });
+
   it('calls onToken for delta.content (no think tags)', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onToken } = makeCtx();
-    processDelta({ content: 'hello' }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    const { reader, callbacks, onToken } = makeCtx();
+    processDelta({ content: 'hello' }, state, { thinkingEnabled: true, callbacks, reader });
     expect(onToken).toHaveBeenCalledWith('hello');
     expect(state.fullContent).toBe('hello');
   });
@@ -145,40 +57,40 @@ describe('processDelta', () => {
     // legitimate reasoning. Only INLINE <think> tags respect the local toggle (see the
     // "suppresses think-tag reasoning when thinkingEnabled=false" case below).
     const state = makeState();
-    const { thinkTagParser, callbacks, onReasoning } = makeCtx(false);
-    processDelta({ reasoning_content: 'private thought' }, state, { thinkingEnabled: false, callbacks, thinkTagParser });
+    const { reader, callbacks, onReasoning } = makeCtx(false);
+    processDelta({ reasoning_content: 'private thought' }, state, { thinkingEnabled: false, callbacks, reader });
     expect(onReasoning).toHaveBeenCalledWith('private thought');
     expect(state.fullReasoningContent).toBe('private thought');
   });
 
   it('calls onReasoning for reasoning_content when thinkingEnabled=true', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onReasoning } = makeCtx(true);
-    processDelta({ reasoning_content: 'thought' }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    const { reader, callbacks, onReasoning } = makeCtx(true);
+    processDelta({ reasoning_content: 'thought' }, state, { thinkingEnabled: true, callbacks, reader });
     expect(onReasoning).toHaveBeenCalledWith('thought');
     expect(state.fullReasoningContent).toBe('thought');
   });
 
   it('falls back to delta.reasoning field', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onReasoning } = makeCtx(true);
-    processDelta({ reasoning: 'ollama thought' }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    const { reader, callbacks, onReasoning } = makeCtx(true);
+    processDelta({ reasoning: 'ollama thought' }, state, { thinkingEnabled: true, callbacks, reader });
     expect(onReasoning).toHaveBeenCalledWith('ollama thought');
   });
 
   it('falls back to delta.thinking field', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onReasoning } = makeCtx(true);
-    processDelta({ thinking: 'anthropic thought' }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    const { reader, callbacks, onReasoning } = makeCtx(true);
+    processDelta({ thinking: 'anthropic thought' }, state, { thinkingEnabled: true, callbacks, reader });
     expect(onReasoning).toHaveBeenCalledWith('anthropic thought');
   });
 
   it('accumulates tool_calls with id', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks } = makeCtx();
+    const { reader, callbacks } = makeCtx();
     processDelta({
       tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'get_weather', arguments: '{"city"' } }],
-    }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    }, state, { thinkingEnabled: true, callbacks, reader });
     expect(state.toolCalls).toHaveLength(1);
     expect(state.toolCalls[0].id).toBe('call-1');
     expect(state.toolCalls[0].function.name).toBe('get_weather');
@@ -188,17 +100,17 @@ describe('processDelta', () => {
     const state = makeState();
     state.toolCalls = [{ id: 'call-1', type: 'function', function: { name: 'get_weather', arguments: '{"city"' } }];
     state.currentToolCall = state.toolCalls[0];
-    const { thinkTagParser, callbacks } = makeCtx();
+    const { reader, callbacks } = makeCtx();
     processDelta({
       tool_calls: [{ function: { arguments: ':"NY"}' } }],
-    }, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    }, state, { thinkingEnabled: true, callbacks, reader });
     expect(state.currentToolCall?.function?.arguments).toBe('{"city":"NY"}');
   });
 
   it('suppresses think-tag reasoning when thinkingEnabled=false', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onReasoning, onToken } = makeCtx(false);
-    processDelta({ content: '<think>hidden</think>visible' }, state, { thinkingEnabled: false, callbacks, thinkTagParser });
+    const { reader, callbacks, onReasoning, onToken } = makeCtx(false);
+    processDelta({ content: '<think>hidden</think>visible' }, state, { thinkingEnabled: false, callbacks, reader });
     // reasoning suppressed, visible text goes to onToken
     expect(onReasoning).not.toHaveBeenCalled();
     expect(onToken).toHaveBeenCalledWith('visible');
@@ -206,8 +118,8 @@ describe('processDelta', () => {
 
   it('ignores delta with no content, no reasoning, no tool_calls', () => {
     const state = makeState();
-    const { thinkTagParser, callbacks, onToken, onReasoning } = makeCtx();
-    processDelta({}, state, { thinkingEnabled: true, callbacks, thinkTagParser });
+    const { reader, callbacks, onToken, onReasoning } = makeCtx();
+    processDelta({}, state, { thinkingEnabled: true, callbacks, reader });
     expect(onToken).not.toHaveBeenCalled();
     expect(onReasoning).not.toHaveBeenCalled();
   });
@@ -263,6 +175,15 @@ describe('generateOllamaChatImpl', () => {
     expect(seen.done).toHaveLength(1);
     expect(seen.done[0].content).toBe('hello');
     expect(seen.errors).toEqual([]);
+  });
+
+  it.each([['length', true], ['stop', false]])('says whether Ollama ran out of room (done_reason %s)', async (done_reason, cutOff) => {
+    server.reply({ ndjson: [{ message: { role: 'assistant', content: 'hel' }, done: true, done_reason }] });
+    const { req, seen } = ollamaRequest();
+
+    await generateOllamaChatImpl([{ role: 'user', content: 'hi' }] as any, req as any);
+
+    expect(seen.done[0].cutOff).toBe(cutOff);
   });
 
   it('reports an error line from Ollama and stops the request', async () => {

@@ -5,6 +5,7 @@
  * Handles model discovery, streaming generation, vision, and tool calling.
  */
 
+import { ThinkingReader, wasCutOff } from '@ogai/react-native';
 import { Message } from '../../types';
 import { openRouterReasoningPayload, reasoningBudgetPayload, REASONING_BUDGET_AUTO } from '@offgrid/models';
 import type {
@@ -15,7 +16,7 @@ import type {
   StreamCallbacks,
 } from './types';
 import { createStreamingRequest, parseOpenAIMessage, sendAdapted, type SSEEvent } from '../httpClient';
-import { ThinkTagParser, processDelta, generateOllamaChatImpl } from './openAICompatibleStream';
+import { finishContent, processDelta, generateOllamaChatImpl } from './openAICompatibleStream';
 import { buildOpenAIMessagesImpl } from './openAIMessageBuilder';
 import logger from '../../utils/logger';
 import type {
@@ -176,8 +177,25 @@ export class OpenAICompatibleProvider implements LLMProvider {
         toolCalls: [], currentToolCall: null,
         completeCalled: false, streamErrorOccurred: false,
       };
-      const thinkTagParser = new ThinkTagParser();
+      const delta = { thinkingEnabled, callbacks, reader: new ThinkingReader() };
 
+      let finishReason: string | undefined;
+      const complete = (cutOff: boolean) => {
+        state.completeCalled = true;
+        finishContent(state, delta);
+        const completedCalls = state.toolCalls.filter(tc => tc.function?.name);
+        logger.log(`[Provider][DEBUG] Completing — cutOff=${cutOff}, content=${state.fullContent.length} chars, reasoning=${state.fullReasoningContent.length} chars, completedCalls=${completedCalls.length}`);
+        callbacks.onComplete({
+          content: state.fullContent,
+          reasoningContent: state.fullReasoningContent || undefined,
+          reasoningDetails: state.reasoningDetails?.length ? state.reasoningDetails : undefined,
+          meta: { gpu: false, gpuBackend: 'Remote' },
+          toolCalls: completedCalls.length > 0 ? completedCalls.map(tc => ({
+            id: tc.id, name: tc.function.name, arguments: tc.function.arguments,
+          })) : undefined,
+          cutOff,
+        });
+      };
       const onEvent = (event: SSEEvent) => {
         if (signal.aborted) return;
         const message = parseOpenAIMessage(event);
@@ -195,9 +213,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         if (message.choices && message.choices.length > 0) {
           const choice = message.choices[0];
           if (choice.delta) {
-            processDelta(choice.delta, state, { thinkingEnabled, callbacks, thinkTagParser });
+            processDelta(choice.delta, state, delta);
           }
           if (choice.finish_reason) {
+            finishReason = choice.finish_reason;
             logger.log(`[Provider][DEBUG] finish_reason=${choice.finish_reason}, fullContent=${state.fullContent.length}, reasoning=${state.fullReasoningContent.length}, toolCalls=${state.toolCalls.length}`);
           }
           if (
@@ -205,18 +224,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
             (choice.finish_reason === 'stop' ||
               choice.finish_reason === 'tool_calls')
           ) {
-            state.completeCalled = true;
-            const completedCalls = state.toolCalls.filter(tc => tc.function?.name);
-            logger.log(`[Provider][DEBUG] Completing — content=${state.fullContent.length} chars, reasoning=${state.fullReasoningContent.length} chars, completedCalls=${completedCalls.length}`);
-            callbacks.onComplete({
-              content: state.fullContent,
-              reasoningContent: state.fullReasoningContent || undefined,
-              reasoningDetails: state.reasoningDetails?.length ? state.reasoningDetails : undefined,
-              meta: { gpu: false, gpuBackend: 'Remote' },
-              toolCalls: completedCalls.length > 0 ? completedCalls.map(tc => ({
-                id: tc.id, name: tc.function.name, arguments: tc.function.arguments,
-              })) : undefined,
-            });
+            complete(false);
           }
         }
       };
@@ -225,21 +233,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
       if (streamError) throw streamError;
 
-      // Fallback: if stream ended without a recognised finish_reason (e.g. 'length',
-      // 'content_filter', null), ensure the generation is finalised.
-      if (!state.completeCalled && !state.streamErrorOccurred) {
-        logger.log(`[Provider][DEBUG] Fallback complete (no finish_reason) — content=${state.fullContent.length}, reasoning=${state.fullReasoningContent.length}, toolCalls=${state.toolCalls.length}`);
-        const completedCalls = state.toolCalls.filter(tc => tc.function?.name);
-        callbacks.onComplete({
-          content: state.fullContent,
-          reasoningContent: state.fullReasoningContent || undefined,
-          reasoningDetails: state.reasoningDetails?.length ? state.reasoningDetails : undefined,
-          meta: { gpu: false, gpuBackend: 'Remote' },
-          toolCalls: completedCalls.length > 0 ? completedCalls.map(tc => ({
-            id: tc.id, name: tc.function.name, arguments: tc.function.arguments,
-          })) : undefined,
-        });
-      }
+      // The stream ended on another reason ('length', 'content_filter') or on none.
+      if (!state.completeCalled && !state.streamErrorOccurred) complete(wasCutOff(finishReason));
     } catch (error) {
       if (streamError) {
         callbacks.onError(streamError);

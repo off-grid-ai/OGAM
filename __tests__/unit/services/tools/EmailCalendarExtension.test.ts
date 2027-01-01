@@ -117,11 +117,6 @@ describeIfPro('EmailCalendarExtension', () => {
       enableTools(['send_email', 'create_calendar_event']);
       expect(EmailCalendarExtension.enabledToolCount()).toBe(0);
     });
-
-    it('does not parse or strip text (core handles the standard format)', () => {
-      expect(EmailCalendarExtension.parseToolCalls('hello')).toEqual([]);
-      expect(EmailCalendarExtension.stripFromVisibleText('hello')).toBe('hello');
-    });
   });
 
   describe('execute: send_email', () => {

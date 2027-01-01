@@ -14,6 +14,7 @@ import { isOverridableMemoryError } from '../../services/modelLoadErrors';
 import { loadModelWithOverride, memoryRefusalAlert } from '../../services/loadModelWithOverride';
 import { brokenModelAlert } from '../../services/brokenModel';
 import { smallerModelAction } from '../../services/smallerModelOffer';
+import { useModelHeader } from '../../hooks/useModelHeader';
 import { noteTurnNotGood } from '../../utils/sharePrompt';
 import { loadedWithOldSettings } from './pendingSettings';
 
@@ -429,6 +430,7 @@ type ModelStateSyncDeps = {
 };
 export function useChatModelStateSync(deps: ModelStateSyncDeps): void {
   const { activeModelInfo, activeModelId, activeModel, activeRemoteModel, activeRemoteTextModelId, isModelLoading, setSupportsVision, setSupportsToolCalling, setSupportsThinking } = deps;
+  const header = useModelHeader(activeModel);
   const activeModelMmProjPath = activeModel?.engine === 'llama' ? activeModel.mmProjPath : undefined;
   useEffect(() => {
     // Single capability rule (engines.activeTextCapabilities); vision keys on activeModelInfo.isRemote.
@@ -447,5 +449,5 @@ export function useChatModelStateSync(deps: ModelStateSyncDeps): void {
     });
     setSupportsToolCalling(caps.tools);
     setSupportsThinking(caps.thinking);
-  }, [activeModelId, activeModel?.engine, activeModel?.reasoning, isModelLoading, activeRemoteTextModelId, activeRemoteModel?.capabilities?.supportsToolCalling, activeRemoteModel?.capabilities?.supportsThinking, activeRemoteModel?.capabilities?.thinkingLevelsOnly]);
+  }, [activeModelId, activeModel?.engine, activeModel?.reasoning, header, isModelLoading, activeRemoteTextModelId, activeRemoteModel?.capabilities?.supportsToolCalling, activeRemoteModel?.capabilities?.supportsThinking, activeRemoteModel?.capabilities?.thinkingLevelsOnly]);
 }

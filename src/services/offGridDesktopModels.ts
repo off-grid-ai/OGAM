@@ -6,7 +6,7 @@ import type {
   RemoteModelOption,
   RemoteServer,
 } from '../types';
-import { predictGgufCapabilities } from '../utils/ggufCapabilities';
+import { predictGgufCapabilities } from './ggufCapabilities';
 import { displayModelName } from '../utils/displayModelName';
 import {
   REMOTE_FETCH_REDIRECT_POLICY,

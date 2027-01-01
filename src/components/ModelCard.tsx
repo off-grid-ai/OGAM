@@ -7,7 +7,7 @@ import { useThemedStyles, useTheme } from '../theme';
 import { bitsLabel, CHAT_ENGINE_NAMES, formatFileSize, isOffGridHfRepo, isRawModelName, modelDisplayName, type ChatEngine } from '@offgrid/models';
 import { QUANTIZATION_INFO, CREDIBILITY_LABELS } from '../constants';
 import { ModelFile, DownloadedModel, ModelCredibility } from '../types';
-import { needsVisionRepair } from '../utils/visionRepair';
+import { needsVisionRepair } from '../services/visionRepair';
 import { getMmProjFileSize } from '../utils/modelHelpers';
 import { createStyles } from './ModelCard.styles';
 import {

@@ -13,28 +13,26 @@ import {
   normalizeToolResult,
   toolErrorResult,
   toolResultModelContent,
+  toolErrorForPerson,
 } from './tools/toolResult';
 import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
 import { getToolExtensions } from './tools/extensions';
 import { Platform } from 'react-native';
+import { cutOffCalls, isOnlyToolCalls, offeredTools, readToolRequests, sentCalls, ToolRequestReader } from '@ogai/react-native';
+import { parseToolCall } from './llmToolGeneration';
 import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
+import { dateContext, exactTimeNote } from './dateAndTimes';
 import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
-import {
-  XML_TOOL_CALL_FUNCTION_MARKER,
-  XML_TOOL_CALL_PARAMETER_MARKER,
-} from '../utils/messageContent';
 import {
   callsWithinToolBudget,
   estimateTextTokens,
   finalResponseFromToolResults,
   normalizeMaxToolCalls,
-  parseLenientJson,
-  parseToolArguments,
   promptBreakdown,
   repeatedToolCallDecision,
   repeatedToolCallFinalAnswerInstruction,
@@ -65,281 +63,6 @@ const STRONGEST_MATCHES = 3;
 // LiteRT runs the tool loop natively, but it must use the same product limit as
 // the JS loop. One limit means the two engines cannot stop at different counts.
 type StreamChunk = string | StreamToken;
-function parseXmlStyleToolCall(
-  body: string,
-  idSuffix: number,
-): ToolCall | null {
-  // Marker sources are shared with stripControlTokens (messageContent) so the extractor and the
-  // display stripper key on the SAME `<function=…>`/`<parameter=…>` grammar and cannot drift.
-  const funcMatch = body.match(new RegExp(XML_TOOL_CALL_FUNCTION_MARKER));
-  if (!funcMatch) return null;
-  const name = funcMatch[1];
-  const args: Record<string, any> = {};
-  const paramPattern = new RegExp(
-    String.raw`${XML_TOOL_CALL_PARAMETER_MARKER}([\s\S]*?)(?=<parameter=|<\/|$)`,
-    'g',
-  );
-  let pm;
-  while ((pm = paramPattern.exec(body)) !== null) {
-    args[pm[1]] = pm[2].trim();
-  }
-  return { id: `text-tc-${Date.now()}-${idSuffix}`, name, arguments: args };
-}
-
-function parseToolCallBody(body: string, idSuffix: number): ToolCall | null {
-  const makeCall = (name: string, args: any): ToolCall => {
-    const parsed = toolArgs(args);
-    return {
-      id: `text-tc-${Date.now()}-${idSuffix}`,
-      name,
-      arguments: parsed.args,
-      ...(parsed.error ? { argumentsError: parsed.error } : {}),
-    };
-  };
-
-  // Standard JSON: {"name": "tool", "arguments": {...}}
-  try {
-    const parsed = parseJsonLenient(body);
-    if (parsed.name)
-      return makeCall(parsed.name, parsed.arguments ?? parsed.parameters ?? {});
-  } catch {
-    /* fall through */
-  }
-
-  // Function-call style: tool_name({"key": "value"})
-  const funcMatch = /^(\w+)\s*\((\{[\s\S]*\})\)$/.exec(body);
-  if (funcMatch) {
-    try {
-      return makeCall(funcMatch[1], parseJsonLenient(funcMatch[2]));
-    } catch {
-      /* fall through */
-    }
-  }
-
-  // Bare style: tool_name{"key": "value"}
-  const bareMatch = /^(\w+)\s*(\{[\s\S]*\})$/.exec(body);
-  if (bareMatch) {
-    try {
-      return makeCall(bareMatch[1], parseJsonLenient(bareMatch[2]));
-    } catch {
-      /* fall through */
-    }
-  }
-
-  // No-args style: just a tool name with no arguments
-  const noArgsMatch = /^(\w+)$/.exec(body);
-  if (noArgsMatch) return makeCall(noArgsMatch[1], {});
-
-  return parseXmlStyleToolCall(body, idSuffix);
-}
-/**
- * Parse JSON, recovering from the unquoted object keys small models routinely
- * emit ({expression: "2+2"}). The single lenient-parse used by EVERY tool-call
- * body path so the standard and Gemma parsers can't drift (they did: the Gemma
- * path recovered unquoted keys while the standard path used a raw
- * JSON.parse and silently dropped the call — Q2). Shared with desktop
- * (@offgrid/models). Throws if both attempts fail, so the format detectors keep
- * their try/catch fall-through to the next call format.
- */
-function parseJsonLenient(s: string): any {
-  return parseLenientJson(s);
-}
-
-/**
- * A tool call's `arguments` as an object. Small models sometimes emit
- * arguments as a STRINGIFIED JSON object ("{...}") rather than an object (Q3);
- * forwarding that string verbatim gives the tool undefined params. A JSON-object
- * string is parsed; a real object passes through; anything unreadable is
- * reported in `error` (never a silent {}), so the loop asks the model to repair it.
- */
-function toolArgs(args: any): { args: Record<string, any>; error?: string } {
-  return parseToolArguments(args);
-}
-
-function parseGemmaColonArgs(
-  name: string,
-  colonArgs: string,
-): Record<string, any> {
-  if (colonArgs.startsWith(name)) {
-    const jsonBody = colonArgs.slice(name.length).trim();
-    if (jsonBody.startsWith('{')) {
-      try {
-        return parseJsonLenient(jsonBody) as Record<string, any>;
-      } catch {
-        /* fall through */
-      }
-    }
-  }
-  const firstColon = colonArgs.indexOf(':');
-  if (firstColon !== -1) {
-    const key = colonArgs.slice(0, firstColon).trim();
-    if (/^\w+$/.test(key)) {
-      return { [key]: colonArgs.slice(firstColon + 1).trim() };
-    }
-  }
-  return {};
-}
-
-function parseGemmaToolCallBody(raw: string, toolCalls: ToolCall[]): void {
-  const nameMatch = /^(?:call:)?(\w+)/.exec(raw);
-  if (!nameMatch) {
-    return;
-  }
-  const name = nameMatch[1];
-  const rest = raw.slice(nameMatch[0].length).trim();
-  let args: Record<string, any> = {};
-  let argumentsError: string | undefined;
-
-  const argsStr =
-    /^\((\{[\s\S]*\})\)$/.exec(rest)?.[1] ??
-    /^(\{[\s\S]*\})$/.exec(rest)?.[1] ??
-    null;
-  if (argsStr) {
-    try {
-      args = parseJsonLenient(argsStr);
-    } catch {
-      argumentsError = 'the arguments are not valid JSON';
-    }
-  } else if (rest.startsWith(':')) {
-    args = parseGemmaColonArgs(name, rest.slice(1));
-  }
-  const parsedArgs = toolArgs(args);
-  args = parsedArgs.args;
-  argumentsError ??= parsedArgs.error;
-
-  if (name === 'web_search' && !args.query && args.queries) {
-    args = {
-      ...args,
-      query: Array.isArray(args.queries) ? args.queries[0] : args.queries,
-    };
-  }
-  toolCalls.push({
-    id: `gemma-tc-${Date.now()}-${toolCalls.length}`,
-    name,
-    arguments: args,
-    ...(argumentsError ? { argumentsError } : {}),
-  });
-}
-
-/** Parse Gemma 4's native tool call format: <|tool_call>call:NAME{...}<tool_call|> and <tool_call:NAME{...}<tool_call|> */
-function parseGemmaNativeToolCalls(text: string): {
-  cleanText: string;
-  toolCalls: ToolCall[];
-} {
-  const toolCalls: ToolCall[] = [];
-  const pattern =
-    /(?:<\|tool_call>|<tool_call:)([\s\S]*?)(?:<tool_call\|>|<\/tool_call>)/g;
-  let match;
-  const matchedRanges: [number, number][] = [];
-
-  while ((match = pattern.exec(text)) !== null) {
-    matchedRanges.push([match.index, match.index + match[0].length]);
-    parseGemmaToolCallBody(match[1].trim().replaceAll('<|"|>', '"'), toolCalls);
-  }
-
-  // Fallback: unclosed <|tool_call> at end of text (model hit EOS without closing tag)
-  if (toolCalls.length === 0) {
-    const unclosedMatch = /(?:<\|tool_call>|<tool_call:)([\s\S]+)$/.exec(text);
-    if (unclosedMatch) {
-      parseGemmaToolCallBody(
-        unclosedMatch[1].trim().replaceAll('<|"|>', '"'),
-        toolCalls,
-      );
-      if (toolCalls.length > 0) {
-        matchedRanges.push([unclosedMatch.index, text.length]);
-      }
-    }
-  }
-
-  matchedRanges.sort((a, b) => b[0] - a[0]);
-  let cleanText = text;
-  for (const [start, end] of matchedRanges) {
-    cleanText = cleanText.slice(0, start) + cleanText.slice(end);
-  }
-  return { cleanText: cleanText.trim(), toolCalls };
-}
-
-/** Parse <invoke name="fn"><parameter name="k">v</parameter></invoke> blocks (minimax, Anthropic-style). */
-function parseInvokeBlocks(
-  text: string,
-  toolCalls: ToolCall[],
-  matchedRanges: [number, number][],
-): void {
-  const invokePattern = /<invoke\s+name="([^"]+)">([\s\S]*?)<\/invoke>/g;
-  let match;
-  while ((match = invokePattern.exec(text)) !== null) {
-    const name = match[1];
-    const args: Record<string, any> = {};
-    const paramPattern = /<parameter\s+name="([^"]+)">([\s\S]*?)<\/parameter>/g;
-    let pm;
-    while ((pm = paramPattern.exec(match[2])) !== null) {
-      args[pm[1]] = pm[2].trim();
-    }
-    toolCalls.push({
-      id: `text-tc-${Date.now()}-${toolCalls.length}`,
-      name,
-      arguments: args,
-    });
-    matchedRanges.push([match.index, match.index + match[0].length]);
-  }
-}
-
-/** Parse tool calls from text output (fallback for small models). Supports JSON, XML, and invoke formats. */
-export function parseToolCallsFromText(text: string): {
-  cleanText: string;
-  toolCalls: ToolCall[];
-} {
-  const toolCalls: ToolCall[] = [];
-  const matchedRanges: [number, number][] = [];
-
-  // 1. Standard <tool_call>...</tool_call> blocks (JSON or XML body)
-  const closedPattern = /<tool_call>([\s\S]*?)<\/tool_call>/g;
-  let match;
-  while ((match = closedPattern.exec(text)) !== null) {
-    matchedRanges.push([match.index, match.index + match[0].length]);
-    const call = parseToolCallBody(match[1].trim(), toolCalls.length);
-    if (call) {
-      toolCalls.push(call);
-    }
-  }
-  // Unclosed <tool_call> at end of text (model hit EOS without closing tag)
-  const unclosedMatch = /<tool_call>([\s\S]+)$/.exec(text);
-  if (unclosedMatch) {
-    const unclosedStart = text.lastIndexOf(unclosedMatch[0]);
-    const alreadyMatched = matchedRanges.some(
-      ([s, e]) => unclosedStart >= s && unclosedStart < e,
-    );
-    if (!alreadyMatched) {
-      const call = parseToolCallBody(unclosedMatch[1].trim(), toolCalls.length);
-      if (call) toolCalls.push(call);
-      matchedRanges.push([unclosedStart, text.length]);
-    }
-  }
-
-  // 2. <invoke name="...">...</invoke> blocks (minimax, Anthropic-style)
-  parseInvokeBlocks(text, toolCalls, matchedRanges);
-
-  // 3. Namespaced wrapper blocks: namespace:tool_call ... </namespace:tool_call>
-  const nsPattern = /[\w]+:tool_call[\s\S]*?<\/[\w]+:tool_call>/g;
-  while ((match = nsPattern.exec(text)) !== null) {
-    const alreadyMatched = matchedRanges.some(
-      ([s, e]) => match!.index >= s && match!.index < e,
-    );
-    if (!alreadyMatched) {
-      // Parse invoke blocks within this namespace wrapper
-      parseInvokeBlocks(match[0], toolCalls, []);
-      matchedRanges.push([match.index, match.index + match[0].length]);
-    }
-  }
-
-  // Remove all matched ranges from text (reverse order to preserve indices)
-  matchedRanges.sort((a, b) => b[0] - a[0]);
-  let cleanText = text;
-  for (const [start, end] of matchedRanges) {
-    cleanText = cleanText.slice(0, start) + cleanText.slice(end);
-  }
-  return { cleanText: cleanText.trim(), toolCalls };
-}
 interface ToolLoopCallbacks {
   onToolCallStart?: (name: string, args: Record<string, any>) => void;
   onToolCallComplete?: (name: string, result: ToolResult) => void;
@@ -433,6 +156,13 @@ function newToolCallGuard(): ToolCallGuard {
   return { records: [], invalidArguments: new Map(), declined: new Set() };
 }
 
+/** The calls one reply has made, whether LiteRT asked for them as it wrote or the loop ran them after. */
+interface TurnCalls {
+  guard: ToolCallGuard;
+  made: number;
+}
+const newTurnCalls = (): TurnCalls => ({ guard: newToolCallGuard(), made: 0 });
+
 type ScreenedToolCall =
   | { action: 'run'; key: string }
   | { action: 'note'; content: string }
@@ -516,7 +246,9 @@ async function executeToolCalls(
         typeof tc.arguments.query !== 'string' ||
         !tc.arguments.query.trim())
     ) {
-      const fallbackQuery = getLastUserQuery(loopMessages);
+      // Gemma sends its searches as `queries`.
+      const [firstQuery] = [tc.arguments.queries].flat();
+      const fallbackQuery = typeof firstQuery === 'string' && firstQuery.trim() ? firstQuery : getLastUserQuery(loopMessages);
       if (fallbackQuery) {
         tc.arguments = { ...tc.arguments, query: fallbackQuery };
         // The person's question stands in for unreadable arguments, as it always has.
@@ -571,6 +303,7 @@ async function executeToolCalls(
       timestamp: Date.now(),
       toolCallId: tc.id,
       toolName: tc.name,
+      toolError: toolErrorForPerson(result),
       generationTimeMs: result.durationMs,
     };
     loopMessages.push(toolResultMsg);
@@ -634,34 +367,32 @@ function remoteGenerateOnce(
     enableThinking: thinkingEnabled,
     reasoningBudget: settings.reasoningBudget,
   };
-  let _fullContent = '';
   let streamed = false;
-  let toolCalls: ToolCall[] = [];
+  // OGAI-E reads the calls a phone's own model writes as text. An added server's model gets the same reader here.
+  const offered = offeredTools({ tools, messages });
+  const answer = new ToolRequestReader(offered);
+  const thoughts = new ToolRequestReader(offered && []);
+  const show = (part: StreamToken) => {
+    if (part.content || part.reasoningContent) onStream?.(part);
+  };
   return new Promise((resolve, reject) => {
     provider.generate(messages, options, {
       onToken: (token: string) => {
-        _fullContent += token;
         streamed = true;
-        onStream?.({ content: token });
+        show({ content: answer.add(token) });
       },
       onReasoning: (content: string) => {
         streamed = true;
-        onStream?.({ reasoningContent: content });
+        show({ reasoningContent: thoughts.add(content) });
       },
       onComplete: (result: CompletionResult) => {
-        if (result.toolCalls && result.toolCalls.length > 0) {
-          toolCalls = result.toolCalls.map(tc => ({
-            id: tc.id || `call-${Date.now()}`,
-            name: tc.name,
-            arguments:
-              typeof tc.arguments === 'string'
-                ? (JSON.parse(tc.arguments) as Record<string, any>)
-                : tc.arguments,
-          }));
-        }
+        show({ reasoningContent: thoughts.end().text });
+        show({ content: answer.end(result.cutOff).text });
+        const own = cutOffCalls(result.toolCalls ?? [], !!result.cutOff).map(call => ({ id: call.id || `call-${Date.now()}`, function: call }));
+        const read = offered && readToolRequests(result.content, offered, result.cutOff);
         resolve({
-          fullResponse: result.content,
-          toolCalls,
+          fullResponse: read ? read.text : result.content,
+          toolCalls: (own.length ? own : sentCalls(read?.calls ?? [])).map(parseToolCall),
           reasoningDetails: result.reasoningDetails,
         });
       },
@@ -793,7 +524,9 @@ function buildLiteRTSendText(messages: Message[]): string {
     .filter(message => message.role === 'tool');
   if (toolResults.length > 0) {
     const parts = toolResults.map(m => `${m.toolName || 'tool'}: ${m.content}`);
-    return `Tool results:\n${parts.join(
+    // The engine has dropped the turn that asked for these, so the question goes in again with them.
+    const question = lastUserIndex >= 0 ? `${messages[lastUserIndex].content}\n\n` : '';
+    return `${question}Tool results:\n${parts.join(
       '\n\n',
     )}\n\nPlease continue based on these results.`;
   }
@@ -837,15 +570,13 @@ function buildLiteRTToolCallHandler(
     outcome?: LiteRTToolOutcome;
     initialMessages?: readonly Message[];
     tools?: readonly unknown[];
+    turn?: TurnCalls;
   },
 ) {
-  const { conversationId, outcome, initialMessages = [], tools = [] } = input;
+  const { conversationId, outcome, initialMessages = [], tools = [], turn = newTurnCalls() } = input;
   const maxToolSteps = currentMaxToolSteps();
   const finalAnswerInstruction = toolLimitFinalAnswerInstruction(maxToolSteps);
-  // Per-turn counter: this closure is rebuilt once per generation, so it resets each new
-  // message and the native loop reuses it for every tool call within the turn.
-  let toolCallCount = 0;
-  const guard = newToolCallGuard();
+  const { guard } = turn;
   let endedInstruction: string | undefined;
   const promptMessages: unknown[] = [...initialMessages];
   return async (
@@ -853,8 +584,8 @@ function buildLiteRTToolCallHandler(
     args: Record<string, unknown>,
   ): Promise<string> => {
     if (ctx.isAborted()) return 'Aborted';
-    toolCallCount++;
-    if (toolCallCount > maxToolSteps) {
+    turn.made++;
+    if (turn.made > maxToolSteps) {
       if (outcome) outcome.limitReached = true;
       return finalAnswerInstruction;
     }
@@ -914,6 +645,7 @@ function buildLiteRTToolCallHandler(
       content: resultContent,
       toolCallId: toolCall.id,
       toolName: name,
+      toolError: toolErrorForPerson(result),
       timestamp: Date.now(),
     };
     useChatStore.getState().addMessage(conversationId, toolCallMsg);
@@ -921,7 +653,7 @@ function buildLiteRTToolCallHandler(
     promptMessages.push(toolCallMsg, toolResultMsg);
     outcome?.messages.push(toolCallMsg, toolResultMsg);
     if (result.status === 'ok') outcome?.results.push(resultContent);
-    if (toolCallCount === maxToolSteps) {
+    if (turn.made === maxToolSteps) {
       if (outcome) outcome.limitReached = true;
       return `${resultContent}\n\n${finalAnswerInstruction}`;
     }
@@ -936,6 +668,7 @@ async function callLiteRTForLoop(
     tools: any[];
     onStream?: (data: StreamToken) => void;
     ctx?: ToolLoopContext;
+    turn?: TurnCalls;
   },
 ): Promise<{
   fullResponse: string;
@@ -944,7 +677,7 @@ async function callLiteRTForLoop(
   completedToolMessages?: Message[];
   completedToolResults?: string[];
 }> {
-  const { tools, onStream, ctx } = opts;
+  const { tools, onStream, ctx, turn } = opts;
   const systemMsg = messages.find(m => m.role === 'system');
   const systemPrompt =
     typeof systemMsg?.content === 'string' ? systemMsg.content : '';
@@ -969,6 +702,7 @@ async function callLiteRTForLoop(
   }
   await liteRTService.prepareConversation(conversationId, systemPrompt, {
     samplerConfig,
+    thinking: liteRTSettings.thinkingEnabled,
     tools,
     history,
   });
@@ -983,8 +717,10 @@ async function callLiteRTForLoop(
         outcome,
         initialMessages: messages,
         tools,
+        turn,
       })
     : undefined;
+  let written: ToolCall[] = [];
   try {
     const fullResponse = await liteRTService.generateRaw(
       text,
@@ -993,6 +729,7 @@ async function callLiteRTForLoop(
         onToken: token => onStream?.({ content: token }),
         onReasoning: token => onStream?.({ reasoningContent: token }),
         onToolCall,
+        onWrittenCalls: calls => { written = calls; },
       },
     );
     if (outcome.limitReached) {
@@ -1004,10 +741,15 @@ async function callLiteRTForLoop(
         completedToolResults: outcome.results,
       };
     }
-    // Native SDK handles all tool→model cycles internally; toolCalls always empty here. Keep an
+    // Calls the engine recognised were run as it wrote. Those the model wrote as text are the loop's to run. Keep an
     // empty final response empty: completed tool output already has a visible owner in the Work
     // timeline and must not also be presented as if it were the model's answer.
-    return { fullResponse, toolCalls: [], completedToolMessages: outcome.messages };
+    return {
+      fullResponse,
+      toolCalls: written,
+      completedToolMessages: outcome.messages,
+      completedToolResults: outcome.results,
+    };
   } catch (e: any) {
     if (outcome.limitReached) {
       return {
@@ -1024,61 +766,6 @@ async function callLiteRTForLoop(
 
 const TOOL_BEHAVIOR_GUIDANCE =
   '\n\nMake good use of the tools available to you. If you are uncertain or lack current information, use the appropriate tool rather than guessing. Never refuse or say you cannot help when a tool is available. For multiple distinct items, make a separate tool call for each. Call tools silently — do not announce them first. To find or look up content, prefer a general search tool (e.g. a tool whose name contains "search" or "fetch") before specialized query tools. If a tool returns an error, try a different tool that could accomplish the task before giving up.';
-
-/** Tools that need precise time-of-day to resolve relative phrases like "in half an hour". */
-const TIME_SENSITIVE_TOOL_IDS = [
-  'create_calendar_event',
-  'read_calendar_events',
-];
-
-// Shared current-time parts, computed at send-time (on-device models have no clock).
-function nowParts() {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-    now.getDate(),
-  )}`;
-  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(
-    now.getSeconds(),
-  )}`;
-  let dayOfWeek = '';
-  let tz = '';
-  try {
-    dayOfWeek = now.toLocaleDateString(undefined, { weekday: 'long' });
-    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-  } catch {
-    // toLocaleDateString/Intl can be unavailable on some JS engines; date alone still helps.
-  }
-  return { dateStr, timeStr, dayOfWeek, tz };
-}
-
-/**
- * Date-only context for the SYSTEM prompt. On-device models have no clock, so this
- * lets them resolve day-relative phrasing ("tomorrow", "next Friday"). The date only
- * changes once a day, so the system prompt + tool schemas stay byte-identical across
- * turns and the (expensive ~800-token) prefix is reused from llama.rn's cache instead
- * of being re-prefilled every turn. The exact time lives elsewhere (see below) so it
- * never busts this prefix.
- */
-function buildDateContext(parts: ReturnType<typeof nowParts>): string {
-  const { dateStr, dayOfWeek, tz } = parts;
-  const dayPart = dayOfWeek ? ` Today is ${dayOfWeek}.` : '';
-  const tzPart = tz ? ` Timezone: ${tz}.` : '';
-  return `\n\nThe current date is ${dateStr} (device local date, format YYYY-MM-DD).${dayPart}${tzPart} When the user refers to relative dates such as "today", "tomorrow", or "next Friday", resolve them against this current date.`;
-}
-
-/**
- * Exact current time, appended to the LATEST USER MESSAGE rather than the system
- * prompt. The latest user turn is new (uncached) every time anyway, so carrying the
- * volatile timestamp here costs nothing extra and keeps the system+tools prefix
- * stable for cache reuse. Lets the model resolve "now" / "in half an hour" precisely.
- * Only added when a time-sensitive (calendar) tool is enabled.
- */
-function buildExactTimeNote(parts: ReturnType<typeof nowParts>): string {
-  const { dateStr, timeStr, tz } = parts;
-  const tzPart = tz ? `, ${tz}` : '';
-  return `\n\n(Current local date and time: ${dateStr}T${timeStr}${tzPart}. Use this only to resolve relative times like "now", "right now", or "in half an hour" — do not mention or comment on the current date or time in your reply unless the user explicitly asks.)`;
-}
 
 function augmentSystemPromptForTools(
   messages: Message[],
@@ -1110,51 +797,20 @@ function augmentSystemPromptForTools(
         .filter(hint => !!hint.text);
   const extHints = extHintParts.map(hint => hint.text).join('');
   for (const hint of extHintParts) hints[hint.id] = (hints[hint.id] ?? '') + hint.text;
-  // Snapshot the current time ONCE so the system-prompt date and the exact-time note
-  // can never disagree across a midnight/second rollover (both read the same snapshot).
-  const parts = nowParts();
-  // System prompt gets only the STABLE date (changes once a day) + tool guidance, so the
-  // system+tools prefix stays cacheable turn-to-turn.
-  const dateContext = buildDateContext(parts);
+  // One reading of the clock, so the date and the exact time can never disagree across midnight.
+  const now = new Date();
   hints.toolGuidance = TOOL_BEHAVIOR_GUIDANCE;
-  hints.date = dateContext;
-  const updatedSys = {
-    ...sys,
-    content: existing + TOOL_BEHAVIOR_GUIDANCE + dateContext + extHints,
-  };
-  const out = [
-    ...messages.slice(0, sysIdx),
-    updatedSys,
-    ...messages.slice(sysIdx + 1),
-  ];
-
-  // For time-sensitive (calendar) tools, append the EXACT time to the latest user
-  // message instead of the system prefix — keeps the big prefix cacheable while still
-  // giving the model sub-day precision.
-  const precise = enabledToolIds.some(id =>
-    TIME_SENSITIVE_TOOL_IDS.includes(id),
-  );
-  let exactTimeAppended = false;
-  if (precise) {
-    for (let i = out.length - 1; i >= 0; i--) {
-      if (out[i].role === 'user' && typeof out[i].content === 'string') {
-        const exactTime = buildExactTimeNote(parts);
-        hints.exactTime = exactTime;
-        out[i] = {
-          ...out[i],
-          content: (out[i].content as string) + exactTime,
-        };
-        exactTimeAppended = true;
-        break;
-      }
-    }
+  hints.date = dateContext(now);
+  const out = [...messages];
+  out[sysIdx] = { ...sys, content: existing + TOOL_BEHAVIOR_GUIDANCE + hints.date + extHints };
+  const exactTime = exactTimeNote(enabledToolIds, now);
+  const asked = out.map(m => m.role).lastIndexOf('user');
+  if (exactTime && asked >= 0) {
+    out[asked] = { ...out[asked], content: out[asked].content + exactTime };
+    hints.exactTime = exactTime;
   }
   logger.log(
-    `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(
-      ',',
-    )}] ` +
-      `timeSensitive(precise)=${precise} nativeToolCalling=${nativeToolCalling} ` +
-      `dateInSystem=true exactTimeOnLatestUser=${exactTimeAppended}`,
+    `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(',')}] nativeToolCalling=${nativeToolCalling}`,
   );
   return out;
 }
@@ -1225,6 +881,8 @@ interface CallLLMOptions {
   finalAnswerOnly?: boolean;
   /** 'none' keeps the tools in an on-device prompt and lets the model call none of them. */
   toolChoice?: 'auto' | 'none';
+  /** The calls this reply has made so far. */
+  turn?: TurnCalls;
 }
 
 /** Call LLM with retry+backoff for transient native context errors. */
@@ -1239,6 +897,7 @@ async function callLLMWithRetry(
     ctx,
     finalAnswerOnly,
     toolChoice,
+    turn,
   }: CallLLMOptions = {},
 ): Promise<{
   fullResponse: string;
@@ -1290,6 +949,7 @@ async function callLLMWithRetry(
       tools,
       onStream,
       ctx: finalAnswerOnly ? undefined : ctx,
+      turn,
     });
   }
   if (useRemote) {
@@ -1303,95 +963,6 @@ async function callLLMWithRetry(
     }
   }
   return callLocalWithRetry(augmentedMessages, tools, { onStream, toolChoice });
-}
-
-/** Detect if text contains any tool call pattern (various model formats). */
-function containsToolCallMarkup(text: string): boolean {
-  return (
-    text.includes('<tool_call>') ||
-    text.includes('<invoke') ||
-    /\w+:tool_call/.test(text) ||
-    text.includes('<function_call>')
-  );
-}
-
-/**
- * A whole reply that is one JSON call to a tool offered this turn, with no markup around it (Llama 3.2 1B
- * writes `{"type":"function","function":{"name":…,"parameters":{…}}}`). Any other JSON is the answer.
- */
-function parseBareJsonToolCall(text: string, offered: ReadonlySet<string>): ToolCall | null {
-  const body = text.trim();
-  if (!body.startsWith('{')) return null;
-  // The model also drops closing braces (seen live: three opened, two closed), so try with up to two added.
-  for (const closing of ['', '}', '}}']) {
-    try {
-      const parsed = parseJsonLenient(body + closing);
-      const inner = parsed?.function;
-      const call = parseToolCallBody(
-        JSON.stringify(inner && typeof inner === 'object' ? inner : parsed),
-        0,
-      );
-      return call && offered.has(call.name) ? call : null;
-    } catch {
-      // Not whole JSON yet.
-    }
-  }
-  return null;
-}
-
-/** If no structured tool calls, try parsing tool-call markup (<tool_call>, <invoke>, namespaced
- *  wrappers, <function_call>) or Gemma's native format from text. Also collects tool calls from
- *  any registered extensions and strips their syntax from display text. */
-function resolveToolCalls(
-  fullResponse: string,
-  toolCalls: ToolCall[],
-  offered: ReadonlySet<string> = new Set(),
-) {
-  let effectiveToolCalls: ToolCall[] =
-    toolCalls.length > 0 ? [...toolCalls] : [];
-  let displayResponse = fullResponse;
-
-  if (effectiveToolCalls.length === 0) {
-    if (
-      fullResponse.includes('<|tool_call>') ||
-      fullResponse.includes('<tool_call:')
-    ) {
-      const parsed = parseGemmaNativeToolCalls(fullResponse);
-      if (parsed.toolCalls.length > 0) {
-        // FALLBACK FIRED: native tool_calls were empty but raw Gemma markup was present, so we
-        // hand-parsed. With reasoning_format:'auto' this should stop happening once llama.cpp parses
-        // Gemma natively — if this never logs on-device, the hand-parser is safe to delete (Step 5).
-        logger.log(
-          `[ToolLoop][GEMMA-FALLBACK] hand-parsed ${parsed.toolCalls.length} tool call(s) from raw markup — native tool_calls were empty`,
-        );
-        effectiveToolCalls = parsed.toolCalls;
-        displayResponse = parsed.cleanText;
-      }
-    } else if (containsToolCallMarkup(fullResponse)) {
-      const parsed = parseToolCallsFromText(fullResponse);
-      if (parsed.toolCalls.length > 0) {
-        effectiveToolCalls = parsed.toolCalls;
-        displayResponse = parsed.cleanText;
-      }
-    } else {
-      const call = parseBareJsonToolCall(fullResponse, offered);
-      if (call) {
-        effectiveToolCalls = [call];
-        displayResponse = '';
-      }
-    }
-  }
-
-  // Parse extension tool calls and strip their syntax from the visible text
-  for (const ext of getToolExtensions()) {
-    const extCalls = ext.parseToolCalls(displayResponse);
-    if (extCalls.length > 0) {
-      effectiveToolCalls.push(...extCalls);
-    }
-    displayResponse = ext.stripFromVisibleText(displayResponse);
-  }
-
-  return { effectiveToolCalls, displayResponse };
 }
 
 interface ToolLoopState {
@@ -1445,14 +1016,6 @@ function emitFinalResponse(
     }
     ctx.onFinalResponse(displayResponse || NO_RESPONSE_TEXT);
   }
-}
-
-/** True when a reply is one or more bare JSON tool calls and nothing else, whatever tool they name: a small
- *  model also invents tools. */
-function isOnlyBareJsonCalls(text: string): boolean {
-  const opensWithCall =
-    /^\s*\{\s*(?:"type"\s*:\s*"function"\s*,\s*)?(?:"function"\s*:\s*\{\s*)?"name"\s*:\s*"[^"]+"\s*,\s*"(?:parameters|arguments)"\s*:/;
-  return opensWithCall.test(text) && !/[^\s;,\]]/.test(text.slice(text.lastIndexOf('}') + 1));
 }
 
 /** The conversation as asked, with what the tools found added to the question and none of the calls. */
@@ -1523,7 +1086,6 @@ async function emitToolLimitFinalAnswer(
     () => withoutTools(questionWithResults(ctx, state.successfulToolResults)),
   ];
   // Tool use is over: a call here cannot run, so it is never the answer the person reads.
-  const usedTools = new Set(loopMessages.flatMap(message => (message.toolCalls ?? []).map(call => call.name)));
   logger.log(`[ToolLoop] tool use ended, asking for the answer: ${instruction.slice(0, 60)}`);
   const startOver = () => {
     ctx.onStreamReset?.();
@@ -1544,10 +1106,8 @@ async function emitToolLimitFinalAnswer(
     }
     const { fullResponse, interrupted } = answered;
     if (interrupted || ctx.isAborted()) return { interrupted: true };
-    const { displayResponse, effectiveToolCalls } = resolveToolCalls(fullResponse, [], usedTools);
-    // Read after the markup is gone: Llama 3.2 1B writes a call bare, then again inside <tool_call>.
-    const onlyAskedForTools =
-      (effectiveToolCalls.length > 0 && !displayResponse.trim()) || isOnlyBareJsonCalls(displayResponse);
+    const displayResponse = readToolRequests(fullResponse, []).text;
+    const onlyAskedForTools = !displayResponse || isOnlyToolCalls(displayResponse);
     if (!onlyAskedForTools) {
       emitFinalResponse(ctx, state, displayResponse);
       return { interrupted: false };
@@ -1725,8 +1285,7 @@ export async function runToolLoop(
   const loopMessages = [...ctx.messages];
   const maxToolSteps = currentMaxToolSteps(isUsingRemote(ctx.forceRemote));
   // Every call this response made, declined or asked to repair, across rounds.
-  const guard = newToolCallGuard();
-  let totalToolCalls = 0;
+  const turn = newTurnCalls();
   let compactionRetries = 0;
   const offeredNames = new Set<string>(
     effectiveSchemas.map((schema: any) => schema?.function?.name).filter(Boolean),
@@ -1745,7 +1304,7 @@ export async function runToolLoop(
     }
 
     // Defensive guard. The normal path emits this notice at the configured ceiling.
-    if (totalToolCalls >= maxToolSteps) {
+    if (turn.made >= maxToolSteps) {
       return emitToolLimitFinalAnswer(ctx, state, loopMessages, maxToolSteps);
     }
 
@@ -1760,6 +1319,7 @@ export async function runToolLoop(
         forceRemote: ctx.forceRemote,
         conversationId: ctx.conversationId,
         ctx,
+        turn,
       });
     } catch (error) {
       if (
@@ -1862,7 +1422,7 @@ export async function runToolLoop(
       emitFinalResponse(
         ctx,
         state,
-        resolveToolCalls(recovered.fullResponse, []).displayResponse,
+        readToolRequests(recovered.fullResponse, []).text,
       );
       return { interrupted: false };
     }
@@ -1899,16 +1459,9 @@ export async function runToolLoop(
       });
     }
 
-    const { effectiveToolCalls, displayResponse } = resolveToolCalls(
-      fullResponse,
-      toolCalls,
-      offeredNames,
-    );
-    // Calls read out of the text: what streamed was the call itself, so it is not kept as words.
-    if (toolCalls.length === 0 && effectiveToolCalls.length > 0) state.streamedContent = '';
     const cappedToolCalls = callsWithinToolBudget(
-      effectiveToolCalls,
-      totalToolCalls,
+      toolCalls,
+      turn.made,
       maxToolSteps,
     );
 
@@ -1918,7 +1471,7 @@ export async function runToolLoop(
       // Never after an abort: this retry is a FULL generation, the exact zombie a stop must kill.
       if (
         !state.streamedContent.trim() &&
-        !displayResponse.trim() &&
+        !fullResponse.trim() &&
         !ctx.isAborted()
       ) {
         logger.warn(
@@ -1949,9 +1502,13 @@ export async function runToolLoop(
         );
         return { interrupted: false };
       }
-      emitFinalResponse(ctx, state, displayResponse);
+      emitFinalResponse(ctx, state, fullResponse);
       return { interrupted: false };
     }
+
+    // What LiteRT already ran in this step comes before the calls it left.
+    loopMessages.push(...(completedToolMessages ?? []));
+    state.successfulToolResults.push(...(completedToolResults ?? []));
 
     // Execute the tool calls
     // The reasoning that led to this tool call becomes a completed assistant message below. Start a
@@ -1962,7 +1519,7 @@ export async function runToolLoop(
     const assistantMsg: Message = {
       id: `tool-assist-${Date.now()}-${iteration}`,
       role: 'assistant',
-      content: displayResponse || state.streamedContent || '',
+      content: fullResponse || state.streamedContent || '',
       timestamp: Date.now(),
       // Persist this round's reasoning on the tool-call message so the chain-of-thought
       // that LED to the tool call survives in the transcript (OD14) — without it the
@@ -1989,9 +1546,9 @@ export async function runToolLoop(
       loopMessages,
       tools: effectiveSchemas,
       successfulResults: state.successfulToolResults,
-      guard,
+      guard: turn.guard,
     });
-    totalToolCalls += executedRound.executed;
+    turn.made += executedRound.executed;
 
     if (ctx.isAborted()) {
       return { interrupted: true };
@@ -2003,7 +1560,7 @@ export async function runToolLoop(
       });
     }
 
-    if (totalToolCalls >= maxToolSteps) {
+    if (turn.made >= maxToolSteps) {
       return emitToolLimitFinalAnswer(ctx, state, loopMessages, maxToolSteps);
     }
 

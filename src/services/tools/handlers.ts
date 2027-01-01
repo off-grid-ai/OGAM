@@ -231,10 +231,8 @@ function handleGetDatetime(timezone?: string): string {
   };
   try {
     const formatted = new Intl.DateTimeFormat('en-US', options).format(now);
-    const isoString = now.toISOString();
-    return `Current date and time: ${formatted}\nISO 8601: ${isoString}\nUnix timestamp: ${Math.floor(
-      now.getTime() / 1000,
-    )}`;
+    // The local time and nothing else: beside the same moment in UTC, a small model read out the UTC one.
+    return `Current date and time: ${formatted}`;
   } catch {
     // Invalid timezone fallback
     const formatted = now.toString();

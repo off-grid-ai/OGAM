@@ -217,7 +217,8 @@ function groupAssistantTurnWork(
         artifacts[matchingIndex] = {
           ...artifacts[matchingIndex]!,
           result: message.content,
-          status: 'completed',
+          status: message.toolError ? 'failed' : 'completed',
+          error: message.toolError,
           durationMs: message.generationTimeMs,
         };
       } else {
@@ -226,7 +227,8 @@ function groupAssistantTurnWork(
           id: message.toolCallId,
           name: message.toolName ?? 'unknown',
           result: message.content,
-          status: 'completed',
+          status: message.toolError ? 'failed' : 'completed',
+          error: message.toolError,
           durationMs: message.generationTimeMs,
         });
       }

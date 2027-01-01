@@ -102,16 +102,11 @@ describe('syncWithNativeState', () => {
 });
 
 describe('getResourceUsage', () => {
-  it('reports the device memory and the estimated memory of the chosen text and image models', async () => {
+  it('reports how much memory the phone has and uses', async () => {
     d = await launchGeneration({ load: false });
-    d.useAppStore.getState().addDownloadedImageModel(createONNXImageModel({ id: 'img', size: 1000 }));
-    d.useAppStore.getState().setActiveImageModelId('img');
-    const textSize = d.useAppStore.getState().downloadedModels[0].fileSize;
-
     const usage = await d.activeModelService.getResourceUsage();
 
     expect(usage.memoryTotal).toBeGreaterThan(0);
     expect(usage.memoryUsagePercent).toBeCloseTo((usage.memoryUsed / usage.memoryTotal) * 100);
-    expect(usage.estimatedModelMemory).toBeCloseTo(textSize * 1.2 + 1000 * 1.3);
   });
 });

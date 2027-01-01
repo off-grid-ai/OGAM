@@ -263,7 +263,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
     opts.modelFileName ??
     (opts.engine === 'llama' ? 'ggml-small.gguf' : 'gemma.litertlm');
   const modelPath = `${docs}/models/${fileName}`;
-  boundary.fs!.seedFile(modelPath, 500 * 1024 * 1024);
+  boundary.fs!.seedFile(modelPath, Math.round(opts.modelFileSizeBytes ?? 500 * 1024 * 1024));
   // fileSize drives the residency budget. The factory default is 4GB, which under the GPU-aware text
   // overhead (2.2× on a non-CPU backend, e.g. iOS METAL) needs ~8.8GB and no longer fits the default
   // 8GB-avail profile — so a chat-flow test (not a memory test) would spuriously hit the fit refusal.
@@ -300,7 +300,7 @@ export async function setupChatScreen(opts: ChatHarnessOptions) {
   }
   for (const extra of opts.extraModels ?? []) {
     const extraPath = `${docs}/models/${extra.fileName}`;
-    boundary.fs!.seedFile(extraPath, 500 * 1024 * 1024);
+    boundary.fs!.seedFile(extraPath, Math.round(extra.fileSizeBytes));
     downloadedModels.push(createDownloadedModel({
       id: extra.id, name: extra.name, engine: extra.engine ?? opts.engine,
       filePath: extraPath, fileName: extra.fileName, fileSize: extra.fileSizeBytes,

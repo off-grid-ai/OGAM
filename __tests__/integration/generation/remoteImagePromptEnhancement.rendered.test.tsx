@@ -84,7 +84,7 @@ describe('Remote image prompt enhancement in Chat', () => {
     await h.rtl.waitFor(() => expect(sentPrompts).toEqual(['A green Ferrari on a coast road at sunset']));
     expect(h.view!.getByTestId('image-generation-working-indicator')).toBeTruthy();
     finishImage!();
-    await h.rtl.waitFor(() => expect(h.view!.getByText(/Generated image for: “Draw a green Ferrari”/)).toBeTruthy());
+    await h.rtl.waitFor(() => expect(h.view!.getByText(/Generated image for: "Draw a green Ferrari"/)).toBeTruthy());
     expect(h.view!.queryByText('0/1')).toBeNull();
   });
 
@@ -128,7 +128,7 @@ describe('Remote image prompt enhancement in Chat', () => {
 
     await h.rtl.waitFor(() => expect(sentPrompts).toEqual(['Draw a green Ferrari']));
     expect(h.view!.getByText(/Prompt enhancement skipped: Loading model/)).toBeTruthy();
-    expect(h.view!.getByText(/Generated image for: “Draw a green Ferrari”/)).toBeTruthy();
+    expect(h.view!.getByText(/Generated image for: "Draw a green Ferrari"/)).toBeTruthy();
     expect(h.view!.queryByText('0/1')).toBeNull();
   });
 });

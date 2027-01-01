@@ -80,7 +80,7 @@ describe('Insufficient Memory → Cancel keeps the chat on the loaded model', ()
 
     // GESTURE: Cancel.
     await pressAlertButton('Cancel');
-    await rtl.waitFor(() => expect(view().queryByText('Insufficient Memory')).toBeNull());
+    await rtl.waitFor(() => expect(view().queryByText('Insufficient Memory') === null).toBe(true));
 
     // The model sheet names Model A as the loaded model again.
     await openModelSheet();
@@ -90,7 +90,7 @@ describe('Insufficient Memory → Cancel keeps the chat on the loaded model', ()
     expect(view().queryByText('Unknown')).toBeNull();
     // GESTURE: close the sheet.
     rtl.fireEvent.press(view().getByTestId('app-sheet-close'));
-    await rtl.waitFor(() => expect(view().queryByTestId('currently-loaded-model-name')).toBeNull());
+    await rtl.waitFor(() => expect(view().queryByTestId('currently-loaded-model-name') === null).toBe(true));
 
     // GESTURE: the next message gets a reply from Model A, with no memory alert.
     await h.send('And now?', { text: 'Still A here.' });
@@ -135,7 +135,7 @@ describe('Insufficient Memory → Cancel keeps the chat on the loaded model', ()
       (n!.props.onPress as () => void)();
     });
 
-    await rtl.waitFor(() => expect(view().queryByText('Insufficient Memory')).toBeNull());
+    await rtl.waitFor(() => expect(view().queryByText('Insufficient Memory') === null).toBe(true));
     await rtl.waitFor(() => expect(view().queryByTestId('text-model-row-big')).not.toBeNull());
     expect(h.useAppStore.getState().activeModelId).toBe('m');
   }, 45000);

@@ -47,9 +47,10 @@ function getToolIcon(toolName?: string): string {
   }
 }
 
-function getToolLabel(toolName?: string, content?: string): string {
+function getToolLabel(toolName?: string, content?: string, failed = false): string {
   switch (toolName) {
     case 'web_search': {
+      if (failed) return "Couldn't search the web";
       const queryMatch = content
         ? /^No results found for "([^"]+)"/.exec(content)
         : null;
@@ -332,7 +333,7 @@ export const ToolResultMessage: React.FC<{
 }> = ({ message, styles, colors }) => {
   const TaskToolDetail = useSlot(SLOTS.taskToolDetail);
   const toolIcon = getToolIcon(message.toolName);
-  const toolLabel = getToolLabel(message.toolName, message.content);
+  const toolLabel = getToolLabel(message.toolName, message.content, Boolean(message.toolError));
   const durationLabel =
     message.generationTimeMs == null ? '' : ` (${message.generationTimeMs}ms)`;
   const isTaskTool = isTaskToolName(message.toolName);
@@ -360,7 +361,7 @@ export const ToolResultMessage: React.FC<{
           toolLabel={toolLabel}
           toolName={message.toolName || 'unknown'}
           durationLabel={durationLabel}
-          content={message.content}
+          content={message.toolError ?? message.content}
           hasDetails={hasDetails}
           styles={styles}
           colors={colors}
@@ -370,6 +371,12 @@ export const ToolResultMessage: React.FC<{
     </View>
   );
 };
+
+/** The web search a turn ended without: its last one, when that failed. The answer may not say so, so its row does. */
+export function failedSearch(message: Message): number | undefined {
+  const last = (message.toolArtifacts ?? []).map(artifact => artifact.name).lastIndexOf('web_search');
+  return message.toolArtifacts?.[last]?.status === 'failed' ? last : undefined;
+}
 
 export const SyncedToolArtifacts: React.FC<{
   message: Message;
@@ -402,11 +409,11 @@ export const SyncedToolArtifacts: React.FC<{
             toolLabel={
               running
                 ? `${getRunningLabel(artifact.name)}…`
-                : getToolLabel(artifact.name, artifact.result)
+                : getToolLabel(artifact.name, artifact.result, artifact.status === 'failed')
             }
             toolName={artifact.name}
             durationLabel=""
-            content={artifact.result}
+            content={artifact.error ?? artifact.result}
             hasDetails={
               isTaskTool
                 ? Boolean(TaskToolDetail)

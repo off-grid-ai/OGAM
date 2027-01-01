@@ -813,7 +813,7 @@ function makeLlamaFake(
       setTimeout(() => onRelease?.(), 50);
     }),
     tokenize: jest.fn(async (text: string) => {
-      if (text === require('@offgrid/models').AGREEMENT_TEXT) return { tokens: fixedTokens };
+      if (text === require('@ogai/react-native').AGREEMENT_TEXT) return { tokens: fixedTokens };
       calls.tokenize.push(text);
       return { tokens: new Array(tokenCount).fill(1) };
     }),

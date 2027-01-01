@@ -1328,6 +1328,20 @@ describe('chatStore', () => {
       expect(spoken.at(-1)).toBe('Hello there!'); // only the answer after </think>
     });
 
+    it('never speaks a thought, whatever marks the model writes it between', () => {
+      useAppStore.setState({
+        settings: { ...useAppStore.getState().settings, thinkingEnabled: false },
+      });
+      const store = useChatStore.getState();
+      const convId = store.createConversation('m');
+      store.startStreaming(convId);
+      store.appendToStreamingMessage('<ifm|think>They want ');
+      store.appendToStreamingMessage('a greeting.');
+      expect(spoken.at(-1)).toBe('');
+      store.appendToStreamingMessage('</ifm|think>Hello there!');
+      expect(spoken.at(-1)).toBe('Hello there!');
+    });
+
     it('speaks content normally when thinking is disabled', () => {
       useAppStore.setState({
         settings: {

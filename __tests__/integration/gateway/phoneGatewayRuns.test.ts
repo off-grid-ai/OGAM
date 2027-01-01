@@ -3,6 +3,7 @@
  * services and shared wire code run; the socket library, llama.rn, whisper.rn, the diffusion module and the
  * audio decoder are the fakes.
  */
+import { gatewayRunModels } from '../../../src/services/phoneGatewayRuns';
 import { installNativeBoundary, GB } from '../../harness/nativeBoundary';
 import { doMockRealSqlite } from '../../harness/sqliteFake';
 import { installNpuSearch } from '../../harness/npuSearch';
@@ -164,6 +165,13 @@ it('names the reranker to get, then ranks with it once it is imported', async ()
   const tooLong = await call('/v1/rerank', { query: 'foxes', documents: ['short', 'word '.repeat(5000)] });
   expect(tooLong.status).toBe(400);
   expect(tooLong.json().error.message).toContain('Text 2 is too long');
+});
+
+it.each(['ocr', 'label'])('says it cannot do a %s request, and offers no model for it', async type => {
+  const answer = await call('/v1/run', { type, input: { input: 'a fox', labels: ['animal'], image: 'data:image/png;base64,AA==' } });
+  expect(answer.status).toBe(501);
+  expect(answer.json().error.message).toBe("This phone can't do this kind of request.");
+  expect(gatewayRunModels().some(model => model.type === type)).toBe(false);
 });
 
 it('draws a picture at the size asked and returns the picture itself', async () => {

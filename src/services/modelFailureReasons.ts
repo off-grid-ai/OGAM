@@ -21,21 +21,21 @@ export type ModelNotReadyReason =
 /** Codes (utils/modelLoadCause) of a whole file of a kind this engine cannot run: a fresh copy fails the same. */
 export const WRONG_KIND: ReadonlySet<string> = new Set(['model_unsupported', 'not_a_chat_model']);
 
-/** Codes that say nothing about the file: it is not worth gigabytes again. */
-const NOT_THE_FILE: ReadonlySet<string> = new Set(['engine_start_failed', 'model_load_unexplained']);
-
 /** Map a thrown load error to a typed reason (the one place this heuristic lives). */
 export function reasonFromLoadError(err: unknown): ModelNotReadyReason {
-  // The engine says what failed when it knows (llmHelpers' loadFailure); trust that over the wording.
+  // OGAI-E says what failed (llmHelpers' modelLoadError).
   const typed = (err as { loadFailure?: string } | null)?.loadFailure;
   if (typed === 'out-of-memory') return 'insufficient-memory';
   if (typed === 'unloadable-file') {
     const code = (err as { code?: string }).code ?? '';
     if (code === 'engine_outdated') return 'needs-update';
     if (WRONG_KIND.has(code)) return 'unsupported-model';
-    return NOT_THE_FILE.has(code) ? 'load-threw' : 'unloadable-file';
+    if (code === 'model_missing') return 'not-downloaded';
+    // Only a file known to be damaged is worth gigabytes again.
+    return code === 'model_file_damaged' ? 'unloadable-file' : 'load-threw';
   }
   if (typed === 'too-big-for-phone') return 'too-big-for-phone';
+  // What no engine said: the app's own refusals, and a server the person added.
   const msg = err instanceof Error ? err.message : String(err);
   if (/not found|no such file|missing|does not exist/i.test(msg)) return 'not-downloaded';
   // "Insufficient credits" from a remote server is not memory: only memory or RAM words count.

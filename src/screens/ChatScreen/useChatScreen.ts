@@ -38,7 +38,7 @@ import { getDisplayMessages } from './types';
 import { useDebugInfo, type SentPrompt } from './useDebugInfo';
 import { useMakingMedia } from '../../components/MediaJobs/useMakingMedia';
 import { useDocumentTurnStatusStore } from '../../services/documents/progressStore';
-import { needsVisionRepair } from '../../utils/visionRepair';
+import { needsVisionRepair } from '../../services/visionRepair';
 import {
   isSuspiciousRecoveredImageModel,
   isSuspiciousRecoveredTextModel,

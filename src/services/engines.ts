@@ -4,7 +4,7 @@ import { llmService } from './llm';
 import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, runsInLiteRTService, type DownloadedModel, type Message } from '../types';
-import { predictGgufCapabilities, type PredictedGgufCapabilities } from '../utils/ggufCapabilities';
+import { predictGgufCapabilities, type PredictedGgufCapabilities } from './ggufCapabilities';
 import { parseParamCount } from '@offgrid/models';
 import logger from '../utils/logger';
 import { parseModelOutput } from '../utils/messageContent';
@@ -214,7 +214,7 @@ export function lowMemoryNotice(model: { engine?: string } | null | undefined): 
  * service never has to be imported into a screen (DIP). Adding a backend = extend
  * deriveEngineCapabilities, not the callers (OCP).
  * `thinking` here is CAPABILITY (does the model support it — drives the UI toggle), not "enabled
- * this turn"; the per-turn enablement lives in wantsLeadingThinkToken.
+ * this turn"; each engine service reads that from the settings.
  */
 export function activeTextCapabilities(i: {
   isRemote: boolean;
@@ -254,27 +254,6 @@ export function activeLocalTextCapabilities(model: DownloadedModel | null | unde
  *  validation) asks the engine registry instead of importing the concrete liteRTService (DIP). */
 export function isLiteRTAvailable(): boolean {
   return liteRTService.isAvailable();
-}
-
-/**
- * Should a leading Gemma-4 `<|think|>` token be prepended to activate thinking for THIS turn?
- * The engine-specific detection lives here (the seam), not in the caller: LiteRT relies on the
- * turn's thinkingEnabled flag; llama introspects the loaded model (isGemma4Model + thinking on).
- * Remote never gets it. Callers pass their model + flags and never name a concrete engine.
- */
-export function wantsLeadingThinkToken(
-  model: DownloadedModel | null | undefined,
-  opts: { isRemote: boolean },
-): boolean {
-  if (opts.isRemote) return false;
-  // Read the thinking setting FRESH from the store here — NOT from a value threaded in by the caller.
-  // The caller's copy comes from a React render snapshot (genDeps.settings) that lags by one render on a
-  // resend, which made the `<|think|>` activation follow the PREVIOUS toggle state → thinking was off-by-one
-  // (device 2026-07-14). Both engines now decide from the live value, so a toggle applies to the next turn.
-  const thinkingEnabled = useAppStore.getState().settings.thinkingEnabled;
-  return !!model && isLiteRTModel(model) && liteRTService.isModelLoaded()
-    ? thinkingEnabled
-    : llmService.isGemma4Model() && llmService.isThinkingEnabled();
 }
 
 /**

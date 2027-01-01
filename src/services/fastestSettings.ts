@@ -1,23 +1,21 @@
 import { Platform } from 'react-native';
-import { canMeasureApart, forgetChat, liteRtNpuSocOf, load, measure, run, unload, type ChatResult, type EngineDevice, type LoadSettings, type Measurement } from '@ogai/react-native';
-import { liteRtBaseKey, liteRtGpuTwin } from './liteRtTwins';
 import {
   AGREEMENT_READS,
   AGREEMENT_STEPS,
   AGREEMENT_TEXT,
   AGREEMENT_TOP_WORDS,
   BENCH_QUESTION,
-  MOBILE_DEVICE_ROWS,
-  classifyMobileDevice,
+  chipsToTry,
   compareWithCpu,
   fastestBenchedBackend,
-  planMobileFastestSettings,
+  fastestPhoneSettings,
   unmeasuredBenchedBackends,
   wrongBenchedBackends,
   type BackendBenchResult,
   type MobileBackend,
   type MobileDevice,
-} from '@offgrid/models';
+  canMeasureApart, forgetChat, liteRtNpuSocOf, load, measure, run, unload, type ChatResult, type EngineDevice, type LoadSettings, type Measurement } from '@ogai/react-native';
+import { liteRtBaseKey, liteRtGpuTwin } from './liteRtTwins';
 import logger from '../utils/logger';
 import { DEFAULT_SETTINGS, useAppStore, waitForAppStateSaved } from '../stores/appStore';
 import { appBuildLabel } from '../utils/appVersion';
@@ -35,8 +33,8 @@ import { benchLiteRT, measureTensorNpu, READ_PROMPT, SPEED_PROMPT, SPEED_REPLY_T
 
 /**
  * "Use fastest settings" on a phone: gather the device facts, measure each backend the device
- * class may run, and write the shared table's answer into settings. The rules live in
- * @offgrid/models (planMobileFastestSettings); this is the IO around them.
+ * class may run, and write OGAI-E's answer into settings. The rules are OGAI-E's
+ * (fastestPhoneSettings, compareWithCpu); this is the IO around them.
  */
 
 /**
@@ -307,7 +305,7 @@ async function measureLiteRtGpuTwin(model: DownloadedModel, benched: MobileBacke
  * update tries it again. A run nobody asked for never goes back to a chip that closed the app.
  */
 export async function backendsToMeasure(automatic = true): Promise<MobileBackend[]> {
-  const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(await readMobileDevice())];
+  const row = chipsToTry(await readMobileDevice());
   const closed = closedAppBackendsFor(automatic);
   return row.benchBackends.filter(id => !(id in closed));
 }
@@ -330,7 +328,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
   const active = downloadedModels.find(model => model.id === activeModelId);
   if (active?.engine === 'litert' && liteRtNpuSocOf(active.fileName) !== null) return applyTensorNpuFastest(active, opts.signal);
   const device = await readMobileDevice();
-  const row = MOBILE_DEVICE_ROWS[classifyMobileDevice(device)];
+  const row = chipsToTry(device);
   let benched: MobileBackend | null = useAppStore.getState().speedBenchmarkBackend ?? null;
   if (opts.modelPath && active && row.benchBackends.length > 1) {
     const closedApp = closedAppBackendsFor(!!opts.automatic);
@@ -353,7 +351,7 @@ export async function applyFastestSettings(opts: { modelPath?: string; signal?: 
     logger.log(`[SPEED] automatic test chose ${backend}`);
     return { backend, applied: true, placements: [] };
   }
-  const plan = planMobileFastestSettings({ device, benchedBackend: benched });
+  const plan = fastestPhoneSettings({ device, benchedBackend: benched });
   useAppStore.getState().updateSettings({
     inferenceBackend: plan.backend as InferenceBackend,
     // Threads and batch stay automatic: OGAI-E knows what each chip runs fastest at.

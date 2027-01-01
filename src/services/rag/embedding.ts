@@ -7,7 +7,7 @@ import { failureDetails, toUserMessage } from '../../utils/downloadErrors';
 import logger from '../../utils/logger';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents/store';
 import { modelResidencyManager } from '../modelResidency';
-import { ensureNativeLogCapture, resetNativeLogCapture } from '../llmNativeLog';
+import { ensureNativeLogCapture } from '../llmNativeLog';
 import { engineBroke, modelLoadError } from '../llmHelpers';
 import { readModelHeader } from '../modelHeader';
 import { hardwareService } from '../hardware';
@@ -251,7 +251,6 @@ class EmbeddingService {
       }
       // rnllama reports every refused file as "Failed to load model"; llama.cpp's log says why.
       ensureNativeLogCapture();
-      resetNativeLogCapture();
       // The GPU when Fastest settings found it correct here; the CPU otherwise, and as the fallback.
       const onGpu = !npuModel && savedPlace('embeddings') === 'gpu';
       const npuPath = npuModel && await this.openOnNpu(this.modelPath(npuModel.id), modelPath);

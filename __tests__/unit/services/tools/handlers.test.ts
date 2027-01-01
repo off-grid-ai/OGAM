@@ -124,11 +124,9 @@ describe('Tool Handlers', () => {
   // Date/Time
   // ==========================================================================
   describe('Date/Time', () => {
-    it('returns formatted date/time string with ISO and Unix timestamp', async () => {
+    it('gives the local date and time on one line, and not the same moment in UTC beside it', async () => {
       const result = await runTool('get_current_datetime');
-      expect(result.content).toContain('Current date and time:');
-      expect(result.content).toMatch(/ISO 8601: \d{4}-\d{2}-\d{2}T/);
-      expect(result.content).toMatch(/Unix timestamp: \d+/);
+      expect(result.content).toMatch(/^Current date and time: \w+, \w+ \d+, \d{4} at \d{2}:\d{2}:\d{2} [AP]M .+$/);
     });
 
     it('handles invalid timezone gracefully (returns fallback)', async () => {

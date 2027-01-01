@@ -87,7 +87,7 @@ iPhone 17 Pro Max on 2026-10-17 and is not listed):
   or whether the scroll position holds, because the list has no layout in Jest.
 - **Project knowledge with an unknown model name** (`knowledge-base/projectKnowledgeSearchedWhenNeeded`):
   the test uses a known name (Qwen3). With an unknown GGUF name, the first message after a lazy load
-  goes out with no tools, so the whole PDF is put into the prompt (`src/utils/ggufCapabilities.ts`,
+  goes out with no tools, so the whole PDF is put into the prompt (`src/services/ggufCapabilities.ts`,
   by design). That cell is not covered.
 - **Demo data PDF** (`settings/devToolingReleaseGate`): the fake PDF reader cannot read the real demo
   PDF, so the test checks that the PDF is listed, not that it was indexed.

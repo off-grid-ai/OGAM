@@ -1,11 +1,11 @@
 import { Platform } from 'react-native';
 import { useAppStore } from '../stores/appStore';
 import { useWhisperStore } from '../stores/whisperStore';
-import type { MobileBackend } from '@offgrid/models';
+import type { MobileBackend } from '@ogai/react-native';
 import logger from '../utils/logger';
 import { hardwareService } from './hardware';
-import { loadPhoneFacts, phoneFacts } from './ogaiEngine';
-import { videoDevice } from './phoneVideoPacks';
+import { loadPhoneFacts } from './ogaiEngine';
+import { clipDevice } from './phoneVideoPacks';
 import { embeddingService } from './rag/embedding';
 import { activeEmbeddingModel } from './documents/store';
 import { isNpuSearchModel } from './npuSearchModel';
@@ -45,12 +45,12 @@ async function placeEmbeddings(signal?: AbortSignal): Promise<ModalityPlacement>
 }
 
 /**
- * Video (sd.cpp) draws on the GPU, except Wan on a phone whose GPU is slower than its CPU (videoDevice). The
+ * Video (sd.cpp) draws on the GPU, except Wan on a phone whose GPU is slower than its CPU (clipDevice). The
  * native runtime makes that choice, and moves to the CPU itself if the GPU cannot load the model.
  */
 async function placeVideo(modelId: string): Promise<ModalityPlacement> {
   await loadPhoneFacts();
-  return { modality: 'video', place: videoDevice(modelId, !!phoneFacts()?.opencl) === 'cpu' ? 'cpu' : 'gpu', engine: 'sd.cpp' };
+  return { modality: 'video', place: clipDevice(modelId) === 'cpu' ? 'cpu' : 'gpu', engine: 'sd.cpp' };
 }
 
 /** Image runs where its installed variant was built for: Core ML or QNN on the NPU, MNN on the CPU. */

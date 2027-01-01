@@ -14,6 +14,7 @@
  */
 import { GB } from '../../harness/nativeBoundary';
 import { launchSpeech, type SpeechApp, type SpeechLaunchOptions } from '../../harness/speechDevice';
+import { modelBudgetMB } from '../../harness/modelBudget';
 
 type SmEvent = import('@offgrid/pro/audio/ttsLog').SmEvent;
 
@@ -144,7 +145,7 @@ describe('streaming state machine — budget-aware warm-up (the intelligent path
     // A 4 GB phone whose text model already fills the budget.
     await launch({ ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
     await coolEngine();
-    app.residency.register({ key: 'text', type: 'text', sizeMB: app.residency.getBudgetMB() }, async () => {});
+    app.residency.register({ key: 'text', type: 'text', sizeMB: modelBudgetMB() }, async () => {});
 
     await feed('No budget here. ');
     await app.settle();

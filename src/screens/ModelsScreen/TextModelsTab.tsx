@@ -17,7 +17,7 @@ import { Button, Card, ModelCard } from '../../components';
 import { AnimatedEntry } from '../../components/AnimatedEntry';
 import { hideAlert, showAlert, AlertState } from '../../components/CustomAlert';
 import { useTheme, useThemedStyles } from '../../theme';
-import { needsVisionRepair as checkNeedsVisionRepair } from '../../utils/visionRepair';
+import { needsVisionRepair as checkNeedsVisionRepair } from '../../services/visionRepair';
 import { CREDIBILITY_LABELS } from '../../constants';
 import { ModelInfo, ModelFile } from '../../types';
 import { createStyles } from './styles';
@@ -28,7 +28,8 @@ import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { makeModelKey } from '../../utils/modelKey';
-import { modelSupportsNpuGpu, isAccelerableQuant } from '../../utils/acceleration';
+import { phoneChipsSpeedUp } from '@ogai/react-native';
+import { modelSupportsNpuGpu } from '../../utils/acceleration';
 import { aggregateActiveDownloads } from '../../utils/downloadAggregate';
 import { TextFiltersSection } from './TextFiltersSection';
 import { FilterState, SortOption } from './types';
@@ -43,7 +44,7 @@ import { useLiteRtNpu } from '../../hooks/useLiteRtNpu';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { fetchModelFiles, preferredDownloadQuants } from '../../services/modelCatalogFiles';
-import { predictGgufCapabilities } from '../../utils/ggufCapabilities';
+import { predictGgufCapabilities } from '../../services/ggufCapabilities';
 import { DevicePicksRow } from '../../components/models/DevicePicksRow';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
 import { devicePicks, phoneFit } from '../../services/devicePicks';
@@ -51,6 +52,7 @@ import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
 import { ModelQuickFilters, type QuickFilter } from '../../components/models/ModelQuickFilters';
+import { ConsumerIndexCard } from '../../components/models/ConsumerIndexCard';
 import { ModelStoryCard } from '../../components/models/ModelStoryCard';
 
 function hasNonSortFilters(fs: FilterState): boolean {
@@ -230,7 +232,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
       const rank = (f: ModelFile) => {
         const at = preferred.indexOf(f.quantization.toUpperCase());
         if (at >= 0) return at;
-        return preferred.length + (isAccelerableQuant(f.quantization) ? 0 : 1);
+        return preferred.length + (phoneChipsSpeedUp(f.quantization) ? 0 : 1);
       };
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       return rank(a) === preferred.length ? a.size - b.size : b.size - a.size;
@@ -337,7 +339,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
           );
         } : undefined}
         compact
-        supportsAcceleration={isAccelerableQuant(item.quantization) || !!version}
+        supportsAcceleration={phoneChipsSpeedUp(item.quantization) || !!version}
         failedState={failedState}
       />;
   };
@@ -707,6 +709,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
+              <ConsumerIndexCard />
               {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} onDownloadFailed={sayDownloadFailed} />}
               <BoostPromoCard surface="models" />
               {picksShown && moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}

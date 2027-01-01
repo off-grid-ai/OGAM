@@ -92,8 +92,6 @@ describe('happy — a tool runs and its result renders (heavy entry point)', () 
           },
         },
       }],
-      parseToolCalls: () => [],
-      stripFromVisibleText: (text: string) => text,
       canHandle: (name: string) => name === 'web_search',
       execute: async (call: { id: string; name: string }) => ({
         toolCallId: call.id,
@@ -161,8 +159,6 @@ describe('happy — a tool runs and its result renders (heavy entry point)', () 
       id: 'mcp',
       getSystemPromptHint: () => '',
       getOpenAISchemas: () => [{ type: 'function', function: { name: 'mcp_weather', description: 'weather', parameters: { type: 'object', properties: {} } } }],
-      parseToolCalls: () => [],
-      stripFromVisibleText: (t: string) => t,
       canHandle: (name: string) => name === 'mcp_weather',
       execute: async (call: { id: string; name: string }) => { executed = true; return { toolCallId: call.id, name: call.name, content: 'Sunny, 24C', durationMs: 1 }; },
       enabledToolCount: () => 1,

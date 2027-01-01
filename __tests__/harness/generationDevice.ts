@@ -77,7 +77,7 @@ function seedModel(boundary: NativeBoundary, m: DeviceModel) {
   const engine = m.engine ?? 'llama';
   const fileName = m.fileName ?? (engine === 'llama' ? `${m.id}.gguf` : `${m.id}.litertlm`);
   const filePath = `${boundary.fs!.DocumentDirectoryPath}/models/${fileName}`;
-  boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
+  boundary.fs!.seedFile(filePath, m.fileSizeBytes ?? 500 * 1024 * 1024);
   return createDownloadedModel({
     id: m.id,
     name: m.name,
@@ -186,6 +186,8 @@ export interface ServerReply {
   content?: string[];
   /** Tool calls the model makes; the reply then ends with finish_reason 'tool_calls'. */
   toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+  /** Why the reply ended, when it is not 'stop' or 'tool_calls'. */
+  finish?: 'length';
   /** Answer with this HTTP status and an error body instead of a stream. */
   status?: number;
   /** After the deltas, the stream carries an error event (a provider error mid-stream). */
@@ -231,7 +233,7 @@ function chunksOf(r: ServerReply): string[] {
     return out;
   }
   if (r.dropConnection) return out;
-  out.push(sse({ choices: [{ index: 0, delta: {}, finish_reason: r.toolCalls?.length ? 'tool_calls' : 'stop' }] }));
+  out.push(sse({ choices: [{ index: 0, delta: {}, finish_reason: r.finish ?? (r.toolCalls?.length ? 'tool_calls' : 'stop') }] }));
   out.push('data: [DONE]\n\n');
   return out;
 }

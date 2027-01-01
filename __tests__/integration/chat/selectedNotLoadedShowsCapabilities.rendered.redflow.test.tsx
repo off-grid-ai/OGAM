@@ -56,4 +56,20 @@ describe('selected-but-not-loaded GGUF shows its real capability settings (rende
     expect(view.queryByTestId('quick-thinking-toggle')).toBeNull();
     expect(view.getByTestId('quick-tools')).toHaveTextContent(/N\/A/);
   });
+
+  it.each([
+    ['a name nobody knows, with a template that lists tools and thinks', {
+      llamaModelInfo: { 'tokenizer.chat_template': '{% if tools %}{{ tools }}{% endif %}{% if enable_thinking %}<think>{% endif %}' },
+    }, true],
+    ['a Gemma 4 somebody gave a plain template', {
+      modelName: 'Gemma 4 E2B', modelFileName: 'gemma-4-E2B-it-Q4_K_M.gguf', llamaModelInfo: { 'tokenizer.chat_template': '{{ messages[0].content }}' },
+    }, false],
+  ])("the file's own template counts over the name: %s", async (_what, over, able) => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'android', deferInitialLoad: true, ...over });
+    h.render();
+    const btn = await h.rtl.waitFor(() => h.view!.getByTestId('quick-settings-button'));
+    await h.rtl.act(async () => { h.rtl.fireEvent.press(btn); });
+    await h.rtl.waitFor(() => { expect(h.view!.getByTestId('quick-tools')).toHaveTextContent(able ? /Tools\s*\d+/ : /N\/A/); }, { timeout: 4000 });
+    expect(h.view!.queryByTestId('quick-thinking-toggle') !== null).toBe(able);
+  });
 });

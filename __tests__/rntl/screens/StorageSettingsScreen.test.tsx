@@ -48,7 +48,7 @@ const renderStorage = () =>
 
 /** Let the first orphan scan of the disk finish. */
 const scanned = async (view: ReturnType<typeof renderStorage>) => {
-  await waitFor(() => expect(view.queryByText('Looking')).toBeNull());
+  await waitFor(() => expect(view.queryByText('Looking') === null).toBe(true));
 };
 
 describe('StorageSettingsScreen', () => {
@@ -71,7 +71,7 @@ describe('StorageSettingsScreen', () => {
   it('back button returns to the screen it was opened from', async () => {
     const view = renderStorage();
     fireEvent.press(view.UNSAFE_getByProps({ name: 'arrow-left' }));
-    await waitFor(() => expect(view.queryByText('Space on this phone')).toBeNull());
+    await waitFor(() => expect(view.queryByText('Space on this phone') === null).toBe(true));
   });
 
   it('shows storage info sections', () => {
@@ -198,7 +198,7 @@ describe('StorageSettingsScreen', () => {
     fireEvent.press(view.UNSAFE_getByProps({ name: 'x' }));
 
     expect(useDownloadStore.getState().downloads['stale-key-789']).toBeUndefined();
-    await waitFor(() => expect(view.queryByText('Unfinished downloads')).toBeNull());
+    await waitFor(() => expect(view.queryByText('Unfinished downloads') === null).toBe(true));
   });
 
   it('clear all stale downloads shows confirmation', () => {
@@ -267,7 +267,7 @@ describe('StorageSettingsScreen', () => {
     });
 
     // The file is gone from the disk, and from the list.
-    await waitFor(() => expect(view.queryByText('orphan.gguf')).toBeNull());
+    await waitFor(() => expect(view.queryByText('orphan.gguf') === null).toBe(true));
     expect(await disk.exists(`${MODELS_DIR}/orphan.gguf`)).toBe(false);
   });
 
@@ -338,7 +338,7 @@ describe('StorageSettingsScreen', () => {
 
     expect(useDownloadStore.getState().downloads['stale-1']).toBeUndefined();
     expect(useDownloadStore.getState().downloads['stale-2']).toBeUndefined();
-    await waitFor(() => expect(view.queryByText('Unfinished downloads')).toBeNull());
+    await waitFor(() => expect(view.queryByText('Unfinished downloads') === null).toBe(true));
   });
 
   it('rescans for orphaned files when scan button pressed', async () => {

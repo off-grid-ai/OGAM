@@ -13,6 +13,7 @@
  *   Generation     40%      (reserved for response)
  *   Native overhead 5%      (template, tools, and media)
  */
+import { saysTooLong } from '@ogai/react-native';
 import { llmService } from './llm';
 import { CONTEXT_PROMPT_BUDGET_RATIO } from './llmHelpers';
 import { useChatStore } from '../stores/chatStore';
@@ -23,26 +24,6 @@ import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import { Message } from '../types';
 import logger from '../utils/logger';
 import { engineWords } from '../utils/modelLoadErrors';
-
-const CONTEXT_FULL_PATTERNS = [
-  'context is full',
-  'not enough context space',
-  'context window exceeded',
-  'context length exceeded',
-  // LiteRT-LM, when the session plus the input outgrow the context it loaded
-  'not enough space left in the context window',
-  'exceeds available state entries',
-  // LiteRT-LM (any backend)
-  'context window out of bounds',
-  'exceeding the maximum number of tokens',
-  // LiteRT-LM on the Tensor TPU, whose context is fixed when the model is compiled
-  'reached maximum number of tokens',
-  'exceeds max sequence length',
-  // Servers: llama.cpp, OpenAI and vLLM, LM Studio
-  'exceeds the available context size',
-  'maximum context length',
-  'context length of only',
-];
 
 /** Fraction of context allocated to the summary */
 const SUMMARY_BUDGET_RATIO = 0.12;
@@ -102,8 +83,7 @@ class ContextCompactionService {
   }
 
   isContextFullError(error: unknown): boolean {
-    const msg = engineWords(error).toLowerCase();
-    return CONTEXT_FULL_PATTERNS.some(p => msg.includes(p));
+    return saysTooLong(engineWords(error));
   }
 
   /** Count tokens for a string; falls back to char estimate if tokenizer unavailable */

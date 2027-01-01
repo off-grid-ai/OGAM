@@ -234,8 +234,6 @@ export const folderExtension: ToolExtension = {
       ? `You can work in these folders on the person's phone: ${useFolderStore.getState().folders.map(f => f.name).join(', ')}. Start every path with the folder name. The person sees and approves every write.`
       : '',
   getOpenAISchemas: () => (inUse() ? SCHEMAS : []),
-  parseToolCalls: () => [],
-  stripFromVisibleText: text => text,
   canHandle: name => TOOLS.includes(name) && inUse(),
   enabledToolCount: () => 0,
   subscribe: listener => useFolderStore.subscribe(listener),

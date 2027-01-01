@@ -52,16 +52,6 @@ export function extractImageUris(messages: Message[]): string[] {
   return uris;
 }
 
-/**
- * Format a tool call as plain text for the assistant message.
- * Avoids structured tool_calls which cause Jinja template errors
- * (C++ wants arguments as string, Jinja wants dict — can't satisfy both).
- */
-function formatToolCallAsText(tc: { name: string; arguments: string }): string {
-  const escapedName = JSON.stringify(tc.name);
-  return `<tool_call>{"name":${escapedName},"arguments":${tc.arguments}}</tool_call>`;
-}
-
 function toFileUrl(uri: string, requireFilePrefix = false): string {
   if (requireFilePrefix) return uri.startsWith('file://') ? uri : `file://${uri}`;
   return uri.startsWith('file://') || uri.startsWith('http') ? uri : `file://${uri}`;
@@ -86,12 +76,11 @@ function buildMediaParts(message: Message, supportsAudio: boolean): Exclude<Chat
 export function buildOAIMessages(messages: Message[], { images = true, audio: supportsAudio = false }: { images?: boolean; audio?: boolean } = {}): ChatMessage[] {
   const turns = messages.filter(m => !m.isSystemInfo).map((message): ChatMessage => {
     if (message.role === 'tool') {
-      const label = message.toolName || 'tool';
-      return { role: 'user' as const, content: `[Tool Result: ${label}]\n${message.content}\n[End Tool Result]` };
+      return { role: 'tool', content: message.content, tool_call_id: message.toolCallId, name: message.toolName || 'tool' };
     }
     if (message.role === 'assistant' && message.toolCalls?.length) {
-      const toolCallText = message.toolCalls.map(formatToolCallAsText).join('\n');
-      return { role: 'assistant' as const, content: message.content ? `${message.content}\n${toolCallText}` : toolCallText };
+      const calls = message.toolCalls.map(({ id, name, arguments: args }) => ({ id, type: 'function' as const, function: { name, arguments: args } }));
+      return { role: 'assistant', content: message.content, tool_calls: calls };
     }
     const hasImage =
       images && message.role === 'user' && modelImageAttachments(message.attachments).length > 0;

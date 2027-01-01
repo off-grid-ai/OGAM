@@ -1,7 +1,6 @@
 /**
  * Generation tool loop — the less common branches.
  *
- *  - parseToolCallsFromText: <invoke> blocks and namespaced wrapper blocks (pure parsing).
  *  - Gemma-style text tool calls from a llama model: colon arguments, a body with no name, web_search's
  *    `queries` folded into `query` (seen at the search provider).
  *  - buildLiteRTHistory: which earlier turns go to LiteRT.
@@ -17,12 +16,12 @@
  * search provider at fetch (harness/webSearchFake). The extra tools are a tool extension registered through
  * the app's own registerToolExtension, standing in for a connected MCP server's tools.
  */
-import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
+import { connectServer, launchGeneration, type GenerationDevice, type ServerHandle } from '../../harness/generationDevice';
 import { installWebSearchFake, type WebSearchFake } from '../../harness/webSearchFake';
 import { createMessage } from '../../utils/factories';
 import type { Message } from '../../../src/types';
-// Pure parsers: no device state, so the module instance does not matter.
-import { parseToolCallsFromText, buildLiteRTHistory } from '../../../src/services/generationToolLoop';
+// Pure: no device state, so the module instance does not matter.
+import { buildLiteRTHistory } from '../../../src/services/generationToolLoop';
 
 let d: GenerationDevice;
 let search: WebSearchFake | null = null;
@@ -71,50 +70,6 @@ const liteRTToolNames = (dev: GenerationDevice, call = -1): string[] => {
 };
 
 // ===========================================================================
-// parseToolCallsFromText — <invoke> blocks + namespaced wrapper
-// ===========================================================================
-describe('parseToolCallsFromText — invoke & namespaced blocks', () => {
-  const parse = parseToolCallsFromText;
-
-  it('parses <invoke name="..."><parameter ...> blocks', () => {
-    const result = parse('Pre <invoke name="read_url"><parameter name="url">https://x.com</parameter></invoke> Post');
-
-    expect(result.toolCalls).toHaveLength(1);
-    expect(result.toolCalls[0].name).toBe('read_url');
-    expect(result.toolCalls[0].arguments).toEqual({ url: 'https://x.com' });
-    expect(result.cleanText).toBe('Pre  Post');
-  });
-
-  it('parses multiple parameters inside one invoke block', () => {
-    const result = parse('<invoke name="calc"><parameter name="a">1</parameter><parameter name="b">2</parameter></invoke>');
-    expect(result.toolCalls[0].arguments).toEqual({ a: '1', b: '2' });
-  });
-
-  it('parses the invoke inside a namespaced wrapper block: ns:tool_call ... </ns:tool_call>', () => {
-    // The top-level invoke pass sees the invoke, then the namespace pass re-parses the wrapper body:
-    // both add the call.
-    const result = parse('mcp:tool_call <invoke name="search"><parameter name="q">hi</parameter></invoke></mcp:tool_call>');
-
-    expect(result.toolCalls).toHaveLength(2);
-    expect(result.toolCalls.every((c: any) => c.name === 'search')).toBe(true);
-    expect(result.toolCalls[0].arguments).toEqual({ q: 'hi' });
-    expect(result.cleanText).toBe('');
-  });
-
-  it('strips a namespace wrapper whose body has no invoke', () => {
-    const result = parse('ns:tool_call some prose </ns:tool_call>');
-    expect(result.toolCalls).toHaveLength(0);
-    expect(result.cleanText).toBe('');
-  });
-
-  it('skips a namespaced wrapper already inside an earlier matched block', () => {
-    const result = parse('<tool_call>{"name":"web_search","arguments":{"query":"x mcp:tool_call</mcp:tool_call>"}}</tool_call>');
-    expect(result.toolCalls).toHaveLength(1);
-    expect(result.toolCalls[0].name).toBe('web_search');
-  });
-});
-
-// ===========================================================================
 // Gemma-style text tool calls from a llama model
 // ===========================================================================
 describe('runToolLoop — Gemma text tool calls (llama)', () => {
@@ -152,13 +107,13 @@ describe('runToolLoop — Gemma text tool calls (llama)', () => {
     expect(finals).toEqual(['Final.']);
   });
 
-  it('ignores a tool-call body with no tool name', async () => {
-    d.boundary.llama!.scriptCompletions([{ text: '<|tool_call>   {"query":"x"}<tool_call|>' }]);
+  it('asks again when the whole reply is a tool call that names no tool', async () => {
+    textThenFinal('<|tool_call>   {"query":"x"}<tool_call|>');
 
-    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
+    const { answer } = await runTurn({ messages: [msg()], enabledToolIds: ['web_search'] });
 
     expect(search!.queries).toEqual([]);
-    expect(d.boundary.llama!.calls.completion).toHaveLength(1);
+    expect(answer).toBe('Final.');
   });
 
   it('folds a web_search queries[] list into its first query', async () => {
@@ -433,15 +388,27 @@ describe('runToolLoop — LiteRT', () => {
 });
 
 // ===========================================================================
-// The date/time context
+// The date context
 // ===========================================================================
-describe('runToolLoop — date/time context (llama)', () => {
+describe('runToolLoop — date context (llama)', () => {
   beforeEach(async () => {
     d = await launchGeneration();
     d.boundary.llama!.scriptCompletion({ text: 'ok' });
   });
   const sentMessages = () => (d.boundary.llama!.calls.completion[0][0] as any).messages as Array<{ role: string; content: any }>;
   const text = (c: any) => (typeof c === 'string' ? c : (c as any[]).map(p => p.text ?? '').join(''));
+
+  it('tells the model the date once, and sends each question in the person\'s own words', async () => {
+    await runTurn({ enabledToolIds: ['get_current_datetime'], messages: [
+      msg({ role: 'system', content: 'You are helpful.' }),
+      msg({ role: 'user', content: 'Name a planet' }),
+      msg({ role: 'assistant', content: 'Mars' }),
+      msg({ role: 'user', content: 'What time is it?' }),
+    ] });
+    const sent = sentMessages().map(m => ({ role: m.role, text: text(m.content) }));
+    expect(sent.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Name a planet', 'What time is it?']);
+    expect(sent.find(m => m.role === 'system')!.text.match(/current date is/g)).toHaveLength(1);
+  });
 
   it('adds the exact local time to the latest question when a calendar tool is on, and keeps the date in the system prompt', async () => {
     await runTurn({
@@ -458,17 +425,6 @@ describe('runToolLoop — date/time context (llama)', () => {
     expect(user).toContain('Current local date and time');
     expect(user).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(user).toContain('in half an hour');
-  });
-
-  it('keeps the date-only context when no time-sensitive tool is on', async () => {
-    await runTurn({
-      enabledToolIds: ['web_search'],
-      messages: [msg({ role: 'system', content: 'You are helpful.' }), msg({ role: 'user', content: 'hi' })],
-    });
-
-    const sys = text(sentMessages().find(m => m.role === 'system')!.content);
-    expect(sys).toContain('current date is');
-    expect(sys).not.toContain('current date and time is');
   });
 });
 
@@ -489,7 +445,6 @@ describe('runToolLoop — a llama model without native tool calling', () => {
     unregister = registerToolExtension({
       id: 'hinted', canHandle: () => false, execute: async () => ({}), enabledToolCount: () => 0,
       getSystemPromptHint: () => ' Call server tools as <mcp_tool_call>{json}</mcp_tool_call>.',
-      parseToolCalls: () => [], stripFromVisibleText: (t: string) => t,
     });
     d.boundary.llama!.scriptCompletion({ text: 'ok' });
 
@@ -552,8 +507,6 @@ describe('runToolLoop — tool routing (LiteRT)', () => {
       execute: async (call: any) => ({ toolCallId: call.id, name: call.name, content: 'ok', durationMs: 1 }),
       getSystemPromptHint: () => '',
       enabledToolCount: () => names.length,
-      parseToolCalls: () => [],
-      stripFromVisibleText: (t: string) => t,
       getOpenAISchemas: () => names.map(n => ({ type: 'function', function: { name: n, description: `${n} tool` } })),
     });
   }
@@ -604,5 +557,43 @@ describe('runToolLoop — tool routing (LiteRT)', () => {
 
     expect(d.boundary.litert.calls.sent.length).toBe(before + 1);
     expect(liteRTToolNames(d)).toEqual(expect.arrayContaining(['web_search', 'calculator', 'mcp_a']));
+  });
+});
+
+// ===========================================================================
+// A call the model on an added server had no room to finish
+// ===========================================================================
+describe('runToolLoop — a half-written call from an added server', () => {
+  let server: ServerHandle;
+  beforeEach(async () => {
+    d = await launchGeneration();
+    search = installWebSearchFake();
+    server = await connectServer(d, { caps: { supportsToolCalling: true } });
+  });
+  afterEach(() => server.restore());
+
+  it('is written again and never run, when the model ran out of room', async () => {
+    server.reply(
+      { content: ['<tool_call>{"name":"calculator","arguments":{"expression":"12*3'], finish: 'length' },
+      { toolCalls: [{ id: 'c1', name: 'calculator', arguments: { expression: '12*34' } }] },
+      { content: ['It is 408.'] },
+    );
+    const ran: unknown[] = [];
+
+    const { answer } = await runTurn({
+      messages: [msg()], enabledToolIds: ['calculator'], forceRemote: true,
+      callbacks: { onToolCallStart: (_name: string, args: unknown) => ran.push(args) },
+    });
+
+    expect(ran).toEqual([{ expression: '12*34' }]);
+    expect(answer).toBe('It is 408.');
+  });
+
+  it('runs when the model only left out the closing mark', async () => {
+    server.reply({ content: ['<tool_call>{"name":"web_search","arguments":{"query":"llama"}}'] }, { content: ['Final.'] });
+
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'], forceRemote: true });
+
+    expect(search!.queries).toEqual(['llama']);
   });
 });

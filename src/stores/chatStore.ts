@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { THINKING_MARKS, withoutThinking } from '@ogai/react-native';
 import { Message, Conversation, GenerationMeta } from '../types';
 import {
   stripStreamingControlTokens,
@@ -42,7 +43,7 @@ import { NEW_CHAT_TITLE, isUntitledChat } from '../utils/chatTitle';
  * never the reasoning/thinking. Models that stream reasoning on a separate
  * channel leave streamingMessage answer-only. Models that inline reasoning (e.g.
  * Qwen3, whose chat template injects the opening <think> so only a closing
- * </think> is emitted) are sliced at </think>; until that tag arrives we withhold
+ * </think> is emitted) are read by OGAI-E; until a mark arrives we withhold
  * (return '') while thinking is enabled, so the thought process is never spoken
  * sentence-by-sentence. onStreamingEnd still speaks the final answer if nothing
  * streamed.
@@ -52,9 +53,9 @@ function speakableStreamingAnswer(
   streamingReasoning: string,
 ): string {
   if (streamingReasoning.length > 0) return streamingMessage; // reasoning came separately
-  const closeIdx = streamingMessage.toLowerCase().lastIndexOf('</think>');
-  if (closeIdx !== -1)
-    return streamingMessage.slice(closeIdx + '</think>'.length);
+  const written = streamingMessage.toLowerCase();
+  if (THINKING_MARKS.some(({ open, close }) => written.includes(open) || written.includes(close)))
+    return withoutThinking(streamingMessage);
   // No close tag yet: inline reasoning may still be in progress. Withhold while
   // thinking is enabled; otherwise the content is the answer and is safe to speak.
   const { useAppStore } = require('./appStore');

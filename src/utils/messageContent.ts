@@ -12,33 +12,19 @@ export interface ParsedContent {
 }
 
 /**
- * THE single source of truth for the Gemma-native tool-call delimiter grammar. Both the
- * live streaming suppressor (ToolCallTokenFilter in llmToolGeneration) and the stored-content
- * stripper (below) derive from THIS set, so a format the parser accepts cannot be one the
- * stripper/filter miss. DR7 was exactly that drift: the parser accepted `<tool_call:` but the
- * filter/stripper only knew `<|tool_call>`, so the colon form leaked as visible text. A block
- * runs from any opener to the NEAREST closer (either closer can end any opener).
+ * The marks a tool call is written between, for cleaning a reply already saved or synced from another device. New
+ * replies come from OGAI-E with their calls taken out. A block runs from any opener to the nearest closer.
  */
 export const TOOL_CALL_OPENERS: string[] = [...SHARED_TOOL_CALL_OPENERS];
 export const TOOL_CALL_CLOSERS: string[] = [...SHARED_TOOL_CALL_CLOSERS];
 
-/**
- * THE single source of truth for the XML-style tool-call markup grammar
- * (`<function=NAME>…<parameter=NAME>…</function>`) some models emit. Both the tool-loop
- * EXTRACTOR (parseXmlStyleToolCall in generationToolLoop) and the display stripper (below)
- * derive their patterns from THESE sources so a form the extractor accepts cannot be one the
- * stripper misses — the DR7 promise applied to this second grammar. `\w+` after the `=` is the
- * tool/param name; the block closes with `</function>`.
- */
-export const XML_TOOL_CALL_FUNCTION_MARKER =
-  SHARED_XML_TOOL_CALL_FUNCTION_MARKER;
-export { XML_TOOL_CALL_PARAMETER_MARKER } from '@offgrid/sync';
+/** How calls written as `<function=NAME>…</function>` end. */
 const XML_TOOL_CALL_FUNCTION_CLOSER = '</function>';
 
 const escapeRegExp = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const CLOSERS_ALT = TOOL_CALL_CLOSERS.map(escapeRegExp).join('|');
-// One closed-block pattern per opener, built from the grammar so parser and stripper cannot drift.
+// One closed-block pattern per opener, built from the grammar so a new mark is added once.
 const TOOL_CALL_BLOCK_PATTERNS: RegExp[] = TOOL_CALL_OPENERS.map(
   open =>
     new RegExp(
@@ -47,7 +33,7 @@ const TOOL_CALL_BLOCK_PATTERNS: RegExp[] = TOOL_CALL_OPENERS.map(
     ),
 );
 // XML-style tool-call block (`<function=…>…</function>`) and its unclosed-at-EOS tail, built from
-// the shared XML_TOOL_CALL_* markers so the stripper and the extractor cannot drift on this form.
+// the shared XML_TOOL_CALL_* markers so both read one form.
 const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
   String.raw`${XML_TOOL_CALL_FUNCTION_MARKER}[\s\S]*?${escapeRegExp(
     XML_TOOL_CALL_FUNCTION_CLOSER,
@@ -55,15 +41,6 @@ const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
   'gi',
 );
 
-/**
- * Length of the longest suffix of `text` that is a PREFIX of `tag` — i.e. how much of a possibly-
- * incomplete tag is dangling at the end of a stream chunk, so the incremental parsers can hold it
- * back until the next chunk. Single source shared by ThinkTagParser and ToolCallTokenFilter (both
- * had a verbatim copy).
- */
-export function partialTagSuffix(text: string, tag: string): number {
-  return sharedPartialTagSuffix(text, tag);
-}
 /** Longest suffix of `text` that is a prefix of ANY tag — hold back a partial opener/closer of any form. */
 export function maxPartialTagSuffix(text: string, tags: string[]): number {
   return sharedMaxPartialTagSuffix(text, tags);
@@ -86,54 +63,14 @@ const CONTROL_TOKEN_PATTERNS: RegExp[] = [
 
 /**
  * THE single source of truth for the reasoning delimiter grammar (open/close per format).
- * Both the complete-string parser (parseThinkingContent, below) and the incremental streaming
- * parser (ThinkTagParser in providers/openAICompatibleStream) derive the reasoning-vs-answer
- * split from THIS set — so they cannot disagree on which formats count as reasoning. The DR1
- * bug was the streaming parser hardcoding only `<think>`, leaking Gemma/Qwen channel reasoning
- * into the visible answer on remote providers. Ordered longest-open-first so a more specific
+ * For chats already saved or synced. A reply as it arrives is read by OGAI-E's ThinkingReader, and a
+ * contract test asserts both know the same marks. Ordered longest-open-first so a more specific
  * opener wins when prefixes overlap (`<|channel|>analysis` before `<|channel>thought`).
  * A contract test asserts parseThinkingContent splits every entry here correctly.
  */
 export type ReasoningDelimiter = SharedReasoningDelimiter;
 export const REASONING_DELIMITERS: ReasoningDelimiter[] =
   SHARED_REASONING_DELIMITERS.map(delimiter => ({ ...delimiter }));
-
-// Reasoning-capability markers a chat_template can carry. Two kinds, both meaning
-// "this model reasons":
-//   OUTPUT delimiters - the model emits these around its reasoning, and
-//   parseThinkingContent extracts them from the model's OUTPUT:
-//     1. <think> ...            DeepSeek/Qwen-style (the OD7 Qwythos case)
-//     2. <|channel>thought      Gemma 4
-//     3. <|channel|>analysis    Qwen channel format
-//   KWARG switch - a template referencing `enable_thinking` honors the
-//     chat_template_kwargs toggle, so the model reasons on demand even without a
-//     literal <think> in the template (verified: Qwen3.5 on the Gateway).
-//
-// This does NOT own parseThinkingContent's positional parsing (that stays in
-// ChatMessage/utils.ts and matches the same OUTPUT delimiters to slice content). It
-// IS the single predicate for "does a chat_template indicate reasoning capability",
-// shared by BOTH local model load (llmHelpers.detectThinkingSupport) and remote
-// capability probing (remoteModelCapabilities) so on-device and gateway detection
-// cannot diverge - the OD7 divergence was this list omitting enable_thinking.
-const REASONING_TEMPLATE_MARKERS: RegExp[] = [
-  /<think>/i,
-  /<\|channel>thought/i,
-  /<\|channel\|>analysis/i,
-  /enable_thinking/i,
-];
-
-/**
- * Whether a chat_template indicates the model can produce reasoning - either it
- * embeds a reasoning output delimiter or exposes the enable_thinking kwarg switch.
- * Derived from the model's own template, not its name. The single source for
- * template-based reasoning detection, local and remote alike.
- */
-export function templateEmitsReasoning(
-  template: string | null | undefined,
-): boolean {
-  if (!template) return false;
-  return REASONING_TEMPLATE_MARKERS.some(pattern => pattern.test(template));
-}
 
 /**
  * Strip all control tokens including thinking delimiters.
@@ -256,11 +193,10 @@ import {
   REASONING_DELIMITERS as SHARED_REASONING_DELIMITERS,
   TOOL_CALL_CLOSERS as SHARED_TOOL_CALL_CLOSERS,
   TOOL_CALL_OPENERS as SHARED_TOOL_CALL_OPENERS,
-  XML_TOOL_CALL_FUNCTION_MARKER as SHARED_XML_TOOL_CALL_FUNCTION_MARKER,
+  XML_TOOL_CALL_FUNCTION_MARKER,
   maxPartialTagSuffix as sharedMaxPartialTagSuffix,
   parseChatModelOutput,
   parseChatThinkingContent,
-  partialTagSuffix as sharedPartialTagSuffix,
   stripChatControlTokens,
   type ReasoningDelimiter as SharedReasoningDelimiter,
 } from '@offgrid/sync';

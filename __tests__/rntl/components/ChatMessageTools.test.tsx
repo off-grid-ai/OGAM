@@ -65,6 +65,18 @@ describe('ChatMessage — Tool message rendering', () => {
       expect(getByText('Searched the web for "quantum computing": nothing found')).toBeTruthy();
     });
 
+    it('says a web search failed and why, never the text written for the model', () => {
+      const { getByText, queryByText } = renderToolResult(
+        'web_search',
+        'Tool "web_search" failed (network): no data. do not assume it succeeded.',
+        { toolError: 'No connection. Check your internet and try again.' },
+      );
+      expect(queryByText(/Searched the web/)).toBeNull();
+      fireEvent.press(getByText("Couldn't search the web"));
+      expect(getByText('No connection. Check your internet and try again.')).toBeTruthy();
+      expect(queryByText(/do not assume/)).toBeNull();
+    });
+
     it('shows "Calculated" label when calculator has no content', () => {
       const { getByText } = renderToolResult('calculator', '');
       expect(getByText('Calculated')).toBeTruthy();

@@ -155,9 +155,8 @@ describe('buildOAIMessages', () => {
       createMessage({ role: 'tool', toolName: 'web_search', content: 'Hotel B' }),
     ]);
 
-    expect(result.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
-    // Joined, not dropped.
-    for (const text of ['Find two hotels', 'Hotel A', 'Hotel B']) expect(result[3].content).toContain(text);
+    expect(result.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user', 'tool', 'tool']);
+    expect(result.slice(3).map(m => m.content)).toEqual(['Find two hotels', 'Hotel A', 'Hotel B']);
   });
 
   it('includes messages where isSystemInfo is undefined or false', () => {
@@ -218,48 +217,25 @@ describe('buildOAIMessages', () => {
     expect(imageUrlPart.image_url.url).toBe('file:///data/user/0/com.localllm/cache/photo.jpg');
   });
 
-  it('flattens tool result messages into user messages with labels', () => {
+  it('hands a past tool call and its result to OGAI-E as they are: it knows how each model writes them', () => {
     const messages: Message[] = [
-      createMessage({
-        role: 'tool',
-        content: '{"result": 42}',
-        toolCallId: 'call_123',
-        toolName: 'calculator',
-      }),
-    ];
-
-    const result = buildOAIMessages(messages);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(
-      expect.objectContaining({
-        role: 'user',
-        content: '[Tool Result: calculator]\n{"result": 42}\n[End Tool Result]',
-      }),
-    );
-  });
-
-  it('flattens assistant tool calls into plain text content', () => {
-    const messages: Message[] = [
-      createUserMessage('Search for test'),
+      createUserMessage('What is 6 x 7?'),
       createMessage({
         role: 'assistant',
         content: '',
-        toolCalls: [{ id: 'call_1', name: 'search', arguments: '{"q":"test"}' }],
+        toolCalls: [{ id: 'call_1', name: 'calculator', arguments: '{"expression":"6*7"}' }],
       }),
+      createMessage({ role: 'tool', content: '42', toolCallId: 'call_1', toolName: 'calculator' }),
     ];
 
-    const result = buildOAIMessages(messages);
-
-    expect(result).toHaveLength(2);
-    expect(result[1]).toEqual(
-      expect.objectContaining({
+    expect(buildOAIMessages(messages).slice(1)).toEqual([
+      {
         role: 'assistant',
-        content: '<tool_call>{"name":"search","arguments":{"q":"test"}}</tool_call>',
-      }),
-    );
-    // No structured tool_calls — avoids Jinja/C++ conflicts
-    expect((result[1] as any).tool_calls).toBeUndefined();
+        content: '',
+        tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'calculator', arguments: '{"expression":"6*7"}' } }],
+      },
+      { role: 'tool', content: '42', tool_call_id: 'call_1', name: 'calculator' },
+    ]);
   });
 });
 

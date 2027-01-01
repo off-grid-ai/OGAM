@@ -265,8 +265,6 @@ describe('phone memory', () => {
     expect(none.content).toBe('Nothing in memory matches that.');
     expect(ext.canHandle(SEARCH_MEMORY_TOOL)).toBe(true);
     expect(ext.canHandle('web_search')).toBe(false);
-    expect(ext.parseToolCalls('x')).toEqual([]);
-    expect(ext.stripFromVisibleText('x')).toBe('x');
     expect(ext.enabledToolCount()).toBe(0);
     // With no model given it uses the phone's sentence model, and words when there is none.
     const fallback = await createMemoryToolExtension().execute({ id: '3', name: SEARCH_MEMORY_TOOL, arguments: { query: 'priya' } });

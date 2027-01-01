@@ -10,7 +10,7 @@
 import { NativeModules, Platform } from 'react-native';
 import { hardwareService } from '../../src/services/hardware';
 import { modelResidencyManager } from '../../src/services/modelResidency';
-import type { LoadPolicy } from '../../src/services/memoryBudget';
+import type { LoadingMode as LoadPolicy } from '@ogai/react-native';
 
 const originalOS = Platform.OS;
 

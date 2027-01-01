@@ -10,13 +10,14 @@
  * fetch (harness/webSearchFake).
  */
 import { WEB_SEARCH_REASONS } from '@offgrid/models';
-import { setupChatScreen } from '../../harness/chatHarness';
+import { closeApp, relaunchApp, setupChatScreen } from '../../harness/chatHarness';
 import { installWebSearchFake, type WebSearchFake } from '../../harness/webSearchFake';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
 const QUERY = 'Off Grid AI release notes';
+const FAILED = "Couldn't search the web";
 const REPLY = 'I could not search the web just now.';
 
 describe('web search provider failure in a chat turn', () => {
@@ -63,7 +64,10 @@ describe('web search provider failure in a chat turn', () => {
     await h.tapSend('search the web for the Off Grid AI release notes');
     await h.rtl.waitFor(() => expect(h.view!.getByText(REPLY)).toBeTruthy());
 
-    // Open the turn's work and the search result.
+    // The answer may not say it, so the failed search shows with it, before the turn's work is opened.
+    await h.rtl.waitFor(() => expect(h.view!.getByTestId('tool-result-label-web_search')).toHaveTextContent(FAILED));
+
+    // Open the turn's work and the search result: there it is in its place, once.
     h.rtl.fireEvent.press(h.view!.getByTestId('assistant-work-toggle'));
     const label = await h.rtl.waitFor(() => h.view!.getByTestId('tool-result-label-web_search'));
     expect(label).not.toHaveTextContent(/no results/i);
@@ -74,4 +78,50 @@ describe('web search provider failure in a chat turn', () => {
     );
     expect(h.view!.queryByText(/No results found/i)).toBeNull();
   });
+
+  const call = (id: string, query: string) => ({
+    text: '',
+    toolCalls: [{ id, type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query }) } }] as never,
+  });
+  const FOUND = '<a class="result-link" href="https://example.org/notes">Release notes</a><td class="result-snippet">What changed.</td>';
+
+  it('still shows the failed search when the chat is opened again', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'ios' });
+    search = installWebSearchFake(503);
+    h.render();
+    h.boundary.llama!.scriptCompletions([call('call_0', QUERY), { text: REPLY }]);
+    await h.tapSend('search the web for the release notes');
+    await h.rtl.waitFor(() => expect(h.view!.getByText(REPLY)).toBeTruthy());
+    await closeApp();
+
+    const app = await relaunchApp();
+    const view = await app.openChatFromList(app.renderChatList(), 'search the web for the release notes');
+    await app.rtl.waitFor(() => expect(view.getByText(REPLY)).toBeTruthy());
+    expect(view.getByTestId('tool-result-label-web_search')).toHaveTextContent(FAILED);
+    app.rtl.fireEvent.press(view.getByTestId('assistant-work-toggle'));
+    expect(view.getAllByTestId('tool-result-label-web_search')).toHaveLength(1);
+  }, 30_000);
+
+  it('keeps the work closed when a later search worked', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'ios' });
+    search = installWebSearchFake(503);
+    h.render();
+    h.boundary.llama!.scriptCompletions([call('call_0', QUERY), call('call_1', 'release notes'), { text: 'Here is what changed.' }]);
+    const answerFrom = globalThis.fetch;
+    let asked = '';
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const query = decodeURIComponent(`${String(input)} ${typeof init?.body === 'string' ? init.body : ''}`).replace(/\+/g, ' ');
+      if (/[?& ]q=release notes/.test(query)) { asked = query; search!.respondWith(200, FOUND); }
+      return answerFrom(input, init);
+    }) as typeof globalThis.fetch;
+    await h.tapSend('search the web for the release notes');
+    await h.rtl.waitFor(() => expect(h.view!.getByText('Here is what changed.')).toBeTruthy());
+
+    expect(asked).not.toBe('');
+    expect(h.view!.queryByTestId('tool-result-label-web_search')).toBeNull();
+    h.rtl.fireEvent.press(h.view!.getByTestId('assistant-work-toggle'));
+    const rows = h.view!.getAllByTestId('tool-result-label-web_search');
+    expect(rows[0]).toHaveTextContent(FAILED);
+    expect(rows[1]).toHaveTextContent('Searched the web');
+  }, 30_000);
 });

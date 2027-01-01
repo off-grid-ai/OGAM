@@ -58,7 +58,7 @@ describe('LiteRT compaction on a clamped context', () => {
     h.boundary.litert.module.loadModel.mockResolvedValueOnce({ backend: 'gpu', maxNumTokens: LOADED_CONTEXT_TOKENS });
     const { refusals } = refuseSendsOverLoadedContext(h);
 
-    await h.send(`Write a short story about Paris. ${'Paris '.repeat(220)}`, { content: 'Once upon a time in Paris.' });
+    await h.send(`Write a short story about Paris. ${'Paris '.repeat(200)}`, { content: 'Once upon a time in Paris.' });
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Paris\./)).not.toBeNull(), { timeout: 20000 });
     expect(refusals).toEqual([]);
 

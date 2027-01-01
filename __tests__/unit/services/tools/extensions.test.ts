@@ -8,8 +8,6 @@ import {
 const makeExt = (id: string, toolCount = 0): ToolExtension => ({
   id,
   getSystemPromptHint: () => `[hint:${id}]`,
-  parseToolCalls: () => [],
-  stripFromVisibleText: (text: string) => text,
   canHandle: () => false,
   execute: () => Promise.resolve({ name: id, content: '', durationMs: 0 }),
   enabledToolCount: () => toolCount,
@@ -51,8 +49,6 @@ describe('tool extension registry', () => {
     const [ext] = getToolExtensions();
     expect(ext.getSystemPromptHint()).toBe('[hint:mcp]');
     expect(ext.enabledToolCount()).toBe(3);
-    expect(ext.parseToolCalls('anything')).toEqual([]);
-    expect(ext.stripFromVisibleText('hello')).toBe('hello');
     expect(ext.canHandle('any_tool')).toBe(false);
   });
 });

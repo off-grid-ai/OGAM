@@ -1,7 +1,9 @@
 import { forgetChat, hasLiteRt, liteRtNpuSocOf, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import logger from '../utils/logger';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
+import { parseToolCall } from './llmToolGeneration';
 import { loadPhoneFacts } from './ogaiEngine';
+import type { ToolCall } from './tools/types';
 
 /**
  * Chats on LiteRT, and on MLX on an iPhone, through OGAI-E (@ogai/react-native). OGAI-E picks the chip, loads, keeps
@@ -13,7 +15,7 @@ const TAG = '[LiteRTService]';
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
 type Sampler = { temperature?: number; topK?: number; topP?: number };
-type ConversationOptions = { samplerConfig?: Sampler; tools?: any[]; history?: Turn[] };
+type ConversationOptions = { thinking?: boolean; samplerConfig?: Sampler; tools?: any[]; history?: Turn[] };
 type Media = { imageUris?: string[]; audioUris?: string[] };
 
 /** A chat is shortened once it fills this much of the context, while there is still room to summarize it. */
@@ -26,6 +28,8 @@ interface GenerateRawHandlers {
   onToken?: (token: string) => void;
   onToolCall?: (name: string, args: Record<string, unknown>) => Promise<string>;
   onReasoning?: (token: string) => void;
+  /** Calls the model wrote into its answer as text. Nobody has run them, and the reply ended there. */
+  onWrittenCalls?: (calls: ToolCall[]) => void;
 }
 
 interface LiteRTBenchmarkStats {
@@ -46,6 +50,7 @@ interface LiteRTGenerationCallbacks {
   onToken: (token: string) => void;
   onReasoning: (token: string) => void;
   onComplete: (fullContent: string, fullReasoning: string, stats?: LiteRTBenchmarkStats) => void;
+  onWrittenCalls?: GenerateRawHandlers['onWrittenCalls'];
   onError: (error: Error) => void;
 }
 
@@ -54,6 +59,8 @@ interface Conversation {
   id: string;
   system: string;
   sampler: Sampler;
+  /** Whether the model thinks before it answers. */
+  thinking?: boolean;
   tools: any[];
   history: Turn[];
 }
@@ -185,9 +192,9 @@ class LiteRTService {
     if (id !== SIDE_CONVERSATION_ID) await this.sideDone;
     const model = this.held();
     if (!model) throw new Error('No LiteRT model loaded');
-    const { samplerConfig: sampler = {}, tools = [], history: whole = [] } = opts;
+    const { samplerConfig: sampler = {}, thinking, tools = [], history: whole = [] } = opts;
     const history = this.asShortened(id, whole);
-    this.conversation = { id, system, sampler, tools, history };
+    this.conversation = { id, system, sampler, thinking, tools, history };
     const fixed = system.length + (tools.length ? JSON.stringify(tools).length : 0);
     const size = this.usedBy === id ? this.used : Math.ceil((chars(history) + fixed) / CHARS_PER_TOKEN);
     if (history.length <= 2 || size <= model.context * COMPACT_AT) return;
@@ -201,7 +208,7 @@ class LiteRTService {
     const own = Math.min(shorter.kept, history === whole ? whole.length : whole.length - (this.shortened?.turns ?? 0));
     const turns = whole.length - own;
     if (turns > 0) this.shortened = { id, turns, last: whole[turns - 1].content, lead: shorter.turns.slice(0, shorter.turns.length - own) };
-    this.conversation = { id, system, sampler, tools, history: shorter.turns };
+    this.conversation = { id, system, sampler, thinking, tools, history: shorter.turns };
   }
 
   /** The chat with the part that was summarized read as its summary, as long as that part has not been edited. */
@@ -221,7 +228,7 @@ class LiteRTService {
 
   /** The one place this engine is asked anything, and what a Stop ends. A conversation without an id runs beside the chat. */
   private async ask(conversation: Conversation, text: string, how: { media?: Media; until?: AbortSignal } & GenerateRawHandlers): Promise<ChatResult> {
-    const { id, system, sampler, tools, history } = conversation;
+    const { id, system, sampler, thinking, tools, history } = conversation;
     const { media, until, onToken, onReasoning, onToolCall } = how;
     const stop = new AbortController();
     this.stop = stop;
@@ -241,7 +248,7 @@ class LiteRTService {
         type: 'chat',
         model: this.path ?? '',
         input: { messages, ...(tools.length ? { tools } : {}) },
-        params: { ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}) },
+        params: { ...(thinking ? { thinking } : {}), ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}) },
         ...(id ? { session: id } : {}),
       },
       {
@@ -292,6 +299,7 @@ class LiteRTService {
       // A caller may send again without preparing: the conversation goes on from here.
       conversation.history = [...conversation.history, { role: 'user', content: text }, { role: 'assistant', content: result.text }];
     }
+    if (result.tool_calls?.length) callbacks.onWrittenCalls?.(result.tool_calls.map(parseToolCall));
     callbacks.onComplete(result.text, result.reasoning ?? '', end === 'stopped' ? undefined : {
       ttft: (timings.first_token_ms ?? 0) / 1000,
       decodeTokensPerSecond: timings.tokens_per_second ?? 0,
@@ -311,6 +319,7 @@ class LiteRTService {
       this.sendMessage(text, {
         onToken: token => handlers.onToken?.(token),
         onReasoning: token => handlers.onReasoning?.(token),
+        onWrittenCalls: handlers.onWrittenCalls,
         onComplete: (content, _reasoning, stats) => { this.lastStats = stats; resolve(content); },
         onError: reject,
       }, media, handlers.onToolCall).catch(reject);

@@ -32,7 +32,6 @@ import {
   disconnectServer,
   signOutServer,
   getMcpToolsPrompt,
-  parseMcpToolCallsFromText,
   executeMcpTool,
   getServerToolCount,
   TOKENS_PER_TOOL,
@@ -321,57 +320,6 @@ afterEach(() => {
   network?.restore();
   jest.restoreAllMocks();
 });
-describe('parseMcpToolCallsFromText', () => {
-  it('extracts a single well-formed call and strips its tag from the text', () => {
-    const text =
-      'before <mcp_tool_call>{"name":"search","arguments":{"q":"x"}}</mcp_tool_call> after';
-    const { calls, cleanedText } = parseMcpToolCallsFromText(text);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].name).toBe('search');
-    expect(calls[0].arguments).toEqual({ q: 'x' });
-    expect(cleanedText).toBe('before  after');
-  });
-
-  it('extracts multiple calls in order and removes all tags', () => {
-    const text =
-      '<mcp_tool_call>{"name":"a"}</mcp_tool_call>mid<mcp_tool_call>{"name":"b","arguments":{"k":1}}</mcp_tool_call>';
-    const { calls, cleanedText } = parseMcpToolCallsFromText(text);
-    expect(calls.map(c => c.name)).toEqual(['a', 'b']);
-    expect(calls[0].arguments).toEqual({}); // defaulted when arguments absent
-    expect(calls[1].arguments).toEqual({ k: 1 });
-    expect(cleanedText).toBe('mid');
-  });
-
-  it('skips a malformed JSON block (catch branch) but still returns others', () => {
-    const text =
-      '<mcp_tool_call>{not json}</mcp_tool_call><mcp_tool_call>{"name":"good"}</mcp_tool_call>';
-    const { calls, cleanedText } = parseMcpToolCallsFromText(text);
-    expect(calls.map(c => c.name)).toEqual(['good']);
-    expect(cleanedText).toBe('');
-  });
-
-  it('skips a valid-JSON block with no name (falsy parsed.name branch)', () => {
-    const text = '<mcp_tool_call>{"arguments":{"a":1}}</mcp_tool_call>tail';
-    const { calls, cleanedText } = parseMcpToolCallsFromText(text);
-    expect(calls).toHaveLength(0);
-    // The tag range is still removed even though no call was produced.
-    expect(cleanedText).toBe('tail');
-  });
-
-  it('returns no calls and the original (trimmed) text when there is no tag', () => {
-    const { calls, cleanedText } = parseMcpToolCallsFromText('  plain text  ');
-    expect(calls).toHaveLength(0);
-    expect(cleanedText).toBe('plain text');
-  });
-
-  it('assigns unique ids across the returned calls', () => {
-    const text =
-      '<mcp_tool_call>{"name":"a"}</mcp_tool_call><mcp_tool_call>{"name":"b"}</mcp_tool_call>';
-    const { calls } = parseMcpToolCallsFromText(text);
-    expect(calls[0].id).not.toBe(calls[1].id);
-  });
-});
-
 describe('getMcpToolsPrompt', () => {
   it('returns empty string when no tools are enabled (early return)', () => {
     expect(getMcpToolsPrompt([])).toBe('');

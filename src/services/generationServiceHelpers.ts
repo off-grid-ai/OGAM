@@ -396,6 +396,7 @@ async function runLiteRTResponseImpl(
         temperature: settings.liteRTTemperature,
         topP: settings.liteRTTopP,
       },
+      thinking: settings.thinkingEnabled,
       history,
     });
     // Stopped while the chat was being shortened to fit.

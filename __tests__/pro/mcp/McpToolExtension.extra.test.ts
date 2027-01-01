@@ -9,7 +9,6 @@
  *   - getOpenAISchemas: aggressive trim (on-device) vs pruneToolNoise (remote), missing
  *     owner, missing tool, fallback empty parameters.
  *   - getSystemPromptHint: real prompt built from the stores; empty when no tools.
- *   - parseToolCalls / stripFromVisibleText: real tag parser, calls vs no-calls.
  *   - canHandle: owned vs unowned.
  *   - execute: success path + never-throw error paths.
  *   - enabledToolCount: only counts enabled tools that resolve to a connected server.
@@ -209,37 +208,6 @@ describe('getSystemPromptHint', () => {
       enabledTools: ['orphan'],
     });
     expect(McpToolExtension.getSystemPromptHint()).toBe('');
-  });
-});
-
-describe('parseToolCalls / stripFromVisibleText', () => {
-  const withCall =
-    'Sure. <mcp_tool_call>{"name":"notion_search","arguments":{"query":"hi"}}</mcp_tool_call> done';
-
-  it('extracts a real tool call with name + arguments', () => {
-    const calls = McpToolExtension.parseToolCalls(withCall);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].name).toBe('notion_search');
-    expect(calls[0].arguments).toEqual({ query: 'hi' });
-    expect(typeof calls[0].id).toBe('string');
-  });
-
-  it('returns no calls when the text has no mcp tags', () => {
-    useMcpStore.setState({ enabledTools: ['notion_search'] }); // exercises the log branch
-    expect(McpToolExtension.parseToolCalls('just a normal reply')).toEqual([]);
-  });
-
-  it('strips the tool-call tags from the visible text', () => {
-    const cleaned = McpToolExtension.stripFromVisibleText(withCall);
-    expect(cleaned).not.toContain('mcp_tool_call');
-    expect(cleaned).toContain('Sure.');
-    expect(cleaned).toContain('done');
-  });
-
-  it('leaves text without tags unchanged (trimmed)', () => {
-    expect(McpToolExtension.stripFromVisibleText('  hello world  ')).toBe(
-      'hello world',
-    );
   });
 });
 

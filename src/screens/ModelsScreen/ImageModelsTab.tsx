@@ -25,7 +25,7 @@ import { BackendFilter, ImageFilterDimension } from './types';
 import { t } from '@offgrid/i18n';
 import { formatBytes, getImageModelCompatibility, hfModelToDescriptor, isPickableImageModel } from './utils';
 import { standardImageModelDefaults } from '@offgrid/models';
-import { sdCppCpuMinutesPerImage } from '../../services/sdCppPlacement';
+import { sdCpuPictureMinutes } from '@ogai/react-native';
 import { imageModelFitsPhone, isImageModelWorthPicking } from '../../services/imageModelMemory';
 import { modelDownloadService } from '../../services/modelDownloadService';
 import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
@@ -92,10 +92,10 @@ export const ImageModelCardItem: React.FC<ImageModelCardProps> = ({
   const source = determineCredibility((model.repo ?? '').split('/')[0] ?? '');
   const variantSuffix = model.variant ? ` \u00B7 ${getVariantLabel(model.variant)}` : '';
   // Where sd.cpp can only use the CPU, say how long an image takes, so nobody starts a long render
-  // by surprise (measured: services/sdCppPlacement).
+  // by surprise (OGAI-E measured it).
   const drawn = standardImageModelDefaults(model.displayName);
   const cpuTime = model.backend === 'sd' && imageRec?.sdCppOnCpu
-    ? ` \u00B7 About ${sdCppCpuMinutesPerImage(model.size, drawn.defaultSteps, drawn.defaultCfg)} min per image on this phone`
+    ? ` \u00B7 About ${sdCpuPictureMinutes(model.size, drawn.defaultSteps, drawn.defaultCfg)} min per image on this phone`
     : '';
   return (
     <View>

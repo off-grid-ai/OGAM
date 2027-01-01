@@ -3,18 +3,13 @@ import {
   TOOL_CALL_CLOSERS,
   stripControlTokens,
 } from '@offgrid/core/utils/messageContent';
-import { ToolCallTokenFilter } from '../../../src/services/llmToolGeneration';
+import { ToolRequestReader } from '@ogai/react-native';
 
 /**
- * Contract: the Gemma-native tool-call grammar (TOOL_CALL_OPENERS/CLOSERS) is the SINGLE source,
- * and BOTH consumers honour EVERY opener × closer combination:
- *   - stripControlTokens — removes the block from stored/rendered content
- *   - ToolCallTokenFilter — suppresses it live from the visible stream
- * DR7 was the drift where the parser accepted `<tool_call:` but the filter/stripper knew only
- * `<|tool_call>`, so the colon form leaked as visible text. This fails the instant an opener or
- * closer is added to the grammar but not handled by either consumer — they can never drift again.
+ * Every mark the app cleans from a saved reply is one OGAI-E's reader hides from a new one: a form only one of them
+ * knew showed as text in the chat.
  */
-describe('tool-call grammar — single source, stripper and stream filter agree', () => {
+describe('tool-call grammar — a saved reply and a new one hide the same marks', () => {
   // Every opener paired with every closer — the full matrix the grammar allows.
   const combos = TOOL_CALL_OPENERS.flatMap(open =>
     TOOL_CALL_CLOSERS.map(close => ({ open, close })),
@@ -34,10 +29,10 @@ describe('tool-call grammar — single source, stripper and stream filter agree'
   );
 
   it.each(combos)(
-    'ToolCallTokenFilter suppresses a block opened by %o (whole token)',
+    "OGAI-E's reader hides a block opened by %o (whole token)",
     ({ open, close }) => {
-      const filter = new ToolCallTokenFilter();
-      const out = filter.process(`visible ${open}payload${close} tail`);
+      const filter = new ToolRequestReader([]);
+      const out = filter.add(`visible ${open}payload${close} tail`) + filter.end().text;
       expect(out).not.toMatch(RESIDUAL);
       expect(out).toContain('visible');
       expect(out).toContain('tail');
@@ -45,12 +40,13 @@ describe('tool-call grammar — single source, stripper and stream filter agree'
   );
 
   it.each(combos)(
-    'ToolCallTokenFilter suppresses a block opened by %o split char-by-char',
+    "OGAI-E's reader hides a block opened by %o split char-by-char",
     ({ open, close }) => {
       const full = `visible ${open}payload${close}tail`;
-      const filter = new ToolCallTokenFilter();
+      const filter = new ToolRequestReader([]);
       let out = '';
-      for (const ch of full) out += filter.process(ch);
+      for (const ch of full) out += filter.add(ch);
+      out += filter.end().text;
       expect(out).not.toMatch(RESIDUAL);
       expect(out).toBe('visible tail');
     },

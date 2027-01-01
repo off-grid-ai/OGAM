@@ -8,13 +8,14 @@ import { formatLlamaMessages, buildOAIMessages } from './llmMessages';
 import { dropMissingImageAttachments } from './llmImageInput';
 import { prepareModelLoad } from './llmLoadPlan';
 import { placeChatModel } from './llmPlacement';
-import { ensureNativeLogCapture, resetNativeLogCapture } from './llmNativeLog';
-import { parseToolCall, ToolCallTokenFilter } from './llmToolGeneration';
+import { ensureNativeLogCapture } from './llmNativeLog';
+import { parseToolCall } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import type { StreamToken } from './llmStreamTypes';
 import logger from '../utils/logger';
-import { parseModelOutput, templateEmitsReasoning } from '../utils/messageContent';
+import { templateThinks } from '@ogai/react-native';
+import { parseModelOutput } from '../utils/messageContent';
 import { loadPhoneFacts } from './ogaiEngine';
 import { watchOtherWork } from './replySteps';
 
@@ -110,7 +111,6 @@ class LLMService {
     const { devices, allowed, passedOver } = place;
     logger.log(`[LLM] Loading model: ${JSON.stringify({ modelPath, devices, mmproj, load: params.load })}`);
     ensureNativeLogCapture();
-    resetNativeLogCapture();
     let engine: LoadedModel;
     try {
       const loading = load({
@@ -185,14 +185,13 @@ class LLMService {
   supportsVision(): boolean { return this.model?.engine.vision ?? false; }
   supportsToolCalling(): boolean { return this.model?.engine.tools ?? false; }
   /** The model's own chat format writes its thinking apart from the answer. */
-  supportsThinking(): boolean { return templateEmitsReasoning(this.model?.engine.chat_template) && this.loadedModelRecord()?.reasoning !== false; }
+  supportsThinking(): boolean { return templateThinks(this.model?.engine.chat_template) && this.loadedModelRecord()?.reasoning !== false; }
   isThinkingEnabled(): boolean { return this.supportsThinking() && useAppStore.getState().settings.thinkingEnabled; }
   /** The downloaded-model record for the file this engine holds. */
   private loadedModelRecord(): DownloadedModel | undefined {
     const path = this.model?.path;
     return path ? useAppStore.getState().downloadedModels.find(m => m.filePath === path) : undefined;
   }
-  isGemma4Model(): boolean { return /gemma-?4/i.test(this.model?.path ?? ''); }
 
   private usableModel(): ChatModel {
     if (!this.model || this.releasing) throw new Error('No model loaded');
@@ -275,7 +274,7 @@ class LLMService {
   private chatParams(settings: Parameters<typeof buildCompletionParams>[0] & { reasoningBudget?: number }, thinking: boolean): ChatParams {
     return {
       ...buildCompletionParams(settings),
-      ...buildThinkingCompletionParams(thinking, this.isGemma4Model(), settings.reasoningBudget, settings.maxTokens),
+      ...buildThinkingCompletionParams(thinking, settings.reasoningBudget, settings.maxTokens),
     };
   }
 
@@ -296,20 +295,11 @@ class LLMService {
     const { tools, toolChoice = 'auto', onStream, onComplete } = options;
     return this.reply(async signal => {
       const params = this.chatParams(useAppStore.getState().settings, this.isThinkingEnabled());
-      // Gemma 4 also writes its tool calls as text in the reply; the call itself is read by the engine.
-      const filter = this.isGemma4Model() ? new ToolCallTokenFilter() : null;
-      let shown = '';
       const result = await this.ask(messages, params, {
         signal, input: { tools, tool_choice: toolChoice },
-        onStream: ({ content, reasoningContent }) => {
-          if (reasoningContent) onStream?.({ reasoningContent });
-          const visible = content && filter ? filter.process(content) : content;
-          if (!visible) return;
-          shown += visible;
-          onStream?.({ content: visible });
-        },
+        onStream,
       });
-      const fullResponse = shown || result.text;
+      const fullResponse = result.text;
       onComplete?.({ content: fullResponse, reasoningContent: result.reasoning ?? '' });
       // A stopped turn is said to be one: the tool loop took its empty answer for a normal one and wrote another.
       return { fullResponse, toolCalls: (result.tool_calls ?? []).map(parseToolCall), interrupted: result.finish_reason === 'stopped' };

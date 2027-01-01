@@ -22,6 +22,7 @@ import { setDeviceMemory, resetDeviceMemory } from '../../harness/deviceMemory';
 import { ttsRegistry } from '../../../pro/audio/engine';
 import { useTTSStore } from '../../../pro/audio/ttsStore';
 import { useModelFailureStore } from '../../../src/stores/modelFailureStore';
+import { modelBudgetMB } from '../../harness/modelBudget';
 
 // Device boundary: a minimal TTS engine that is idle + fully downloaded, and whose initialize() would
 // succeed IF residency let it. The refusal happens in residency (before initialize), so initialize is
@@ -72,7 +73,7 @@ describe('TTS speak-path memory refusal is overridable (Load Anyway) — red-flo
 
     // The chat's text model leaves less room than the voice model's 400 MB working set.
     modelResidencyManager.register(
-      { key: 'text', type: 'text', sizeMB: modelResidencyManager.getBudgetMB() - 100 },
+      { key: 'text', type: 'text', sizeMB: modelBudgetMB() - 100 },
       async () => {},
       1,
     );

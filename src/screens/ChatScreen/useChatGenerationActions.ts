@@ -33,14 +33,13 @@ import { getToolExtensions } from '../../services/tools/extensions';
 import {
   invalidateActiveConversation,
   activeLocalTextCapabilities,
-  wantsLeadingThinkToken,
   localModelAcceptsImages,
   stopAllTextEngines,
   activeContextTokens,
   isTinyLocalModelLoaded,
   summarizeWithActiveEngine,
 } from '../../services/engines';
-import { needsVisionRepair } from '../../utils/visionRepair';
+import { needsVisionRepair } from '../../services/visionRepair';
 import { ensureDefaultClassifier } from '../../services/classifierProvisioning';
 import { abortPreload } from '../../services/modelPreloader';
 import { modelResidencyManager } from '../../services/modelResidency';
@@ -804,24 +803,6 @@ async function generateWithTurnDocuments(opts: {
   attachDocumentSources(opts.conversationId, turnSources(opts.conversationId));
   return stopped;
 }
-/** Gemma 4 E2B/E4B need <|think|> prepended to activate thinking mode — both llama.cpp and LiteRT.
- *  The engine-specific decision lives in engines.wantsLeadingThinkToken (the seam), not here. */
-const applyGemma4ThinkToken = (
-  prompt: string,
-  model: DownloadedModel | null | undefined,
-  opts: { isRemote: boolean },
-): string => {
-  const prepend = wantsLeadingThinkToken(model, opts);
-  // [THINK-SM] the activation decision now reads the LIVE thinking setting (no stale render snapshot),
-  // so a toggle takes effect on the very next turn (was off-by-one — device 2026-07-14).
-  logger.log(
-    `[THINK-SM] prepend=${prepend} thinkingEnabled=${
-      useAppStore.getState().settings.thinkingEnabled
-    } isRemote=${opts.isRemote} engine=${model?.engine ?? 'none'}`,
-  );
-  return prepend ? `<|think|>\n${prompt}` : prompt;
-};
-
 function resolveToolsAndPrompt(
   deps: GenerationDeps,
   conversation: any,
@@ -961,13 +942,9 @@ export async function startGenerationFn(
   // in the tool loop (covers every engine + tool path). Do NOT add them here too, or
   // the hint lands in the system prompt twice. Only the built-in-tools text hint is
   // added here, and only when the model lacks native Jinja tool calling.
-  const systemPrompt = applyGemma4ThinkToken(
-    useTextHint
-      ? `${basePrompt}${buildToolSystemPromptHint(activeTools)}`
-      : basePrompt,
-    deps.activeModel,
-    { isRemote },
-  );
+  const systemPrompt = useTextHint
+    ? `${basePrompt}${buildToolSystemPromptHint(activeTools)}`
+    : basePrompt;
   try {
     // The stable part of the documents follows the system prompt; this turn's passages sit beside
     // the question.
@@ -1719,13 +1696,9 @@ export async function regenerateResponseFn(
   const useTextHint = !isRemote && !localToolSupport && activeTools.length > 0;
   // MCP/extension hints come solely from augmentSystemPromptForTools in the tool loop
   // (see the send path above) — adding them here too would double-inject.
-  const systemPrompt = applyGemma4ThinkToken(
-    useTextHint
-      ? `${rawPrompt}${buildToolSystemPromptHint(activeTools)}`
-      : rawPrompt,
-    deps.activeModel,
-    { isRemote },
-  );
+  const systemPrompt = useTextHint
+    ? `${rawPrompt}${buildToolSystemPromptHint(activeTools)}`
+    : rawPrompt;
   // Whether the resent reply finished on its own (not stopped, no error): only then a suggestion follows.
   let replied = false;
   try {

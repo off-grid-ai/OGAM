@@ -6,11 +6,13 @@
  */
 import {
   classifyToolError,
+  toolErrorForPerson,
   toolErrorResult,
   normalizeToolResult,
   toolResultModelContent,
   MAX_TOOL_RESULT_CHARS,
 } from '../../../../src/services/tools/toolResult';
+import { WEB_SEARCH_REASONS, WebSearchUnavailableError } from '@offgrid/models';
 import type { ToolCall } from '../../../../src/services/tools/types';
 
 const call: ToolCall = { id: 'c1', name: 'web_search', arguments: { query: 'x' } };
@@ -25,6 +27,26 @@ describe('classifyToolError', () => {
     expect(classifyToolError(new Error('No server owns tool "y"'))).toBe('network');
     expect(classifyToolError(new Error('unknown tool foo'))).toBe('not-found');
     expect(classifyToolError(new Error('boom'))).toBe('internal');
+  });
+});
+
+describe('a web search with no internet', () => {
+  const failed = (reasons: string[]) => toolErrorResult(call, new WebSearchUnavailableError(reasons), Date.now());
+  const { unreachable, botCheck } = WEB_SEARCH_REASONS;
+
+  it('is a connection problem when no search service could be reached', () => {
+    expect(failed([unreachable, unreachable]).errorCategory).toBe('network');
+    expect(toolErrorForPerson(failed([unreachable]))).toBe('No connection. Check your internet and try again.');
+  });
+
+  it('is not one when a service answered and refused', () => {
+    const result = failed([botCheck, unreachable]);
+    expect(result.errorCategory).not.toBe('network');
+    expect(toolErrorForPerson(result)).toContain('Web search is unavailable');
+  });
+
+  it('says nothing to the person about a tool that worked', () => {
+    expect(toolErrorForPerson({ name: 'web_search', content: 'results', status: 'ok', durationMs: 1 })).toBeUndefined();
   });
 });
 

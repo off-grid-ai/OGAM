@@ -1,5 +1,5 @@
 import { liteRtBaseKey, liteRtCpuTwin } from './liteRtTwins';
-import { BENCH_QUESTION, fastestBenchedBackend, wrongBenchedBackends, type BackendBenchResult } from '@offgrid/models';
+import { BENCH_QUESTION, fastestBenchedBackend, wrongBenchedBackends, type BackendBenchResult } from '@ogai/react-native';
 import logger from '../utils/logger';
 import type { DownloadedModel } from '../types';
 import { getCuratedLiteRTEntry } from './curatedLiteRTRegistry';

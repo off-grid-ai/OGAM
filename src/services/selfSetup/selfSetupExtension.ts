@@ -101,8 +101,6 @@ export const selfSetupExtension: ToolExtension = {
   getSystemPromptHint: () =>
     'You can set Off Grid AI up: list_setup shows its connectors and skills; add_connector, remove_connector, save_skill and remove_skill change them after the person taps Set it up. Never ask for keys or passwords in chat.',
   getOpenAISchemas: () => selfSetupToolSchemas(OPTIONS),
-  parseToolCalls: () => [],
-  stripFromVisibleText: text => text,
   canHandle: isSelfSetupTool,
   enabledToolCount: () => 0,
   async execute(call) {

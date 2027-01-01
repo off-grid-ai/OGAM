@@ -35,6 +35,7 @@ import {
   ToolCallMessage,
   SystemInfoMessage,
   SyncedToolArtifacts,
+  failedSearch,
 } from './components/ToolMessages';
 import type { ChatMessageProps } from './types';
 import type { Message } from '../../types';
@@ -316,6 +317,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   const cutoffNote = cutoffNoteFor(message.generationMeta, hasVisibleAnswer);
   const thoughtOnly = !hasVisibleAnswer && Boolean(message.generationMeta?.truncated && parsedContent.thinking);
   const showCutoffNote = !hideProse && !isUser && !isStreaming && (hasVisibleAnswer || thoughtOnly);
+  const unsearched = failedSearch(message);
   const routedToolNames = message.generationMeta?.routedToolNames;
   // How the reply was made and the tools it was offered are developer detail: one "Details" in the
   // time row opens both, instead of two rows under every reply (hand test 64).
@@ -355,6 +357,11 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             defaultOpen={Boolean(isStreaming)}
             variant="plain"
             testID="assistant-work-toggle"
+            whenClosed={
+              unsearched !== undefined && (
+                <SyncedToolArtifacts message={message} indexes={[unsearched]} styles={styles} colors={colors} />
+              )
+            }
           >
             {!!message.timeline?.length && (
               <SyncedAssistantTimeline

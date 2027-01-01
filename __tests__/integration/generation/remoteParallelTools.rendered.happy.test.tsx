@@ -74,4 +74,28 @@ describe('T048 (rendered) — remote parallel tool_calls render as bubbles + fin
     // The three parallel calculator calls each render a tool-result bubble (accumulate-by-index worked).
     await h.rtl.waitFor(() => { expect(h.view!.queryAllByTestId('tool-result-label-calculator').length).toBe(3); }, { timeout: 6000 });
   });
+
+  it('runs a call an added server hands back as plain text, and never shows its markup', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'llama', platform: 'ios' });
+    await installRemoteModel({ name: 'OGAD', caps: { supportsThinking: false, supportsToolCalling: true } });
+    const part = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+    const stop = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+    installRemoteStream([
+      part('Let me work it out. <tool_') + part('call>{"name":"calculator","arguments":{"expression":"47*83"}}') + part('</tool_call>') + stop,
+      part('The result is 3901.') + stop,
+    ]);
+    h.render();
+    h.enableToolViaUI('calculator');
+
+    await h.tapSend('compute 47*83');
+
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/The result is 3901/)).not.toBeNull(); }, { timeout: 6000 });
+    expect(h.view!.queryByText(/tool_call|"expression"/)).toBeNull();
+    await h.rtl.act(async () => {
+      let action: any = h.view!.getByTestId('assistant-work-toggle');
+      while (action && typeof action.props.onPress !== 'function') action = action.parent;
+      action.props.onPress();
+    });
+    await h.rtl.waitFor(() => { expect(h.view!.queryAllByTestId('tool-result-label-calculator')).toHaveLength(1); }, { timeout: 6000 });
+  });
 });

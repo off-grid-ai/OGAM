@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../stores/appStore';
 import { selectIsLiteRT, useAppStore } from '../stores';
-import { modelMaxContextFromMetadata } from '../services/llmHelpers';
+import { trainedContext } from '@ogai/react-native';
 import { readModelHeader } from '../services/modelHeader';
 import { readLiteRTMaxTokens } from '../services/liteRTMetadata';
 import { liteRTService } from '../services/litert';
@@ -70,7 +70,7 @@ export function useTextGenerationSettings() {
     let cancelled = false;
     const readLimit = isLiteRT
       ? readLiteRTMaxTokens(selectedPath)
-      : readModelHeader(selectedPath).then(header => modelMaxContextFromMetadata(header ?? undefined));
+      : readModelHeader(selectedPath).then(header => trainedContext(header) ?? null);
     readLimit
       .then(max => {
         if (!cancelled) setHeaderContext({ path: selectedPath, max });

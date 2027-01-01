@@ -1,3 +1,4 @@
+import { withoutThinking } from '@ogai/react-native';
 import { Platform } from 'react-native';
 import {
   isRuntimeOnlyMessage,
@@ -160,10 +161,8 @@ function readableText(message: Message): string {
 }
 
 export function cleanEnhancedPrompt(raw: string): string {
-  const clean = raw
-    .trim()
+  const clean = withoutThinking(raw)
     .replace(/(^["'])|(["']$)/g, '')
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .trim();
   return /^Generated image for:\s*["“]/i.test(clean) ||
     isRuntimeOnlyMessage({ role: 'assistant', content: clean })
