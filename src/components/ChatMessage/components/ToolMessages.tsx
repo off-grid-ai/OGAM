@@ -75,7 +75,7 @@ function getToolLabel(toolName?: string, content?: string, failed = false): stri
     case 'read_url':
     case 'web_fetch':
     case 'read_wiki_contents':
-      return 'Read the page';
+      return failed ? "Couldn't read the page" : 'Read the page';
     case 'list_folder':
     case 'find_files':
     case 'search_text':

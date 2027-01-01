@@ -77,6 +77,16 @@ describe('ChatMessage — Tool message rendering', () => {
       expect(queryByText(/do not assume/)).toBeNull();
     });
 
+    it('says a page could not be read and why', () => {
+      const { getByText, queryByText } = renderToolResult(
+        'read_url', 'Tool "read_url" failed (network): no data. do not assume it succeeded.',
+        { toolError: 'No connection. Check your internet and try again.' },
+      );
+      expect(queryByText('Read the page')).toBeNull();
+      fireEvent.press(getByText("Couldn't read the page"));
+      expect(getByText('No connection. Check your internet and try again.')).toBeTruthy();
+    });
+
     it('shows "Calculated" label when calculator has no content', () => {
       const { getByText } = renderToolResult('calculator', '');
       expect(getByText('Calculated')).toBeTruthy();
