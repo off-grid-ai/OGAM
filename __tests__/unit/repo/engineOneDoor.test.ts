@@ -205,11 +205,11 @@ const COPIED_RULES: [
     {
       says: /['"]GGUF['"]|['"`.]block_count|head_count|unet\.mnn|LITERT_LM_VERSION/,
       left: {
-        'pro/sync/modelPackageSink.ts': 'no piece',
         'src/screens/ModelsScreen/importHelpers.ts': 'no piece',
-        'src/screens/ModelsScreen/useModelsScreen.ts': 'no piece',
       },
       stays: {
+        'src/screens/ModelsScreen/useModelsScreen.ts':
+          'a sentence that tells a person which file to pick',
         'src/services/modelVersions.ts': "names OGAI-E's own version",
       },
     },
