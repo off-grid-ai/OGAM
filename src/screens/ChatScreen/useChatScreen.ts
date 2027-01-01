@@ -231,6 +231,7 @@ export const useChatScreen = () => {
     : downloadedImageModels.find(m => m.id === activeImageModelId);
   const imageModelLoaded = !!activeImageModel;
   const isGeneratingImage = imageGenState.isGenerating;
+  const isPictureHere = isGeneratingImage && imageGenState.conversationId === activeConversationId;
   const isStreamingForThisConversation = isStreamingActiveConversation(
     streamingForConversationId,
     activeConversationId,
@@ -451,6 +452,7 @@ export const useChatScreen = () => {
     activeImageModel,
     imageModelLoaded,
     isGeneratingImage,
+    isPictureHere,
     imageGenerationProgress: imageGenState.progress,
     imageGenerationStatus: imageGenState.status,
     imagePreviewPath: imageGenState.previewPath,

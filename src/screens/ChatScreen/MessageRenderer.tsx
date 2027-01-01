@@ -19,6 +19,8 @@ type MessageRendererProps = {
   imageModelLoaded: boolean;
   isStreaming: boolean;
   isGeneratingImage: boolean;
+  /** The picture being made is this chat's. */
+  isPictureHere?: boolean;
   /** Any reply is being made for this chat (loading, thinking, streaming, compacting). */
   isBusy?: boolean;
   /** This question ends the chat with no answer (see utils/unansweredQuestion). */
@@ -53,6 +55,7 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     imageModelLoaded,
     isStreaming,
     isGeneratingImage,
+    isPictureHere,
     isBusy,
     showTryAgain,
     mediaFailure,
@@ -115,7 +118,7 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
   const isStreamingThis =
     item.id === 'streaming' ||
     item.isStreaming === true ||
-    (isGeneratingImage &&
+    (isPictureHere &&
       item.role === 'assistant' &&
       index === displayMessagesLength - 1);
   const statusText = (item as ChatMessageItem).statusText;
@@ -255,6 +258,7 @@ export function messageRendererPropsEqual(
     prev.imageModelLoaded === next.imageModelLoaded &&
     prev.isStreaming === next.isStreaming &&
     prev.isGeneratingImage === next.isGeneratingImage &&
+    prev.isPictureHere === next.isPictureHere &&
     prev.isBusy === next.isBusy &&
     prev.showTryAgain === next.showTryAgain &&
     !prev.onTrySmarter === !next.onTrySmarter &&

@@ -165,3 +165,28 @@ it('a picture being made in another chat does not put Stop in this one', async (
   await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).not.toBeNull());
   await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
 });
+
+it('a finished answer in one chat does not look as if it is being written while another chat makes a picture', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+  h.render();
+  const view = h.view!;
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  await h.send('Name a planet', { content: 'Mars.' } as never);
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
+  const answered = useChatStore.getState().activeConversationId;
+  // The question and its answer each have a menu; an answer still being written has none.
+  const menu = () => h.rtl.within(view.getByTestId('chat-message-list')).queryAllByLabelText('Message actions').length;
+  await h.rtl.waitFor(() => expect(menu()).toBe(2));
+
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation('m')); });
+  await h.placeImageModel();
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => expect(view.queryByTestId('image-mode-force-badge')).not.toBeNull());
+  h.boundary.diffusion.holdNextGeneration();
+  await h.tapSend('a red bicycle');
+  await h.rtl.waitFor(() => expect(h.boundary.diffusion.generationHeld()).toBe(true));
+
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(answered); });
+  await h.rtl.waitFor(() => expect(menu()).toBe(2));
+  await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
+});
