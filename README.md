@@ -6,7 +6,7 @@
 
 ### The Swiss Army Knife of On-Device AI
 
-**Chat. Generate images. Use tools. See. Listen. All on your phone or Mac. All offline. Your chats and files never leave your device.**
+**Chat. Generate images. Use tools. See. Listen. All on your phone and your computer: Mac, Windows or Linux. All offline. Your chats and files never leave your device.**
 
 Anonymous stats and crash reports are off unless you turn them on, and never include your prompts, replies or files. See [what we share](docs/ANALYTICS.md).
 
@@ -14,7 +14,7 @@ Anonymous stats and crash reports are off unless you turn them on, and never inc
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Google Play](https://img.shields.io/badge/Google%20Play-Download-brightgreen?logo=google-play)](https://play.google.com/store/apps/details?id=ai.offgridmobile)
 [![App Store](https://img.shields.io/badge/App%20Store-Download-blue?logo=apple)](https://apps.apple.com/us/app/off-grid-local-ai/id6759299882)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20macOS-green.svg)](#install)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-green.svg)](#install)
 [![codecov](https://codecov.io/gh/off-grid-ai/OGAM/graph/badge.svg)](https://codecov.io/gh/off-grid-ai/OGAM)
 [![Slack](https://img.shields.io/badge/Slack-Join%20Community-4A154B?logo=slack)](https://join.slack.com/t/off-grid-mobile/shared_invite/zt-494gbuv5c-kj9tT7U0AS8Kq8UUO63_jw)
 [![Pro](https://img.shields.io/badge/Off%20Grid%20Pro-%24119%20lifetime%20or%20%247.99%20monthly-000000?style=flat)](https://getoffgridai.co/pro/#buy)
@@ -49,24 +49,24 @@ Anonymous stats and crash reports are off unless you turn them on, and never inc
 
 <br />
 
-Pro is an optional, additive tier. It gives the assistant a voice that talks back, personas you shape, and the tools to draft real actions you approve. One license covers your phone and your Mac. All on-device.
+Pro is an optional, additive tier. It gives the assistant a voice that talks back, personas you shape, and the tools to draft real actions you approve. One license covers up to 5 devices, phones and computers together. All on-device.
 
 ### What Pro adds
 
 - **Voice mode** - the free app transcribes your speech; Pro adds on-device Kokoro text-to-speech, so it talks back and you run the whole thing hands-free. The voice runs in your phone's RAM.
 - **Custom personas** - give each assistant its own system prompt, voice, and persistent memory, so it stays in character across conversations.
 - **Draft, then approve** - connect Calendar, email, and MCP servers like Linear, Notion, and GitHub. It drafts the reply or files the ticket and waits. Nothing sends without your tap.
-- **Personal Mesh sync** - your phone and your Mac share chats, files, and settings over your own network. There is no relay. See the [Personal Mesh guide](docs/PERSONAL_MESH.md).
+- **Personal Mesh sync** - your phone and your computer (Mac, Windows or Linux) share chats, files, and settings over your own network. There is no relay. See the [Personal Mesh guide](docs/PERSONAL_MESH.md).
 
 **[→ Get Pro access](https://getoffgridai.co/pro/#buy)** - $119 once and it is yours forever (the price climbs as more people join, never down), or $7.99/month.
 
-Pair it with **[Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest)** on your Mac. One Pro license covers both.
+Pair it with **[Off Grid AI Desktop](#desktop)** on Mac, Windows or Linux. One Pro license covers both.
 
 ---
 
 ## Not just another chat app
 
-Most "local LLM" apps give you a text chatbot and call it a day. Off Grid AI is a **complete offline AI suite** — text generation, image generation, vision AI, voice transcription, tool calling, and document analysis, all running natively on your phone's or Mac's hardware.
+Most "local LLM" apps give you a text chatbot and call it a day. Off Grid AI is a **complete offline AI suite** — text generation, image generation, vision AI, voice transcription, tool calling, and document analysis, all running natively on your phone's or computer's hardware.
 
 It runs on [**OGAI-E**](https://github.com/off-grid-ai/ogai-e), our open-source engine. It picks the best chip your phone has for each job, and every reply tells you where it ran. It's MIT, so you can put the same engine in your own app.
 
@@ -77,15 +77,20 @@ It runs on [**OGAI-E**](https://github.com/off-grid-ai/ogai-e), our open-source 
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="demo-gifs/onboarding.gif" width="200" /><br /><b>Onboarding</b></td>
-    <td align="center"><img src="demo-gifs/text-gen.gif" width="200" /><br /><b>Text Generation</b></td>
-    <td align="center"><img src="demo-gifs/image-gen.gif" width="200" /><br /><b>Image Generation</b></td>
+    <td align="center" valign="top"><img src="demo-clips/chat.webp" width="250" alt="Chat: keep typing, follow-ups wait in line" /><br /><b>Chat</b><br /><sub>keep typing, follow-ups wait in line</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/versions.webp" width="250" alt="Every answer kept: regenerate, then flip between versions" /><br /><b>Every answer kept</b><br /><sub>regenerate, then flip between versions</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/models.webp" width="250" alt="Models picked for your phone: Fast, Balanced and Best" /><br /><b>Models picked for your phone</b><br /><sub>Fast, Balanced and Best</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="demo-gifs/vision.gif" width="200" /><br /><b>Vision AI</b></td>
-    <td align="center"><img src="demo-gifs/attachments.gif" width="200" /><br /><b>Attachments</b></td>
-    <td align="center"><img src="demo-gifs/tool-calling.gif" width="200" /><br /><b>Tool Calling</b></td>
-</tr>
+    <td align="center" valign="top"><img src="demo-clips/images.webp" width="250" alt="Images: type it, then restyle it" /><br /><b>Images</b><br /><sub>type it, then restyle it</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/vision.webp" width="250" alt="Vision: snap a receipt, get the total" /><br /><b>Vision</b><br /><sub>snap a receipt, get the total</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/projects.webp" width="250" alt="Projects: answers from your own files" /><br /><b>Projects</b><br /><sub>answers from your own files</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="demo-clips/voice.webp" width="250" alt="Voice: say it, send it" /><br /><b>Voice</b><br /><sub>say it, send it</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/folders.webp" width="250" alt="Folders: see each change before it saves" /><br /><b>Folders</b><br /><sub>see each change before it saves</sub></td>
+    <td align="center" valign="top"><img src="demo-clips/your-day.webp" width="250" alt="Your day (Pro): to-dos, people and where the hours went" /><br /><b>Your day (Pro)</b><br /><sub>to-dos, people and where the hours went</sub></td>
+  </tr>
 </table>
 </div>
 
@@ -142,7 +147,17 @@ Tested on Snapdragon 8 Gen 2/3, Apple A17 Pro. Results vary by model size and qu
 
 Or grab the latest APK from [**GitHub Releases**](https://github.com/off-grid-ai/OGAM/releases/latest).
 
-> **macOS**: The iOS App Store version runs natively on Apple Silicon Macs via Mac Catalyst / iPad compatibility.
+<a name="desktop"></a>
+### On your computer
+
+[**Off Grid AI Desktop**](https://github.com/off-grid-ai/OGAD/releases/latest) runs on Mac, Windows and Linux. On the same Wi-Fi, your phone can use the bigger models on your computer, free.
+
+| Computer | Download |
+|----------|----------|
+| Mac, Apple Silicon | [`.dmg`](https://github.com/off-grid-ai/OGAD/releases/latest/download/OffGrid-latest.dmg) |
+| Mac, Intel | In beta: the `-intel.dmg` in the newest [pre-release](https://github.com/off-grid-ai/OGAD/releases) |
+| Windows, x64 | [`.exe`](https://github.com/off-grid-ai/OGAD/releases/latest/download/OffGrid-latest-setup.exe) |
+| Linux, x64 (Ubuntu 24.04 or newer) | [`.AppImage`](https://github.com/off-grid-ai/OGAD/releases/latest/download/OffGrid-latest.AppImage) or [`.deb`](https://github.com/off-grid-ai/OGAD/releases/latest/download/OffGrid-latest-amd64.deb) |
 
 ### Build from source
 
