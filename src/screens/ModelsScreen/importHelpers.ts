@@ -1,5 +1,7 @@
 import { Alert } from 'react-native';
 import RNFS from 'react-native-fs';
+import { Buffer } from 'buffer';
+import { startsAsGguf } from '@ogai/react-native';
 import { modelManager } from '../../services';
 import { showAlert, AlertState } from '../../components/CustomAlert';
 import { DownloadedModel } from '../../types';
@@ -16,9 +18,8 @@ export type GgufImportDeps = {
 
 const IMPORTABLE = /\.(gguf|litertlm|zip)$/i;
 
-/** What each kind of model file starts with. */
+/** What the other kinds of model file start with. */
 const SIGNATURES = [
-  { start: 'GGUF', extension: '.gguf' },
   { start: 'LITERTLM', extension: '.litertlm' },
   { start: 'PK\x03\x04', extension: '.zip' },
 ];
@@ -38,9 +39,11 @@ export async function importName(file: { uri: string; name: string | null }): Pr
     logger.warn('[ModelImport] could not read the picked file:', error);
     return '';
   });
-  const kind = SIGNATURES.find(signature => start.startsWith(signature.start));
-  logger.log(`[ModelImport] no model extension in "${name}"; its contents say ${kind?.extension ?? 'not a model'}`);
-  return kind ? `${name.replace(/[^\w.-]+/g, '-')}${kind.extension}` : name;
+  const extension = startsAsGguf(Buffer.from(start, 'ascii'))
+    ? '.gguf'
+    : SIGNATURES.find(signature => start.startsWith(signature.start))?.extension;
+  logger.log(`[ModelImport] no model extension in "${name}"; its contents say ${extension ?? 'not a model'}`);
+  return extension ? `${name.replace(/[^\w.-]+/g, '-')}${extension}` : name;
 }
 
 export function isMmProj(name: string): boolean {

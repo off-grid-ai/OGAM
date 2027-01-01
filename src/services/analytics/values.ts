@@ -3,7 +3,7 @@
  * No I/O here, so every rule is checked by plain unit tests.
  */
 
-import { loadFailure } from '@ogai/react-native';
+import { loadFailure, saysTooLong } from '@ogai/react-native';
 import { loadCause } from '../../utils/modelLoadCause';
 
 const GB = 1024 * 1024 * 1024;
@@ -88,7 +88,7 @@ const MESSAGE_CODES: ReadonlyArray<readonly [RegExp, string]> = [
   [/no space|disk (is )?full|ENOSPC/i, 'disk_full'],
   [/not found at|no such file|ENOENT|does not exist/i, 'file_missing'],
   [/projector|mmproj/i, 'projector_failed'],
-  [/out of memory|bad_alloc|not enough (free )?memory|insufficient memory/i, 'out_of_memory'],
+  [/not enough (free )?memory/i, 'out_of_memory'],
   [/timed? ?out/i, 'timeout'],
   [/could not be unloaded|still in use/i, 'unload_stuck'],
 ];
@@ -97,7 +97,7 @@ const MESSAGE_CODES: ReadonlyArray<readonly [RegExp, string]> = [
 const OTHER_CODES: typeof MESSAGE_CODES = [
   [/cannot load model|invalid (model|gguf|file)/i, 'invalid_model'],
   // Why a reply stopped (Dec 2026: 84 people had a failed reply that said only `error`).
-  [/context is full|context limit|context (window|size) exceeded|exceeds? (the )?(available )?context/i, 'context_full'],
+  [/context limit/i, 'context_full'],
   [/failed to (evaluate|decode|process)|error state|failed to get logits/i, 'engine_run_failed'],
   [/context is busy|already in progress|still finishing/i, 'engine_busy'],
   [/no (\S+ )?model (is )?(loaded|selected)|context not found|not initiali[sz]ed/i, 'no_model_loaded'],
@@ -121,7 +121,7 @@ export function errorCode(error: unknown): string {
     if (typeof message === 'string') {
       const named = (codes: typeof MESSAGE_CODES) => codes.find(([pattern]) => pattern.test(message))?.[1];
       const engine = () => { const said = loadFailure(message); return said && said.code !== 'model_load_unexplained' ? loadCause(said.code) : undefined; };
-      const about = named(MESSAGE_CODES) ?? engine() ?? named(OTHER_CODES);
+      const about = named(MESSAGE_CODES) ?? engine() ?? (saysTooLong(message) ? 'context_full' : named(OTHER_CODES));
       if (about) return about;
     }
   }

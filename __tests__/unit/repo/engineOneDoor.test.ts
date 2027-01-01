@@ -184,9 +184,7 @@ const COPIED_RULES: [
     'reading a tool request out of an answer',
     {
       says: /<\\?\/?tool_call|<\|tool_call|tool_call_start|<function=|<invoke|\[TOOL_CALLS\]/,
-      left: {
-        'src/services/llmMessages.ts': 'no piece',
-      },
+      left: {},
     },
   ],
   [
@@ -196,7 +194,6 @@ const COPIED_RULES: [
       left: {},
       stays: {
         'src/services/llmNativeLog.ts': "keeps the engine's log for a problem report",
-        'src/services/analytics/values.ts': 'sorting our own error messages',
       },
     },
   ],
@@ -204,9 +201,7 @@ const COPIED_RULES: [
     'what is inside a model file',
     {
       says: /['"]GGUF['"]|['"`.]block_count|head_count|unet\.mnn|LITERT_LM_VERSION/,
-      left: {
-        'src/screens/ModelsScreen/importHelpers.ts': 'no piece',
-      },
+      left: {},
       stays: {
         'src/screens/ModelsScreen/useModelsScreen.ts':
           'a sentence that tells a person which file to pick',
@@ -239,9 +234,7 @@ const COPIED_RULES: [
     'how to ask a model to think, and which ones can',
     {
       says: /enable_thinking|reasoning_strength|reasoning_format|(?:THINKING|TOOLS)_NAME_PATTERNS/,
-      left: {
-        'src/services/llmHelpers.ts': 'piece 5',
-      },
+      left: {},
       stays: {
         'src/services/providers/openAICompatibleProvider.ts':
           'a server the person added',

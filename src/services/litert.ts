@@ -13,7 +13,7 @@ const TAG = '[LiteRTService]';
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
 type Sampler = { temperature?: number; topK?: number; topP?: number };
-type ConversationOptions = { samplerConfig?: Sampler; tools?: any[]; history?: Turn[] };
+type ConversationOptions = { thinking?: boolean; samplerConfig?: Sampler; tools?: any[]; history?: Turn[] };
 type Media = { imageUris?: string[]; audioUris?: string[] };
 
 /** A chat is shortened once it fills this much of the context, while there is still room to summarize it. */
@@ -54,6 +54,8 @@ interface Conversation {
   id: string;
   system: string;
   sampler: Sampler;
+  /** Whether the model thinks before it answers. */
+  thinking?: boolean;
   tools: any[];
   history: Turn[];
 }
@@ -185,9 +187,9 @@ class LiteRTService {
     if (id !== SIDE_CONVERSATION_ID) await this.sideDone;
     const model = this.held();
     if (!model) throw new Error('No LiteRT model loaded');
-    const { samplerConfig: sampler = {}, tools = [], history: whole = [] } = opts;
+    const { samplerConfig: sampler = {}, thinking, tools = [], history: whole = [] } = opts;
     const history = this.asShortened(id, whole);
-    this.conversation = { id, system, sampler, tools, history };
+    this.conversation = { id, system, sampler, thinking, tools, history };
     const fixed = system.length + (tools.length ? JSON.stringify(tools).length : 0);
     const size = this.usedBy === id ? this.used : Math.ceil((chars(history) + fixed) / CHARS_PER_TOKEN);
     if (history.length <= 2 || size <= model.context * COMPACT_AT) return;
@@ -201,7 +203,7 @@ class LiteRTService {
     const own = Math.min(shorter.kept, history === whole ? whole.length : whole.length - (this.shortened?.turns ?? 0));
     const turns = whole.length - own;
     if (turns > 0) this.shortened = { id, turns, last: whole[turns - 1].content, lead: shorter.turns.slice(0, shorter.turns.length - own) };
-    this.conversation = { id, system, sampler, tools, history: shorter.turns };
+    this.conversation = { id, system, sampler, thinking, tools, history: shorter.turns };
   }
 
   /** The chat with the part that was summarized read as its summary, as long as that part has not been edited. */
@@ -221,7 +223,7 @@ class LiteRTService {
 
   /** The one place this engine is asked anything, and what a Stop ends. A conversation without an id runs beside the chat. */
   private async ask(conversation: Conversation, text: string, how: { media?: Media; until?: AbortSignal } & GenerateRawHandlers): Promise<ChatResult> {
-    const { id, system, sampler, tools, history } = conversation;
+    const { id, system, sampler, thinking, tools, history } = conversation;
     const { media, until, onToken, onReasoning, onToolCall } = how;
     const stop = new AbortController();
     this.stop = stop;
@@ -241,7 +243,7 @@ class LiteRTService {
         type: 'chat',
         model: this.path ?? '',
         input: { messages, ...(tools.length ? { tools } : {}) },
-        params: { ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}) },
+        params: { ...(thinking ? { thinking } : {}), ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}) },
         ...(id ? { session: id } : {}),
       },
       {

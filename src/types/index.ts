@@ -199,7 +199,7 @@ export interface ImageModelRecommendation {
   bannerText: string;
   warning?: string;
   compatibleBackends: Array<'mnn' | 'qnn' | 'coreml' | 'sd'>;
-  /** sd.cpp runs only on the CPU here (services/sdCppPlacement): its models are listed, not picks. */
+  /** sd.cpp runs only on the CPU here (OGAI-E's sdPicturesOnCpu): its models are listed, not picks. */
   sdCppOnCpu?: boolean;
 }
 

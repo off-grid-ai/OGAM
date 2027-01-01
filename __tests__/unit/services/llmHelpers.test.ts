@@ -1,5 +1,4 @@
 import {
-  modelMaxContextFromMetadata,
   buildModelParams,
   effectiveCacheType,
   backendForcesF16Cache,
@@ -7,43 +6,6 @@ import {
 } from '../../../src/services/llmHelpers';
 import { INFERENCE_BACKENDS } from '../../../src/types';
 
-
-describe('modelMaxContextFromMetadata', () => {
-  it('is null when the header does not say', () => {
-    expect(modelMaxContextFromMetadata(undefined)).toBeNull();
-    expect(modelMaxContextFromMetadata({})).toBeNull();
-    expect(modelMaxContextFromMetadata({ 'llama.context_length': 'not-a-number' })).toBeNull();
-  });
-});
-
-describe('modelMaxContextFromMetadata — the keys a header may use', () => {
-  it('reads the ARCHITECTURE-prefixed key (gemma4.context_length = 131072) — device gemma-4-E2B', () => {
-    // GGUF ground truth from the device log: general.architecture=gemma4, gemma4.context_length=131072.
-    // Reading only the llama-prefixed key returned null → the slider was wrongly capped at 32K.
-    const header = { 'general.architecture': 'gemma4', 'gemma4.context_length': '131072' };
-    expect(modelMaxContextFromMetadata(header)).toBe(131072);
-  });
-
-  it('reads the arch key for other architectures too (qwen3)', () => {
-    const header = { 'general.architecture': 'qwen3', 'qwen3.context_length': '32768' };
-    expect(modelMaxContextFromMetadata(header)).toBe(32768);
-  });
-
-  it('falls back to general.context_length when llama key absent', () => {
-    const header = { 'general.context_length': '8192' };
-    expect(modelMaxContextFromMetadata(header)).toBe(8192);
-  });
-
-  it('falls back to context_length key', () => {
-    const header = { context_length: '4096' };
-    expect(modelMaxContextFromMetadata(header)).toBe(4096);
-  });
-
-  it('returns null when context length is zero or negative', () => {
-    const header = { 'llama.context_length': '0' };
-    expect(modelMaxContextFromMetadata(header)).toBeNull();
-  });
-});
 
 describe('buildModelParams', () => {
   it('uses provided nThreads and nBatch over defaults', () => {
@@ -133,7 +95,7 @@ describe('buildCompletionParams', () => {
 
   it('asks for a full chat to move up; OGAI-E keeps it off a chip that crashes on it', () => {
     expect(buildCompletionParams(settings)).toMatchObject({
-      context_shift: true, max_tokens: 512, temperature: 0.7, top_p: 0.95, repeat_penalty: 1.1, stop: expect.any(Array),
+      context_shift: true, max_tokens: 512, temperature: 0.7, top_p: 0.95, repeat_penalty: 1.1,
     });
   });
 

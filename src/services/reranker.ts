@@ -2,14 +2,13 @@
  * Reranking: score texts against a question with a reranker model (bge-reranker, Qwen3-Reranker) on
  * llama.cpp. The app has no reranker of its own, so it uses one the person imported in Models.
  */
-import { load, OgaiError, run, unload as unloadModel } from '@ogai/react-native';
+import { load, OgaiError, run, trainedContext, unload as unloadModel } from '@ogai/react-native';
 import { useAppStore } from '../stores';
 import type { DownloadedModel } from '../types';
 import logger from '../utils/logger';
 import { isRerankerModel } from '../utils/modelSelectorFilters';
 import { modelResidencyManager } from './modelResidency';
 import { readModelHeader } from './modelHeader';
-import { modelMaxContextFromMetadata } from './llmHelpers';
 
 const RESIDENT_KEY = 'rerank';
 /** A question and one text, in tokens. Longer pairs are refused by the engine. */
@@ -37,7 +36,7 @@ async function unload(): Promise<void> {
 async function ensureLoaded(model: DownloadedModel): Promise<void> {
   if (loaded === model.filePath) return;
   if (loaded) await unload();
-  const trained = modelMaxContextFromMetadata((await readModelHeader(model.filePath)) ?? undefined);
+  const trained = trainedContext(await readModelHeader(model.filePath));
   await modelResidencyManager.runExclusive('load:rerank', async () => {
     const spec = { key: RESIDENT_KEY, type: 'embedding' as const, sizeMB: Math.ceil(model.fileSize / (1024 * 1024)) + 128 };
     if (!(await modelResidencyManager.makeRoomFor(spec)).fits) throw new Error('Not enough free memory for the reranking model.');

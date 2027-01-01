@@ -192,7 +192,6 @@ class LLMService {
     const path = this.model?.path;
     return path ? useAppStore.getState().downloadedModels.find(m => m.filePath === path) : undefined;
   }
-  isGemma4Model(): boolean { return /gemma-?4/i.test(this.model?.path ?? ''); }
 
   private usableModel(): ChatModel {
     if (!this.model || this.releasing) throw new Error('No model loaded');
@@ -275,7 +274,7 @@ class LLMService {
   private chatParams(settings: Parameters<typeof buildCompletionParams>[0] & { reasoningBudget?: number }, thinking: boolean): ChatParams {
     return {
       ...buildCompletionParams(settings),
-      ...buildThinkingCompletionParams(thinking, this.isGemma4Model(), settings.reasoningBudget, settings.maxTokens),
+      ...buildThinkingCompletionParams(thinking, settings.reasoningBudget, settings.maxTokens),
     };
   }
 

@@ -1,35 +1,25 @@
 /**
- * DEVICE 2026-07-14 — toggling thinking was off-by-one: the <|think|> activation decision followed a
- * STALE render snapshot (genDeps.settings) threaded into wantsLeadingThinkToken, so a toggle only took
- * effect on the turn AFTER. Fix: wantsLeadingThinkToken reads the thinking setting LIVE from the store.
- *
- * This drives the REAL wantsLeadingThinkToken with a REAL LiteRT model loaded (the engine that lagged —
- * its branch used the passed-in value) over the store, and asserts the decision follows the CURRENT
- * toggle immediately — no stale value can change it, because the function no longer accepts one.
+ * DEVICE 2026-07-14: switching thinking was one turn late, because the send read the setting from an older render.
+ * A turn on LiteRT thinks only when the conversation it opens says so, so this reads what reached the engine.
  */
 import { setupChatScreen } from '../../harness/chatHarness';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
 jest.unmock('@react-navigation/native');
 
-describe('thinking toggle applies to the next turn (no off-by-one) — device 2026-07-14', () => {
-  it('the <|think|> activation follows the LIVE thinking setting, not a stale snapshot (LiteRT loaded)', async () => {
-    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' }); // litert model 'm' loaded
-     
-    const { wantsLeadingThinkToken } = require('../../../src/services/engines');
-     
-    const model = h.useAppStore.getState().downloadedModels.find((m: { id: string }) => m.id === 'm');
+it('the next message follows the thinking switch as it is now', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' });
+  h.render();
+  const openedWith = async (thinkingEnabled: boolean, text: string): Promise<string> => {
+    h.useAppStore.getState().updateSettings({ thinkingEnabled });
+    await h.send(text, { content: `Reply to ${text}` });
+    await h.rtl.waitFor(() => expect(h.view!.queryByText(new RegExp(`Reply to ${text}`))).not.toBeNull());
+    return String(h.boundary.litert.calls.resetConversation.at(-1)![0]);
+  };
 
-    // Toggle OFF → the decision is OFF on the very next read (no one-turn lag).
-    h.useAppStore.getState().updateSettings({ thinkingEnabled: false });
-    expect(wantsLeadingThinkToken(model, { isRemote: false })).toBe(false);
-
-    // Toggle ON → the decision is ON immediately, from the live store value.
-    h.useAppStore.getState().updateSettings({ thinkingEnabled: true });
-    expect(wantsLeadingThinkToken(model, { isRemote: false })).toBe(true);
-
-    // And OFF again immediately — the toggle is never a turn behind.
-    h.useAppStore.getState().updateSettings({ thinkingEnabled: false });
-    expect(wantsLeadingThinkToken(model, { isRemote: false })).toBe(false);
-  });
+  expect(await openedWith(false, 'one')).not.toContain('<|think|>');
+  const on = await openedWith(true, 'two');
+  expect(on.match(/<\|think\|>/g)).toHaveLength(1);
+  expect(on.startsWith('<|think|>')).toBe(true);
+  expect(await openedWith(false, 'three')).not.toContain('<|think|>');
 });

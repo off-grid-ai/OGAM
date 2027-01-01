@@ -65,22 +65,8 @@ describe('buildModelParams — OpenCL backend branch', () => {
 });
 
 describe('buildThinkingCompletionParams', () => {
-  it('uses deepseek reasoning_format when thinking on and not Gemma 4', () => {
-    expect(buildThinkingCompletionParams(true, false)).toEqual({
-      thinking: true,
-      reasoning_format: 'deepseek',
-      thinking_budget: expect.any(Number),
-    });
-  });
-
-  it('uses auto format for Gemma 4 so llama.cpp parses its channel format natively (native-first)', () => {
-    // Previously forced 'none' + hand-parse; now 'auto' lets llama.cpp populate
-    // reasoning_content/tool_calls itself, with our hand-parser as a fallback only.
-    expect(buildThinkingCompletionParams(true, true)).toEqual({
-      thinking: true,
-      reasoning_format: 'auto',
-      thinking_budget: expect.any(Number),
-    });
+  it('asks for thinking with a budget, and leaves how it is read to OGAI-E', () => {
+    expect(buildThinkingCompletionParams(true)).toEqual({ thinking: true, thinking_budget: expect.any(Number) });
   });
 
   it.each([
@@ -88,14 +74,11 @@ describe('buildThinkingCompletionParams', () => {
     ['as large as the whole reply', 1024, 512],
     ['smaller than the reply', 256, 256],
   ])('ends %s thinking before a 1,024 token reply does (OGAM #253)', (_what, budget, sent) => {
-    expect(buildThinkingCompletionParams(true, false, budget, 1024).thinking_budget).toBe(sent);
+    expect(buildThinkingCompletionParams(true, budget, 1024).thinking_budget).toBe(sent);
   });
 
-  it('uses none format when thinking disabled', () => {
-    expect(buildThinkingCompletionParams(false)).toEqual({
-      thinking: false,
-      reasoning_format: 'none',
-    });
+  it('asks for no thinking when it is off', () => {
+    expect(buildThinkingCompletionParams(false)).toEqual({ thinking: false });
   });
 });
 

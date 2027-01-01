@@ -153,42 +153,16 @@ export function describeGpuFallback(info: { requestedGpuLayers: number; activeGp
     ? 'GPU unavailable - it did not start, or this model needs more free memory. Running on CPU.'
     : 'GPU unavailable on this device - running on CPU.';
 }
-export function buildThinkingCompletionParams(enableThinking: boolean, isGemma4: boolean = false, reasoningBudget?: number, maxTokens?: number): Pick<ChatParams, 'thinking' | 'reasoning_format' | 'thinking_budget'> {
-  if (!enableThinking) return { thinking: false, reasoning_format: 'none' };
-  // Native-first (parse-once at the runtime boundary): Gemma 4 uses its own
-  // <|channel>thought\n...<channel|> format, not DeepSeek's <think> tags. reasoning_format:'auto'
-  // lets llama.cpp detect the model's chat_format and parse reasoning + tool calls NATIVELY —
-  // populating reasoning_content/tool_calls and returning already-filtered content — instead of
-  // forcing 'none' and hand-parsing the raw channel tags ourselves. Safe by construction: finalize
-  // and resolveToolCalls only fall back to our hand-parser when the native fields are empty, so
-  // native wins when it works and the hand-parser is a pure fallback. (Non-Gemma reasoning models
-  // keep the known-good 'deepseek' path.)
+export function buildThinkingCompletionParams(enableThinking: boolean, reasoningBudget?: number, maxTokens?: number): Pick<ChatParams, 'thinking' | 'thinking_budget'> {
+  if (!enableThinking) return { thinking: false };
   // The thinking-budget rule (and the llama.rn wire fragment) is the shared @offgrid/models
   // contract - desktop applies the same rule as reasoning_budget_tokens on llama-server. At the
   // budget the engine closes the thinking block and the answer still streams, so the budget always ends
   // before the reply does (OGAM #253: 1,024 tokens of thinking and no answer).
   const budget = thinkingBudgetLeavingAnswerRoom(reasoningBudget ?? REASONING_BUDGET_AUTO, Math.floor(maxTokens || RESPONSE_RESERVE));
   const { thinking_budget_tokens } = thinkingBudgetPayload(true, budget) as { thinking_budget_tokens?: number };
-  return { thinking: true, reasoning_format: isGemma4 ? 'auto' : 'deepseek', ...(thinking_budget_tokens !== undefined ? { thinking_budget: thinking_budget_tokens } : {}) };
+  return { thinking: true, ...(thinking_budget_tokens !== undefined ? { thinking_budget: thinking_budget_tokens } : {}) };
 }
-/** Read the trained context from a GGUF header, including architecture-prefixed keys. */
-export function modelMaxContextFromMetadata(metadata: Record<string, unknown> | undefined): number | null {
-  try {
-    if (!metadata) return null;
-    // GGUF stores the trained context under an ARCHITECTURE-prefixed key (gemma4.context_length,
-    // qwen3.context_length, …). Reading only the llama key returned null for gemma/qwen → 32K slider cap.
-    const arch = metadata['general.architecture'];
-    const trainCtx =
-      (arch && metadata[`${arch}.context_length`]) ||
-      metadata['llama.context_length'] || metadata['general.context_length'] || metadata.context_length;
-    if (!trainCtx) return null;
-    const maxModelCtx = Number.parseInt(String(trainCtx), 10);
-    return Number.isNaN(maxModelCtx) || maxModelCtx <= 0 ? null : maxModelCtx;
-  } catch {
-    return null;
-  }
-}
-const STOP_TOKENS = ['</s>', '<|end|>', '<|eot_id|>'];
 export function buildCompletionParams(settings: {
   maxTokens?: number; temperature?: number; topP?: number; repeatPenalty?: number;
 }): ChatParams {
@@ -199,7 +173,6 @@ export function buildCompletionParams(settings: {
     top_k: 40,
     top_p: settings.topP ?? 0.95,
     repeat_penalty: settings.repeatPenalty ?? 1.1,
-    stop: STOP_TOKENS,
     context_shift: true,
   };
 }

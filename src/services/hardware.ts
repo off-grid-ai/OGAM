@@ -1,7 +1,7 @@
 import { NativeModules, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
-import { appleChip, gpuVerdict, hexagonArch, phone, qualcommPictureBuild, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
+import { appleChip, gpuVerdict, hexagonArch, phone, qualcommPictureBuild, sdPicturesOnCpu, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
 import logger from '../utils/logger';
 import {
   DeviceInfo as DeviceInfoType,
@@ -15,7 +15,6 @@ import { useAppStore } from '../stores/appStore';
 import { chipMatchedCpu } from '../utils/measuredChips';
 import { INFERENCE_BACKENDS } from '../types';
 import { HTP_ENABLED } from '../config/featureFlags';
-import { sdCppRunsOnCpu } from './sdCppPlacement';
 
 /** The engine's own name for a GPU, as OGAI-E names it. */
 const gpuName = (device: string | undefined): 'opencl' | 'vulkan' => (/^vulkan/i.test(device ?? '') ? 'vulkan' : 'opencl');
@@ -349,7 +348,7 @@ class HardwareService {
     if (ramGB < 4) {
       rec.warning = 'Low RAM \u2014 expect slower performance';
     }
-    rec.sdCppOnCpu = sdCppRunsOnCpu(Platform.OS, socInfo.vendor);
+    rec.sdCppOnCpu = sdPicturesOnCpu(await this.identity());
     this.cachedImageRecommendation = rec;
     return rec;
   }
