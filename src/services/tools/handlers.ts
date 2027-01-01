@@ -1,7 +1,7 @@
 import { videoSeam } from '../../bootstrap/videoSeam';
 import { Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
-import { describeTurnStatus } from '@offgrid/rag/documents';
+import { coversQuestion, describeTurnStatus } from '@offgrid/rag/documents';
 import { ToolCall, ToolResult } from './types';
 import { useDocumentTurnStatusStore } from '../documents/progressStore';
 import type * as DocumentChatTurn from '../documents/chatTurn';
@@ -113,6 +113,7 @@ async function handleWebSearch(query: string): Promise<string> {
   const apiKey = webSearchNeeds(settings.provider) === 'key' ? await getWebSearchKey(settings.provider).catch(() => null) : null;
   const { results } = await searchWeb(query, {
     fetch,
+    covers: coversQuestion,
     settings,
     apiKey,
     onRefused: (provider, reason) => logger.warn(`[web_search] ${provider} refused: ${reason}`),

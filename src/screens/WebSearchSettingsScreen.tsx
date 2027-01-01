@@ -14,6 +14,7 @@ import {
   type WebSearchSettings,
   type WebSearchTestResult,
 } from '@offgrid/models';
+import { coversQuestion } from '@offgrid/rag/documents';
 import { AliveScreen } from '../components/AliveScreen';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { TouchableOpacity } from '../components/Touchable';
@@ -99,7 +100,7 @@ export const WebSearchSettingsScreen: React.FC = () => {
         }
         apiKey = typed || (await getWebSearchKey(provider));
       }
-      const result = await testWebSearchProvider({ fetch, settings: { provider, searxngUrl }, apiKey });
+      const result = await testWebSearchProvider({ fetch, covers: coversQuestion, settings: { provider, searxngUrl }, apiKey });
       setCheck({ state: 'done', result });
     } catch (error) {
       setCheck({ state: 'done', result: { ok: false, reason: error instanceof Error ? error.message : String(error) } });
