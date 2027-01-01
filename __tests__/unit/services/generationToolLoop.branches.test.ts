@@ -220,6 +220,10 @@ describe('runToolLoop — bare JSON tool calls (llama)', () => {
     expect(sent).toContain('what is a llama');
     expect(sent).toContain('Answer in plain words');
     expect(sent).not.toContain('You already called');
+    // The question stays as asked: with our words behind it, a small model wrote them into its answer.
+    const [{ messages }] = d.boundary.llama!.calls.completion.at(-1) as [{ messages: { role: string; content: unknown }[] }];
+    expect(JSON.stringify(messages.filter(m => m.role === 'user').map(m => m.content))).not.toContain('Answer in plain words');
+    expect(JSON.stringify(messages.at(-1)!.content)).toContain('what is a llama');
   });
 
   it('asks for the last answer in the same prompt, so the model does not read the whole chat again', async () => {
