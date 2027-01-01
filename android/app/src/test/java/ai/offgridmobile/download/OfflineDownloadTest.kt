@@ -117,4 +117,12 @@ class OfflineDownloadTest {
         assertEquals(Result.failure(), run(listOf(SocketTimeoutException())))
         assertEquals(DownloadStatus.FAILED, runBlocking { dao.getDownload("d")!!.status })
     }
+
+    @Test
+    fun `the notification Android 11 and older ask for first is the download's own, so it goes with it`() {
+        run(emptyList())
+        val first = runBlocking { worker(tries = 0).getForegroundInfo() }
+        assertEquals(WorkerDownload.notificationIdFor("d"), first.notificationId)
+        assertEquals("m.gguf", NotificationCompat.getContentText(first.notification).toString())
+    }
 }

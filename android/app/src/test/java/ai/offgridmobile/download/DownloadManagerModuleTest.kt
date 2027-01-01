@@ -329,7 +329,7 @@ class DownloadManagerModuleTest {
     @Test
     fun buildForegroundInfoUsesDataSyncServiceType() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
-        val info = WorkerDownload.buildForegroundInfo(ctx, "gemma-4-Q8_0.gguf")
+        val info = WorkerDownload.buildForegroundInfo(ctx, "gemma-4-Q8_0.gguf", "dl-1")
         // On SDK 33 the FGS type MUST be dataSync, or startForeground throws on Android 14+.
         assertEquals(
             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
@@ -347,6 +347,9 @@ class DownloadManagerModuleTest {
         val second = WorkerDownload.buildForegroundInfo(ctx, "b.safetensors", "dl-2")
         assertNotEquals(first.notificationId, second.notificationId)
         assertEquals(first.notificationId, WorkerDownload.notificationIdFor("dl-1"))
+        // Each has its own group, so Android adds no header of its own over them, which stayed behind empty.
+        assertNotNull(first.notification.group)
+        assertNotEquals(first.notification.group, second.notification.group)
     }
 
     @Test

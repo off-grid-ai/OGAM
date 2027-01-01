@@ -141,7 +141,9 @@ class WorkerDownload(
     }
 
     /** Required by expedited work as the pre-Android-12 foreground fallback. */
-    override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo(applicationContext, null)
+    override suspend fun getForegroundInfo(): ForegroundInfo = inputData.getString(KEY_DOWNLOAD_ID).orEmpty().let { id ->
+        buildForegroundInfo(applicationContext, downloadDao.getDownload(id)?.fileName, id)
+    }
 
     private suspend fun checkDiskSpace(downloadId: String, download: DownloadEntity, targetFile: File, existingBytes: Long): Result? {
         if (download.totalBytes <= 0L) return null
@@ -347,7 +349,8 @@ class WorkerDownload(
 
         const val DEFAULT_PROGRESS_INTERVAL = 1500L
         private const val DOWNLOAD_CHANNEL_ID = "model_downloads"
-        private const val DOWNLOAD_NOTIFICATION_ID = 4711
+        /** Downloads count up from here. MeshResidencyService's own notification is 4711. */
+        private const val FIRST_NOTIFICATION_ID = 4712
         const val KEY_DOWNLOAD_ID = "download_id"
         const val KEY_PROGRESS = "progress"
         const val KEY_TOTAL = "total"
@@ -380,11 +383,11 @@ class WorkerDownload(
         internal fun buildForegroundInfo(
             ctx: Context,
             fileName: String?,
-            downloadId: String? = null,
+            downloadId: String,
             waiting: Boolean = false,
         ): ForegroundInfo {
             ensureNotificationChannel(ctx)
-            val id = downloadId?.let { notificationIdFor(it) } ?: DOWNLOAD_NOTIFICATION_ID
+            val id = notificationIdFor(downloadId)
             val notification: Notification = NotificationCompat.Builder(ctx, DOWNLOAD_CHANNEL_ID)
                 .setContentTitle(if (waiting) "Waiting for the internet" else "Downloading model")
                 .setContentText(notificationName(fileName))
@@ -392,6 +395,9 @@ class WorkerDownload(
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
+                // A group of its own: Android puts notifications without one under an empty header with the app's
+                // name, which stayed after the files of one model had finished.
+                .setGroup("download_$id")
                 .build()
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -402,7 +408,7 @@ class WorkerDownload(
 
         /** One notification per download, so each goes when its own download ends. */
         internal fun notificationIdFor(downloadId: String): Int =
-            DOWNLOAD_NOTIFICATION_ID + 1 + (downloadId.hashCode() and 0xFFFF)
+            FIRST_NOTIFICATION_ID + (downloadId.hashCode() and 0xFFFF)
 
         /** The file's own name: the catalogue's names can carry their repo, URL-encoded. */
         internal fun notificationName(fileName: String?): String {
