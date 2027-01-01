@@ -78,6 +78,13 @@ describe('the clock', () => {
     expect(words(first.messages![0])).toMatch(DATE);
   }, 60_000);
 
+  it('stays off for someone who had switched every tool off', async () => {
+    const h = await openChat();
+    h.render();
+    await openAgain(h, settings => { delete settings.clockToolAdded; settings.enabledTools = ['search_knowledge_base']; });
+    expect(tools()).toEqual(['search_knowledge_base']);
+  }, 60_000);
+
   it('leaves the date out of a request the app makes for itself', async () => {
     const h = await openChat(true);
     h.render();

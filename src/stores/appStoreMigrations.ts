@@ -36,10 +36,12 @@ function migrateEnabledTools(merged: any): void {
   }
 }
 
-/** Once: an install from before the clock was on by default gets it. Without it a small model has no time to give. */
+/** Once: an install from before the clock was on by default gets it. Without it a small model has no time to give.
+ *  Someone with every tool they can switch off already off keeps it that way. Document search always comes back. */
 export const CLOCK_TOOL = 'get_current_datetime';
 function addClockToolOnce(merged: any, saved: any): void {
   if (!Array.isArray(saved?.enabledTools) || saved.clockToolAdded || merged.settings.enabledTools.includes(CLOCK_TOOL)) return;
+  if (saved.enabledTools.every((tool: string) => tool === 'search_knowledge_base')) return;
   merged.settings = { ...merged.settings, enabledTools: [...merged.settings.enabledTools, CLOCK_TOOL] };
 }
 
