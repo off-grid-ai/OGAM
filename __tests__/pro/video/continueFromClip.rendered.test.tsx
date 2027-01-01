@@ -19,6 +19,19 @@ afterEach(() => closeStudioApp(), 90_000);
 const LIGHT = 'off-grid-ai/Wan2.2-TI2V-5B-GGUF-Q4';
 const CLIP = 'a red fox trotting through fresh snow';
 
+/** With the keyboard up, React Native gives the first tap to any scroll view around the button that does not
+ *  let taps through, a list behind the sheet included: what it finds here would eat that tap. */
+function takesTheFirstTap(button: { parent: unknown }): string[] {
+  const found: string[] = [];
+  type Node = { parent: Node | null; props: Record<string, unknown>; type: unknown };
+  for (let node = button.parent as Node | null; node; node = node.parent) {
+    // The native view only: the app's own ScrollView sets the rule one level down.
+    const name = typeof node.type === 'string' ? node.type : '';
+    if (/ScrollView$/.test(name) && !['handled', 'always'].includes(node.props.keyboardShouldPersistTaps as string)) found.push(name);
+  }
+  return found;
+}
+
 it('Extend asks what happens next, sends the clip\'s last frame with those words, and the next clip lands', async () => {
   const app = await launchStudioApp(undefined, { phoneEngine: true });
   const { view, rtl } = app;
@@ -83,4 +96,46 @@ it('Extend uses a model on this phone that starts from a picture with no questio
   // The clip renders on this phone with the model that starts from a picture.
   await rtl.waitFor(() => expect(useAppStore.getState().activeVideoModelId).toBe(turbo.id), { timeout: 10_000 });
   expect(app.stories.submissions).toHaveLength(0);
+}, 90_000);
+
+it('Extend keeps the clip\'s own shape, whatever shape was chosen last', async () => {
+  const app = await launchStudioApp(undefined, { phoneEngine: true });
+  const { view, rtl } = app;
+  const { useStudioStore } = require('../../../pro/video/studio/studioStore');
+  useStudioStore.getState().setFormat('landscape');
+  await makeClipInChat(app, CLIP);
+  useStudioStore.getState().setFormat('portrait');
+  app.models.install(LIGHT);
+  app.stories.hold();
+  rtl.fireEvent.press(await view.findByTestId('video-continue'));
+  rtl.fireEvent.press(await view.findByTestId('start-picture-use', {}, { timeout: 10_000 }));
+  rtl.fireEvent.press(await view.findByTestId('extend-go', {}, { timeout: 15_000 }));
+  await rtl.waitFor(() => expect(app.stories.submissions).toHaveLength(1), { timeout: 15_000 });
+
+  const next = (Object.values(useStudioStore.getState().stories) as Array<{ title: string; format: string }>)
+    .find(story => story.title === `${CLIP} · 2`);
+  expect(next?.format).toBe('landscape');
+  expect(app.stories.submissions[0]).toMatchObject({ story: { format: 'landscape' } });
+  app.stories.release();
+}, 90_000);
+
+it('the first tap on Extend counts while the keyboard is up, in the chat and in Your videos', async () => {
+  const app = await launchStudioApp(undefined, { phoneEngine: true });
+  const { view, rtl } = app;
+  await makeClipInChat(app, CLIP);
+  app.models.install(LIGHT);
+  rtl.fireEvent.press(await view.findByTestId('video-continue'));
+  rtl.fireEvent.press(await view.findByTestId('start-picture-use', {}, { timeout: 10_000 }));
+  expect(takesTheFirstTap(await view.findByTestId('extend-go', {}, { timeout: 15_000 }))).toEqual([]);
+  rtl.fireEvent(view.getByTestId('extend-sheet'), 'requestClose');
+
+  rtl.fireEvent.press(view.getAllByLabelText('Back').pop()!);
+  rtl.fireEvent.press(await view.findByTestId('home-gallery-card', {}, { timeout: 10_000 }));
+  rtl.fireEvent.press(await view.findByTestId('gallery-tab-videos'));
+  rtl.fireEvent.press(await view.findByTestId('gallery-open-video-library', {}, { timeout: 10_000 }));
+  const grid = await view.findByTestId('library-grid', {}, { timeout: 10_000 });
+  rtl.fireEvent.press(rtl.within(grid).getAllByTestId(/^more-library-item-/)[0]);
+  rtl.fireEvent.press(await view.findByTestId(/^sheet-card-library-item-.*-continue$/, {}, { timeout: 10_000 }));
+  const inLibrary = await rtl.waitFor(() => rtl.within(grid).getByTestId('extend-go'), { timeout: 10_000 });
+  expect(takesTheFirstTap(inLibrary)).toEqual([]);
 }, 90_000);
