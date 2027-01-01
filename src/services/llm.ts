@@ -9,7 +9,7 @@ import { dropMissingImageAttachments } from './llmImageInput';
 import { prepareModelLoad } from './llmLoadPlan';
 import { placeChatModel } from './llmPlacement';
 import { ensureNativeLogCapture, resetNativeLogCapture } from './llmNativeLog';
-import { parseToolCall, ToolCallTokenFilter } from './llmToolGeneration';
+import { parseToolCall } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import type { StreamToken } from './llmStreamTypes';
@@ -296,20 +296,11 @@ class LLMService {
     const { tools, toolChoice = 'auto', onStream, onComplete } = options;
     return this.reply(async signal => {
       const params = this.chatParams(useAppStore.getState().settings, this.isThinkingEnabled());
-      // Gemma 4 also writes its tool calls as text in the reply; the call itself is read by the engine.
-      const filter = this.isGemma4Model() ? new ToolCallTokenFilter() : null;
-      let shown = '';
       const result = await this.ask(messages, params, {
         signal, input: { tools, tool_choice: toolChoice },
-        onStream: ({ content, reasoningContent }) => {
-          if (reasoningContent) onStream?.({ reasoningContent });
-          const visible = content && filter ? filter.process(content) : content;
-          if (!visible) return;
-          shown += visible;
-          onStream?.({ content: visible });
-        },
+        onStream,
       });
-      const fullResponse = shown || result.text;
+      const fullResponse = result.text;
       onComplete?.({ content: fullResponse, reasoningContent: result.reasoning ?? '' });
       // A stopped turn is said to be one: the tool loop took its empty answer for a normal one and wrote another.
       return { fullResponse, toolCalls: (result.tool_calls ?? []).map(parseToolCall), interrupted: result.finish_reason === 'stopped' };

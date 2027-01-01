@@ -128,8 +128,6 @@ describe('phone self setup', () => {
     expect(selfSetupExtension.canHandle('web_search')).toBe(false);
     expect(selfSetupExtension.getOpenAISchemas!().map((s: { function: { name: string } }) => s.function.name)).toContain('save_skill');
     expect(selfSetupExtension.getSystemPromptHint()).toMatch(/Never ask for keys/);
-    expect(selfSetupExtension.parseToolCalls('x')).toEqual([]);
-    expect(selfSetupExtension.stripFromVisibleText('x')).toBe('x');
     expect(selfSetupExtension.enabledToolCount()).toBe(0);
     await run('save_skill', { name: 'Alpha', description: 'First', instructions: 'b' }, true);
     expect(listPhoneSkills().map(s => s.name)).toEqual(['Alpha', 'Review']);

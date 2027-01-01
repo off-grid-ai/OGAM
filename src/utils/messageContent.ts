@@ -12,33 +12,21 @@ export interface ParsedContent {
 }
 
 /**
- * THE single source of truth for the Gemma-native tool-call delimiter grammar. Both the
- * live streaming suppressor (ToolCallTokenFilter in llmToolGeneration) and the stored-content
- * stripper (below) derive from THIS set, so a format the parser accepts cannot be one the
- * stripper/filter miss. DR7 was exactly that drift: the parser accepted `<tool_call:` but the
- * filter/stripper only knew `<|tool_call>`, so the colon form leaked as visible text. A block
- * runs from any opener to the NEAREST closer (either closer can end any opener).
+ * The marks a tool call is written between, for cleaning a reply already saved or synced from another device. New
+ * replies come from OGAI-E with their calls taken out. A block runs from any opener to the nearest closer.
  */
 export const TOOL_CALL_OPENERS: string[] = [...SHARED_TOOL_CALL_OPENERS];
 export const TOOL_CALL_CLOSERS: string[] = [...SHARED_TOOL_CALL_CLOSERS];
 
-/**
- * THE single source of truth for the XML-style tool-call markup grammar
- * (`<function=NAME>…<parameter=NAME>…</function>`) some models emit. Both the tool-loop
- * EXTRACTOR (parseXmlStyleToolCall in generationToolLoop) and the display stripper (below)
- * derive their patterns from THESE sources so a form the extractor accepts cannot be one the
- * stripper misses — the DR7 promise applied to this second grammar. `\w+` after the `=` is the
- * tool/param name; the block closes with `</function>`.
- */
+/** The same for calls written as `<function=NAME>…</function>`. */
 export const XML_TOOL_CALL_FUNCTION_MARKER =
   SHARED_XML_TOOL_CALL_FUNCTION_MARKER;
-export { XML_TOOL_CALL_PARAMETER_MARKER } from '@offgrid/sync';
 const XML_TOOL_CALL_FUNCTION_CLOSER = '</function>';
 
 const escapeRegExp = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const CLOSERS_ALT = TOOL_CALL_CLOSERS.map(escapeRegExp).join('|');
-// One closed-block pattern per opener, built from the grammar so parser and stripper cannot drift.
+// One closed-block pattern per opener, built from the grammar so a new mark is added once.
 const TOOL_CALL_BLOCK_PATTERNS: RegExp[] = TOOL_CALL_OPENERS.map(
   open =>
     new RegExp(
@@ -47,7 +35,7 @@ const TOOL_CALL_BLOCK_PATTERNS: RegExp[] = TOOL_CALL_OPENERS.map(
     ),
 );
 // XML-style tool-call block (`<function=…>…</function>`) and its unclosed-at-EOS tail, built from
-// the shared XML_TOOL_CALL_* markers so the stripper and the extractor cannot drift on this form.
+// the shared XML_TOOL_CALL_* markers so both read one form.
 const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
   String.raw`${XML_TOOL_CALL_FUNCTION_MARKER}[\s\S]*?${escapeRegExp(
     XML_TOOL_CALL_FUNCTION_CLOSER,
@@ -58,8 +46,8 @@ const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
 /**
  * Length of the longest suffix of `text` that is a PREFIX of `tag` — i.e. how much of a possibly-
  * incomplete tag is dangling at the end of a stream chunk, so the incremental parsers can hold it
- * back until the next chunk. Single source shared by ThinkTagParser and ToolCallTokenFilter (both
- * had a verbatim copy).
+ * back until the next chunk. Used by ThinkTagParser and the
+ * readers that show or speak a reply as it arrives.
  */
 export function partialTagSuffix(text: string, tag: string): number {
   return sharedPartialTagSuffix(text, tag);

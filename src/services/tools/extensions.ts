@@ -7,8 +7,6 @@ export interface ToolExtension {
   // Tools that should surface in the main ToolPickerSheet (toggled via the core
   // enabledTools setting), as opposed to MCP which has its own picker.
   getToolDefinitions?(): ToolDefinition[];
-  parseToolCalls(text: string): ToolCall[];
-  stripFromVisibleText(text: string): string;
   canHandle(toolName: string): boolean;
   execute(call: ToolCall): Promise<ToolResult>;
   enabledToolCount(): number;
