@@ -8,7 +8,6 @@
  * native layer received). UI manifestation is a device-only native crash, so the honest jest ceiling is
  * "what reached the native boundary" — audioUris must be [] (transcript-only).
  */
-import { asked } from '../../harness/sentQuestion';
 import { installNativeBoundary } from '../../harness/nativeBoundary';
 import { createDownloadedModel, createMessage } from '../../utils/factories';
 import type { MediaAttachment, Message } from '../../../src/types';
@@ -38,7 +37,7 @@ describe('Q17 (harness) — voice note + tool on LiteRT sends audio to native (r
     // The native layer must have received the TRANSCRIPT with NO audio uris. Today the tool-loop passes
     // the voice note's audio inline → native gets ['/stale/.../vn.wav'] → "File does not exist" → RED.
     const { sent } = boundary.litert.calls;
-    expect(sent.map(([text]) => asked(text))).toContain('what is the capital of France');
+    expect(sent.map(([text]) => text)).toContain('what is the capital of France');
     expect(sent.flatMap(([, , audio]) => audio)).toEqual([]);
   });
 });

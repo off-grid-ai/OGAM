@@ -15,7 +15,7 @@ import {
 import { useChatStore } from '../../stores/chatStore';
 import type { DocumentCitation, MediaAttachment, Message } from '../../types';
 import { attachmentSource } from './conversation';
-import { withDateAndTimes } from '../dateAndTimes';
+import { dateContext } from '../dateAndTimes';
 import { documentTurns } from '.';
 import { shownMessages } from '../../utils/chatThread';
 
@@ -110,10 +110,6 @@ export async function prepareTurnDocuments(input: {
   const conversation = useChatStore.getState().conversations.find((c) => c.id === input.conversationId);
   const messages = shownMessages(conversation?.messages ?? []).filter((message) => !message.isSystemInfo);
   const ctx = input.contextLength;
-  // Counted as they are sent, with the date and the times on them.
-  const [system, ...history] = withDateAndTimes([
-    { id: 'system', role: 'system', content: input.systemPrompt, timestamp: 0 }, ...messages.filter(({ role }) => role !== 'system'),
-  ]).messages;
   const result = await documentTurns.prepare({
     conversationId: input.conversationId,
     ...(input.projectId ? { projectId: input.projectId } : {}),
@@ -129,9 +125,9 @@ export async function prepareTurnDocuments(input: {
     budget: {
       ctx,
       replyReserve: Math.min(1024, Math.max(256, Math.floor(ctx * 0.1))),
-      systemTokens: estimateTokens(system.content),
+      systemTokens: estimateTokens(input.systemPrompt + dateContext()), // as it is sent
       requiredToolTokens: 0,
-      historyTokens: history.reduce((sum, message) => sum + estimateTokens(message.content), 0),
+      historyTokens: messages.reduce((sum, message) => sum + estimateTokens(message.content), 0),
       questionTokens: estimateTokens(input.question),
       prefillTokensPerSecond: measuredPrefill(messages) ?? PHONE_PREFILL_TOKENS_PER_SECOND,
       remote: input.isRemote,

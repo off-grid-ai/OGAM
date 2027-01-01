@@ -1,5 +1,5 @@
 import { activeLocale, t } from '@offgrid/i18n';
-import { withDateAndTimes } from '../../services/dateAndTimes';
+import { withDate } from '../../services/dateAndTimes';
 import { skillForMessage } from '../../services/selfSetup/skillStore';
 import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
@@ -571,9 +571,9 @@ export type StartGenerationCall = {
   messageText: string;
   assistantEnabled?: boolean;
 };
-/** What a chat takes as it is sent, with the date and the times on it. */
+/** What a chat takes as it is sent, with the date in it. */
 const estimatedTokens = (messages: Message[]): number =>
-  Math.ceil(JSON.stringify(withDateAndTimes(messages).messages.map(m => ({ role: m.role, content: m.content }))).length / 4);
+  Math.ceil(JSON.stringify(withDate(messages).map(m => ({ role: m.role, content: m.content }))).length / 4);
 
 /**
  * The context use a reply starts with. An estimate from the text alone: this runs between the send tap

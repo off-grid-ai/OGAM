@@ -62,7 +62,7 @@ describe('LiteRT compaction on a clamped context', () => {
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Paris\./)).not.toBeNull(), { timeout: 20000 });
     expect(refusals).toEqual([]);
 
-    await h.send(`Now one about Lyon. ${'Lyon '.repeat(220)}`, { content: 'Once upon a time in Lyon.' });
+    await h.send(`Now one about Lyon. ${'Lyon '.repeat(190)}`, { content: 'Once upon a time in Lyon.' });
 
     await h.rtl.waitFor(() => expect(view.queryByText(/Once upon a time in Lyon\./)).not.toBeNull(), { timeout: 20000 });
     expect(renderedThread(view).filter(line => line.startsWith('assistant:'))).toEqual([
@@ -71,12 +71,9 @@ describe('LiteRT compaction on a clamped context', () => {
     ]);
     expect(view.queryByText(/Exceeding the maximum number of tokens|Failed to generate|context/i)).toBeNull();
     expect(refusals).toEqual([]);
-    // Kept whole, the Paris turn and the Lyon turn come to about 1,210 tokens: compaction dropped it.
+    // Kept whole, the Paris turn and the Lyon turn come to about 1,270 tokens with the tools: compaction dropped it.
     const lastSession = String(h.boundary.litert.calls.resetConversation.at(-1)![5] ?? '');
     expect(lastSession).not.toContain('Write a short story about Paris.');
-    // The time each question carries is for the model: shortening never puts it in the saved chat, or on twice.
-    expect(JSON.stringify(require('../../../src/stores').useChatStore.getState().conversations)).not.toContain('[Local time');
-    expect(String(h.boundary.litert.calls.sent.at(-1)![0]).match(/\[Local time/g)).toHaveLength(1);
   }, 60000);
 
   it('a message that fits only without the tools is answered without them, not refused', async () => {

@@ -56,7 +56,7 @@ import {
   isExcludedTextModel,
   isSuspiciousRecoveredImageModel,
 } from '../utils/modelSelectorFilters';
-import { migratePersistedState } from './appStoreMigrations';
+import { CLOCK_TOOL, migratePersistedState } from './appStoreMigrations';
 import {
   DEFAULT_FEATURE_SWITCHES,
   featureSwitchesFromStamped,
@@ -159,6 +159,8 @@ export type AppSettings = {
    *  physical tail - too short and the recorder hears the assistant's own voice. */
   voiceSpeakerDrainMs: number;
   enabledTools: string[];
+  /** The clock joined the tools of an install from before it was on by default. Once, so switching it off sticks. */
+  clockToolAdded: boolean;
   /** Where web_search sends searches. Optional so installs persisted before it read as built in. The
    *  key for a key provider lives in the Keychain (services/webSearchKey), never here. */
   webSearch?: WebSearchSettings;
@@ -426,7 +428,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voiceTurnMode: 'silence' as VoiceTurnMode,
   voiceSilenceAfterSpeechMs: DEFAULT_SILENCE_AFTER_SPEECH_MS,
   voiceSpeakerDrainMs: DEFAULT_SPEAKER_DRAIN_MS,
-  enabledTools: ['web_search', 'read_url', 'search_knowledge_base'],
+  enabledTools: ['web_search', 'read_url', 'search_knowledge_base', CLOCK_TOOL],
+  clockToolAdded: true,
   thinkingEnabled: false,
   reasoningBudget: REASONING_BUDGET_AUTO,
   liteRTBackend: 'gpu',

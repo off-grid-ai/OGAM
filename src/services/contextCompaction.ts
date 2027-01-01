@@ -20,7 +20,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { providerRegistry } from './providers/registry';
 import { configuredContextTokens } from './contextWindow';
-import { withDateAndTimes } from './dateAndTimes';
+import { dateContext } from './dateAndTimes';
 import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import { Message } from '../types';
 import logger from '../utils/logger';
@@ -127,14 +127,10 @@ class ContextCompactionService {
 
       const ctxLength = opts.contextLength ?? settingsContextLength();
       const summaryTokenBudget = Math.floor(ctxLength * SUMMARY_BUDGET_RATIO);
-      const nonSystem = allMessages.filter(m => m.role !== 'system' && !isSummaryTurn(m));
-      // Counted as they are sent, with the date and the times on them.
-      const [system, ...sent] = withDateAndTimes([
-        { id: 'system', role: 'system', content: systemPrompt, timestamp: 0 }, ...nonSystem,
-      ]).messages;
-      const systemTokens = await this.countTokens(system.content);
+      const systemTokens = await this.countTokens(systemPrompt + dateContext()); // as it is sent
       const recentTokenBudget = Math.max(0, Math.floor(ctxLength * CONTEXT_PROMPT_BUDGET_RATIO) - summaryTokenBudget - systemTokens);
 
+      const nonSystem = allMessages.filter(m => m.role !== 'system' && !isSummaryTurn(m));
       logger.log(`[ContextCompaction] ${nonSystem.length} messages, ctx=${ctxLength}, summaryBudget=${summaryTokenBudget}, recentBudget=${recentTokenBudget}`);
 
       // The question being answered always stays: after a few tool results it is no longer among the newest
@@ -144,10 +140,10 @@ class ContextCompactionService {
 
       // Walk backwards — keep recent messages that fit in the recent budget, with room held for the question
       const recentMessages: Message[] = [];
-      let recentTokensUsed = question ? await this.countTokens(sent[questionIndex].content) : 0;
+      let recentTokensUsed = question ? await this.countTokens(question.content) : 0;
       for (let i = nonSystem.length - 1; i >= 0; i--) {
         const msg = nonSystem[i];
-        const tokens = i === questionIndex ? 0 : await this.countTokens(sent[i].content);
+        const tokens = i === questionIndex ? 0 : await this.countTokens(msg.content);
         if (recentTokensUsed + tokens <= recentTokenBudget) {
           recentMessages.unshift(msg);
           recentTokensUsed += tokens;

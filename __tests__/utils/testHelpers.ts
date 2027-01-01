@@ -63,6 +63,7 @@ export const resetStores = (): void => {
       classifierModelId: null,
       imageSteps: 8,
       imageStepsChecked: true,
+      clockToolAdded: true,
       imageGuidanceScale: 7.5,
       imageThreads: 4,
       imageWidth: 512,

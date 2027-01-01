@@ -54,9 +54,10 @@ describe('Stop mid-generation keeps the partial — LiteRT engine (device 2026-0
     const { rtl } = h;
     const view = h.view!;
     const stopAfter = async (words: string) => {
+      const answers = view.queryAllByText(/Write it as/).length;
       h.boundary.litert!.scriptPartialThenHang(words);
       await h.tapSend('How do I write it?');
-      await rtl.waitFor(() => { expect(view.queryByText(/Write it as/)).not.toBeNull(); }, { timeout: 4000 });
+      await rtl.waitFor(() => { expect(view.queryAllByText(/Write it as/)).toHaveLength(answers + 1); }, { timeout: 4000 });
       await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
       await h.settle(300); // every word has arrived, and the last of them are held
       await pastDoubleTap();

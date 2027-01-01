@@ -7,7 +7,6 @@
  * harness/generationDevice): llama.rn — its tokenizer, KV cache and completion — the filesystem, RAM.
  */
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
-import { asked } from '../../harness/sentQuestion';
 import { createMessage } from '../../utils/factories';
 import { EARLIER_CHAT_TURN } from '@offgrid/models';
 import type { Message } from '../../../src/types';
@@ -251,16 +250,5 @@ describe('the compacting state', () => {
 
     expect(states).toContain(true);
     expect(states.at(-1)).toBe(false);
-  });
-});
-
-describe('a shortened chat as it is sent', () => {
-  it('puts no time on the turn the app wrote for the summary', () => {
-    const { compactionSummaryTurns } = require('../../../src/services/contextCompaction');
-    const { withDateAndTimes } = require('../../../src/services/dateAndTimes');
-    const chat = [...compactionSummaryTurns('Asked about Paris'), createMessage({ role: 'user', content: 'And Lyon?' })];
-    const questions = withDateAndTimes(chat).messages.filter((m: Message) => m.role === 'user').map((m: Message) => m.content);
-    expect(questions[0]).toBe(EARLIER_CHAT_TURN);
-    expect(asked(questions[1])).toBe('And Lyon?');
   });
 });

@@ -388,9 +388,9 @@ describe('runToolLoop — LiteRT', () => {
 });
 
 // ===========================================================================
-// The date/time context
+// The date context
 // ===========================================================================
-describe('runToolLoop — date/time context (llama)', () => {
+describe('runToolLoop — date context (llama)', () => {
   beforeEach(async () => {
     d = await launchGeneration();
     d.boundary.llama!.scriptCompletion({ text: 'ok' });
@@ -398,37 +398,16 @@ describe('runToolLoop — date/time context (llama)', () => {
   const sentMessages = () => (d.boundary.llama!.calls.completion[0][0] as any).messages as Array<{ role: string; content: any }>;
   const text = (c: any) => (typeof c === 'string' ? c : (c as any[]).map(p => p.text ?? '').join(''));
 
-  const at = (hours: number, minutes: number) => new Date(2027, 0, 1, hours, minutes).getTime();
-  const asked = (timestamp: number) => [
-    msg({ role: 'system', content: 'You are helpful.' }),
-    msg({ role: 'user', content: 'Name a planet', timestamp: at(17, 20) }),
-    msg({ role: 'assistant', content: 'Mars', timestamp: at(17, 20) }),
-    msg({ role: 'user', content: 'What time is it?', timestamp }),
-  ];
-  const sentAt = async (now: number, timestamp: number) => {
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
-    try {
-      await runTurn({ enabledToolIds: ['web_search'], messages: asked(timestamp) });
-    } finally {
-      clock.mockRestore();
-    }
-    return sentMessages().map(m => ({ role: m.role, text: text(m.content) }));
-  };
-
-  it('tells the model the time each question was sent, whichever tools are on', async () => {
-    const sent = await sentAt(at(18, 3), at(18, 3));
-    const [first, latest] = sent.filter(m => m.role === 'user').map(m => m.text);
-    // The earlier question keeps its own time, so the phone does not read it again next turn.
-    expect(first).toContain('[Local time 17:20]');
-    expect(latest).toContain('[Local time 18:03]');
-    const system = sent.find(m => m.role === 'system')!.text;
-    expect(system).toContain('current date is');
-    expect(system).not.toContain('18:03');
-  });
-
-  it('gives a question that waited the time it is answered', async () => {
-    const sent = await sentAt(at(19, 30), at(18, 3));
-    expect(sent.filter(m => m.role === 'user').pop()!.text).toContain('[Local time 19:30]');
+  it('tells the model the date once, and sends each question in the person\'s own words', async () => {
+    await runTurn({ enabledToolIds: ['get_current_datetime'], messages: [
+      msg({ role: 'system', content: 'You are helpful.' }),
+      msg({ role: 'user', content: 'Name a planet' }),
+      msg({ role: 'assistant', content: 'Mars' }),
+      msg({ role: 'user', content: 'What time is it?' }),
+    ] });
+    const sent = sentMessages().map(m => ({ role: m.role, text: text(m.content) }));
+    expect(sent.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Name a planet', 'What time is it?']);
+    expect(sent.find(m => m.role === 'system')!.text.match(/current date is/g)).toHaveLength(1);
   });
 });
 

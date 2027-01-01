@@ -24,7 +24,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
-import { withDateAndTimes } from './dateAndTimes';
+import { dateContext, withDate } from './dateAndTimes';
 import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
@@ -289,7 +289,7 @@ async function executeToolCalls(
     const settings = useAppStore.getState().settings;
     const resultBudget = toolResultCharBudget({
       contextLength: activeContextTokens(),
-      promptChars: toolPromptChars(withDateAndTimes(loopMessages).messages, tools),
+      promptChars: toolPromptChars(withDate(loopMessages), tools),
       replyReserveTokens: settings.maxTokens,
     });
     const resultContent = toolResultModelContent(result, resultBudget);
@@ -840,9 +840,7 @@ function loopPromptBreakdown(
   }
   const hints: Record<string, number> = {};
   for (const [source, text] of Object.entries(hintTexts)) hints[source] = estimateTextTokens(text);
-  const systemHintTokens = Object.entries(hints)
-    .filter(([source]) => source !== 'exactTime')
-    .reduce((sum, [, tokens]) => sum + tokens, 0);
+  const systemHintTokens = Object.values(hints).reduce((sum, tokens) => sum + tokens, 0);
   const systemDocuments = documentTokens(systemText);
   const questionText = messageText(messages[questionAt]);
   const questionDocuments = documentTokens(questionText);
@@ -857,8 +855,7 @@ function loopPromptBreakdown(
     toolCount: tools.length,
     history: tokensOf(conversation.slice(0, Math.max(0, questionIndex))),
     documents: systemDocuments + questionDocuments,
-    question:
-      estimateTextTokens(questionText) - questionDocuments - (hints.exactTime ?? 0),
+    question: estimateTextTokens(questionText) - questionDocuments,
     toolResults: tokensOf(questionIndex < 0 ? conversation : conversation.slice(questionIndex + 1)),
   });
 }
@@ -920,18 +917,17 @@ async function callLLMWithRetry(
       } liteRT=${isLiteRTActive()} useRemote=${useRemote} nativeToolCalling=${nativeToolCalling}`,
   );
   const hintTexts: Record<string, string> = {};
-  const dated = withDateAndTimes(messages);
-  hintTexts.date = dated.date;
-  hintTexts.exactTime = dated.latest;
+  const dated = withDate(messages);
+  hintTexts.date = dateContext();
   const augmentedMessages =
     !finalAnswerOnly && (tools.length > 0 || extCount > 0)
       ? augmentSystemPromptForTools(
-          dated.messages,
+          dated,
           ctx?.enabledToolIds,
           nativeToolCalling,
           hintTexts,
         )
-      : dated.messages;
+      : dated;
   logger.log(
     `[ToolLoop] prompt breakdown ${JSON.stringify(
       loopPromptBreakdown(augmentedMessages, tools, hintTexts),
@@ -1017,7 +1013,7 @@ function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[]
   const last = ctx.messages.map(message => message.role).lastIndexOf('user');
   const found = results.join('\n\n').slice(0, toolResultCharBudget({
     contextLength: activeContextTokens(),
-    promptChars: toolPromptChars(withDateAndTimes(ctx.messages).messages),
+    promptChars: toolPromptChars(withDate(ctx.messages)),
     replyReserveTokens: useAppStore.getState().settings.maxTokens,
   }));
   const note = found
