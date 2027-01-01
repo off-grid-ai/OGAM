@@ -175,8 +175,10 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     color: colors.info,
   },
   // A status can be a sentence ("The download stopped before it finished. Try again."): Geist, not Mono.
+  // Beside an icon: it wraps in the room that is left, so its last words stay on the card.
   statusText: {
     ...TYPOGRAPHY.bodySmall,
+    flexShrink: 1,
     color: colors.textSecondary,
   },
   sizeText: {
@@ -272,6 +274,7 @@ export const createStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     justifyContent: 'center' as const,
   },
   statusIconRow: {
+    flexShrink: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: SPACING.xs,

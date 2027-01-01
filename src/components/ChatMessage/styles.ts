@@ -218,7 +218,7 @@ const createBubbleStyles = (colors: ThemeColors, _shadows: ThemeShadows) => ({
     ...TYPOGRAPHY.label,
   },
   documentBadgeSizeUser: {
-    color: 'rgba(0, 0, 0, 0.4)',
+    color: colors.textMuted,
   },
   documentBadgeSizeAssistant: {
     color: colors.textMuted,
