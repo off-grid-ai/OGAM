@@ -23,6 +23,8 @@ interface AccordionProps {
   /** Use plain when the disclosure already sits inside another card. */
   variant?: 'card' | 'plain';
   testID?: string;
+  /** What a closed section still shows under its title. Open, the children have it. */
+  whenClosed?: ReactNode;
   children: ReactNode;
 }
 
@@ -43,6 +45,7 @@ export const Accordion: React.FC<AccordionProps> = ({
   defaultOpen = false,
   variant = 'card',
   testID,
+  whenClosed,
   children,
 }) => {
   const { colors } = useTheme();
@@ -90,7 +93,7 @@ export const Accordion: React.FC<AccordionProps> = ({
         >
           {children}
         </Animated.View>
-      ) : null}
+      ) : whenClosed ? <Animated.View style={styles.content}>{whenClosed}</Animated.View> : null}
     </Animated.View>
   );
 };

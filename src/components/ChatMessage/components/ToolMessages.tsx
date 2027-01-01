@@ -47,10 +47,10 @@ function getToolIcon(toolName?: string): string {
   }
 }
 
-function getToolLabel(toolName?: string, content?: string, error?: string): string {
+function getToolLabel(toolName?: string, content?: string, failed = false): string {
   switch (toolName) {
     case 'web_search': {
-      if (error) return "Couldn't search the web";
+      if (failed) return "Couldn't search the web";
       const queryMatch = content
         ? /^No results found for "([^"]+)"/.exec(content)
         : null;
@@ -333,7 +333,7 @@ export const ToolResultMessage: React.FC<{
 }> = ({ message, styles, colors }) => {
   const TaskToolDetail = useSlot(SLOTS.taskToolDetail);
   const toolIcon = getToolIcon(message.toolName);
-  const toolLabel = getToolLabel(message.toolName, message.content, message.toolError);
+  const toolLabel = getToolLabel(message.toolName, message.content, Boolean(message.toolError));
   const durationLabel =
     message.generationTimeMs == null ? '' : ` (${message.generationTimeMs}ms)`;
   const isTaskTool = isTaskToolName(message.toolName);
@@ -372,6 +372,12 @@ export const ToolResultMessage: React.FC<{
   );
 };
 
+/** The web search a turn ended without: its last one, when that failed. The answer may not say so, so its row does. */
+export function failedSearch(message: Message): number | undefined {
+  const last = (message.toolArtifacts ?? []).map(artifact => artifact.name).lastIndexOf('web_search');
+  return message.toolArtifacts?.[last]?.status === 'failed' ? last : undefined;
+}
+
 export const SyncedToolArtifacts: React.FC<{
   message: Message;
   indexes?: readonly number[];
@@ -403,7 +409,7 @@ export const SyncedToolArtifacts: React.FC<{
             toolLabel={
               running
                 ? `${getRunningLabel(artifact.name)}…`
-                : getToolLabel(artifact.name, artifact.result, artifact.error)
+                : getToolLabel(artifact.name, artifact.result, artifact.status === 'failed')
             }
             toolName={artifact.name}
             durationLabel=""
