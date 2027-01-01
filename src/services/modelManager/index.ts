@@ -1,5 +1,6 @@
 import { videoModelsDirectory } from '../videoModelFiles';
 import RNFS from 'react-native-fs';
+import { forgetModelFiles } from '@ogai/react-native';
 import { splitGgufPartNames } from '@offgrid/models';
 import logger from '../../utils/logger';
 import { getMmProjFileSize } from '../../utils/modelHelpers';
@@ -114,6 +115,8 @@ class ModelManager {
     await RNFS.unlink(model.engine === 'mlx' ? modelPath.slice(0, modelPath.lastIndexOf('/')) : modelPath);
     // A split model's other parts go with it.
     await Promise.all(splitGgufPartNames(modelPath).slice(1).map(part => RNFS.unlink(part).catch(() => {})));
+    // So does what its engine saved to load it faster. The model is gone either way.
+    await forgetModelFiles(modelPath).catch(err => logger.log('[ModelManager] engine files not removed', err));
 
     // Only delete mmproj if no other models reference it
     if (llamaModel?.mmProjPath && mmProjPath && !opts.keepProjector) {

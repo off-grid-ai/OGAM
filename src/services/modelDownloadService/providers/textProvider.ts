@@ -12,6 +12,7 @@
  */
 import { Platform } from 'react-native';
 import { modelManager } from '../../modelManager';
+import { activeModelService } from '../../activeModelService';
 import { savedFileFacts } from '../../modelManager/savedFileFacts';
 import { backgroundDownloadService } from '../../backgroundDownloadService';
 import { huggingFaceService } from '../../huggingface';
@@ -288,6 +289,13 @@ export const textProvider: DownloadProvider = {
       if (entry.mmProjDownloadId) await modelManager.cancelBackgroundDownload(entry.mmProjDownloadId)
         .catch(err => logger.log(`[DL-SM] ${id} remove: mmproj native cancel failed err=${msg(err)}`));
       useDownloadStore.getState().remove(entry.modelKey);
+    }
+    // A loaded model keeps its file open: deleted under it, the phone gets back neither the memory nor the
+    // space until something else loads (emulator, 2027-01-02: 2 GB of memory and 1.2 GB of disk).
+    const { activeModelId, loadedTextModelId } = useAppStore.getState();
+    if (key === loadedTextModelId || key === activeModelId) {
+      await activeModelService.unloadTextModel(!!activeModelId && key !== activeModelId)
+        .catch(err => logger.log(`[DL-SM] ${id} remove: unload failed err=${msg(err)}`));
     }
     // Disk is the first durable owner. Do not remove the registry row when deletion fails: doing so
     // makes the UI claim success while startup discovery registers the same bytes again.

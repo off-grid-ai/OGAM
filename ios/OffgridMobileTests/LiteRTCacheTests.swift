@@ -55,6 +55,18 @@ final class LiteRTCacheTests: XCTestCase {
     XCTAssertEqual(try names(), ["gemma.litertlm_1_2_mldrift_program_cache.bin", "gemma.litertlm.proven"])
   }
 
+  func testADeletedModelTakesItsOwnFilesAndNoOtherModels() throws {
+    try save("gemma.litertlm_1_2_mldrift_weight_cache.bin", bytes: 10)
+    try save("gemma.litertlm.vision_encoder_1_2_mldrift_weight_cache.bin", bytes: 10)
+    cache.prove()
+    let others: Set = ["gemma.litertlm_2.litertlm_1_2.xnnpack_cache", "gemma-big.litertlm_1_2.xnnpack_cache"]
+    for name in others { try save(name, bytes: 10) }
+
+    cache.forget()
+
+    XCTAssertEqual(try names(), others)
+  }
+
   func testFilesSavedFor16BitMathsAreDropped() throws {
     let old = caches.appendingPathComponent("litert", isDirectory: true)
     try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)

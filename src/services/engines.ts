@@ -263,8 +263,12 @@ export function isLiteRTAvailable(): boolean {
  * operations keep the explicit branch — it should be visible at the call site.
  */
 export function getActiveEngineService(): typeof llmService | typeof liteRTService | null {
-  const { downloadedModels, activeModelId } = useAppStore.getState();
-  const model = downloadedModels.find(m => m.id === activeModelId);
+  return engineServiceOf(useAppStore.getState().activeModelId);
+}
+
+/** The service that runs this model, or null when the phone does not have the model. */
+export function engineServiceOf(modelId: string | null): typeof llmService | typeof liteRTService | null {
+  const model = useAppStore.getState().downloadedModels.find(m => m.id === modelId);
   if (!model) return null;
   return isLiteRTModel(model) ? liteRTService : llmService;
 }
