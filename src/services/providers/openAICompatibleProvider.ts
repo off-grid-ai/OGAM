@@ -5,7 +5,7 @@
  * Handles model discovery, streaming generation, vision, and tool calling.
  */
 
-import { ThinkingReader } from '@ogai/react-native';
+import { ThinkingReader, wasCutOff } from '@ogai/react-native';
 import { Message } from '../../types';
 import { openRouterReasoningPayload, reasoningBudgetPayload, REASONING_BUDGET_AUTO } from '@offgrid/models';
 import type {
@@ -234,7 +234,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       if (streamError) throw streamError;
 
       // The stream ended on another reason ('length', 'content_filter') or on none.
-      if (!state.completeCalled && !state.streamErrorOccurred) complete(finishReason === 'length' || !finishReason);
+      if (!state.completeCalled && !state.streamErrorOccurred) complete(wasCutOff(finishReason));
     } catch (error) {
       if (streamError) {
         callbacks.onError(streamError);
