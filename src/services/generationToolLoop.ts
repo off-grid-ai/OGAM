@@ -17,7 +17,7 @@ import {
 import { modelInputImageUris, modelInputAudioUris } from './modelMedia';
 import { getToolExtensions } from './tools/extensions';
 import { Platform } from 'react-native';
-import { isOnlyToolCalls, offeredTools, readToolRequests, sentCalls, ToolRequestReader } from '@ogai/react-native';
+import { cutOffCalls, isOnlyToolCalls, offeredTools, readToolRequests, sentCalls, ToolRequestReader } from '@ogai/react-native';
 import { parseToolCall } from './llmToolGeneration';
 import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
@@ -377,9 +377,9 @@ function remoteGenerateOnce(
       },
       onComplete: (result: CompletionResult) => {
         show({ reasoningContent: thoughts.end().text });
-        show({ content: answer.end().text });
-        const own = (result.toolCalls ?? []).map(call => ({ id: call.id || `call-${Date.now()}`, function: call }));
-        const read = offered && readToolRequests(result.content, offered);
+        show({ content: answer.end(result.cutOff).text });
+        const own = cutOffCalls(result.toolCalls ?? [], !!result.cutOff).map(call => ({ id: call.id || `call-${Date.now()}`, function: call }));
+        const read = offered && readToolRequests(result.content, offered, result.cutOff);
         resolve({
           fullResponse: read ? read.text : result.content,
           toolCalls: (own.length ? own : sentCalls(read?.calls ?? [])).map(parseToolCall),
@@ -690,6 +690,7 @@ async function callLiteRTForLoop(
   }
   await liteRTService.prepareConversation(conversationId, systemPrompt, {
     samplerConfig,
+    thinking: liteRTSettings.thinkingEnabled,
     tools,
     history,
   });

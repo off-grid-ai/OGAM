@@ -177,6 +177,15 @@ describe('generateOllamaChatImpl', () => {
     expect(seen.errors).toEqual([]);
   });
 
+  it.each([['length', true], ['stop', false]])('says whether Ollama ran out of room (done_reason %s)', async (done_reason, cutOff) => {
+    server.reply({ ndjson: [{ message: { role: 'assistant', content: 'hel' }, done: true, done_reason }] });
+    const { req, seen } = ollamaRequest();
+
+    await generateOllamaChatImpl([{ role: 'user', content: 'hi' }] as any, req as any);
+
+    expect(seen.done[0].cutOff).toBe(cutOff);
+  });
+
   it('reports an error line from Ollama and stops the request', async () => {
     server.reply({ ndjson: [{ error: 'model not found' }] });
     const { req, seen, controller } = ollamaRequest();

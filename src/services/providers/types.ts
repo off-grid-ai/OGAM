@@ -46,6 +46,8 @@ export interface CompletionResult {
   meta?: GenerationMeta;
   /** Tool calls made (if any) */
   toolCalls?: ToolCallResult[];
+  /** The model ran out of room, or the server stopped sending: the last tool call may be half written. */
+  cutOff?: boolean;
 }
 
 /** Tool call result from generation */

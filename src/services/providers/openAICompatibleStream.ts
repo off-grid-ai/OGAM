@@ -115,8 +115,10 @@ function buildOllamaCompletion(
   fullContent: string,
   fullReasoningContent: string,
   accumulatedToolCalls: OpenAIToolCall[],
-): { content: string; reasoningContent?: string; meta: { gpu: boolean; gpuBackend: string }; toolCalls?: Array<{ id: string; name: string; arguments: string }> } {
+  cutOff: boolean,
+): { content: string; reasoningContent?: string; meta: { gpu: boolean; gpuBackend: string }; toolCalls?: Array<{ id: string; name: string; arguments: string }>; cutOff: boolean } {
   return {
+    cutOff,
     content: fullContent,
     reasoningContent: fullReasoningContent || undefined,
     meta: { gpu: false, gpuBackend: 'Remote' },
@@ -172,7 +174,7 @@ function handleOllamaChatLine(
   if (line.done) {
     logger.log(`[OllamaChat] stream done — content=${streamState.fullContent.length}, reasoning=${streamState.fullReasoningContent.length}, toolCalls=${streamState.accumulatedToolCalls.length}`);
     streamState.completeCalled = true;
-    req.callbacks.onComplete(buildOllamaCompletion(streamState.fullContent, streamState.fullReasoningContent, streamState.accumulatedToolCalls));
+    req.callbacks.onComplete(buildOllamaCompletion(streamState.fullContent, streamState.fullReasoningContent, streamState.accumulatedToolCalls, line.done_reason === 'length'));
   }
 }
 
@@ -266,7 +268,7 @@ export async function generateOllamaChatImpl(
       }));
 
     if (!streamState.completeCalled && !streamState.streamErrorOccurred) {
-      callbacks.onComplete(buildOllamaCompletion(streamState.fullContent, streamState.fullReasoningContent, streamState.accumulatedToolCalls));
+      callbacks.onComplete(buildOllamaCompletion(streamState.fullContent, streamState.fullReasoningContent, streamState.accumulatedToolCalls, true));
     }
   } catch (error) {
     if (signal.aborted) { callbacks.onComplete({ content: '', meta: { gpu: false } }); return; }

@@ -16,7 +16,7 @@
  * search provider at fetch (harness/webSearchFake). The extra tools are a tool extension registered through
  * the app's own registerToolExtension, standing in for a connected MCP server's tools.
  */
-import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
+import { connectServer, launchGeneration, type GenerationDevice, type ServerHandle } from '../../harness/generationDevice';
 import { installWebSearchFake, type WebSearchFake } from '../../harness/webSearchFake';
 import { createMessage } from '../../utils/factories';
 import type { Message } from '../../../src/types';
@@ -556,5 +556,43 @@ describe('runToolLoop — tool routing (LiteRT)', () => {
 
     expect(d.boundary.litert.calls.sent.length).toBe(before + 1);
     expect(liteRTToolNames(d)).toEqual(expect.arrayContaining(['web_search', 'calculator', 'mcp_a']));
+  });
+});
+
+// ===========================================================================
+// A call the model on an added server had no room to finish
+// ===========================================================================
+describe('runToolLoop — a half-written call from an added server', () => {
+  let server: ServerHandle;
+  beforeEach(async () => {
+    d = await launchGeneration();
+    search = installWebSearchFake();
+    server = await connectServer(d, { caps: { supportsToolCalling: true } });
+  });
+  afterEach(() => server.restore());
+
+  it('is written again and never run, when the model ran out of room', async () => {
+    server.reply(
+      { content: ['<tool_call>{"name":"calculator","arguments":{"expression":"12*3'], finish: 'length' },
+      { toolCalls: [{ id: 'c1', name: 'calculator', arguments: { expression: '12*34' } }] },
+      { content: ['It is 408.'] },
+    );
+    const ran: unknown[] = [];
+
+    const { answer } = await runTurn({
+      messages: [msg()], enabledToolIds: ['calculator'], forceRemote: true,
+      callbacks: { onToolCallStart: (_name: string, args: unknown) => ran.push(args) },
+    });
+
+    expect(ran).toEqual([{ expression: '12*34' }]);
+    expect(answer).toBe('It is 408.');
+  });
+
+  it('runs when the model only left out the closing mark', async () => {
+    server.reply({ content: ['<tool_call>{"name":"web_search","arguments":{"query":"llama"}}'] }, { content: ['Final.'] });
+
+    await runTurn({ messages: [msg()], enabledToolIds: ['web_search'], forceRemote: true });
+
+    expect(search!.queries).toEqual(['llama']);
   });
 });
