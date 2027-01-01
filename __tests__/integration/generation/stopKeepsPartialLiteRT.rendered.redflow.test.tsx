@@ -46,4 +46,30 @@ describe('Stop mid-generation keeps the partial — LiteRT engine (device 2026-0
     // THE FIX — the LiteRT partial the user saw survives, not discarded.
     expect(view.queryByText(new RegExp(PARTIAL))).not.toBeNull();
   });
+
+  it('shows the words it was still holding, and hides half a tool call, when stopped', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'android' });
+    h.enableToolViaUI('calculator');
+    h.render();
+    const { rtl } = h;
+    const view = h.view!;
+    const stopAfter = async (words: string) => {
+      h.boundary.litert!.scriptPartialThenHang(words);
+      await h.tapSend('How do I write it?');
+      await rtl.waitFor(() => { expect(view.queryByText(/Write it as/)).not.toBeNull(); }, { timeout: 4000 });
+      await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
+      await h.settle(300); // every word has arrived, and the last of them are held
+      await pastDoubleTap();
+      await rtl.act(async () => { rtl.fireEvent.press(view.getByTestId('stop-button')); });
+      await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).toBeNull(); }, { timeout: 4000 });
+      await h.settle(50);
+      const { useChatStore } = require('../../../src/stores');
+      const messages = useChatStore.getState().conversations.flatMap((chat: { messages: { role: string; content: string }[] }) => chat.messages);
+      return { answer: messages.filter((m: { role: string }) => m.role === 'assistant').pop()?.content, ran: messages.some((m: { role: string }) => m.role === 'tool') };
+    };
+
+    expect(await stopAfter('Write it as {"na')).toEqual({ answer: 'Write it as {"na', ran: false });
+    const half = await stopAfter('Write it as {"name": "calculator", "argum');
+    expect({ ...half, answer: half.answer.trim() }).toEqual({ answer: 'Write it as', ran: false });
+  });
 });

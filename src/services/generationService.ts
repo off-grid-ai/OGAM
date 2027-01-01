@@ -595,6 +595,11 @@ class GenerationService {
 
   /** Stop the current generation. Returns partial content if any was generated. */
   async stopGeneration(): Promise<string> {
+    // Told to stop, the engine at once hands over the words it still held, and they are kept with the rest. So it is told
+    // first. Its reply ends after everything below has run.
+    const engineStopped = this.state.isGenerating && !this.isUsingRemoteProvider()
+      ? getActiveEngineService()?.stopGeneration()
+      : undefined;
     // Set this even between native attempts. Conversation compaction runs after the
     // failed completion has reset `isGenerating`; Stop/Eject must still prevent its retry.
     this.abortRequested = true;
@@ -646,11 +651,8 @@ class GenerationService {
       return partialContent;
     }
 
-    // Stop the native completion after we've already updated UI state,
-    // so the user sees immediate feedback. Store the promise so new
-    // generations can drain it before starting.
-    const engine = getActiveEngineService();
-    this.pendingStop = (engine?.stopGeneration() ?? Promise.resolve())
+    // New generations wait for the engine to let go before they start.
+    this.pendingStop = (engineStopped ?? Promise.resolve())
       .catch(() => {})
       .finally(() => {
         this.pendingStop = null;
