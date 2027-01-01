@@ -16,6 +16,7 @@ import { SPACING, TYPOGRAPHY } from '../constants';
 import { cardSurface } from '../theme/surface';
 import { useAppStore } from '../stores';
 import { usePhoneGatewayStore } from '../stores/phoneGatewayStore';
+import { gatewayRunModels } from '../services/phoneGatewayRuns';
 import {
   newPhoneGatewayKey,
   phoneGatewayKey,
@@ -43,6 +44,19 @@ function useCopied(): [string | null, (what: string, text: string) => void] {
     return () => clearTimeout(timer);
   }, [copied]);
   return [copied, (what, text) => { Clipboard.setString(text); setCopied(what); }];
+}
+
+const KIND_LABELS: Record<string, string> = {
+  image: 'Image', video: 'Video', stt: 'Transcription', tts: 'Voice', embed: 'Search', rerank: 'Search',
+};
+
+/** The model behind each kind of AI but chat, one line per model and kind. */
+function otherModels(): { kind: string; name: string }[] {
+  const seen = new Map(gatewayRunModels().map(({ id, type }) => {
+    const kind = (type && KIND_LABELS[type]) ?? 'Model';
+    return [`${kind} ${id}`, { kind, name: id }];
+  }));
+  return [...seen.values()];
 }
 
 /**
@@ -106,6 +120,7 @@ export const GatewayScreen: React.FC = () => {
   };
 
   const baseUrl = gateway.address ? `http://${gateway.address}/v1` : null;
+  const docsUrl = gateway.address ? `http://${gateway.address}/docs` : null;
   const status =
     gateway.status === 'starting' || (pending === true && !running) ? t('Starting…')
       : gateway.status === 'failed' ? gateway.error ?? t('It could not start.')
@@ -166,6 +181,22 @@ export const GatewayScreen: React.FC = () => {
               </View>
             </View>
 
+            {docsUrl && (
+              <>
+                <Text style={styles.label}>{t('How to use it')}</Text>
+                <View style={styles.group}>
+                  <View style={styles.row} testID="gateway-docs">
+                    <Icon name="book-open" size={16} color={colors.textSecondary} />
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowSubtitle}>{t('Open this on your computer for examples you can copy')}</Text>
+                      <Text style={styles.mono} selectable>{docsUrl}</Text>
+                    </View>
+                    <RowAction icon="copy" label={t('Copy the link to the examples')} onPress={() => copy('docs', docsUrl)} testID="gateway-copy-docs" done={copied === 'docs'} />
+                  </View>
+                </View>
+              </>
+            )}
+
             <Text style={styles.label}>{t('Answers with')}</Text>
             <View style={styles.group}>
               <View style={styles.row} testID="gateway-model">
@@ -180,6 +211,15 @@ export const GatewayScreen: React.FC = () => {
                 </View>
                 {!modelName && <Button title={t('Choose')} variant="secondary" size="small" onPress={() => navigation.navigate('Main', { screen: 'ModelsTab' } as never)} testID="gateway-choose-model" />}
               </View>
+              {otherModels().map(({ kind, name }) => (
+                <View key={`${kind} ${name}`} style={[styles.row, styles.rowDivided]} testID={`gateway-model-${kind}`}>
+                  <Icon name="cpu" size={16} color={colors.textSecondary} />
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle}>{name}</Text>
+                    <Text style={styles.rowSubtitle}>{t(kind)}</Text>
+                  </View>
+                </View>
+              ))}
               <View style={[styles.row, styles.rowDivided]}>
                 <Icon name={Platform.OS === 'ios' ? 'smartphone' : 'moon'} size={16} color={unrestricted && gateway.background !== 'foreground_only' ? colors.textSecondary : colors.warning} />
                 <Text style={[styles.rowSubtitle, styles.rowText]} testID="gateway-background">
