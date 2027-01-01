@@ -1,7 +1,5 @@
 import { DownloadedModel, ONNXImageModel } from '../../types';
 
-export type ModelType = 'text' | 'image';
-
 export interface ActiveModelInfo {
   text: {
     model: DownloadedModel | null;
@@ -20,8 +18,6 @@ export interface ResourceUsage {
   memoryTotal: number;
   memoryAvailable: number;
   memoryUsagePercent: number;
-  /** Estimated memory used by loaded models (from file sizes) */
-  estimatedModelMemory: number;
 }
 
 export type ModelChangeListener = (info: ActiveModelInfo) => void;
