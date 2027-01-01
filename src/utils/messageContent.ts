@@ -46,7 +46,7 @@ const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
 /**
  * Length of the longest suffix of `text` that is a PREFIX of `tag` — i.e. how much of a possibly-
  * incomplete tag is dangling at the end of a stream chunk, so the incremental parsers can hold it
- * back until the next chunk. Used by ThinkTagParser and the
+ * back until the next chunk. Used by the
  * readers that show or speak a reply as it arrives.
  */
 export function partialTagSuffix(text: string, tag: string): number {
@@ -74,54 +74,14 @@ const CONTROL_TOKEN_PATTERNS: RegExp[] = [
 
 /**
  * THE single source of truth for the reasoning delimiter grammar (open/close per format).
- * Both the complete-string parser (parseThinkingContent, below) and the incremental streaming
- * parser (ThinkTagParser in providers/openAICompatibleStream) derive the reasoning-vs-answer
- * split from THIS set — so they cannot disagree on which formats count as reasoning. The DR1
- * bug was the streaming parser hardcoding only `<think>`, leaking Gemma/Qwen channel reasoning
- * into the visible answer on remote providers. Ordered longest-open-first so a more specific
+ * For chats already saved or synced. A reply as it arrives is read by OGAI-E's ThinkingReader, and a
+ * contract test asserts both know the same marks. Ordered longest-open-first so a more specific
  * opener wins when prefixes overlap (`<|channel|>analysis` before `<|channel>thought`).
  * A contract test asserts parseThinkingContent splits every entry here correctly.
  */
 export type ReasoningDelimiter = SharedReasoningDelimiter;
 export const REASONING_DELIMITERS: ReasoningDelimiter[] =
   SHARED_REASONING_DELIMITERS.map(delimiter => ({ ...delimiter }));
-
-// Reasoning-capability markers a chat_template can carry. Two kinds, both meaning
-// "this model reasons":
-//   OUTPUT delimiters - the model emits these around its reasoning, and
-//   parseThinkingContent extracts them from the model's OUTPUT:
-//     1. <think> ...            DeepSeek/Qwen-style (the OD7 Qwythos case)
-//     2. <|channel>thought      Gemma 4
-//     3. <|channel|>analysis    Qwen channel format
-//   KWARG switch - a template referencing `enable_thinking` honors the
-//     chat_template_kwargs toggle, so the model reasons on demand even without a
-//     literal <think> in the template (verified: Qwen3.5 on the Gateway).
-//
-// This does NOT own parseThinkingContent's positional parsing (that stays in
-// ChatMessage/utils.ts and matches the same OUTPUT delimiters to slice content). It
-// IS the single predicate for "does a chat_template indicate reasoning capability",
-// shared by BOTH local model load (llmHelpers.detectThinkingSupport) and remote
-// capability probing (remoteModelCapabilities) so on-device and gateway detection
-// cannot diverge - the OD7 divergence was this list omitting enable_thinking.
-const REASONING_TEMPLATE_MARKERS: RegExp[] = [
-  /<think>/i,
-  /<\|channel>thought/i,
-  /<\|channel\|>analysis/i,
-  /enable_thinking/i,
-];
-
-/**
- * Whether a chat_template indicates the model can produce reasoning - either it
- * embeds a reasoning output delimiter or exposes the enable_thinking kwarg switch.
- * Derived from the model's own template, not its name. The single source for
- * template-based reasoning detection, local and remote alike.
- */
-export function templateEmitsReasoning(
-  template: string | null | undefined,
-): boolean {
-  if (!template) return false;
-  return REASONING_TEMPLATE_MARKERS.some(pattern => pattern.test(template));
-}
 
 /**
  * Strip all control tokens including thinking delimiters.

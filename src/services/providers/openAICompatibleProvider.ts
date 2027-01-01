@@ -5,6 +5,7 @@
  * Handles model discovery, streaming generation, vision, and tool calling.
  */
 
+import { ThinkingReader } from '@ogai/react-native';
 import { Message } from '../../types';
 import { openRouterReasoningPayload, reasoningBudgetPayload, REASONING_BUDGET_AUTO } from '@offgrid/models';
 import type {
@@ -15,7 +16,7 @@ import type {
   StreamCallbacks,
 } from './types';
 import { createStreamingRequest, parseOpenAIMessage, sendAdapted, type SSEEvent } from '../httpClient';
-import { ThinkTagParser, processDelta, generateOllamaChatImpl } from './openAICompatibleStream';
+import { finishContent, processDelta, generateOllamaChatImpl } from './openAICompatibleStream';
 import { buildOpenAIMessagesImpl } from './openAIMessageBuilder';
 import logger from '../../utils/logger';
 import type {
@@ -176,7 +177,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         toolCalls: [], currentToolCall: null,
         completeCalled: false, streamErrorOccurred: false,
       };
-      const thinkTagParser = new ThinkTagParser();
+      const delta = { thinkingEnabled, callbacks, reader: new ThinkingReader() };
 
       const onEvent = (event: SSEEvent) => {
         if (signal.aborted) return;
@@ -195,7 +196,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         if (message.choices && message.choices.length > 0) {
           const choice = message.choices[0];
           if (choice.delta) {
-            processDelta(choice.delta, state, { thinkingEnabled, callbacks, thinkTagParser });
+            processDelta(choice.delta, state, delta);
           }
           if (choice.finish_reason) {
             logger.log(`[Provider][DEBUG] finish_reason=${choice.finish_reason}, fullContent=${state.fullContent.length}, reasoning=${state.fullReasoningContent.length}, toolCalls=${state.toolCalls.length}`);
@@ -206,6 +207,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
               choice.finish_reason === 'tool_calls')
           ) {
             state.completeCalled = true;
+            finishContent(state, delta);
             const completedCalls = state.toolCalls.filter(tc => tc.function?.name);
             logger.log(`[Provider][DEBUG] Completing — content=${state.fullContent.length} chars, reasoning=${state.fullReasoningContent.length} chars, completedCalls=${completedCalls.length}`);
             callbacks.onComplete({
@@ -228,6 +230,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       // Fallback: if stream ended without a recognised finish_reason (e.g. 'length',
       // 'content_filter', null), ensure the generation is finalised.
       if (!state.completeCalled && !state.streamErrorOccurred) {
+        finishContent(state, delta);
         logger.log(`[Provider][DEBUG] Fallback complete (no finish_reason) — content=${state.fullContent.length}, reasoning=${state.fullReasoningContent.length}, toolCalls=${state.toolCalls.length}`);
         const completedCalls = state.toolCalls.filter(tc => tc.function?.name);
         callbacks.onComplete({

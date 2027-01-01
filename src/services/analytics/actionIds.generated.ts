@@ -130,6 +130,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "computer-search-problem",
   "computer-search-searching",
   "computer-search-section",
+  "consumer-index",
   "conversation-list",
   "conversation-list-button",
   "copy-code",

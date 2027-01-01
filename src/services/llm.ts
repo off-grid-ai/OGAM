@@ -14,7 +14,8 @@ import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
 import type { StreamToken } from './llmStreamTypes';
 import logger from '../utils/logger';
-import { parseModelOutput, templateEmitsReasoning } from '../utils/messageContent';
+import { templateThinks } from '@ogai/react-native';
+import { parseModelOutput } from '../utils/messageContent';
 import { loadPhoneFacts } from './ogaiEngine';
 import { watchOtherWork } from './replySteps';
 
@@ -184,7 +185,7 @@ class LLMService {
   supportsVision(): boolean { return this.model?.engine.vision ?? false; }
   supportsToolCalling(): boolean { return this.model?.engine.tools ?? false; }
   /** The model's own chat format writes its thinking apart from the answer. */
-  supportsThinking(): boolean { return templateEmitsReasoning(this.model?.engine.chat_template) && this.loadedModelRecord()?.reasoning !== false; }
+  supportsThinking(): boolean { return templateThinks(this.model?.engine.chat_template) && this.loadedModelRecord()?.reasoning !== false; }
   isThinkingEnabled(): boolean { return this.supportsThinking() && useAppStore.getState().settings.thinkingEnabled; }
   /** The downloaded-model record for the file this engine holds. */
   private loadedModelRecord(): DownloadedModel | undefined {

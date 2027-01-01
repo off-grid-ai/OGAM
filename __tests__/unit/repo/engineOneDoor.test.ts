@@ -232,7 +232,7 @@ const COPIED_RULES: [
     'where the thinking ends',
     {
       says: /\.replace\(\s*\/[^\n]*think/,
-      left: { 'src/services/imageGenerationHelpers.ts': 'no piece' },
+      left: {},
     },
   ],
   [
@@ -241,7 +241,6 @@ const COPIED_RULES: [
       says: /enable_thinking|reasoning_strength|reasoning_format|(?:THINKING|TOOLS)_NAME_PATTERNS/,
       left: {
         'src/services/llmHelpers.ts': 'piece 5',
-        'src/utils/messageContent.ts': 'piece 1',
       },
       stays: {
         'src/services/providers/openAICompatibleProvider.ts':

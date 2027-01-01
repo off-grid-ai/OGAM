@@ -8,7 +8,7 @@
 
 import logger from '../utils/logger';
 import type { RemoteModel, RemoteModelCapabilities } from '../types';
-import { templateEmitsReasoning, REASONING_DELIMITERS } from '../utils/messageContent';
+import { templateThinks, THINKING_MARKS } from '@ogai/react-native';
 import {
   remoteAuthorizationHeaders,
   REMOTE_FETCH_REDIRECT_POLICY,
@@ -266,11 +266,11 @@ function declaredReasoning(caps: Record<string, unknown>): boolean | undefined {
  */
 function deltaHasThinking(delta: Record<string, unknown>): boolean {
   // Inline reasoning emitted in `content` (no reasoning_content field) is detected through the
-  // SHARED reasoning grammar (REASONING_DELIMITERS) — not a hardcoded `<think>` — so this agrees
+  // marks OGAI-E reads (THINKING_MARKS) — not a hardcoded `<think>` — so this agrees
   // with the rest of the reasoning parsers and catches Gemma/Qwen channel reasoning too.
   if (
     typeof delta.content === 'string' &&
-    REASONING_DELIMITERS.some((d) => (delta.content as string).includes(d.open))
+    THINKING_MARKS.some((d) => (delta.content as string).includes(d.open))
   ) {
     return true;
   }
@@ -447,12 +447,12 @@ function parsePropsCapabilities(data: unknown): RemoteModelInfo | null {
   // distinct signal from supportsThinking (capability) and is returned for the builder.
   const acceptsThinkingKwarg = /enable_thinking/.test(template);
   // Template-based reasoning detection goes through the SHARED predicate
-  // (templateEmitsReasoning) so remote and on-device (llmHelpers.detectThinkingSupport)
+  // (templateThinks) so remote and on-device (llmHelpers.detectThinkingSupport)
   // never diverge on the same template - it covers both the enable_thinking kwarg switch
   // and the <think>/channel output delimiters. The server-reported signals below are
   // extra capability evidence specific to the remote path.
   const supportsThinking =
-    templateEmitsReasoning(template) ||
+    templateThinks(template) ||
     templateCaps?.supports_preserve_reasoning === true ||
     (reasoningFormat !== 'none' && reasoningFormat !== '');
 

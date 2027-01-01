@@ -4,7 +4,7 @@
  * Jinja chat template renders (`isJinjaSupported() → true`) — conflating "has a working template" with
  * "emits reasoning." Mistral has a valid tool-use template but no reasoning markers, so the toggle
  * wrongly appeared. Capability must derive from the reasoning delimiters in the model's own
- * chat_template (templateEmitsReasoning), never from Jinja support.
+ * chat_template (templateThinks), never from Jinja support.
  *
  * REAL ChatScreen + real llmService load + real capability plumbing (engines → useChatScreen → popover);
  * only the llama.rn context is faked, carrying the model's GGUF chat_template on model.metadata exactly

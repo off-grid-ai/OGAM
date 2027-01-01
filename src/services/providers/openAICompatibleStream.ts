@@ -1,11 +1,11 @@
 /**
  * OpenAI-Compatible Provider — streaming utilities
- * ThinkTagParser, processDelta, generateOllamaChatImpl
+ * processDelta, finishContent, generateOllamaChatImpl
  */
+import type { ReplyPart, ThinkingReader } from '@ogai/react-native';
 import { createNDJSONStreamingRequest, sendAdapted } from '../httpClient';
 import { remoteAuthorizationHeaders } from '../remoteTransportPolicy';
 import logger from '../../utils/logger';
-import { REASONING_DELIMITERS, partialTagSuffix, maxPartialTagSuffix } from '../../utils/messageContent';
 import type { StreamCallbacks } from './types';
 import type {
   OpenAIChatMessage,
@@ -14,115 +14,12 @@ import type {
   OllamaChatRequest,
 } from './openAICompatibleTypes';
 
-/**
- * Streaming parser for <think>...</think> tags embedded in delta.content.
- * Routes thinking content to onReasoning and regular content to onToken.
- * Handles tags split across multiple streaming chunks.
- */
-export class ThinkTagParser {
-  private inThinkBlock = false;
-  private buffer = '';
-  // The close tag for the reasoning format currently open — set when an opener is matched,
-  // so a block opened as Gemma closes on `<channel|>` and one opened as <think> on </think>.
-  private activeClose = '';
-  // A single `\n` immediately after an opener is a SYNTACTIC separator (`<|channel>thought\n…`,
-  // `<think>\n…`), not reasoning — consume it once on block entry so reasoning has no leading
-  // newline. Mirrors the complete parser's `\n?` after the Gemma opener; without it the bare
-  // `<|channel>thought` opener would emit the separating newline as reasoning content.
-  private stripLeadingNewlineOnEntry = false;
-
-  process(content: string, onToken: (t: string) => void, onReasoning: (t: string) => void): void {
-    this.buffer += content;
-    this.flush(onToken, onReasoning);
-  }
-
-  /**
-   * Handle one iteration of the while loop when we are outside a reasoning block.
-   * Scans for the EARLIEST opener across every reasoning format (the shared grammar), so
-   * remote-streamed Gemma/Qwen channel reasoning is recognised, not just <think> (DR1).
-   * Returns true if the while loop should break (buffer needs more data).
-   */
-  private handleOutsideThink(onToken: (t: string) => void): boolean {
-    let bestIdx = -1;
-    let bestOpen = '';
-    let bestClose = '';
-    for (const d of REASONING_DELIMITERS) {
-      const idx = this.buffer.indexOf(d.open);
-      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
-        bestIdx = idx;
-        bestOpen = d.open;
-        bestClose = d.close;
-      }
-    }
-    if (bestIdx === -1) {
-      // No complete opener. Hold back only a suffix that could still become one of the openers.
-      const partial = maxPartialTagSuffix(this.buffer, REASONING_DELIMITERS.map((d) => d.open));
-      if (partial > 0) {
-        onToken(this.buffer.slice(0, this.buffer.length - partial));
-        this.buffer = this.buffer.slice(this.buffer.length - partial);
-        return true;
-      }
-      onToken(this.buffer);
-      this.buffer = '';
-      return true;
-    }
-    if (bestIdx > 0) onToken(this.buffer.slice(0, bestIdx));
-    this.buffer = this.buffer.slice(bestIdx + bestOpen.length);
-    this.inThinkBlock = true;
-    this.activeClose = bestClose;
-    this.stripLeadingNewlineOnEntry = true;
-    return false;
-  }
-
-  /**
-   * Handle one iteration of the while loop when we are inside a reasoning block, matching the
-   * close tag for the format that opened it (this.activeClose).
-   * Returns true if the while loop should break (buffer needs more data).
-   */
-  private handleInsideThink(onReasoning: (t: string) => void): boolean {
-    // Consume the one optional `\n` separator that follows the opener before any reasoning is
-    // emitted. Char-by-char safe: if the buffer is still empty, wait for the next char; if it
-    // starts with a non-newline, there was no separator — clear the flag and fall through.
-    if (this.stripLeadingNewlineOnEntry) {
-      if (this.buffer.length === 0) return true;
-      if (this.buffer[0] === '\n') this.buffer = this.buffer.slice(1);
-      this.stripLeadingNewlineOnEntry = false;
-    }
-    const closeTag = this.activeClose;
-    const idx = this.buffer.indexOf(closeTag);
-    if (idx === -1) {
-      const partial = partialTagSuffix(this.buffer, closeTag);
-      if (partial > 0) {
-        onReasoning(this.buffer.slice(0, this.buffer.length - partial));
-        this.buffer = this.buffer.slice(this.buffer.length - partial);
-        return true;
-      }
-      onReasoning(this.buffer);
-      this.buffer = '';
-      return true;
-    }
-    if (idx > 0) onReasoning(this.buffer.slice(0, idx));
-    this.buffer = this.buffer.slice(idx + closeTag.length);
-    this.inThinkBlock = false;
-    this.activeClose = '';
-    return false;
-  }
-
-  private flush(onToken: (t: string) => void, onReasoning: (t: string) => void): void {
-    while (this.buffer.length > 0) {
-      const shouldBreak = this.inThinkBlock
-        ? this.handleInsideThink(onReasoning)
-        : this.handleOutsideThink(onToken);
-      if (shouldBreak) break;
-    }
-  }
-}
-
 /** Context passed to processDelta */
 interface DeltaCtx {
   thinkingEnabled: boolean;
   callbacks: StreamCallbacks;
-  thinkTagParser: ThinkTagParser;
+  /** OGAI-E's reader: it tells the thinking from the answer in `content`. */
+  reader: ThinkingReader;
 }
 
 type DeltaShape = {
@@ -153,6 +50,23 @@ function processToolCallChunk(
   }
 }
 
+function showParts(parts: ReplyPart[], state: OpenAIStreamState, ctx: DeltaCtx): void {
+  for (const { text, thinking } of parts) {
+    if (!thinking) {
+      state.fullContent += text;
+      ctx.callbacks.onToken(text);
+    } else if (ctx.thinkingEnabled) {
+      state.fullReasoningContent += text;
+      ctx.callbacks.onReasoning?.(text);
+    }
+  }
+}
+
+/** The reply ended: show what was held back in case it was the start of a mark. */
+export function finishContent(state: OpenAIStreamState, ctx: DeltaCtx): void {
+  showParts(ctx.reader.end(), state, ctx);
+}
+
 /**
  * Process a streaming delta — extracted to reduce complexity of the SSE event handler.
  * Mutates state.fullContent, state.fullReasoningContent, state.toolCalls, state.currentToolCall.
@@ -164,18 +78,7 @@ export function processDelta(
 ): void {
   // Shape only: streamed text and tool arguments never go in the log.
   logger.log(`[WIRE-REMOTE] ${JSON.stringify({ keys: Object.keys(delta ?? {}) })}`);
-  if (delta.content) {
-    ctx.thinkTagParser.process(
-      delta.content,
-      (text) => { state.fullContent += text; ctx.callbacks.onToken(text); },
-      (reasoning) => {
-        if (ctx.thinkingEnabled) {
-          state.fullReasoningContent += reasoning;
-          ctx.callbacks.onReasoning?.(reasoning);
-        }
-      },
-    );
-  }
+  if (delta.content) showParts(ctx.reader.add(delta.content), state, ctx);
 
   // Reasoning content — check all known field names across providers:
   // - delta.reasoning_content (LM Studio)

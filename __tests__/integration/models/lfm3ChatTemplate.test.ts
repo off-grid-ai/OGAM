@@ -17,7 +17,7 @@ import { createHash } from 'crypto';
 import { Template } from '@huggingface/jinja';
 import { buildOAIMessages, formatLlamaMessages } from '../../../src/services/llmMessages';
 import { buildThinkingCompletionParams } from '../../../src/services/llmHelpers';
-import { templateEmitsReasoning } from '../../../src/utils/messageContent';
+import { templateThinks } from '@ogai/react-native';
 import { createMessage } from '../../utils/factories';
 
 const TEMPLATE = fs.readFileSync(path.join(__dirname, '../../fixtures/lfm3/LFM3-1.7B.chat_template.jinja'), 'utf8');
@@ -62,7 +62,7 @@ describe('LFM3 chat formatting', () => {
   });
 
   it('offers the Thinking toggle, because the template reasons', () => {
-    expect(templateEmitsReasoning(TEMPLATE)).toBe(true);
+    expect(templateThinks(TEMPLATE)).toBe(true);
   });
 
   it('opens a <think> block when Thinking is on', () => {
