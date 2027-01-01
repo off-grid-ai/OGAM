@@ -36,7 +36,7 @@ import {
   type GatewayModelEntry,
   type GatewayRunRoute,
 } from '@offgrid/models';
-import { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';
+import { gatewayDocsPage, routeGatewayRequest } from '@ogai/react-native';
 import { t } from '@offgrid/i18n';
 import { llmService } from './llm';
 import { liteRTService } from './litert';
