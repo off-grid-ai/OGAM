@@ -249,6 +249,35 @@ describe('moving on from the quick starter', () => {
     });
   });
 
+  it('does not push someone back to the model they just left, and still gets it when they ask', async () => {
+    const { h, view } = await starterChat();
+    const { activeModelService } = require('../../../src/services/activeModelService');
+    const starter = h.useAppStore.getState().activeModelId!;
+    await ask(h, 'hello', 'Hi there.');
+    await takeOffer(h);
+    await finishDownloads(h);
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-switch'), { timeout: 8000 }));
+    await h.rtl.waitFor(() => expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/));
+    await h.rtl.act(async () => { activeModelService.selectTextModel(starter); });
+    await ask(h, 'and again', 'Hi again.');
+    await h.rtl.waitFor(() => expect(view.queryByTestId('try-smarter')).not.toBeNull());
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+    await h.attachImageViaUI();
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+  });
+
+  it('a model in use on the GPU is never traded for one that would run on the CPU', async () => {
+    const { h } = await starterChat();
+    h.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu', liteRTBackend: 'gpu' });
+    const { smarterModelOffer } = require('../../../src/services/smarterModelOffer');
+    const inUse = h.useAppStore.getState().downloadedModels[0];
+    const bigger = { ...inUse, id: 'Qwen/4B/Qwen3.5-4B-Q4_K_M.gguf', name: 'Qwen 3.5 4B', fileName: 'Qwen3.5-4B-Q4_K_M.gguf', filePath: '/models/Qwen3.5-4B-Q4_K_M.gguf', fileSize: 2.7 * GB };
+    expect((await smarterModelOffer(inUse, [inUse, bigger])).choice).toMatchObject({ kind: 'use', model: { id: bigger.id } });
+    const onGpu = await smarterModelOffer({ ...inUse, engine: 'litert' }, [inUse, bigger]);
+    expect(onGpu.choice?.kind).not.toBe('use');
+    expect(onGpu.tooSlow).toBe(true);
+  });
+
   it('says nothing about a model it does not know', async () => {
     const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
     await ask(h, 'hello', 'Hi there.');

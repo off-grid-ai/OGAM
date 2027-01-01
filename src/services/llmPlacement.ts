@@ -68,8 +68,9 @@ export async function placeChatModel(model: { path: string; layers: number }): P
   return chip === INFERENCE_BACKENDS.HTP ? on('hexagon', ...onGpu) : on(...onGpu);
 }
 
-/** Whether this model would run on the CPU although the person's chat models go on the GPU or NPU: much slower than they are used to. */
-export async function losesItsChip(path: string): Promise<boolean> {
+/** Whether this model runs on the GPU or NPU, and whether it was meant to and can't: then it is much slower than they are used to. */
+export async function chatModelChip(path: string): Promise<{ onChip: boolean; lostIt: boolean }> {
   const { devices, allowed, crashedChip } = await placeChatModel({ path, layers: gpuLayersAsked(useAppStore.getState().settings) });
-  return devices.length > 1 && (allowed.length === 0 || !!crashedChip);
+  const onChip = allowed.length > 0 && !crashedChip;
+  return { onChip, lostIt: devices.length > 1 && !onChip };
 }

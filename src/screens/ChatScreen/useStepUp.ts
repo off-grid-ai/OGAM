@@ -41,6 +41,7 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
   const setAnswer = useAppStore(s => s.setSmarterModelAnswer);
   const readyClosedFor = useAppStore(s => s.smarterReadyClosedFor);
   const closeReady = useAppStore(s => s.closeSmarterReady);
+  const leftModelId = useAppStore(s => s.leftChatModelId);
   const [photo, setPhoto] = useState(false);
   const [photoClosed, setPhotoClosed] = useState(false);
   const [progressClosed, setProgressClosed] = useState(false);
@@ -72,8 +73,10 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
     askAgainRef.current(next.message);
   }, [chat.activeModelId]);
 
+  // They had it and changed to this one: only their own tap on "Try this with a smarter model" brings it back.
+  const justLeft = smarter?.step.kind === 'ready' && smarter.step.modelId === leftModelId;
   const offers = (): boolean => {
-    if (!smarter || !answered) return false;
+    if (!smarter || !answered || justLeft) return false;
     if (smarter.step.kind === 'ready') {
       // Someone on an everyday model with a smarter one beside it chose that, unless they took the offer here.
       const chosen = smarter.current.level !== 'quick' && answer !== 'yes';
@@ -83,7 +86,7 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
     return answer === null;
   };
   let reason: SmarterReason | null = null;
-  if (smarter && photo && !photoClosed && smarter.current.level === 'quick') reason = 'photo';
+  if (smarter && photo && !photoClosed && !justLeft && smarter.current.level === 'quick') reason = 'photo';
   else if (smarter && asked) reason = 'asked';
   else if (offers()) reason = 'offer';
 

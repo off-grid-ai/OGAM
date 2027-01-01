@@ -46,7 +46,7 @@ export function useSmarterModel(current: DownloadedModel | null | undefined, isR
   const { level } = current && !isRemote ? downloadedModelStory(current) : { level: undefined };
   const small = level === 'quick' || level === 'everyday';
   // Where a model runs depends on these too.
-  const { enableGpu, gpuLayers, inferenceBackend } = useAppStore(s => s.settings);
+  const { enableGpu, gpuLayers, inferenceBackend, liteRTBackend } = useAppStore(s => s.settings);
   const measuredChips = useAppStore(s => s.measuredChips);
   const [offer, setOffer] = useState<SmarterOffer & { forModel: string } | null>(null);
   useEffect(() => {
@@ -56,7 +56,7 @@ export function useSmarterModel(current: DownloadedModel | null | undefined, isR
       .then(found => { if (!left) setOffer({ ...found, forModel: current.id }); })
       .catch(error => logger.warn('[SmarterModel] nothing to offer', error));
     return () => { left = true; };
-  }, [current, small, downloadedModels, classifierModelId, enableGpu, gpuLayers, inferenceBackend, measuredChips]);
+  }, [current, small, downloadedModels, classifierModelId, enableGpu, gpuLayers, inferenceBackend, liteRTBackend, measuredChips]);
   const known = offer && offer.forModel === current?.id ? offer : null;
   const choice = known?.choice;
   const pick = choice?.kind === 'download' ? choice.pick : null;

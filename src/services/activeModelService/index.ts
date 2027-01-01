@@ -303,7 +303,10 @@ class ActiveModelService {
    * load-success (loaders), and cleared on load-failure/unload — so it can never drift from reality.
    */
   selectTextModel(modelId: string): void {
-    if (useAppStore.getState().activeModelId !== modelId) modelSelected('text', modelId);
+    const store = useAppStore.getState();
+    if (store.activeModelId !== modelId) modelSelected('text', modelId);
+    // The last pick rather than the active one: someone who unloads a model and picks another left it too.
+    if (store.lastTextModelId && store.lastTextModelId !== modelId) store.setLeftChatModelId(store.lastTextModelId);
     this.markSelected(modelId);
   }
   /** Record the selection without reporting it: a cancelled switch going back is not a pick. */
