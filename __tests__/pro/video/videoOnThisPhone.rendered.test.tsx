@@ -197,6 +197,23 @@ it('on a phone that keeps working with the screen off, a clip being made says no
   await current.view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);
 
+it('Free memory & retry says it is freeing memory at once, then makes the clip', async () => {
+  const current = await launch({ ram: { totalBytes: 12 * GB, availBytes: 10 * GB } });
+  const { view, rtl, boundary } = current;
+  await downloadVideoModel(current);
+  boundary.setRam({ platform: 'android', totalBytes: 12 * GB, availBytes: 0.9 * GB });
+  await describeClipOnPhone(current, 'a kite over a beach');
+  await rtl.waitFor(() => expect(view.queryByTestId('media-jobs-icon')).not.toBeNull(), { timeout: 15_000 });
+  await openMediaSheet(view, rtl);
+  const retry = await view.findByText('Free memory & retry', {}, { timeout: 15_000 });
+  boundary.setRam({ platform: 'android', totalBytes: 12 * GB, availBytes: 10 * GB });
+
+  rtl.fireEvent.press(retry);
+  await rtl.waitFor(() => expect(view.queryByText(/^Freeing memory\.\.\./)).not.toBeNull(), { timeout: 500 });
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
+  expect(view.queryByText(/^Freeing memory\.\.\./)).toBeNull();
+}, 90_000);
+
 it('stops a clip midway', async () => {
   const current = await launch();
   const { view, rtl } = current;
