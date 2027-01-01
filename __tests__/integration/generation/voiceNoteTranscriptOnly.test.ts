@@ -16,6 +16,7 @@
  * they are the phone: llama.rn, the LiteRT native module, the disk and RAM (generationDevice). What
  * the native engine received is the assertion.
  */
+import { asked } from '../../harness/sentQuestion';
 import { launchGeneration, type GenerationDevice } from '../../harness/generationDevice';
 import { GB } from '../../harness/nativeBoundary';
 import { createDownloadedModel } from '../../utils/factories';
@@ -68,7 +69,7 @@ describe.each(ENGINE_CASES)('voice note is transcript-only — engine=$label', (
       // Terminal artifact: the LiteRT engine received the transcript text and no audio.
       const turn = litert.calls.sent.slice(litertSentBefore);
       expect(turn).toHaveLength(1);
-      expect(turn[0][0]).toBe('what is the capital of France');
+      expect(asked(turn[0][0])).toBe('what is the capital of France');
       expect(litert.calls.sent.flatMap(([, , audio]) => audio)).toEqual([]);
     } else {
       // llama: the turn reaches the engine and COMPLETES without a media-load failure (audio-media

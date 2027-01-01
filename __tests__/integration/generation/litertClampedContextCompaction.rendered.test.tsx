@@ -74,6 +74,9 @@ describe('LiteRT compaction on a clamped context', () => {
     // Kept whole, the Paris turn and the Lyon turn come to about 1,210 tokens: compaction dropped it.
     const lastSession = String(h.boundary.litert.calls.resetConversation.at(-1)![5] ?? '');
     expect(lastSession).not.toContain('Write a short story about Paris.');
+    // The time each question carries is for the model: shortening never puts it in the saved chat, or on twice.
+    expect(JSON.stringify(require('../../../src/stores').useChatStore.getState().conversations)).not.toContain('[Local time');
+    expect(String(h.boundary.litert.calls.sent.at(-1)![0]).match(/\[Local time/g)).toHaveLength(1);
   }, 60000);
 
   it('a message that fits only without the tools is answered without them, not refused', async () => {

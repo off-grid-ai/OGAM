@@ -24,6 +24,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
+import { withDateAndTimes } from './dateAndTimes';
 import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
@@ -288,7 +289,7 @@ async function executeToolCalls(
     const settings = useAppStore.getState().settings;
     const resultBudget = toolResultCharBudget({
       contextLength: activeContextTokens(),
-      promptChars: toolPromptChars(loopMessages, tools),
+      promptChars: toolPromptChars(withDateAndTimes(loopMessages).messages, tools),
       replyReserveTokens: settings.maxTokens,
     });
     const resultContent = toolResultModelContent(result, resultBudget);
@@ -766,65 +767,6 @@ async function callLiteRTForLoop(
 const TOOL_BEHAVIOR_GUIDANCE =
   '\n\nMake good use of the tools available to you. If you are uncertain or lack current information, use the appropriate tool rather than guessing. Never refuse or say you cannot help when a tool is available. For multiple distinct items, make a separate tool call for each. Call tools silently — do not announce them first. To find or look up content, prefer a general search tool (e.g. a tool whose name contains "search" or "fetch") before specialized query tools. If a tool returns an error, try a different tool that could accomplish the task before giving up.';
 
-// Shared current-time parts, computed at send-time (on-device models have no clock).
-function nowParts(now = new Date()) {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-    now.getDate(),
-  )}`;
-  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  let dayOfWeek = '';
-  let tz = '';
-  try {
-    dayOfWeek = now.toLocaleDateString(undefined, { weekday: 'long' });
-    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-  } catch {
-    // toLocaleDateString/Intl can be unavailable on some JS engines; date alone still helps.
-  }
-  return { dateStr, timeStr, dayOfWeek, tz };
-}
-
-/**
- * Date-only context for the SYSTEM prompt. On-device models have no clock, so this
- * lets them resolve day-relative phrasing ("tomorrow", "next Friday"). The date only
- * changes once a day, so the system prompt + tool schemas stay byte-identical across
- * turns and the (expensive ~800-token) prefix is reused from llama.rn's cache instead
- * of being re-prefilled every turn. The exact time lives elsewhere (see below) so it
- * never busts this prefix.
- */
-function buildDateContext(parts: ReturnType<typeof nowParts>): string {
-  const { dateStr, dayOfWeek, tz } = parts;
-  const dayPart = dayOfWeek ? ` Today is ${dayOfWeek}.` : '';
-  const tzPart = tz ? ` Timezone: ${tz}.` : '';
-  return `\n\nThe current date is ${dateStr} (device local date, format YYYY-MM-DD).${dayPart}${tzPart} When the user refers to relative dates such as "today", "tomorrow", or "next Friday", resolve them against this current date.${LOCAL_TIME_RULE}`;
-}
-
-/** How the model reads the times below. In the system prompt, so it never changes between turns. */
-const LOCAL_TIME_RULE =
-  ' Each user message ends with the local time it was sent, in 24-hour form. The latest one is the time now. Use it only for questions about the time, and never mention it otherwise.';
-
-/** A question answered later than this after it was sent (from the queue, or a retry) carries the time now. */
-const SENT_JUST_NOW_MS = 5 * 60 * 1000;
-
-/**
- * The local time on every user message, so a model with no clock can answer "what time is it" and
- * "in half an hour". Each message keeps its own sent time, so earlier turns stay byte-identical and
- * the phone reuses what it has already read.
- */
-function withLocalTimes(messages: Message[], now = Date.now()): { messages: Message[]; latest: string } {
-  const last = messages.map(m => m.role).lastIndexOf('user');
-  let latest = '';
-  const timed = messages.map((message, index) => {
-    // Nothing was typed: a time alone would read as a question.
-    if (message.role !== 'user' || !message.content?.trim()) return message;
-    const late = index === last && now - message.timestamp > SENT_JUST_NOW_MS;
-    const note = `\n\n[Local time ${nowParts(new Date(late ? now : message.timestamp)).timeStr}]`;
-    if (index === last) latest = note;
-    return { ...message, content: message.content + note };
-  });
-  return { messages: timed, latest };
-}
-
 function augmentSystemPromptForTools(
   messages: Message[],
   enabledToolIds: string[] = [],
@@ -835,7 +777,7 @@ function augmentSystemPromptForTools(
   const sysIdx = messages.findIndex(m => m.role === 'system');
   if (sysIdx === -1) {
     logger.log(
-      `[ToolLoop] augmentSystemPrompt: NO system message - date NOT injected (enabledToolIds=[${enabledToolIds.join(
+      `[ToolLoop] augmentSystemPrompt: NO system message - tool guidance NOT injected (enabledToolIds=[${enabledToolIds.join(
         ',',
       )}])`,
     );
@@ -855,27 +797,11 @@ function augmentSystemPromptForTools(
         .filter(hint => !!hint.text);
   const extHints = extHintParts.map(hint => hint.text).join('');
   for (const hint of extHintParts) hints[hint.id] = (hints[hint.id] ?? '') + hint.text;
-  const parts = nowParts();
-  // System prompt gets only the STABLE date (changes once a day) + tool guidance, so the
-  // system+tools prefix stays cacheable turn-to-turn.
-  const dateContext = buildDateContext(parts);
   hints.toolGuidance = TOOL_BEHAVIOR_GUIDANCE;
-  hints.date = dateContext;
-  const updatedSys = {
-    ...sys,
-    content: existing + TOOL_BEHAVIOR_GUIDANCE + dateContext + extHints,
-  };
-  const { messages: out, latest } = withLocalTimes([
-    ...messages.slice(0, sysIdx),
-    updatedSys,
-    ...messages.slice(sysIdx + 1),
-  ]);
-  hints.exactTime = latest;
+  const out = [...messages];
+  out[sysIdx] = { ...sys, content: existing + TOOL_BEHAVIOR_GUIDANCE + extHints };
   logger.log(
-    `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(
-      ',',
-    )}] ` +
-      `nativeToolCalling=${nativeToolCalling} dateInSystem=true localTimeOnMessages=${!!latest}`,
+    `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(',')}] nativeToolCalling=${nativeToolCalling}`,
   );
   return out;
 }
@@ -994,15 +920,18 @@ async function callLLMWithRetry(
       } liteRT=${isLiteRTActive()} useRemote=${useRemote} nativeToolCalling=${nativeToolCalling}`,
   );
   const hintTexts: Record<string, string> = {};
+  const dated = withDateAndTimes(messages);
+  hintTexts.date = dated.date;
+  hintTexts.exactTime = dated.latest;
   const augmentedMessages =
     !finalAnswerOnly && (tools.length > 0 || extCount > 0)
       ? augmentSystemPromptForTools(
-          messages,
+          dated.messages,
           ctx?.enabledToolIds,
           nativeToolCalling,
           hintTexts,
         )
-      : messages;
+      : dated.messages;
   logger.log(
     `[ToolLoop] prompt breakdown ${JSON.stringify(
       loopPromptBreakdown(augmentedMessages, tools, hintTexts),
@@ -1088,7 +1017,7 @@ function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[]
   const last = ctx.messages.map(message => message.role).lastIndexOf('user');
   const found = results.join('\n\n').slice(0, toolResultCharBudget({
     contextLength: activeContextTokens(),
-    promptChars: toolPromptChars(ctx.messages),
+    promptChars: toolPromptChars(withDateAndTimes(ctx.messages).messages),
     replyReserveTokens: useAppStore.getState().settings.maxTokens,
   }));
   const note = found

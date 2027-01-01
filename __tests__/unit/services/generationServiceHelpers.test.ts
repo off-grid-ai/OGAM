@@ -12,6 +12,7 @@
  * harness/generationDevice): llama.rn, the LiteRT native module and its events, the filesystem, RAM, and
  * the LAN server at its XMLHttpRequest.
  */
+import { asked } from '../../harness/sentQuestion';
 import {
   launchGeneration,
   connectServer,
@@ -321,7 +322,7 @@ describe('the reply', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('the transcript', voiceNote));
 
-    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(['the transcript']);
+    expect(d.boundary.litert.calls.sent.map(args => asked(args[0]))).toEqual(['the transcript']);
     expect(d.boundary.litert.calls.sent.flatMap(([, images, audio]) => [...images, ...audio])).toEqual([]);
     expect(d.answers().map((m: any) => m.content)).toEqual(['Heard you.']);
   });
@@ -332,7 +333,7 @@ describe('the reply', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('the transcript', voiceNote));
 
-    expect(d.boundary.litert.calls.sent.map(args => args[0])).toEqual(['the transcript']);
+    expect(d.boundary.litert.calls.sent.map(args => asked(args[0]))).toEqual(['the transcript']);
     expect(d.answers().map((m: any) => m.content)).toEqual(['Got it.']);
   });
 

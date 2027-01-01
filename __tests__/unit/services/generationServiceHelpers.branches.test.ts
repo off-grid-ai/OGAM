@@ -11,6 +11,7 @@
  * / network, harness/generationDevice): the LiteRT native module and its events, llama.rn, the filesystem,
  * RAM, and the LAN server at its XMLHttpRequest.
  */
+import { asked } from '../../harness/sentQuestion';
 import {
   launchGeneration,
   connectServer,
@@ -74,7 +75,7 @@ describe('LiteRT — image support guard', () => {
 
     await d.generationService.generateResponse(d.conversationId, d.ask('look', [image]));
 
-    expect(d.boundary.litert.calls.sent.slice(warmSends)).toEqual([['look', ['file:///pic.png'], []]]);
+    expect(d.boundary.litert.calls.sent.slice(warmSends).map(([text, ...media]) => [asked(text), ...media])).toEqual([['look', ['file:///pic.png'], []]]);
     expect(d.answers().map((m: any) => m.content)).toEqual(['A cat.']);
   });
 });

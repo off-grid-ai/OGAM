@@ -15,6 +15,7 @@
  * Falsified: forcing shouldRouteToImageGenerationFn to return true (image route with no image model) makes
  * line 448 fire and the marker appears in the sendMessage text → this goes red.
  */
+import { asked } from '../../harness/sentQuestion';
 import { setupChatScreen } from '../../harness/chatHarness';
 
 // Real navigation: the app's own NavigationContainer and routes (chatHarness navigation: 'real').
@@ -36,7 +37,7 @@ describe('N3 (guard) — draw request with no image model routes safely', () => 
     const sentToEngine = h.boundary.litert.calls.sent.map((c: unknown[]) => String(c[0]));
     expect(sentToEngine.length).toBeGreaterThan(0); // the send actually reached the engine (non-vacuous)
     expect(sentToEngine.some((t: string) => /User wanted an image/i.test(t))).toBe(false);
-    // And what the person typed reached the model whole. Only the time it was sent comes after it, as on every question.
-    expect(sentToEngine.map((t: string) => t.replace(/\n\n\[Local time \d{2}:\d{2}\]$/, ''))).toContain('draw a dragon');
+    // And what the person typed reached the model whole. Only the time it was sent comes before it, as on every question.
+    expect(sentToEngine.map(asked)).toContain('draw a dragon');
   });
 });

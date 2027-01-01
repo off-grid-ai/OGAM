@@ -13,6 +13,7 @@ import type { MediaStyleKind } from '@offgrid/models';
 
 /** A turn's picture and clip styles, fixed when it was sent. */
 export type MediaStyleIds = Partial<Record<MediaStyleKind, string>>;
+import { withDateAndTimes } from './dateAndTimes';
 import { NO_RESPONSE_TEXT, runToolLoop } from './generationToolLoop';
 import type { ToolResult } from './tools/types';
 import { providerRegistry } from './providers';
@@ -262,8 +263,9 @@ class GenerationService {
     contextUsage?: GenerationRequest['contextUsage'],
   ): Promise<void> {
     logger.log(`[REMOTE-SM] generateResponse entry conv=${conversationId} msgs=${messages.length}`);
+    const sent = withDateAndTimes(messages).messages;
     return this.withTrackedModelFallback(conversationId, messages, async (route, prepared) => {
-      const request = { conversationId, messages, onFirstToken, contextUsage,
+      const request = { conversationId, messages: sent, onFirstToken, contextUsage,
         prepared, preservePartialOnError: false };
       if (route.kind === 'remote') await generateRemoteResponseImpl(this, request);
       else await generateResponseImpl(this, request);

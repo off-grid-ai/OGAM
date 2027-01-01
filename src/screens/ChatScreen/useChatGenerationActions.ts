@@ -1,4 +1,5 @@
 import { activeLocale, t } from '@offgrid/i18n';
+import { withDateAndTimes } from '../../services/dateAndTimes';
 import { skillForMessage } from '../../services/selfSetup/skillStore';
 import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
@@ -570,6 +571,10 @@ export type StartGenerationCall = {
   messageText: string;
   assistantEnabled?: boolean;
 };
+/** What a chat takes as it is sent, with the date and the times on it. */
+const estimatedTokens = (messages: Message[]): number =>
+  Math.ceil(JSON.stringify(withDateAndTimes(messages).messages.map(m => ({ role: m.role, content: m.content }))).length / 4);
+
 /**
  * The context use a reply starts with. An estimate from the text alone: this runs between the send tap
  * and the model, so it never calls the engine (counting the whole prompt here cost most of a second on a
@@ -585,10 +590,7 @@ function startingContextUsage(
 > {
   const contextWindowTokens = activeContextTokens();
   return {
-    contextPromptTokens: Math.ceil(
-      JSON.stringify(messages.map(m => ({ role: m.role, content: m.content })))
-        .length / 4,
-    ),
+    contextPromptTokens: estimatedTokens(messages),
     ...(contextWindowTokens > 0 ? { contextWindowTokens } : {}),
     contextEstimate: true,
   };
@@ -644,11 +646,7 @@ async function generateWithCompactionRetry(
         );
   };
   const contextWindowTokens = activeContextTokens();
-  const estimatedPromptTokens = Math.ceil(
-    JSON.stringify(
-      opts.messages.map(m => ({ role: m.role, content: m.content })),
-    ).length / 4,
-  );
+  const estimatedPromptTokens = estimatedTokens(opts.messages);
   let messagesForFirstAttempt = opts.messages;
   // A server that did not say how much its model holds is not held to this phone's setting: it says so
   // itself when a chat does not fit, and the retry below fits the chat to that.
