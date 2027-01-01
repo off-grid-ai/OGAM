@@ -342,6 +342,8 @@ export const useChatScreen = () => {
   // Replies generating on paired devices. Empty unless Pro's chat-stream service is running.
   const remotePreviews = useRemoteChatStreamPreviews(activeConversationId);
   const makingMedia = useMakingMedia(activeConversationId);
+  /** The open chat is busy: a reply, a picture or a clip is being made in it. The composer then shows Stop. */
+  const isBusyHere = isGeneratingForThisConversation || isStreaming || isThinking || makingMedia;
   const documentStatus = useDocumentTurnStatusStore(s =>
     activeConversationId ? s.byConversation[activeConversationId] : undefined,
   );
@@ -456,6 +458,7 @@ export const useChatScreen = () => {
     isThinking,
     isCompacting,
     isGeneratingForThisConversation,
+    isBusyHere,
     textModelEvicted,
     displayMessages,
     downloadedModels,

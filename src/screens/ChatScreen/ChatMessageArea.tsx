@@ -595,9 +595,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           onSend={chat.handleSend}
           onStop={chat.handleStop}
           disabled={!chat.hasActiveModel && !chat.arrivingTextModel}
-          isGenerating={
-            chat.isGeneratingForThisConversation || chat.isStreaming || chat.isThinking
-          }
+          isGenerating={chat.isBusyHere}
           supportsVision={chat.supportsVision}
           visionNeedsRepair={chat.visionNeedsRepair}
           conversationId={chat.activeConversationId}
