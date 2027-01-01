@@ -216,6 +216,39 @@ describe('moving on from the quick starter', () => {
     await h.rtl.waitFor(() => expect(h.boundary.download!.active()).toHaveLength(0));
   });
 
+  describe('on a phone whose NPU runs only the models checked there, with chat on the NPU', () => {
+    const npuPhone: Setup = { modelName: 'LFM3 VL 2B', modelFileName: 'LFM3-VL-2B-Q4_K_M.gguf', modelFileSizeBytes: 1.6 * GB, socModel: 'SM8635' };
+    const chatOnNpu = (h: Harness) => h.rtl.act(async () => { h.useAppStore.getState().updateSettings({ inferenceBackend: 'htp' }); });
+
+    it('passes over the model that would run on the CPU there, and says why', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await chatOnNpu(h);
+      await ask(h, 'hello', 'Hi there.');
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/run slowly on this phone/));
+      expect(line(view)).not.toMatch(/Qwen 3\.5 4B/);
+      expect(view.getByTestId('smarter-computer')).toBeTruthy();
+      // What it does offer runs on LiteRT, which has its own NPU.
+      expect((await takeOffer(h)).map(row => row.fileName)).toEqual([expect.stringMatching(/\.litertlm$/)]);
+    });
+
+    it('does not offer a switch to one already on the phone', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await ask(h, 'hello', 'Hi there.');
+      await takeOffer(h);
+      await finishDownloads(h);
+      await h.rtl.waitFor(() => expect(view.getByTestId('smarter-switch')).toBeTruthy(), { timeout: 8000 });
+      await chatOnNpu(h);
+      await h.rtl.waitFor(() => expect(view.queryByTestId('smarter-switch')).toBeNull());
+    });
+
+    it('offers it again once chat runs on the CPU anyway', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await h.rtl.act(async () => { h.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' }); });
+      await ask(h, 'hello', 'Hi there.');
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/Qwen 3\.5 4B/));
+    });
+  });
+
   it('says nothing about a model it does not know', async () => {
     const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
     await ask(h, 'hello', 'Hi there.');

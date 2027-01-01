@@ -37,6 +37,8 @@ interface ChatModel {
   wrongChip: InferenceBackend | null;
   /** A chip other than the CPU was open to it. */
   chipTried: boolean;
+  /** Why the chip that was asked for may not have this model. */
+  refusedBecause?: string;
 }
 
 const NO_STATS: LLMPerformanceStats = { lastTokensPerSecond: 0, lastDecodeTokensPerSecond: 0, lastTimeToFirstToken: 0, lastGenerationTime: 0, lastTokenCount: 0 };
@@ -143,6 +145,7 @@ class LLMService {
     this.model = {
       path: modelPath, ...(mmproj ? { projector: mmproj } : {}), engine, requestedGpuLayers: params.nGpuLayers,
       crashedChip: place.crashedChip, wrongChip: place.wrongChip, chipTried: allowed.length > 0,
+      ...(passedOver.length ? { refusedBecause: passedOver[0].reason } : {}),
     };
     useAppStore.getState().setModelMaxContext(engine.trained_context ?? null);
     const { ran_on, gpu_layers, engine_devices, vision, tools, context, trained_context } = engine;
@@ -377,9 +380,9 @@ class LLMService {
   /** What to tell the person when the GPU or NPU was asked for and the model is on the CPU. Null when nothing. */
   getBackendFallbackNotice(): string | null {
     if (!this.model) return null;
-    const { engine, requestedGpuLayers, crashedChip, wrongChip, chipTried } = this.model;
+    const { engine, requestedGpuLayers, crashedChip, wrongChip, chipTried, refusedBecause } = this.model;
     return describeGpuFallback({
-      requestedGpuLayers, activeGpuLayers: engine.gpu_layers, crashedChip, wrongChip,
+      requestedGpuLayers, activeGpuLayers: engine.gpu_layers, crashedChip, wrongChip, refusedBecause,
       gpuAttemptFailed: chipTried && engine.ran_on.fallback_from.length > 0, engineMovedToCpu: !!engine.moved_because, engineReason: engine.moved_because,
     });
   }

@@ -388,9 +388,9 @@ class HardwareService {
     return { hasNpu: HTP_ENABLED && soc.hasNPU && hexagonArch(socModel) !== undefined, hasGpu: checked.supported && (apart || !crashes) };
   }
 
-  /** Whether this chip's NPU is known to get text wrong with this model. Released apps offered it there, so it may still be the saved choice. */
-  async textNpuAnswersWrong(model?: string): Promise<boolean> {
-    return hexagonArch(await this.fetchSoCModel()) !== undefined && !!(await this.textNpuBlockedBecause(model));
+  /** Why this chip's NPU may not have this model, in OGAI-E's words. Released apps offered it there, so it may still be the saved choice. */
+  async textNpuRefusal(model?: string): Promise<string | undefined> {
+    return hexagonArch(await this.fetchSoCModel()) === undefined ? undefined : this.textNpuBlockedBecause(model);
   }
 
   /** OGAI-E's rule for this chip and model, unless the person compared them with the CPU here and they matched. */

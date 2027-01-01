@@ -81,6 +81,11 @@ describe('describeGpuFallback — the silent GPU→CPU downgrade verdict (device
     expect(notice).toBe('This model answers wrongly on the GPU, so it runs on the CPU.');
   });
 
+  it('says why the chip may not have this model, not that the phone has no GPU', () => {
+    const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, refusedBecause: 'This one has not been checked yet.' });
+    expect(notice).toBe('This one has not been checked yet.');
+  });
+
   it('keeps the plain line when the engine moved the model but gave no reason', () => {
     const notice = describeGpuFallback({ requestedGpuLayers: 99, activeGpuLayers: 0, gpuAttemptFailed: false, engineMovedToCpu: true, engineReason: '' });
     expect(notice).toMatch(/doesn't work on this phone's GPU/);

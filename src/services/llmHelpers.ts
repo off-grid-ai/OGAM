@@ -56,6 +56,13 @@ export function effectiveCacheType(backend: string | undefined, requested: strin
   return backendForcesF16Cache(backend) ? 'f16' : (requested || 'q8_0');
 }
 
+/** How many layers the settings put on the GPU or NPU. inferenceBackend takes precedence; the legacy enableGpu flag is the fallback. */
+export function gpuLayersAsked(settings: { enableGpu?: boolean; gpuLayers?: number; inferenceBackend?: string }): number {
+  const backend = settings.inferenceBackend;
+  const gpuEnabled = backend ? backend !== INFERENCE_BACKENDS.CPU : settings.enableGpu !== false;
+  return gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
+}
+
 export function buildModelParams(
   settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string },
   /** What was found out about the model at load time. */
@@ -69,10 +76,8 @@ export function buildModelParams(
 ): ModelLoadParams {
   const nBatch = batchForBackend(settings.nBatch, settings.inferenceBackend);
   const ctxLen = settings.contextLength || APP_CONFIG.maxContextLength;
-  // inferenceBackend takes precedence; fall back to legacy enableGpu flag
   const backend = settings.inferenceBackend;
-  const gpuEnabled = backend ? backend !== INFERENCE_BACKENDS.CPU : settings.enableGpu !== false;
-  const nGpuLayers = gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
+  const nGpuLayers = gpuLayersAsked(settings);
   const chosenCache = settings.cacheType || (settings.flashAttn === false ? 'f16' : undefined);
   const cacheType = effectiveCacheType(backend, chosenCache);
   return {
@@ -139,7 +144,7 @@ export function inferenceError(error: unknown): Error {
  * failure/timeout, or a device/RAM refusal). Null when nothing to report. Never a silent CPU
  * downgrade (device 2026-07-13 18:57: "Backend=GPU but ran on CPU at 3.4 tok/s").
  */
-export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; engineReason?: string; crashedChip?: string | null; wrongChip?: string | null }): string | null {
+export function describeGpuFallback(info: { requestedGpuLayers: number; activeGpuLayers: number; gpuAttemptFailed: boolean; engineMovedToCpu?: boolean; engineReason?: string; crashedChip?: string | null; wrongChip?: string | null; refusedBecause?: string }): string | null {
   if (info.requestedGpuLayers <= 0 || info.activeGpuLayers > 0) return null;
   const chipName = (id: string) => (id === INFERENCE_BACKENDS.HTP ? 'NPU' : 'GPU');
   if (info.wrongChip) return `The ${chipName(info.wrongChip)} answers wrongly with this model, so it runs on the CPU. To try again, measure in Model settings.`;
@@ -147,6 +152,7 @@ export function describeGpuFallback(info: { requestedGpuLayers: number; activeGp
     const chip = chipName(info.crashedChip);
     return `The ${chip} crashed with this model, so it runs on the CPU. To try again, choose ${chip} in Model settings.`;
   }
+  if (info.refusedBecause) return info.refusedBecause;
   if (info.engineMovedToCpu) return engineFallbackSentence(info.engineReason) || "This model doesn't work on this phone's GPU, so it's running on CPU.";
   return info.gpuAttemptFailed
     ? 'GPU unavailable - it did not start, or this model needs more free memory. Running on CPU.'
