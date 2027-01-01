@@ -2,7 +2,6 @@ import { NativeModules, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import RNFS from 'react-native-fs';
 import { appleChip, gpuVerdict, hexagonArch, phone, qualcommPictureBuild, socVendor, textNpuBlock, type GpuVerdict, type PhoneIdentity, type LiteRtNpu } from '@ogai/react-native';
-import { measuredImageMemory, type ImageMemoryPath } from './measuredImageMemory';
 import logger from '../utils/logger';
 import {
   DeviceInfo as DeviceInfoType,
@@ -20,9 +19,6 @@ import { sdCppRunsOnCpu } from './sdCppPlacement';
 
 /** The engine's own name for a GPU, as OGAI-E names it. */
 const gpuName = (device: string | undefined): 'opencl' | 'vulkan' => (/^vulkan/i.test(device ?? '') ? 'vulkan' : 'opencl');
-
-/** sd.cpp image memory per byte of pack file, measured on device (see estimateImageModelRam). */
-const SD_CPP_RAM_MULTIPLIER = 1.3;
 
 class HardwareService {
   private cachedDeviceInfo: DeviceInfoType | null = null;
@@ -258,33 +254,6 @@ class HardwareService {
       warning,
     };
   }
-  canRunModel(
-    parametersBillions: number,
-    quantization: string = 'Q4_K_M',
-  ): boolean {
-    const availableMemoryGB = this.getAvailableMemoryGB();
-    // Estimate model memory requirement
-    // Q4_K_M uses ~0.5 bytes per parameter + overhead
-    const bitsPerWeight = this.getQuantizationBits(quantization);
-    const modelSizeGB = (parametersBillions * bitsPerWeight) / 8;
-    // Need at least 1.5x the model size for safe operation
-    const requiredMemory = modelSizeGB * 1.5;
-    return availableMemoryGB >= requiredMemory;
-  }
-  estimateModelMemoryGB(
-    parametersBillions: number,
-    quantization: string = 'Q4_K_M',
-  ): number {
-    const bitsPerWeight = this.getQuantizationBits(quantization);
-    return (parametersBillions * bitsPerWeight) / 8;
-  }
-  private getQuantizationBits(quantization: string): number {
-    const bits: Record<string, number> = { Q2_K: 2.625, Q3_K_S: 3.4375, Q3_K_M: 3.4375, Q4_0: 4, Q4_K_S: 4.5, Q4_K_M: 4.5, Q5_K_S: 5.5, Q5_K_M: 5.5, Q6_K: 6.5, Q8_0: 8, F16: 16 };
-    for (const [key, value] of Object.entries(bits)) {
-      if (quantization.toUpperCase().includes(key)) return value;
-    }
-    return 4.5;
-  }
   formatBytes(bytes: number): string {
     if (bytes === 0) return '0 B';
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -296,55 +265,6 @@ class HardwareService {
   }
   formatModelSize(model: { fileSize?: number; size?: number; mmProjFileSize?: number }): string {
     return this.formatBytes(this.getModelTotalSize(model));
-  }
-  estimateModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number }, multiplier = 1.5): number {
-    return this.getModelTotalSize(model) * multiplier;
-  }
-  /** Where this phone draws its pictures, for the memory measured there. */
-  imageMemoryPath(): ImageMemoryPath {
-    if (Platform.OS !== 'ios') return 'android';
-    return this.preferGpuForImageGen() ? 'iphoneGpu' : 'neuralEngine';
-  }
-
-  /**
-   * Whether iOS Core ML image generation should run on the GPU (vs the Neural
-   * Engine). On iOS 26 the ANE is degraded for these palettized diffusion models:
-   * on devices with enough RAM (e.g. iPhone 15 Pro, 8GB) the ANE load fails
-   * outright, so GPU is the only working path; on smaller devices (e.g. iPhone
-   * 15, 6GB) the GPU's system-RAM buffers OOM, so the ANE — slower, but a far
-   * smaller system-RAM footprint — is the only path that fits. Pre-26 iOS keeps
-   * the ANE (fast + low memory there). Android uses a different backend entirely.
-   */
-  preferGpuForImageGen(): boolean {
-    if (Platform.OS !== 'ios') return false;
-    const iosMajor = parseInt(String(Platform.Version), 10);
-    if (Number.isNaN(iosMajor) || iosMajor < 26) return false;
-    return this.getTotalMemoryGB() >= 7; // 8GB-class devices report ~7.4GB
-  }
-
-  /**
-   * Image diffusion models hold a larger runtime working set than their file
-   * size — UNet activations and VAE decode buffers. The multiplier tracks the
-   * compute path: the GPU keeps buffers in system RAM (~2.5×), while the iOS
-   * Neural Engine holds weights off-heap so its system-RAM footprint is far
-   * smaller (~1.8×). Picking the multiplier from preferGpuForImageGen keeps the
-   * residency estimate consistent with the path the model will actually load on,
-   * so the gate doesn't refuse an ANE load that fits (nor admit a GPU load that
-   * OOMs). Android (ONNX/QNN reserves accelerator memory up front) keeps 2.5×.
-   * A model measured on a real phone uses that number instead (measuredImageMemory).
-   */
-  estimateImageModelRam(model: { id?: string; fileSize?: number; size?: number; mmProjFileSize?: number; backend?: string }): number {
-    const measured = measuredImageMemory(model, this.imageMemoryPath());
-    if (measured) return measured.needMB * 1024 * 1024;
-    // sd.cpp packs carry their text encoders and VAE in the file and stream compute in segments:
-    // RealVisXL Lightning Q4 (2.67 GB) peaked at 3.33 GB app memory on a OnePlus (SM8635, 2026-10-27),
-    // 1.25x its file. 1.3x keeps that measurement with a little headroom; 2.5x refused it at 6.7 GB.
-    if (model.backend === 'sd') return this.estimateModelRam(model, SD_CPP_RAM_MULTIPLIER);
-    const multiplier = Platform.OS === 'ios' && !this.preferGpuForImageGen() ? 1.8 : 2.5;
-    return this.estimateModelRam(model, multiplier);
-  }
-  formatModelRam(model: { fileSize?: number; size?: number; mmProjFileSize?: number }, multiplier = 1.5): string {
-    return `~${(this.estimateModelRam(model, multiplier) / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   }
   /** This phone, by the name our engine timings use: the device id on an iPhone, the chip on Android. */
   get timedPhone(): string {

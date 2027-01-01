@@ -3,7 +3,7 @@
  *
  * SPEC (OGAM user's view): the Image tab recommends only sd.cpp models this phone can load, and loading
  * one at the phone's usual free memory works without "Run anyway". One estimate decides both: the
- * recommendation and the guard read hardwareService.estimateImageModelRam, which for sd.cpp follows the
+ * recommendation and the guard read imageModelNeedMB (OGAI-E's pictureMemory), which for sd.cpp follows the
  * device measurement (RealVisXL Lightning Q4, 2.67 GB file, peaked at 3.33 GB on a OnePlus SM8635).
  *
  * The real recommendation (huggingFaceModelBrowser) and residency manager over the RAM sensor boundary,
@@ -19,11 +19,11 @@ const LIGHT = 'RealVisXL v5.0 Lightning (Light)';
 it('the recommended RealVisXL Light loads at the OnePlus\'s usual free memory, without Run anyway', async () => {
   await setDeviceMemory({ platform: 'android', totalGB: 11, availGB: 4.5 });
   const { getRecommendedSDImageModels } = require('../../../src/services/huggingFaceModelBrowser');
-  const { hardwareService } = require('../../../src/services/hardware');
+  const { imageModelNeedMB } = require('../../../src/services/imageModelMemory');
   const light = getRecommendedSDImageModels(11).find((model: { name: string }) => model.name === LIGHT);
   expect(light).toBeTruthy();
 
-  const sizeMB = Math.round(hardwareService.estimateImageModelRam({ size: light.size, backend: 'sd' }) / (1024 * 1024));
+  const sizeMB = imageModelNeedMB({ size: light.size, backend: 'sd' });
   // Close to the measured 3.33 GB peak, not the old 2.5x (6.7 GB).
   expect(sizeMB).toBeGreaterThan(3330);
   expect(sizeMB).toBeLessThan(3700);
@@ -36,9 +36,9 @@ it('the recommended RealVisXL Light loads at the OnePlus\'s usual free memory, w
 it('a model too large for the budget is not recommended at all', async () => {
   await setDeviceMemory({ platform: 'android', totalGB: 8, availGB: 4 });
   const { getRecommendedSDImageModels } = require('../../../src/services/huggingFaceModelBrowser');
-  const { hardwareService } = require('../../../src/services/hardware');
-  const { computeBudgetMB } = require('../../../src/services/modelResidency/budget');
-  const budget = computeBudgetMB(8 * 1024) * 1024 * 1024;
+  const { imageModelNeedMB } = require('../../../src/services/imageModelMemory');
+  const { modelLimitMB } = require('@ogai/react-native');
+  const budget = modelLimitMB(8 * 1024);
   for (const model of getRecommendedSDImageModels(8))
-    expect(hardwareService.estimateImageModelRam({ size: model.size, backend: 'sd' })).toBeLessThanOrEqual(budget);
+    expect(imageModelNeedMB({ size: model.size, backend: 'sd' })).toBeLessThanOrEqual(budget);
 });

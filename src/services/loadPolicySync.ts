@@ -16,7 +16,7 @@
 import { useAppStore } from '../stores';
 import { modelResidencyManager } from './modelResidency';
 import { activeModelService } from './activeModelService';
-import { LoadPolicy } from './memoryBudget';
+import type { LoadingMode as LoadPolicy } from '@ogai/react-native';
 
 /** The one setting→policy mapping. Prefer the explicit 3-mode setting; fall back to
  *  the legacy aggressiveModelLoading boolean so pre-migration installs still work. */

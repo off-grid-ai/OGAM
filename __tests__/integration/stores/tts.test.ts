@@ -9,6 +9,7 @@
  */
 import { GB } from '../../harness/nativeBoundary';
 import { launchSpeech, type SpeechApp } from '../../harness/speechDevice';
+import { modelBudgetMB } from '../../harness/modelBudget';
 
 let app: SpeechApp;
 
@@ -71,7 +72,7 @@ describe('TTS integration', () => {
       app = await launchSpeech({ ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
       await coolEngine();
       // Room is left, but less than the voice model's working set.
-      const text = residentTextModel(app.residency.getBudgetMB() - 100);
+      const text = residentTextModel(modelBudgetMB() - 100);
 
       await expect(app.run(() => app.store().initializeEngine({ speak: true }))).rejects.toThrow(
         'Not enough free memory to load the voice model',
@@ -95,7 +96,7 @@ describe('TTS integration', () => {
       await app.close();
       app = await launchSpeech({ ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
       await coolEngine();
-      const text = residentTextModel(app.residency.getBudgetMB());
+      const text = residentTextModel(modelBudgetMB());
 
       await app.run(() => app.store().initializeEngine()); // warm
 

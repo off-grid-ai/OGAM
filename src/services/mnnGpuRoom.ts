@@ -1,21 +1,14 @@
-import { Platform } from 'react-native';
-import { dirtyHeadroomMB } from '@offgrid/models';
+import { gpuHasRoomToDraw } from '@ogai/react-native';
 import { hardwareService } from './hardware';
 import { modelResidencyManager } from './modelResidency';
 import { pictureFreeMemoryMB } from './pictureFreeMemory';
 
-/**
- * An MNN picture's memory when the graphics chip draws it, as a multiple of its files: 3,729 MB for 1,255 MB
- * (Absolute Reality, 512x512, OnePlus Nord 5, 29 Dec 2026). The CPU needed 3,154 MB for the same picture,
- * which is the 2.5x the load gate asks for.
- */
-const MNN_GPU_RAM_MULTIPLIER = 3;
-
 async function hasRoomNow(model: { size: number }): Promise<boolean> {
   await hardwareService.refreshMemoryInfo();
-  const needMB = (model.size * MNN_GPU_RAM_MULTIPLIER) / (1024 * 1024);
-  const keepFreeMB = dirtyHeadroomMB(hardwareService.getTotalMemoryGB() * 1024, 'balanced', Platform.OS);
-  return pictureFreeMemoryMB() - keepFreeMB >= needMB;
+  return gpuHasRoomToDraw(model.size, {
+    totalMB: () => hardwareService.getTotalMemoryGB() * 1024,
+    freeMB: () => ({ system: hardwareService.getAvailableMemoryGB() * 1024, kernel: pictureFreeMemoryMB() }),
+  });
 }
 
 /**

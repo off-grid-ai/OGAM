@@ -77,7 +77,7 @@ function seedModel(boundary: NativeBoundary, m: DeviceModel) {
   const engine = m.engine ?? 'llama';
   const fileName = m.fileName ?? (engine === 'llama' ? `${m.id}.gguf` : `${m.id}.litertlm`);
   const filePath = `${boundary.fs!.DocumentDirectoryPath}/models/${fileName}`;
-  boundary.fs!.seedFile(filePath, 500 * 1024 * 1024);
+  boundary.fs!.seedFile(filePath, m.fileSizeBytes ?? 500 * 1024 * 1024);
   return createDownloadedModel({
     id: m.id,
     name: m.name,

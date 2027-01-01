@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { collapseSplitGgufParts, extractQuantization, prefersQ4_0, type ModelEntry } from '@offgrid/models';
+import { collapseSplitGgufParts, extractQuantization, type ModelEntry } from '@offgrid/models';
+import { prefersQ4_0 } from '@ogai/react-native';
 import type { ModelFile } from '../types';
 import { useAppStore } from '../stores/appStore';
 import { huggingFaceService, splitPartOf } from './huggingface';

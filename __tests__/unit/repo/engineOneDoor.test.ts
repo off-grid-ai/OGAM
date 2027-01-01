@@ -173,14 +173,10 @@ const COPIED_RULES: [
     'which chip to use',
     {
       says: /DEVICE_ROWS|planMobileFastestSettings|hexagonArch|\bvideoDevice\s*\(|recommendedAccelerator|ACCELERABLE_QUANTS|NPU_BATCH|preferGpuForImageGen|TIMED_SNAPDRAGONS/,
-      left: {
-        'pro/video/gatewayVideo.ts': 'no piece',
-        'src/services/fastestSettings.ts': 'no piece',
-        'src/services/hardware.ts': 'no piece',
-        'src/services/modalityPlacement.ts': 'no piece',
-        'src/services/ogaiEngine.ts': 'no piece',
-        'src/services/phoneVideoPacks.ts': 'no piece',
-        'src/utils/acceleration.ts': 'no piece',
+      left: {},
+      stays: {
+        'src/services/hardware.ts': 'asks OGAI-E which NPU this phone has',
+        'src/services/ogaiEngine.ts': 'asks OGAI-E which NPU this phone has',
       },
     },
   ],
@@ -189,8 +185,6 @@ const COPIED_RULES: [
     {
       says: /<\\?\/?tool_call|<\|tool_call|tool_call_start|<function=|<invoke|\[TOOL_CALLS\]/,
       left: {
-        'pro/audio/streamingSpeech.ts': 'no piece',
-        'src/services/generationToolLoop.ts': 'piece 1',
         'src/services/llmMessages.ts': 'no piece',
       },
     },
@@ -199,11 +193,9 @@ const COPIED_RULES: [
     "reading an engine's log or failure",
     {
       says: /ggml_|ErrorDeviceLost|ErrorOutOfDeviceMemory|onEngineLog|\/[^'"\n]*out of memory[^'"\n]*\/i/,
-      left: {
-        'src/services/llmNativeLog.ts': 'piece 5',
-        'src/utils/modelLoadCause.ts': 'no piece',
-      },
+      left: {},
       stays: {
+        'src/services/llmNativeLog.ts': "keeps the engine's log for a problem report",
         'src/services/analytics/values.ts': 'sorting our own error messages',
       },
     },
@@ -216,10 +208,9 @@ const COPIED_RULES: [
         'pro/sync/modelPackageSink.ts': 'no piece',
         'src/screens/ModelsScreen/importHelpers.ts': 'no piece',
         'src/screens/ModelsScreen/useModelsScreen.ts': 'no piece',
-        'src/services/activeModelService/memory.ts': 'no piece',
-        'src/services/imageModelIntegrity.ts': 'no piece',
-        'src/services/llmSafetyChecks.ts': 'no piece',
-        'src/services/modelVersions.ts': 'no piece',
+      },
+      stays: {
+        'src/services/modelVersions.ts': "names OGAI-E's own version",
       },
     },
   ],
@@ -227,24 +218,14 @@ const COPIED_RULES: [
     'the memory a model takes',
     {
       says: /OVERHEAD_MULTIPLIER|RAM_MULTIPLIER|kvBytes|modelBudgetFraction/,
-      left: {
-        'src/services/activeModelService/memory.ts': 'no piece',
-        'src/services/activeModelService/types.ts': 'no piece',
-        'src/services/hardware.ts': 'no piece',
-        'src/services/memoryBudget.ts': 'no piece',
-        'src/services/mnnGpuRoom.ts': 'no piece',
-      },
+      left: {},
     },
   ],
   [
     'writing several words at once',
     {
       says: /draft-dflash|ngram-cache/,
-      left: {
-        'src/services/draftHeads.ts': 'no piece',
-        'src/services/llmHelpers.ts': 'piece 5',
-        'src/services/mtpDetection.ts': 'no piece',
-      },
+      left: {},
     },
   ],
   [

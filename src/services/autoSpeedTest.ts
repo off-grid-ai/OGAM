@@ -5,10 +5,11 @@ import { INFERENCE_BACKENDS, runsInLiteRTService } from '../types';
 import { videoSeam } from '../bootstrap/videoSeam';
 import { useAppStore } from '../stores/appStore';
 import { isActiveStatus, useDownloadStore } from '../stores/downloadStore';
-import { activeModelService } from './activeModelService';
+import { estimateTextModelMemoryMB } from './activeModelService/memory';
 import { applyFastestSettings, backendsToMeasure } from './fastestSettings';
 import { generationService } from './generationService';
 import { imageGenerationService } from './imageGenerationService';
+import { modelResidencyManager } from './modelResidency';
 
 /**
  * "Use fastest settings", run by the app itself: after a chat model arrives, and once after an update for
@@ -56,7 +57,8 @@ async function run(quietMs: number): Promise<void> {
   await untilQuiet(quietMs);
   const model = modelToTest();
   if (!model || (await backendsToMeasure()).length < 2) return;
-  if (!(await activeModelService.checkMemoryForModel(model.id, 'text')).canLoad) {
+  if (!modelResidencyManager.hasSessionOverride(model.id)
+    && !modelResidencyManager.canLoadWithoutEviction({ key: 'text', sizeMB: await estimateTextModelMemoryMB(model) })) {
     logger.log('[SPEED] automatic test skipped: not enough free memory');
     return;
   }

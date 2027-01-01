@@ -8,7 +8,7 @@ import { formatLlamaMessages, buildOAIMessages } from './llmMessages';
 import { dropMissingImageAttachments } from './llmImageInput';
 import { prepareModelLoad } from './llmLoadPlan';
 import { placeChatModel } from './llmPlacement';
-import { ensureNativeLogCapture, resetNativeLogCapture } from './llmNativeLog';
+import { ensureNativeLogCapture } from './llmNativeLog';
 import { parseToolCall } from './llmToolGeneration';
 import type { ToolCall } from './tools/types';
 import type { MultimodalSupport, LLMPerformanceSettings, LLMPerformanceStats } from './llmTypes';
@@ -110,7 +110,6 @@ class LLMService {
     const { devices, allowed, passedOver } = place;
     logger.log(`[LLM] Loading model: ${JSON.stringify({ modelPath, devices, mmproj, load: params.load })}`);
     ensureNativeLogCapture();
-    resetNativeLogCapture();
     let engine: LoadedModel;
     try {
       const loading = load({

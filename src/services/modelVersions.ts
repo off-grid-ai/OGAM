@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { liteRtNpuSocOf, liteRtRefusal, supportedMlxTypes, type LiteRtNpu } from '@ogai/react-native';
+import { LITERT_LM_VERSION, liteRtNpuSocOf, liteRtRefusal, supportedMlxTypes, type LiteRtNpu } from '@ogai/react-native';
 import { liteRtBaseKey } from './liteRtTwins';
 import {
   bestEngine, findModelVersions, modelFamilyKey,
@@ -19,9 +19,6 @@ import { curatedLiteRTEntries, liteRTRecommendedModel, useCuratedLiteRTEntries, 
 import { isLiteRTAvailable } from './engines';
 import type { DevicePick } from './devicePicks';
 import { hardwareService } from './hardware';
-
-/** The LiteRT-LM both apps ship (android/app/build.gradle, ios/LiteRTLM). */
-const LITERT_LM_VERSION = '0.21.0';
 
 export interface ModelVersionChoice {
   format: VersionFormat;

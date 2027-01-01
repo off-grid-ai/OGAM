@@ -72,7 +72,7 @@ export const TextTab: React.FC<TextTabProps> = ({
   const inferenceBackend = useAppStore(s => s.settings?.inferenceBackend);
   const [estimatedRamMB, setEstimatedRamMB] = useState<Record<string, number>>({});
   const ramLabel = (model: DownloadedModel): string =>
-    `~${((estimatedRamMB[model.id] ?? flatTextModelMemoryMB(model, inferenceBackend)) / 1024).toFixed(1)} GB`;
+    `~${((estimatedRamMB[model.id] ?? flatTextModelMemoryMB(model)) / 1024).toFixed(1)} GB`;
   useEffect(() => {
     let current = true;
     Promise.all(downloadedModels.map(async model => [

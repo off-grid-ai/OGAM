@@ -1,3 +1,4 @@
+import { MTP_DRAFT_TOKENS } from '@ogai/react-native';
 import type { ImageParameterStore, WebSearchSettings } from '@offgrid/models';
 import type { ModalityName, ProcessorPlace } from '../types';
 import { videoModelDisplayName } from '../utils/modelHelpers';
@@ -19,7 +20,6 @@ import {
 } from '@offgrid/speech';
 import {
   DEFAULT_MAX_TOOL_CALLS,
-  MOBILE_MTP_DRAFT_TOKENS,
   REASONING_BUDGET_AUTO,
   modelThinkingOf,
   withModelThinking,
@@ -396,7 +396,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nBatch: 0,
   speculativeDecoding: false,
   speculativeMode: 'mtp' as SpeculativeMode,
-  speculativeDraftMax: MOBILE_MTP_DRAFT_TOKENS,
+  speculativeDraftMax: MTP_DRAFT_TOKENS,
   imageGenerationMode: 'auto' as ImageGenerationMode,
   autoDetectMethod: 'pattern' as AutoDetectMethod,
   classifierModelId: null,

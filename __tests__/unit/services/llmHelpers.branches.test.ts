@@ -32,12 +32,10 @@ describe('buildModelParams — batch and MTP draft length', () => {
     expect(buildModelParams({ nBatch: 256, inferenceBackend: INFERENCE_BACKENDS.CPU }).nBatch).toBe(256);
   });
 
-  it('MTP passes the draft length (default 3) and a downloaded head as the draft model', () => {
-    const on = buildModelParams({}, { speculative: { type: 'mtp', draftPath: '/head.gguf' } }).load;
-    expect(on.speculative).toEqual({ kind: 'mtp', max: 3, model: '/head.gguf' });
-    const five = buildModelParams({ speculativeDraftMax: 5 }, { speculative: { type: 'ngram-cache' } }).load;
-    expect(five.speculative).toEqual({ kind: 'ngram', max: 5 });
-    expect(buildModelParams({}, { speculative: null }).load).not.toHaveProperty('speculative');
+  it('a load writes ahead as OGAI-E said, or not at all', () => {
+    const speculative = { kind: 'mtp', max: 3, model: '/head.gguf' } as const;
+    expect(buildModelParams({}, { speculative }).load.speculative).toEqual(speculative);
+    expect(buildModelParams({}).load).not.toHaveProperty('speculative');
   });
 });
 

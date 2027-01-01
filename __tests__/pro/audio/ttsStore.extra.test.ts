@@ -12,6 +12,7 @@
  */
 import { GB } from '../../harness/nativeBoundary';
 import { launchSpeech, type SpeechApp, type SpeechLaunchOptions } from '../../harness/speechDevice';
+import { modelBudgetMB } from '../../harness/modelBudget';
 
 let app: SpeechApp | undefined;
 
@@ -67,7 +68,7 @@ describe('initializeEngine', () => {
   it('warm/preload: NO room → skips quietly (not resident, no error, nothing loaded)', async () => {
     const a = await launch({ ram: { platform: 'android', totalBytes: 4 * GB, availBytes: 2 * GB } });
     await coolEngine(a);
-    const text = residentTextModel(a, a.residency.getBudgetMB());
+    const text = residentTextModel(a, modelBudgetMB());
 
     await a.run(() => a.store().initializeEngine()); // override defaults to false
 
@@ -102,7 +103,7 @@ describe('initializeEngine', () => {
     await a.rtl.act(async () => { speech = a.store().speak('a long reply', 'm1'); });
     await a.rtl.waitFor(() => expect(a.store().playbackStatus).toBe('playing'));
     await a.rtl.act(async () => {
-      await a.residency.makeRoomFor({ key: 'llm', type: 'text', sizeMB: a.residency.getBudgetMB() - 100 });
+      await a.residency.makeRoomFor({ key: 'llm', type: 'text', sizeMB: modelBudgetMB() - 100 });
     });
     expect(a.residency.isResident('tts')).toBe(true);
     expect(a.runtime.loaded()).toEqual(['af_heart']);
@@ -111,7 +112,7 @@ describe('initializeEngine', () => {
     await a.play(1);
     await a.rtl.act(async () => { await speech; });
     await a.rtl.act(async () => {
-      await a.residency.makeRoomFor({ key: 'llm', type: 'text', sizeMB: a.residency.getBudgetMB() - 100 });
+      await a.residency.makeRoomFor({ key: 'llm', type: 'text', sizeMB: modelBudgetMB() - 100 });
     });
     expect(a.residency.isResident('tts')).toBe(false);
   });

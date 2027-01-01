@@ -8,31 +8,34 @@
  * It happened again by free memory (Dec 2026): phones were judged by their total memory, and Core ML not at
  * all, while the gate reads what is free. In 14 days 196 people were refused, and 137 of them had
  * downloaded an image model.
- * The need comes from hardwareService.estimateImageModelRam and the budget from the gate, so a new measured
+ * OGAI-E says what a model needs (pictureMemory) and what it is given (pictureRoom), so a new measured
  * number changes the picks, the download warning and the gate together.
  */
 import { Platform } from 'react-native';
 import { hardwareService } from './hardware';
 import { modelResidencyManager } from './modelResidency';
-import { memoryReserveMB } from './memoryBudget';
-import { isSlowerVariant, measuredImageMemory } from './measuredImageMemory';
+import { memoryReserveMB, pictureMemory } from '@ogai/react-native';
 
 /** `id` finds the numbers measured for a Core ML model. */
 interface SizedImageModel { id?: string; size: number; backend?: string }
 
+const memoryOf = ({ id, size, backend }: SizedImageModel) => pictureMemory(
+  { id, bytes: size || 0, runtime: backend === 'sd' ? 'sd.cpp' : undefined }, hardwareService.getTotalMemoryGB() * 1024,
+);
+
 /** The memory the model needs while it runs, in MB: the load gate's own estimate. */
 export function imageModelNeedMB(model: SizedImageModel): number {
-  return Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024));
+  return Math.round(memoryOf(model).needMB);
 }
 
 /** The free memory the gate leaves on top of the need, where a measurement set it; otherwise the gate's usual. */
 export function imageModelReserveMB(model: SizedImageModel): number | undefined {
-  return measuredImageMemory(model, hardwareService.imageMemoryPath())?.reserveMB;
+  return memoryOf(model).reserveMB;
 }
 
 /** A model to recommend here, apart from its fit: not one that is slower and larger on this phone than its twin. */
 export function isImageModelWorthPicking(model: SizedImageModel): boolean {
-  return !isSlowerVariant(model, hardwareService.imageMemoryPath());
+  return !memoryOf(model).slowerBuild;
 }
 
 /** The same need as a person reads it: "2.6 GB". */

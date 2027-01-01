@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MOBILE_MTP_DRAFT_TOKENS } from '@offgrid/models';
+import { MTP_DRAFT_TOKENS } from '@ogai/react-native';
 import { useAppStore } from '../../stores';
 import { SliderSetting } from '../SliderSetting';
 import { SegmentedRow, type PillOption } from './segmentedRow';
@@ -53,7 +53,7 @@ export const SpeculativeDecodingToggle: React.FC = () => {
         <SliderSetting
           testID="speculative-draft-stepper"
           label="Draft tokens"
-          value={settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS}
+          value={settings.speculativeDraftMax || MTP_DRAFT_TOKENS}
           min={1} max={8} step={1}
           onChange={(v) => updateSettings({ speculativeDraftMax: v })}
         />

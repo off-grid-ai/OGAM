@@ -117,19 +117,6 @@ describe('Chat <-> Home text-model selection parity (OD3)', () => {
     residency.setLoadPolicy('balanced');
   });
 
-  /** Sanity: with the image model co-resident, the predictive pre-check REJECTS
-   *  the text model (the divergence exists). */
-  it('the predictive checkMemoryForModel rejects the text model while an image model is resident (the divergence)', async () => {
-    await makeImageResident();
-    addTextModel('txt', TEXT_FILE_BYTES);
-
-    const check = await activeModelService.checkMemoryForModel('txt', 'text');
-    expect(check.canLoad).toBe(false);
-    expect(check.severity).toBe('critical');
-    // It counted the resident image model — that's why it over-counts and blocks.
-    expect(check.currentlyLoadedMemoryGB).toBeGreaterThan(0);
-  });
-
   /**
    * HOME path: selecting on Home only MARKS the model active; the load is deferred
    * to the first chat message and goes straight through the MEASURED loader. The

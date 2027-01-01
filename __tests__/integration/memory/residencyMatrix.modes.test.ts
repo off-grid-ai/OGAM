@@ -48,7 +48,7 @@
  * do NOT fix source here. The row×mode PASS/FAIL red list is the deliverable that drives the fix.
  */
 import { modelResidencyManager } from '../../../src/services/modelResidency';
-import type { LoadPolicy } from '../../../src/services/memoryBudget';
+import type { LoadingMode as LoadPolicy } from '@ogai/react-native';
 import type { ResidentType } from '@offgrid/models';
 import { setDeviceMemory, resetDeviceMemory, makeResident } from '../../harness/deviceMemory';
 

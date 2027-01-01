@@ -20,17 +20,14 @@ import { isLiteRTModel, type DownloadedModel, type ONNXImageModel } from '../../
 import type {
   ActiveModelInfo,
   ResourceUsage,
-  ModelType,
-  MemoryCheckResult,
   ModelChangeListener,
 } from './types';
 import {
-  checkMemoryForModel as _checkMemoryForModel,
-  checkMemoryForDualModel as _checkMemoryForDualModel,
-  getCurrentlyLoadedMemoryGB as _getCurrentlyLoadedMemoryGB,
   estimateTextModelMemoryMB,
   textPrefersCopy,
+  textRefusal,
 } from './memory';
+import { imageModelNeedMB } from '../imageModelMemory';
 import { doLoadTextModel, doLoadImageModel, checkImageModelCanLoad } from './loaders';
 import { modelSelected, trackModelLoad } from '../analytics/analytics';
 import { downloadedModelFacts, imageModelFacts } from '../analytics/modelFacts';
@@ -248,12 +245,14 @@ class ActiveModelService {
       key: 'text', type: 'text' as const, modelId, sizeMB: textSizeMB, dirtyMemory: textIsDirty, readsKernelMemory: textIsDirty, prefersCopy,
       // A model that died loading as a copy loads mapped from the start (llm.ts): no room is made for a copy.
       startsMapped: prefersCopy && await startsInLowMemory(model.filePath),
+      refusedAtLoad: model.engine === 'llama' ? (backMB: number) => textRefusal(model, backMB) : undefined,
     };
     // Residency manager is authoritative: evict other generation models to fit the budget.
     // Evicted unloads are the non-locking internal variants (we hold the lock), so no deadlock.
     const room = await modelResidencyManager.makeRoomFor(textSpec, { override: opts?.override });
     // First refusal is OVERRIDABLE ("Load Anyway"); a refusal UNDER override is a hard limit → plain Error.
     if (!room.fits) {
+      if (room.why) throw new OverridableMemoryError(room.why);
       // A LiteRT model is refused on what free RAM can spare (budgetMB already holds back the OS
       // headroom), so the two numbers say how far off the phone is. They are quoted only when they
       // plainly disagree, so the copy can never say the model fits while refusing it.
@@ -363,8 +362,8 @@ class ActiveModelService {
     timeoutMs: number,
     opts?: { override?: boolean },
   ): Promise<void> {
-    // Hydrate real device RAM BEFORE the compute-path decision. preferGpuForImageGen()
-    // and estimateImageModelRam() read getTotalMemoryGB(), which returns a 4GB fallback
+    // Hydrate real device RAM BEFORE the compute-path decision. What a picture model needs
+    // (imageModelNeedMB) depends on getTotalMemoryGB(), which returns a 4GB fallback
     // until the cache is populated — on a cold start that misclassifies an 8GB iOS 26
     // device as ANE (the path that fails outright there). Awaiting hydration first makes
     // the GPU/ANE choice + RAM estimate use the true total.
@@ -432,7 +431,7 @@ class ActiveModelService {
           // os_proc RAM (budgetForSpec dirty-pressure), or a sidecar stacks onto its
           // generation spike and jetsams the app. Without this flag the resident-dirty
           // arm of the gate is a no-op.
-          { key: 'image', type: 'image', dirtyMemory: true, canEvict: () => !onnxImageGeneratorService.isGenerating(), sizeMB: Math.round((hardwareService.estimateImageModelRam(model) || 0) / (1024 * 1024)) },
+          { key: 'image', type: 'image', dirtyMemory: true, canEvict: () => !onnxImageGeneratorService.isGenerating(), sizeMB: imageModelNeedMB(model) },
           () => this.doUnloadImageModelLocked(true), // eviction keeps the selection
         );
       },
@@ -551,23 +550,6 @@ class ActiveModelService {
   }
   async getResourceUsage(): Promise<ResourceUsage> {
     return _getResourceUsage();
-  }
-  private getIds() {
-    return { loadedTextModelId: this.loadedTextModelId, loadedImageModelId: this.loadedImageModelId };
-  }
-  private getLists() {
-    const s = useAppStore.getState();
-    return { downloadedModels: s.downloadedModels, downloadedImageModels: s.downloadedImageModels };
-  }
-  private getCurrentlyLoadedMemoryGB(): Promise<number> {
-    return _getCurrentlyLoadedMemoryGB(this.getIds(), this.getLists());
-  }
-  async checkMemoryForModel(modelId: string, modelType: ModelType): Promise<MemoryCheckResult> {
-    // Same policy + session-override source as the residency gate so pre-check and gate agree.
-    return _checkMemoryForModel({ modelId, modelType, ids: this.getIds(), lists: this.getLists(), policy: modelResidencyManager.getLoadPolicy(), sessionOverride: modelResidencyManager.hasSessionOverride(modelId) });
-  }
-  async checkMemoryForDualModel(textModelId: string | null, imageModelId: string | null): Promise<MemoryCheckResult> {
-    return _checkMemoryForDualModel({ textModelId, imageModelId, lists: this.getLists() });
   }
   async clearTextModelCache(): Promise<void> {
     if (llmService.isModelLoaded()) {

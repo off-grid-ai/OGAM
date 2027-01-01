@@ -10,7 +10,7 @@ import { hardwareService } from '../../services';
 import { ModelCard } from '../ModelCard';
 import { GROUPED_CARD_ROW, ListGroup } from '../ListGroup';
 import { RemoteModelServerGroup } from '../models/RemoteModelServerGroup';
-import { imageModelFitsPhone } from '../../services/imageModelMemory';
+import { imageModelFitsPhone, imageModelNeedMB } from '../../services/imageModelMemory';
 import { createAllStyles } from './styles';
 
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../constants';
@@ -102,7 +102,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
             file={activeModel ? { name: activeModel.name, size: activeModel.size, quantization: '', downloadUrl: '' } : undefined}
             sourceBadge={activeRemoteModelInfo ? 'Remote' : undefined}
             facts={activeModel ? [guessStyle(activeModel.name) || 'Image',
-              `${hardwareService.formatBytes(hardwareService.estimateImageModelRam(activeModel))} RAM`, ...chipFact(activeModel)] : []}
+              `${hardwareService.formatBytes(imageModelNeedMB(activeModel) * 1024 * 1024)} RAM`, ...chipFact(activeModel)] : []}
             isActive
             trailing={<TouchableOpacity
               style={styles.unloadButton}
@@ -161,7 +161,7 @@ export const ImageTab: React.FC<ImageTabProps> = ({
           </View>
           <ListGroup>
           {downloadedImageModels.map(model => {
-            const estimatedMemory = hardwareService.estimateImageModelRam(model);
+            const estimatedMemory = imageModelNeedMB(model) * 1024 * 1024;
             const memoryFits = imageModelFitsPhone(model);
             const isCurrent = !hasRemoteSelection && activeImageModelId === model.id;
             return (

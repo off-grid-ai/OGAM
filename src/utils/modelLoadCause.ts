@@ -1,27 +1,22 @@
 /**
- * Why a model would not open, read from what the engine (or our own file check) says into one fixed code.
- * The one table for it: the load error carries the code, and the numbers use the same words. Only the code
- * is ever sent, never the text it was read from.
+ * Why a model would not open, as one fixed code: for the words on screen and for the numbers. OGAI-E reads what the
+ * engine said and gives the code; nothing here reads an engine's words.
  */
 
-/** What llama.cpp says when it could not get the memory it asked for. Any other refusal is not memory. */
-const ALLOCATION_FAILURE = /failed to allocate|out of memory|\bOOM\b|cannot allocate|unable to allocate|alloc(ation)? fail/i;
+/** OGAI-E's codes that the app and its numbers have always called something else. */
+const OUR_NAME: Readonly<Record<string, string>> = { model_corrupt: 'model_file_damaged' };
 
-/** First match wins: a file cut short can also be missing its last tensors, so damage is asked first. */
-export const LOAD_CAUSES: ReadonlyArray<readonly [RegExp, string]> = [
-  [ALLOCATION_FAILURE, 'out_of_memory'],
-  // Cut short, an error page saved as a model, or bytes that are not a model file.
-  [/bad magic|(invalid|failed to read) magic|not a GGUF|too small \(|truncated|corrupt|incomplete download|within (the )?file bounds|invalid data|failed to read (header|key-value|tensor)/i, 'model_file_damaged'],
-  // A whole file, but of a kind this engine cannot run.
-  [/unknown (model )?arch|unsupported (model|arch|gguf|file)|unknown (pre-)?tokenizer|unknown pre-tokenizer|missing tensor|wrong (shape|size|type|array length)|key not found in model|bad GGUF version|this GGUF file version/i, 'model_unsupported'],
-  [/only speeds up another model|is an add-on for another model|calibration data for making a model|cannot be used as main model/i, 'not_a_chat_model'],
-];
+/** The code for a load that no chip could do. Without one from OGAI-E nobody knows why. */
+export const loadCause = (engineCode: string | undefined): string =>
+  engineCode ? OUR_NAME[engineCode] ?? engineCode : 'model_load_unexplained';
 
-const ENGINE_START = /failed to (create|initiali[sz]e) (the )?(\S+ )?(context|memory|backend|device|graph)|context (init|creation)/i;
-
-/** The code for a load that neither the graphics chip nor the CPU could do. */
-export function loadCauseCode(detail: string): string {
-  const cause = LOAD_CAUSES.find(([pattern]) => pattern.test(detail));
-  if (cause) return cause[1];
-  return ENGINE_START.test(detail) ? 'engine_start_failed' : 'model_load_unexplained';
-}
+/** What the person is told, by cause. The engine's own words are for the report (`detail` and the log), never the screen. */
+const WHY_NOT_LOADED: Readonly<Record<string, string>> = {
+  out_of_memory: 'This model needs more memory than this phone has free. Close other apps, or pick a smaller model.',
+  engine_outdated: 'This model is newer than this version of the app. Update the app, or pick another model.',
+  model_file_damaged: "This model's file is damaged. Download it again, or pick another model.",
+  model_unsupported: "This app can't run this model. Pick another one.",
+  not_a_chat_model: "This file isn't a chat model. Pick another one.",
+};
+export const whyNotLoaded = (code: string): string =>
+  WHY_NOT_LOADED[code] ?? "This model didn't open. Try again, or pick another model.";

@@ -1,16 +1,15 @@
 import { llamaDeviceRow, OgaiError, deviceWord, engineFallbackSentence, type ChatParams, type LlamaChip, type LoadSettings } from '@ogai/react-native';
-import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom, MOBILE_MTP_DRAFT_TOKENS } from '@offgrid/models';
+import { REASONING_BUDGET_AUTO, thinkingBudgetPayload, thinkingBudgetLeavingAnswerRoom } from '@offgrid/models';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../constants';
 import { useAppStore } from '../stores/appStore';
 import { INFERENCE_BACKENDS } from '../types';
 import { LLMPerformanceStats } from './llmTypes';
-import type { SpeculativePlan } from './mtpDetection';
 import logger from '../utils/logger';
 import { OverridableMemoryError } from '../utils/modelLoadErrors';
 import { errorCode } from './analytics/values';
 import { writingSpeed } from '../utils/writingSpeed';
-import { recentNativeLog, loadFailure } from './llmNativeLog';
+import { loadCause, whyNotLoaded } from '../utils/modelLoadCause';
 import { phoneHexagonArch } from './ogaiEngine';
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -19,7 +18,7 @@ const RESPONSE_RESERVE = 512;
 export const CONTEXT_PROMPT_BUDGET_RATIO = 0.55;
 const DEFAULT_GPU_LAYERS = Platform.OS === 'ios' ? 99 : 0;
 /** The chip setting as OGAI-E names chips. */
-function chipOf(backend: string | undefined): LlamaChip {
+export function chipOf(backend: string | undefined): LlamaChip {
   if (backend === INFERENCE_BACKENDS.HTP) return 'hexagon';
   if (backend === INFERENCE_BACKENDS.OPENCL) return 'opencl';
   if (backend === INFERENCE_BACKENDS.CPU) return 'cpu';
@@ -58,14 +57,11 @@ export function effectiveCacheType(backend: string | undefined, requested: strin
   return backendForcesF16Cache(backend) ? 'f16' : (requested || 'q8_0');
 }
 
-/** The engine's names for ways to write several tokens at a time, as OGAI-E says them. */
-const SPECULATIVE_KIND = { mtp: 'mtp', 'ngram-cache': 'ngram', 'draft-dflash': 'dflash', 'draft-eagle3': 'eagle3' } as const;
-
 export function buildModelParams(
-  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string; speculativeDraftMax?: number },
+  settings: { nThreads?: number; nBatch?: number; contextLength?: number; flashAttn?: boolean; enableGpu?: boolean; gpuLayers?: number; cacheType?: string; inferenceBackend?: string },
   /** What was found out about the model at load time. */
   load: {
-    speculative?: SpeculativePlan | null;
+    speculative?: LoadSettings['speculative'];
     /** The most memory models may take, in MiB. */
     memoryLimitMb?: number;
     /** Replaces the model's own chat format (chatTemplateOverride). */
@@ -80,7 +76,6 @@ export function buildModelParams(
   const nGpuLayers = gpuEnabled ? (settings.gpuLayers ?? DEFAULT_GPU_LAYERS) : 0;
   const chosenCache = settings.cacheType || (settings.flashAttn === false ? 'f16' : undefined);
   const cacheType = effectiveCacheType(backend, chosenCache);
-  const draftTokens = settings.speculativeDraftMax || MOBILE_MTP_DRAFT_TOKENS;
   return {
     load: {
       context: ctxLen,
@@ -91,9 +86,7 @@ export function buildModelParams(
       ...(settings.flashAttn === false ? { flash_attention: false } : {}),
       ...(load.memoryLimitMb ? { memory_limit_mib: load.memoryLimitMb } : {}),
       ...(load.chatTemplate ? { chat_template: load.chatTemplate } : {}),
-      ...(load.speculative
-        ? { speculative: { kind: SPECULATIVE_KIND[load.speculative.type], max: draftTokens, ...(load.speculative.draftPath ? { model: load.speculative.draftPath } : {}) } }
-        : {}),
+      ...(load.speculative ? { speculative: load.speculative } : {}),
     },
     nBatch, ctxLen, nGpuLayers,
     // cacheType is already coerced to 'f16' above for OpenCL/HTP; OpenCL also omits the
@@ -111,7 +104,14 @@ export function usesGpuForPictures(): boolean {
   return Platform.OS === 'ios' && !device?.isEmulator && (device?.totalMemory ?? 0) > 4 * BYTES_PER_GB;
 }
 
-/** Why a chat model did not load, typed by its cause (llmNativeLog's loadFailure). */
+/** The error for a model that did not load, typed by its cause so no screen guesses from the wording. */
+const notLoaded = (code: string, detail: string): Error => Object.assign(new Error(whyNotLoaded(code)), {
+  loadFailure: code === 'out_of_memory' ? 'out-of-memory' as const : 'unloadable-file' as const,
+  code,
+  detail,
+});
+
+/** Why a model did not load: OGAI-E's code, in the app's words. What the engine said goes in `detail` and the log. */
 export function modelLoadError(error: unknown, contextLength: number): Error {
   const failed = error instanceof Error ? error : new Error(String((error as { message?: string })?.message ?? 'Unknown error loading model'));
   if (!(failed instanceof OgaiError)) return failed;
@@ -119,8 +119,9 @@ export function modelLoadError(error: unknown, contextLength: number): Error {
   if (failed.code === 'not_enough_memory') return new OverridableMemoryError(failed.message);
   if (!failed.tried.length) return failed;
   const tried = failed.tried.map(({ device, reason }) => `${deviceWord(device)}: ${reason}`).join(' | ');
-  const log = recentNativeLog();
-  return loadFailure(contextLength, log ? `Every chip refused the model — ${tried}\n\nllama.cpp: ${log}` : `Every chip refused the model — ${tried}`, failed.code);
+  const detail = `Failed to load model at selected context ${contextLength}.\n\nEvery chip refused the model — ${tried}${failed.log ? `\n\nllama.cpp: ${failed.log}` : ''}`;
+  logger.error(`[LLM] ${detail}`);
+  return notLoaded(loadCause(failed.code), detail);
 }
 
 /** Whether the engine itself failed (memory, a chip), not what was asked of it. */

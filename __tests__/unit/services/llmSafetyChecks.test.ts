@@ -20,6 +20,7 @@ describe('validateModelFile', () => {
     const result = await validateModelFile('/models/tiny.gguf');
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('too small');
+    expect(result.code).toBe('model_file_damaged');
   });
 
   it.each([
@@ -34,6 +35,7 @@ describe('validateModelFile', () => {
     expect(result).toEqual({
       valid: false,
       reason: 'This file only speeds up another model. It cannot run on its own.',
+      code: 'not_a_chat_model',
     });
   });
 
@@ -42,6 +44,7 @@ describe('validateModelFile', () => {
     expect(await validateModelFile('/models/Inkling-2-Mini-Uncensored-LoRA.gguf')).toEqual({
       valid: false,
       reason: 'This file is an add-on for another model. It cannot run on its own.',
+      code: 'not_a_chat_model',
     });
     defaultNativeFileSystemBoundary.seedFile('/models/my-model-lora.Q4_K_M.gguf', 1_000_000);
     expect((await validateModelFile('/models/my-model-lora.Q4_K_M.gguf')).reason ?? '').not.toContain('add-on');
@@ -54,6 +57,7 @@ describe('validateModelFile', () => {
     expect(result).toEqual({
       valid: false,
       reason: 'This file is calibration data for making a model, not a model. Choose one of the sizes instead.',
+      code: 'not_a_chat_model',
     });
   });
 
@@ -104,6 +108,7 @@ describe('validateModelFile', () => {
     const result = await validateModelFile('/models/test.bin');
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('not a GGUF file');
+    expect(result.code).toBe('model_file_damaged');
   });
 
   it('returns valid when RNFS.read() throws (iOS bridging workaround)', async () => {
@@ -118,6 +123,7 @@ describe('validateModelFile', () => {
     const result = await validateModelFile('/models/missing.gguf');
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('not found');
+    expect(result.code).toBe('model_missing');
   });
 
   it('handles string file size from stat', async () => {

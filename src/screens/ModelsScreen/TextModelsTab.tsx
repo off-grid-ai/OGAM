@@ -28,7 +28,8 @@ import { useAppStore } from '../../stores/appStore';
 import { jobBytesDownloaded } from '../../utils/downloadStatus';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { makeModelKey } from '../../utils/modelKey';
-import { modelSupportsNpuGpu, isAccelerableQuant } from '../../utils/acceleration';
+import { phoneChipsSpeedUp } from '@ogai/react-native';
+import { modelSupportsNpuGpu } from '../../utils/acceleration';
 import { aggregateActiveDownloads } from '../../utils/downloadAggregate';
 import { TextFiltersSection } from './TextFiltersSection';
 import { FilterState, SortOption } from './types';
@@ -230,7 +231,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
       const rank = (f: ModelFile) => {
         const at = preferred.indexOf(f.quantization.toUpperCase());
         if (at >= 0) return at;
-        return preferred.length + (isAccelerableQuant(f.quantization) ? 0 : 1);
+        return preferred.length + (phoneChipsSpeedUp(f.quantization) ? 0 : 1);
       };
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       return rank(a) === preferred.length ? a.size - b.size : b.size - a.size;
@@ -337,7 +338,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
           );
         } : undefined}
         compact
-        supportsAcceleration={isAccelerableQuant(item.quantization) || !!version}
+        supportsAcceleration={phoneChipsSpeedUp(item.quantization) || !!version}
         failedState={failedState}
       />;
   };
