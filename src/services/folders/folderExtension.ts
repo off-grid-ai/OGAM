@@ -171,7 +171,7 @@ async function readFile(args: Args): Promise<string> {
   return end < lines.length ? `${text}\n… Lines ${start} to ${end} of ${lines.length}. Read on with startLine ${end + 1}.` : text || 'The file is empty.';
 }
 
-async function writeFile(args: Args): Promise<string> {
+async function writeFile(args: Args, conversationId?: string): Promise<string> {
   const { folder, inside } = locate(args.path);
   if (!inside) throw new Error('Give the name of the file to write.');
   // Hidden files and skipped folders are not listed, so a write there could replace a file the card never showed.
@@ -197,26 +197,29 @@ async function writeFile(args: Args): Promise<string> {
     throw new Error('Give content for the whole file, or edits.');
   }
   if (after === before) return 'The file already says exactly that. Nothing changed.';
-  const yes = await askOnPhone({
+  const save = async (): Promise<string> => {
+    // Stop using a folder covers a card that was already waiting.
+    if (!useFolderStore.getState().folders.some(f => f.grant === folder.grant)) {
+      return `${folder.name} was removed while the person was deciding. Nothing changed.`;
+    }
+    // The card can wait a long time: what changed in between is never written over unseen.
+    if ((await current()) !== before) throw new Error('The file changed while the person was deciding. Read it again first.');
+    await writeTextInFolder(folder.grant, inside, after);
+    return `Saved ${folder.name}/${inside}.`;
+  };
+  const { answer, said } = await askOnPhone({
     title: `${before === null ? 'Make' : 'Change'} ${folder.name}/${inside}`,
     items: [],
     undo: before === null ? 'This adds a new file to your folder.' : 'This replaces what the file says now.',
     diff: formatDiff(diffLines(before ?? '', after), 1, 40),
     yes: 'Save',
     icon: 'file-text',
-  });
-  if (!yes) return 'The person said no. Nothing changed. Do not try another way to do the same thing.';
-  // Stop using a folder covers a card that was already waiting.
-  if (!useFolderStore.getState().folders.some(f => f.grant === folder.grant)) {
-    return `${folder.name} was removed while the person was deciding. Nothing changed.`;
-  }
-  // The card can wait a long time: what changed in between is never written over unseen.
-  if ((await current()) !== before) throw new Error('The file changed while the person was deciding. Read it again first.');
-  await writeTextInFolder(folder.grant, inside, after);
-  return `Saved ${folder.name}/${inside}.`;
+    conversationId,
+  }, save);
+  return answer === 'no' ? `${said} Do not try another way to do the same thing.` : said;
 }
 
-const RUN: Record<string, (args: Args) => Promise<string>> = {
+const RUN: Record<string, (args: Args, conversationId?: string) => Promise<string>> = {
   list_folder: listFolder,
   find_files: findFiles,
   search_text: searchText,
@@ -239,7 +242,7 @@ export const folderExtension: ToolExtension = {
   subscribe: listener => useFolderStore.subscribe(listener),
   async execute(call) {
     const started = Date.now();
-    const content = await RUN[call.name](call.arguments ?? {});
+    const content = await RUN[call.name](call.arguments ?? {}, call.context?.conversationId);
     return { toolCallId: call.id, name: call.name, content, durationMs: Date.now() - started };
   },
 };

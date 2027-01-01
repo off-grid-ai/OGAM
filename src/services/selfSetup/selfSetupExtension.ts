@@ -12,7 +12,7 @@ import {
 } from '@offgrid/self-setup';
 import type { ToolExtension } from '../tools/extensions';
 import type { ToolCall, ToolResult } from '../tools/types';
-import { askOnPhone, useSetupAsks } from './setupAsks';
+import { askOnPhone } from './setupAsks';
 import { listPhoneSkills, useSkillStore } from './skillStore';
 
 /** Connectors, when Pro is on: Pro owns the store and the sign-in. */
@@ -89,10 +89,8 @@ export async function offerConnectorFromMessage(message: string): Promise<string
   const pick = connectorOfferFor(message);
   if (!pick) return null;
   const change = { kind: 'add_connector' as const, name: pick.name, url: pick.url };
-  const ask = describeSetupChange(change);
-  if (useSetupAsks.getState().asks.some(a => a.title === ask.title)) return null;
-  const yes = await askOnPhone(ask);
-  return yes ? apply(change) : null;
+  const { answer, said } = await askOnPhone(describeSetupChange(change), () => apply(change));
+  return answer === 'yes' ? said : null;
 }
 
 export const selfSetupExtension: ToolExtension = {
@@ -122,12 +120,8 @@ export const selfSetupExtension: ToolExtension = {
     if (checked.value.kind.endsWith('_connector') && !connectorsPort) {
       return result(call, 'Connectors need Off Grid AI Pro on this phone.', started);
     }
-    const ask = describeSetupChange(checked.value);
-    if (useSetupAsks.getState().asks.some(a => a.title === ask.title)) {
-      return result(call, 'The person already has this card open. Wait for their answer.', started);
-    }
-    const yes = await askOnPhone(ask);
-    if (!yes) return { ...result(call, 'The person said no. Nothing changed.', started), declined: true };
-    return result(call, await apply(checked.value), started);
+    const ask = { ...describeSetupChange(checked.value), conversationId: call.context?.conversationId };
+    const { answer, said } = await askOnPhone(ask, () => apply(checked.value));
+    return { ...result(call, said, started), ...(answer === 'no' ? { declined: true } : {}) };
   },
 };

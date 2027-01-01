@@ -1,6 +1,6 @@
 import { videoSeam } from '../bootstrap/videoSeam';
 /** GenerationService - Handles LLM generation independently of UI lifecycle */
-import { declineSetupAsks } from './selfSetup/setupAsks';
+import { declineSetupAsks, leaveSetupAsks, useSetupAsks } from './selfSetup/setupAsks';
 import { llmService } from './llm';
 import { getActiveEngineService, prepareActiveConversation, stopAllTextEngines } from './engines';
 import { activeModelService } from './activeModelService';
@@ -212,6 +212,11 @@ class GenerationService {
 
   subscribe(listener: GenerationListener): () => void {
     this.listeners.add(listener); listener(this.getState()); return () => this.listeners.delete(listener);
+  }
+
+  constructor() {
+    // A card shown while another chat's question already waits.
+    useSetupAsks.subscribe(() => this.leaveCardsForOtherChats());
   }
 
   private notifyListeners(): void {
@@ -684,6 +689,13 @@ class GenerationService {
   enqueueMessage(entry: QueuedMessage): void {
     this.state = { ...this.state, queuedMessages: [...this.state.queuedMessages, entry] };
     this.notifyListeners();
+    this.leaveCardsForOtherChats();
+  }
+
+  /** A card can wait for the person all day. Other chats' questions can't: the reply that waits on one goes on. */
+  private leaveCardsForOtherChats(): void {
+    const { conversationId, queuedMessages } = this.state;
+    if (conversationId && queuedMessages.some(entry => entry.conversationId !== conversationId)) leaveSetupAsks(conversationId);
   }
 
   /** Questions the last launch left waiting for the first chat model (keepWaitingQuestions). */
