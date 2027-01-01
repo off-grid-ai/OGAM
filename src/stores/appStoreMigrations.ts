@@ -36,15 +36,6 @@ function migrateEnabledTools(merged: any): void {
   }
 }
 
-/** Once: an install from before the clock was on by default gets it. Without it a small model has no time to give.
- *  Someone with every tool they can switch off already off keeps it that way. Document search always comes back. */
-export const CLOCK_TOOL = 'get_current_datetime';
-function addClockToolOnce(merged: any, saved: any): void {
-  if (!Array.isArray(saved?.enabledTools) || saved.clockToolAdded || merged.settings.enabledTools.includes(CLOCK_TOOL)) return;
-  if (saved.enabledTools.every((tool: string) => tool === 'search_knowledge_base')) return;
-  merged.settings = { ...merged.settings, enabledTools: [...merged.settings.enabledTools, CLOCK_TOOL] };
-}
-
 // The removed MCP context auto-boost pinned context to 32768 (and maxTokens to 8192 /
 // liteRTMaxTokens to 32768) on MCP enable and never restored it, causing OOM crashes
 // and tanked tok/s on flagship devices. Reset anyone left at the boost ceiling back to
@@ -157,7 +148,6 @@ export function migratePersistedState<TState>(
   )
     merged.checklistDismissed = false;
   migrateEnabledTools(merged);
-  addClockToolOnce(merged, saved);
   migrateBoostedContext(merged, defaultSettings);
   migrateAutoBatch(merged);
   migrateVideoPromptChoice(merged);

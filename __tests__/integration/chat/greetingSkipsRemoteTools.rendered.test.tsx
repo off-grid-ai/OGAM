@@ -28,11 +28,11 @@ describe('greeting with remote tools enabled', () => {
     await h.tapSend('Hi');
 
     await h.rtl.waitFor(() => expect(h.view!.queryByText('Hello!')).not.toBeNull(), { timeout: 8000 });
-    // Knowledge search is not offered in a chat with no documents (searchableKnowledge), so 3, not 4.
+    // Knowledge search is not offered in a chat with no documents (searchableKnowledge), so 2, not 3.
     h.rtl.fireEvent.press(h.view!.getAllByTestId('generation-details-toggle').at(-1)!);
     const offered = h.view!.getAllByTestId('tools-sent-list').at(-1)!;
     const names = String(offered.props.children).replace(/^Tools it had for this reply: /, '').split(', ');
-    expect(names).toHaveLength(3);
+    expect(names).toHaveLength(2);
     expect(offered).not.toHaveTextContent(/Remote action|remote_action/);
     expect(h.view!.queryByTestId('tool-result-label-model_fallback')).toBeNull();
     mcp.removeServer('greeting-server');

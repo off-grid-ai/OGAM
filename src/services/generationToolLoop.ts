@@ -24,7 +24,7 @@ import { selectRelevantTools } from './litertToolSelector';
 import { isMcpEnabled } from './mcpContextBoost';
 import { selectToolsByEmbedding } from './toolEmbeddingRouter';
 import { providerRegistry } from './providers';
-import { dateContext, withDate } from './dateAndTimes';
+import { dateContext, exactTimeNote, withDate } from './dateAndTimes';
 import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService, isRemoteTextModelActive, isTinyLocalModelLoaded, summarizeWithActiveEngine } from './engines';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
@@ -800,6 +800,12 @@ function augmentSystemPromptForTools(
   hints.toolGuidance = TOOL_BEHAVIOR_GUIDANCE;
   const out = [...messages];
   out[sysIdx] = { ...sys, content: existing + TOOL_BEHAVIOR_GUIDANCE + extHints };
+  const exactTime = exactTimeNote(enabledToolIds);
+  const asked = out.map(m => m.role).lastIndexOf('user');
+  if (exactTime && asked >= 0) {
+    out[asked] = { ...out[asked], content: out[asked].content + exactTime };
+    hints.exactTime = exactTime;
+  }
   logger.log(
     `[ToolLoop] augmentSystemPrompt: enabledToolIds=[${enabledToolIds.join(',')}] nativeToolCalling=${nativeToolCalling}`,
   );
@@ -840,7 +846,9 @@ function loopPromptBreakdown(
   }
   const hints: Record<string, number> = {};
   for (const [source, text] of Object.entries(hintTexts)) hints[source] = estimateTextTokens(text);
-  const systemHintTokens = Object.values(hints).reduce((sum, tokens) => sum + tokens, 0);
+  const systemHintTokens = Object.entries(hints)
+    .filter(([source]) => source !== 'exactTime')
+    .reduce((sum, [, tokens]) => sum + tokens, 0);
   const systemDocuments = documentTokens(systemText);
   const questionText = messageText(messages[questionAt]);
   const questionDocuments = documentTokens(questionText);
@@ -855,7 +863,8 @@ function loopPromptBreakdown(
     toolCount: tools.length,
     history: tokensOf(conversation.slice(0, Math.max(0, questionIndex))),
     documents: systemDocuments + questionDocuments,
-    question: estimateTextTokens(questionText) - questionDocuments,
+    question:
+      estimateTextTokens(questionText) - questionDocuments - (hints.exactTime ?? 0),
     toolResults: tokensOf(questionIndex < 0 ? conversation : conversation.slice(questionIndex + 1)),
   });
 }

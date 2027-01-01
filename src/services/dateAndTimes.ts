@@ -1,8 +1,8 @@
 /**
- * What a chat model is told about the date. A model on a phone has no clock, so every turn of a person's chat goes through
+ * What a chat model is told about the date and the time. A model on a phone has no clock, so every turn of a person's chat goes through
  * here as it is sent, with tools or without, on any engine or server. Nothing of it is stored. Requests the app makes for
- * itself (titles, summaries, picture prompts) do not. The time comes from the clock tool (get_current_datetime): written
- * beside each question, a small model put it in answers nobody asked it in (1 Jan 2027).
+ * itself (titles, summaries, picture prompts) do not. The time goes only to a chat with a calendar tool on: written beside
+ * every question, a small model put it in answers nobody asked it in (1 Jan 2027).
  */
 import type { Message } from '../types';
 
@@ -11,6 +11,7 @@ function nowParts(now: Date) {
   const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
     now.getDate(),
   )}`;
+  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
   let dayOfWeek = '';
   let tz = '';
   try {
@@ -19,7 +20,7 @@ function nowParts(now: Date) {
   } catch {
     // toLocaleDateString/Intl can be unavailable on some JS engines; date alone still helps.
   }
-  return { dateStr, dayOfWeek, tz };
+  return { dateStr, timeStr, dayOfWeek, tz };
 }
 
 /**
@@ -27,7 +28,8 @@ function nowParts(now: Date) {
  * lets them resolve day-relative phrasing ("tomorrow", "next Friday"). The date only
  * changes once a day, so the system prompt + tool schemas stay byte-identical across
  * turns and the (expensive ~800-token) prefix is reused from llama.rn's cache instead
- * of being re-prefilled every turn.
+ * of being re-prefilled every turn. The exact time goes on the latest question
+ * (see below) so it never busts this prefix.
  */
 export function dateContext(now = new Date()): string {
   const { dateStr, dayOfWeek, tz } = nowParts(now);
@@ -42,4 +44,15 @@ export function withDate(messages: Message[]): Message[] {
   const system = messages.findIndex(message => message.role === 'system');
   if (system < 0) return [{ id: 'system', role: 'system', content: date.trimStart(), timestamp: 0 }, ...messages];
   return messages.map((message, index) => (index === system ? { ...message, content: `${message.content ?? ''}${date}` } : message));
+}
+
+/** Tools that need precise time-of-day to resolve relative phrases like "in half an hour". */
+const TIME_SENSITIVE_TOOL_IDS = new Set(['create_calendar_event', 'read_calendar_events']);
+
+/** What goes after the latest question when a calendar tool is on, so "in half an hour" lands right; otherwise nothing. */
+export function exactTimeNote(enabledToolIds: string[], now = new Date()): string {
+  if (!enabledToolIds.some(id => TIME_SENSITIVE_TOOL_IDS.has(id))) return '';
+  const { dateStr, timeStr, tz } = nowParts(now);
+  const tzPart = tz ? `, ${tz}` : '';
+  return `\n\n(Current local date and time: ${dateStr}T${timeStr}${tzPart}. Use this only to resolve relative times like "now", "right now", or "in half an hour" — do not mention or comment on the current date or time in your reply unless the user explicitly asks.)`;
 }

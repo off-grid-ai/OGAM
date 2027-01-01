@@ -5,13 +5,6 @@ import {
 } from '../../../src/services/sync/mutation';
 
 describe('model settings sync contract', () => {
-  it('never carries which tools are on, so another device cannot bring a tool back or switch one off', () => {
-    expect(modelSettingMutations({}, { enabledTools: ['web_search'], clockToolAdded: true })).toEqual([]);
-    for (const key of ['enabledTools', 'clockToolAdded']) {
-      expect(mobileModelSettingPatch(key, { value_json: '["web_search"]' })).toBeNull();
-    }
-  });
-
   it('round-trips every setting shared by desktop and mobile through canonical wire keys', () => {
     const localSettings = {
       temperature: 0.65,

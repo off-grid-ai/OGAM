@@ -1,8 +1,8 @@
 /**
- * A model is told the date on every turn, and gets the time by asking the clock tool, which is on for everyone once.
- *
- * "What time is it?" on a small model was answered "I don't have access to your local time" (emulator, Qwen 3.5 0.8B,
- * 1 Jan 2027). Written beside each question, the time came back in answers nobody asked it in. Real: the chat and Tools
+ * A model is told the date on every turn, and the time only by asking the clock tool, which stays off until someone turns
+ * it on. Written beside each question, the time came back in answers nobody asked it in. On by default, the clock brought
+ * the set-up tools into every plain question on a small model, and one answer stuck on them (emulator, Qwen 3.5 0.8B,
+ * 1 Jan 2027). Real: the chat and Tools
  * screens, the stores and their saved state, generationService, the tool loop and its tools, the engine services and the
  * OGAI-E SDK. Faked: the native engines and the device storage.
  */
@@ -46,43 +46,36 @@ async function openAgain(h: Harness, edit?: (settings: any) => void) {
 }
 
 describe('the clock', () => {
-  it('is offered to a small model on a new install, which answers from it', async () => {
+  it('stays off on a new install: a plain question to a small model carries the date, no tools, and only the words asked', async () => {
     const h = await openChat();
     h.render();
-    h.boundary.llama!.scriptCompletions([{ text: '', toolCalls: [{ id: 'call-1', type: 'function', function: { name: CLOCK, arguments: '{}' } }] as never }, { text: 'It is late.' }]);
-    await h.tapSend('What time is it?');
-    await h.rtl.waitFor(() => expect(h.view!.queryByText('It is late.')).not.toBeNull(), { timeout: 8000 });
-
-    const [first] = askedFor(h, 'What time is it?');
-    expect(offered(first)).toEqual([CLOCK]);
-    expect(words(first.messages![0])).toMatch(DATE);
-    expect(words(requests(h).at(-1)!.messages!.at(-1))).toContain('Current date and time:');
-    expect(JSON.stringify(require('../../../src/stores').useChatStore.getState().conversations)).not.toMatch(DATE);
-  }, 60_000);
-
-  it('goes to an install from before it was on, once: switched off, it stays off', async () => {
-    const h = await openChat();
-    h.render();
-    await openAgain(h, settings => { delete settings.clockToolAdded; settings.enabledTools = ['web_search', 'search_knowledge_base']; });
-    expect(tools()).toEqual(['web_search', 'search_knowledge_base', CLOCK]);
-
-    h.rtl.act(() => appStore().useAppStore.getState().updateSettings({ enabledTools: tools().filter(id => id !== CLOCK) }));
-    await openAgain(h);
-    await openAgain(h);
-    expect(tools()).toEqual(['web_search', 'search_knowledge_base']);
-
+    expect(tools()).toEqual(['web_search', 'read_url', 'search_knowledge_base']);
     await h.send('What time is it?', { text: 'I have no clock.' });
     await h.rtl.waitFor(() => expect(h.view!.queryByText('I have no clock.')).not.toBeNull(), { timeout: 8000 });
     const [first] = askedFor(h, 'What time is it?');
     expect(offered(first)).toEqual([]);
     expect(words(first.messages![0])).toMatch(DATE);
+    expect(words(first.messages![0])).not.toContain('Make good use of the tools');
   }, 60_000);
 
-  it('stays off for someone who had switched every tool off', async () => {
+  it('an older install keeps the tools it had', async () => {
     const h = await openChat();
     h.render();
-    await openAgain(h, settings => { delete settings.clockToolAdded; settings.enabledTools = ['search_knowledge_base']; });
-    expect(tools()).toEqual(['search_knowledge_base']);
+    await openAgain(h, settings => { settings.enabledTools = ['web_search', 'search_knowledge_base']; });
+    expect(tools()).toEqual(['web_search', 'search_knowledge_base']);
+  }, 60_000);
+
+  it('turned on, a small model answers from it', async () => {
+    const h = await openChat();
+    h.render();
+    h.rtl.act(() => appStore().useAppStore.getState().updateSettings({ enabledTools: [...tools(), CLOCK] }));
+    h.boundary.llama!.scriptCompletions([{ text: '', toolCalls: [{ id: 'call-1', type: 'function', function: { name: CLOCK, arguments: '{}' } }] as never }, { text: 'It is late.' }]);
+    await h.tapSend('What time is it?');
+    await h.rtl.waitFor(() => expect(h.view!.queryByText('It is late.')).not.toBeNull(), { timeout: 8000 });
+    const [first] = askedFor(h, 'What time is it?');
+    expect(offered(first)).toContain(CLOCK);
+    expect(words(requests(h).at(-1)!.messages!.at(-1))).toContain('Current date and time:');
+    expect(JSON.stringify(require('../../../src/stores').useChatStore.getState().conversations)).not.toMatch(DATE);
   }, 60_000);
 
   it('leaves the date out of a request the app makes for itself', async () => {

@@ -1022,7 +1022,6 @@ describe('ModelSettingsScreen', () => {
           classifierModelId: null,
           imageSteps: undefined as any,
           imageStepsChecked: true,
-          clockToolAdded: true,
           imageGuidanceScale: undefined as any,
           imageThreads: undefined as any,
           imageWidth: undefined as any,

@@ -409,6 +409,23 @@ describe('runToolLoop — date context (llama)', () => {
     expect(sent.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Name a planet', 'What time is it?']);
     expect(sent.find(m => m.role === 'system')!.text.match(/current date is/g)).toHaveLength(1);
   });
+
+  it('adds the exact local time to the latest question when a calendar tool is on, and keeps the date in the system prompt', async () => {
+    await runTurn({
+      // The calendar tools come from the Pro calendar extension; the id being on is what asks for the time.
+      enabledToolIds: ['web_search', 'create_calendar_event'],
+      messages: [msg({ role: 'system', content: 'You are helpful.' }), msg({ role: 'user', content: 'Schedule a sync' })],
+    });
+
+    const sent = sentMessages();
+    // The stable date stays in the system prefix (cacheable turn to turn); the exact time goes on the
+    // latest question, so the large system + tools prefix is not invalidated each turn (the TTFT fix).
+    expect(text(sent.find(m => m.role === 'system')!.content)).toContain('The current date is');
+    const user = text([...sent].reverse().find(m => m.role === 'user')!.content);
+    expect(user).toContain('Current local date and time');
+    expect(user).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    expect(user).toContain('in half an hour');
+  });
 });
 
 describe('runToolLoop — a llama model without native tool calling', () => {
