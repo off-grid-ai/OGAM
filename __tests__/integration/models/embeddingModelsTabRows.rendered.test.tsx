@@ -123,6 +123,22 @@ it('a failed download says so on its own row, with Retry, and not under the sear
   await rtl.waitFor(() => expect(view.queryByText(/The previous model is still active\./)).toBeNull());
 });
 
+it('a download with no internet fails in plain words, not the phone\'s own', async () => {
+  const h = setup();
+  const technical = 'Unable to resolve host "huggingface.co": No address associated with hostname';
+  h.disk.module.downloadFile.mockImplementation(() => ({ jobId: 1, promise: Promise.reject(new Error(technical)) }));
+  const { toUserMessage } = require('../../../src/utils/downloadErrors');
+  const { rtl, view, row } = await renderTab();
+
+  rtl.fireEvent.press(view.getByLabelText(h.multilingual.name));
+  rtl.fireEvent.press(await view.findByText('Switch'));
+
+  await rtl.waitFor(() => expect(row(h.multilingual.name).getByText(`${toUserMessage(technical)} The previous model is still active.`)).toBeTruthy());
+  expect(view.queryByText(/resolve host|huggingface/)).toBeNull();
+  expect(row(h.multilingual.name).getByLabelText('Retry download')).toBeTruthy();
+  expect(h.store.activeEmbeddingModel()).toBeNull();
+});
+
 it('Remove download that cannot check the disk keeps the failure and says why', async () => {
   const h = setup();
   h.disk.serveRemoteFile(h.multilingual.downloadUrl, { statusCode: 500, body: 'error' });

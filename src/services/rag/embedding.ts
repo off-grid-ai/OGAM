@@ -3,6 +3,7 @@ import { load, loadedModel, OgaiError, run, unload, type EngineRanOn, type Loade
 import { Platform } from 'react-native';
 import { sha256 } from 'js-sha256';
 import RNFS from 'react-native-fs';
+import { failureDetails, toUserMessage } from '../../utils/downloadErrors';
 import logger from '../../utils/logger';
 import { activeEmbeddingModel, type EmbeddingModelSelection } from '../documents/store';
 import { modelResidencyManager } from '../modelResidency';
@@ -164,7 +165,12 @@ class EmbeddingService {
     signal.addEventListener('abort', stop);
     try {
       if (signal.aborted) { stop(); throw new Error('Model change cancelled'); }
-      const result = await download.promise;
+      // With no internet the phone answers in its own technical words ("Unable to resolve host").
+      const result = await download.promise.catch(error => {
+        const { message, code } = failureDetails(error);
+        logger.warn(`[Embedding] model download failed: ${message}`);
+        throw new Error(toUserMessage(message, code));
+      });
       if (signal.aborted) throw new Error('Model change cancelled');
       if (result.statusCode !== 200 || Number((await RNFS.stat(partial)).size) !== candidate.size) {
         throw new Error('The model download is incomplete. Try again.');
