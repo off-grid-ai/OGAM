@@ -574,16 +574,36 @@ describe('two devices agreeing about a shared licence', () => {
   });
 
   describe('checking the licence still agrees with what this phone believes', () => {
-    it('asks for a credential before it asks the provider anything', async () => {
+    it('reads a phone with no licence as a normal state, without asking the provider', async () => {
       const adapter = host();
 
       const snapshot = await adapter.reconcile('launch');
 
       // No credential is not an error to show the user as a licence problem - it is a phone that is simply
-      // not Pro. Something has to be done, and what has to be done is entering a key or pairing.
-      expect(snapshot?.state).toBe('action_required');
-      expect(adapter.reconciliationSnapshot()?.state).toBe('action_required');
+      // not Pro. Nothing is broken, so nothing is reported as broken.
+      expect(snapshot?.state).toBe('unlicensed');
+      expect(snapshot?.issue).toBeUndefined();
+      expect(adapter.reconciliationSnapshot()?.state).toBe('unlicensed');
       expect(admissions).toEqual([false]);
+    });
+
+    it('says when protected storage cannot be read, and takes nothing away for it', async () => {
+      onLicence(FINGERPRINT, "Mac's iPhone", 'ios');
+      await thisPhoneIsLicensed();
+      const adapter = host();
+      await adapter.reconcile('launch');
+      const secure = keychain();
+      const stored = secure.getGenericPassword.getMockImplementation()!;
+      secure.getGenericPassword.mockRejectedValue(new Error('The keychain is locked.'));
+
+      const snapshot = await adapter.reconcile('foreground');
+      secure.getGenericPassword.mockImplementation(stored);
+
+      expect(snapshot).toMatchObject({ state: 'action_required', issue: 'secure_storage_unavailable' });
+      // The last roster stays, marked as such, and Pro is not withdrawn on a failed read.
+      expect(snapshot?.registry).toMatchObject({ freshness: 'cached', installations: [{ syncDeviceId: FINGERPRINT }] });
+      expect(admissions).toEqual([true]);
+      expect((await adapter.reconcile('manual'))?.state).toBe('ready');
     });
 
     it('reads the roster and confirms this phone is on it', async () => {
@@ -730,9 +750,9 @@ describe('two devices agreeing about a shared licence', () => {
 
       const snapshot = await adapter.reconcile('launch');
 
-      // Not a crash and not a guess: reconciliation comes back saying something needs doing, and Pro is
-      // withdrawn because there is no longer a credential saying otherwise. The roster was never asked for.
-      expect(snapshot?.state).toBe('action_required');
+      // Not a crash and not a guess: this is now a phone without a licence, and Pro is withdrawn because
+      // there is no longer a credential saying otherwise. The roster was never asked for.
+      expect(snapshot?.state).toBe('unlicensed');
       expect(admissions.at(-1)).toBe(false);
     });
   });
