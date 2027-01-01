@@ -7,7 +7,7 @@ ZERO_OID="0000000000000000000000000000000000000000"
 
 new_branch_base() {
   local_oid=$1
-  for candidate in "${OFFGRID_PUSH_BASE:-}" origin/release/computer_use origin/main; do
+  for candidate in "${OFFGRID_PUSH_BASE:-}" origin/main; do
     [ -z "$candidate" ] && continue
     if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
       git merge-base "$local_oid" "$candidate"
