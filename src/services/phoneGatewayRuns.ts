@@ -289,7 +289,22 @@ const tts: Runner = {
   },
 };
 
-export const GATEWAY_RUNNERS: Record<GatewayRunType, Runner> = { embed, rerank: rerankRunner, image, video, stt, tts };
+/** A job the Gateway's API has and this phone has no model for, so it is refused in words. */
+const notOnPhone: Runner = {
+  model: () => ({ missing: t("This phone can't do this kind of request."), status: 501 }),
+  run: async () => refuse(t("This phone can't do this kind of request."), 501),
+};
+
+export const GATEWAY_RUNNERS: Record<GatewayRunType, Runner> = {
+  embed,
+  rerank: rerankRunner,
+  image,
+  video,
+  stt,
+  tts,
+  label: notOnPhone,
+  ocr: notOnPhone,
+};
 
 /** Every type but chat this phone can run now, for the model list. */
 export function gatewayRunModels(): GatewayModelEntry[] {
