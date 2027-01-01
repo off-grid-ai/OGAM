@@ -51,7 +51,7 @@ describe("A model's page in plain words", () => {
     const models = render(React.createElement(ModelsScreen));
     fireEvent.changeText(await waitFor(() => models.getByTestId('search-input')), '2B');
     // The search has taken over the list: the picks above it are gone.
-    await waitFor(() => expect(models.queryByTestId('device-picks')).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(models.queryByTestId('device-picks') === null).toBe(true), { timeout: 4000 });
     fireEvent.press(await waitFor(() => within(models.getByTestId('models-list')).getByText(name), { timeout: 4000 }));
     const story = await waitFor(() => models.getByTestId('model-story'));
     return { models, story: within(story), fireEvent, waitFor };
@@ -123,11 +123,11 @@ describe("A model's page in plain words", () => {
 
     fireEvent.press(models.getByTestId('quick-filter-small'));
     // The picks join the list, so the smallest one is never missing from it.
-    await waitFor(() => expect(models.queryByTestId('device-picks')).toBeNull());
+    await waitFor(() => expect(models.queryByTestId('device-picks') === null).toBe(true));
     expect(smartsOf(first())).toBeLessThan(smartsOf('Qwen 3.5 2B'));
 
     fireEvent.press(models.getByTestId('quick-filter-photos'));
-    await waitFor(() => expect(models.queryByText('MiniCPM5 2B')).toBeNull());
+    await waitFor(() => expect(models.queryByText('MiniCPM5 2B') === null).toBe(true));
     expect(models.getByText('Qwen 3.5 2B')).toBeTruthy();
 
     fireEvent.press(models.getByTestId('quick-filter-recommended'));

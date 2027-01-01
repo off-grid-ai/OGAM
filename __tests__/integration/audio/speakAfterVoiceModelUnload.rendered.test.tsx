@@ -29,18 +29,18 @@ describe('Speak after the voice model unloads', () => {
     };
     const closeModelsSheet = async () => {
       rtl.fireEvent.press(view.getByTestId('app-sheet-close'));
-      await rtl.waitFor(() => expect(view.queryByTestId('models-row-text')).toBeNull(), { timeout: 4000 });
+      await rtl.waitFor(() => expect(view.queryByTestId('models-row-text') === null).toBe(true), { timeout: 4000 });
     };
 
     await h.send('what is the capital of France?', 'The capital of France is Paris.');
     await rtl.waitFor(() => expect(view.queryByText(/The capital of France is Paris\./)).not.toBeNull());
-    await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
+    await rtl.waitFor(() => expect(view.queryByTestId('stop-button') === null).toBe(true));
 
     // Before: with the voice model downloaded, the reply offers Speak. Close the menu again.
     await h.actions();
     expect(await view.findByTestId('action-speak')).toBeTruthy();
     rtl.fireEvent.press(view.getByTestId('action-copy'));
-    await rtl.waitFor(() => expect(view.queryByTestId('action-menu')).toBeNull());
+    await rtl.waitFor(() => expect(view.queryByTestId('action-menu') === null).toBe(true));
 
     // Voice mode loads the voice model through residency; the person then returns to Text mode.
     rtl.fireEvent.press(view.getByTestId('chat-mode-toggle'));
@@ -56,7 +56,7 @@ describe('Speak after the voice model unloads', () => {
     await openModelsSheet();
     expect(view.getByTestId('models-row-voice-ram')).toBeTruthy();
     await rtl.act(async () => { h.boundary.emitMemoryWarning(); await new Promise(resolve => setTimeout(resolve, 300)); });
-    await rtl.waitFor(() => expect(view.queryByTestId('models-row-voice-ram')).toBeNull(), { timeout: 6000 });
+    await rtl.waitFor(() => expect(view.queryByTestId('models-row-voice-ram') === null).toBe(true), { timeout: 6000 });
     expect(view.getByTestId('models-row-text-ram')).toBeTruthy();
     await closeModelsSheet();
 
