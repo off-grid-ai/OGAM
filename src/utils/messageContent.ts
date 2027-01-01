@@ -18,9 +18,7 @@ export interface ParsedContent {
 export const TOOL_CALL_OPENERS: string[] = [...SHARED_TOOL_CALL_OPENERS];
 export const TOOL_CALL_CLOSERS: string[] = [...SHARED_TOOL_CALL_CLOSERS];
 
-/** The same for calls written as `<function=NAME>…</function>`. */
-export const XML_TOOL_CALL_FUNCTION_MARKER =
-  SHARED_XML_TOOL_CALL_FUNCTION_MARKER;
+/** How calls written as `<function=NAME>…</function>` end. */
 const XML_TOOL_CALL_FUNCTION_CLOSER = '</function>';
 
 const escapeRegExp = (s: string): string =>
@@ -43,15 +41,6 @@ const XML_TOOL_CALL_BLOCK_PATTERN = new RegExp(
   'gi',
 );
 
-/**
- * Length of the longest suffix of `text` that is a PREFIX of `tag` — i.e. how much of a possibly-
- * incomplete tag is dangling at the end of a stream chunk, so the incremental parsers can hold it
- * back until the next chunk. Used by the
- * readers that show or speak a reply as it arrives.
- */
-export function partialTagSuffix(text: string, tag: string): number {
-  return sharedPartialTagSuffix(text, tag);
-}
 /** Longest suffix of `text` that is a prefix of ANY tag — hold back a partial opener/closer of any form. */
 export function maxPartialTagSuffix(text: string, tags: string[]): number {
   return sharedMaxPartialTagSuffix(text, tags);
@@ -204,11 +193,10 @@ import {
   REASONING_DELIMITERS as SHARED_REASONING_DELIMITERS,
   TOOL_CALL_CLOSERS as SHARED_TOOL_CALL_CLOSERS,
   TOOL_CALL_OPENERS as SHARED_TOOL_CALL_OPENERS,
-  XML_TOOL_CALL_FUNCTION_MARKER as SHARED_XML_TOOL_CALL_FUNCTION_MARKER,
+  XML_TOOL_CALL_FUNCTION_MARKER,
   maxPartialTagSuffix as sharedMaxPartialTagSuffix,
   parseChatModelOutput,
   parseChatThinkingContent,
-  partialTagSuffix as sharedPartialTagSuffix,
   stripChatControlTokens,
   type ReasoningDelimiter as SharedReasoningDelimiter,
 } from '@offgrid/sync';
