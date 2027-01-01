@@ -1,7 +1,9 @@
 import { forgetChat, hasLiteRt, liteRtNpuSocOf, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
 import logger from '../utils/logger';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
+import { parseToolCall } from './llmToolGeneration';
 import { loadPhoneFacts } from './ogaiEngine';
+import type { ToolCall } from './tools/types';
 
 /**
  * Chats on LiteRT, and on MLX on an iPhone, through OGAI-E (@ogai/react-native). OGAI-E picks the chip, loads, keeps
@@ -26,6 +28,8 @@ interface GenerateRawHandlers {
   onToken?: (token: string) => void;
   onToolCall?: (name: string, args: Record<string, unknown>) => Promise<string>;
   onReasoning?: (token: string) => void;
+  /** Calls the model wrote into its answer as text. Nobody has run them, and the reply ended there. */
+  onWrittenCalls?: (calls: ToolCall[]) => void;
 }
 
 interface LiteRTBenchmarkStats {
@@ -46,6 +50,7 @@ interface LiteRTGenerationCallbacks {
   onToken: (token: string) => void;
   onReasoning: (token: string) => void;
   onComplete: (fullContent: string, fullReasoning: string, stats?: LiteRTBenchmarkStats) => void;
+  onWrittenCalls?: GenerateRawHandlers['onWrittenCalls'];
   onError: (error: Error) => void;
 }
 
@@ -294,6 +299,7 @@ class LiteRTService {
       // A caller may send again without preparing: the conversation goes on from here.
       conversation.history = [...conversation.history, { role: 'user', content: text }, { role: 'assistant', content: result.text }];
     }
+    if (result.tool_calls?.length) callbacks.onWrittenCalls?.(result.tool_calls.map(parseToolCall));
     callbacks.onComplete(result.text, result.reasoning ?? '', end === 'stopped' ? undefined : {
       ttft: (timings.first_token_ms ?? 0) / 1000,
       decodeTokensPerSecond: timings.tokens_per_second ?? 0,
@@ -313,6 +319,7 @@ class LiteRTService {
       this.sendMessage(text, {
         onToken: token => handlers.onToken?.(token),
         onReasoning: token => handlers.onReasoning?.(token),
+        onWrittenCalls: handlers.onWrittenCalls,
         onComplete: (content, _reasoning, stats) => { this.lastStats = stats; resolve(content); },
         onError: reject,
       }, media, handlers.onToolCall).catch(reject);

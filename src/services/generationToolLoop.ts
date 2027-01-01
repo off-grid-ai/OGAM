@@ -155,6 +155,13 @@ function newToolCallGuard(): ToolCallGuard {
   return { records: [], invalidArguments: new Map(), declined: new Set() };
 }
 
+/** The calls one reply has made, whether LiteRT asked for them as it wrote or the loop ran them after. */
+interface TurnCalls {
+  guard: ToolCallGuard;
+  made: number;
+}
+const newTurnCalls = (): TurnCalls => ({ guard: newToolCallGuard(), made: 0 });
+
 type ScreenedToolCall =
   | { action: 'run'; key: string }
   | { action: 'note'; content: string }
@@ -516,7 +523,9 @@ function buildLiteRTSendText(messages: Message[]): string {
     .filter(message => message.role === 'tool');
   if (toolResults.length > 0) {
     const parts = toolResults.map(m => `${m.toolName || 'tool'}: ${m.content}`);
-    return `Tool results:\n${parts.join(
+    // The engine has dropped the turn that asked for these, so the question goes in again with them.
+    const question = lastUserIndex >= 0 ? `${messages[lastUserIndex].content}\n\n` : '';
+    return `${question}Tool results:\n${parts.join(
       '\n\n',
     )}\n\nPlease continue based on these results.`;
   }
@@ -560,15 +569,13 @@ function buildLiteRTToolCallHandler(
     outcome?: LiteRTToolOutcome;
     initialMessages?: readonly Message[];
     tools?: readonly unknown[];
+    turn?: TurnCalls;
   },
 ) {
-  const { conversationId, outcome, initialMessages = [], tools = [] } = input;
+  const { conversationId, outcome, initialMessages = [], tools = [], turn = newTurnCalls() } = input;
   const maxToolSteps = currentMaxToolSteps();
   const finalAnswerInstruction = toolLimitFinalAnswerInstruction(maxToolSteps);
-  // Per-turn counter: this closure is rebuilt once per generation, so it resets each new
-  // message and the native loop reuses it for every tool call within the turn.
-  let toolCallCount = 0;
-  const guard = newToolCallGuard();
+  const { guard } = turn;
   let endedInstruction: string | undefined;
   const promptMessages: unknown[] = [...initialMessages];
   return async (
@@ -576,8 +583,8 @@ function buildLiteRTToolCallHandler(
     args: Record<string, unknown>,
   ): Promise<string> => {
     if (ctx.isAborted()) return 'Aborted';
-    toolCallCount++;
-    if (toolCallCount > maxToolSteps) {
+    turn.made++;
+    if (turn.made > maxToolSteps) {
       if (outcome) outcome.limitReached = true;
       return finalAnswerInstruction;
     }
@@ -645,7 +652,7 @@ function buildLiteRTToolCallHandler(
     promptMessages.push(toolCallMsg, toolResultMsg);
     outcome?.messages.push(toolCallMsg, toolResultMsg);
     if (result.status === 'ok') outcome?.results.push(resultContent);
-    if (toolCallCount === maxToolSteps) {
+    if (turn.made === maxToolSteps) {
       if (outcome) outcome.limitReached = true;
       return `${resultContent}\n\n${finalAnswerInstruction}`;
     }
@@ -660,6 +667,7 @@ async function callLiteRTForLoop(
     tools: any[];
     onStream?: (data: StreamToken) => void;
     ctx?: ToolLoopContext;
+    turn?: TurnCalls;
   },
 ): Promise<{
   fullResponse: string;
@@ -668,7 +676,7 @@ async function callLiteRTForLoop(
   completedToolMessages?: Message[];
   completedToolResults?: string[];
 }> {
-  const { tools, onStream, ctx } = opts;
+  const { tools, onStream, ctx, turn } = opts;
   const systemMsg = messages.find(m => m.role === 'system');
   const systemPrompt =
     typeof systemMsg?.content === 'string' ? systemMsg.content : '';
@@ -708,8 +716,10 @@ async function callLiteRTForLoop(
         outcome,
         initialMessages: messages,
         tools,
+        turn,
       })
     : undefined;
+  let written: ToolCall[] = [];
   try {
     const fullResponse = await liteRTService.generateRaw(
       text,
@@ -718,6 +728,7 @@ async function callLiteRTForLoop(
         onToken: token => onStream?.({ content: token }),
         onReasoning: token => onStream?.({ reasoningContent: token }),
         onToolCall,
+        onWrittenCalls: calls => { written = calls; },
       },
     );
     if (outcome.limitReached) {
@@ -729,10 +740,15 @@ async function callLiteRTForLoop(
         completedToolResults: outcome.results,
       };
     }
-    // Native SDK handles all tool→model cycles internally; toolCalls always empty here. Keep an
+    // Calls the engine recognised were run as it wrote. Those the model wrote as text are the loop's to run. Keep an
     // empty final response empty: completed tool output already has a visible owner in the Work
     // timeline and must not also be presented as if it were the model's answer.
-    return { fullResponse, toolCalls: [], completedToolMessages: outcome.messages };
+    return {
+      fullResponse,
+      toolCalls: written,
+      completedToolMessages: outcome.messages,
+      completedToolResults: outcome.results,
+    };
   } catch (e: any) {
     if (outcome.limitReached) {
       return {
@@ -930,6 +946,8 @@ interface CallLLMOptions {
   finalAnswerOnly?: boolean;
   /** 'none' keeps the tools in an on-device prompt and lets the model call none of them. */
   toolChoice?: 'auto' | 'none';
+  /** The calls this reply has made so far. */
+  turn?: TurnCalls;
 }
 
 /** Call LLM with retry+backoff for transient native context errors. */
@@ -944,6 +962,7 @@ async function callLLMWithRetry(
     ctx,
     finalAnswerOnly,
     toolChoice,
+    turn,
   }: CallLLMOptions = {},
 ): Promise<{
   fullResponse: string;
@@ -995,6 +1014,7 @@ async function callLLMWithRetry(
       tools,
       onStream,
       ctx: finalAnswerOnly ? undefined : ctx,
+      turn,
     });
   }
   if (useRemote) {
@@ -1330,8 +1350,7 @@ export async function runToolLoop(
   const loopMessages = [...ctx.messages];
   const maxToolSteps = currentMaxToolSteps(isUsingRemote(ctx.forceRemote));
   // Every call this response made, declined or asked to repair, across rounds.
-  const guard = newToolCallGuard();
-  let totalToolCalls = 0;
+  const turn = newTurnCalls();
   let compactionRetries = 0;
   const offeredNames = new Set<string>(
     effectiveSchemas.map((schema: any) => schema?.function?.name).filter(Boolean),
@@ -1350,7 +1369,7 @@ export async function runToolLoop(
     }
 
     // Defensive guard. The normal path emits this notice at the configured ceiling.
-    if (totalToolCalls >= maxToolSteps) {
+    if (turn.made >= maxToolSteps) {
       return emitToolLimitFinalAnswer(ctx, state, loopMessages, maxToolSteps);
     }
 
@@ -1365,6 +1384,7 @@ export async function runToolLoop(
         forceRemote: ctx.forceRemote,
         conversationId: ctx.conversationId,
         ctx,
+        turn,
       });
     } catch (error) {
       if (
@@ -1506,7 +1526,7 @@ export async function runToolLoop(
 
     const cappedToolCalls = callsWithinToolBudget(
       toolCalls,
-      totalToolCalls,
+      turn.made,
       maxToolSteps,
     );
 
@@ -1551,6 +1571,10 @@ export async function runToolLoop(
       return { interrupted: false };
     }
 
+    // What LiteRT already ran in this step comes before the calls it left.
+    loopMessages.push(...(completedToolMessages ?? []));
+    state.successfulToolResults.push(...(completedToolResults ?? []));
+
     // Execute the tool calls
     // The reasoning that led to this tool call becomes a completed assistant message below. Start a
     // fresh live segment before the next model round so observers do not append the next thought to
@@ -1587,9 +1611,9 @@ export async function runToolLoop(
       loopMessages,
       tools: effectiveSchemas,
       successfulResults: state.successfulToolResults,
-      guard,
+      guard: turn.guard,
     });
-    totalToolCalls += executedRound.executed;
+    turn.made += executedRound.executed;
 
     if (ctx.isAborted()) {
       return { interrupted: true };
@@ -1601,7 +1625,7 @@ export async function runToolLoop(
       });
     }
 
-    if (totalToolCalls >= maxToolSteps) {
+    if (turn.made >= maxToolSteps) {
       return emitToolLimitFinalAnswer(ctx, state, loopMessages, maxToolSteps);
     }
 
