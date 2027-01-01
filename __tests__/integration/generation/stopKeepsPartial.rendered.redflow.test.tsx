@@ -196,10 +196,12 @@ describe('Stop mid-generation keeps the shown partial (never discards output) â€
     h.render();
     const { rtl } = h;
     const view = h.view!;
+    let answers = 0; // the answer before stays on the screen, so this one is counted, not just found
     const stopAfter = async (words: string) => {
       h.boundary.llama!.scriptCompletion({ text: `${words} and more`, pauseAfter: words });
       await h.tapSend('How do I write it?');
-      await rtl.waitFor(() => { expect(view.queryByText(/Write it as/)).not.toBeNull(); }, { timeout: 4000 });
+      answers += 1;
+      await rtl.waitFor(() => { expect(view.queryAllByText(/Write it as/)).toHaveLength(answers); }, { timeout: 4000 });
       await rtl.waitFor(() => { expect(view.queryByTestId('stop-button')).not.toBeNull(); }, { timeout: 4000 });
       await h.settle(300); // every word has arrived, and the last of them are held
       await pastDoubleTap();
