@@ -10,7 +10,6 @@ import { OverridableMemoryError } from '../utils/modelLoadErrors';
 import { errorCode } from './analytics/values';
 import { writingSpeed } from '../utils/writingSpeed';
 import { loadCause, whyNotLoaded } from '../utils/modelLoadCause';
-import { phoneHexagonArch } from './ogaiEngine';
 
 const BYTES_PER_GB = 1024 ** 3;
 const RESPONSE_RESERVE = 512;
@@ -24,8 +23,8 @@ export function chipOf(backend: string | undefined): LlamaChip {
   if (backend === INFERENCE_BACKENDS.CPU) return 'cpu';
   return Platform.OS === 'ios' ? 'metal' : 'cpu';
 }
-const rowOf = (backend: string | undefined) => llamaDeviceRow(chipOf(backend), phoneHexagonArch());
-/** nBatch 0 is "auto": what OGAI-E gives the chip on this phone. */
+const rowOf = (backend: string | undefined) => llamaDeviceRow(chipOf(backend));
+/** nBatch 0 is "auto": what OGAI-E gives the chip. */
 export function batchForBackend(nBatch: number | undefined, backend: string | undefined): number {
   return nBatch || rowOf(backend).batch;
 }

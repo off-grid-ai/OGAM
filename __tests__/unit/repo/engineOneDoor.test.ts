@@ -176,7 +176,6 @@ const COPIED_RULES: [
       left: {},
       stays: {
         'src/services/hardware.ts': 'asks OGAI-E which NPU this phone has',
-        'src/services/ogaiEngine.ts': 'asks OGAI-E which NPU this phone has',
       },
     },
   ],

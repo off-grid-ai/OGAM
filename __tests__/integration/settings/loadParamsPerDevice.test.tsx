@@ -120,9 +120,9 @@ describe('load params follow the model header and the device', () => {
   });
 
   it.each([
-    // Snapdragon 8 Gen 3, as every release loaded it; 8 Elite, measured faster with big steps (OGAI-E's chips.ts).
+    // Every release loaded both like this. Bigger steps wait until the answers are checked with them (OGAI-E's chips.ts).
     ['SM8650', 128, 'off'],
-    ['SM8750', 512, 'auto'],
+    ['SM8750', 128, 'off'],
   ])('Android with an NPU (%s): choosing the NPU shows and loads with batch %i', async (socModel, batch, flash) => {
     const h = await setupChatScreen({ navigation: 'real',
       engine: 'llama',
