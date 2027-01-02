@@ -367,12 +367,13 @@ export const useChatScreen = () => {
       isGeneratingForThisConversation,
       documentStatus,
       makingMedia: media.loader,
+      makingClip: media.clip,
       remotePreviews,
       localDeviceId,
     }),
     [activeConversation?.messages, liveMessages, pendingVersionParent, isThinking, hasStreamingText,
       isStreamingForThisConversation, isModelLoading, loadingModel?.name,
-      isGeneratingForThisConversation, documentStatus, media.loader, remotePreviews, localDeviceId],
+      isGeneratingForThisConversation, documentStatus, media.loader, media.clip, remotePreviews, localDeviceId],
   );
 
   const animateLastN = useChatPresentationLifecycle(

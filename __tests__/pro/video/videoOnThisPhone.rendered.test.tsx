@@ -138,9 +138,15 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   await downloadVideoModel(current);
   current.engine.hold();
   await describeClipOnPhone(current, 'a hummingbird hovering over a red flower');
-  // In flight on the phone: the chat shows its loader, and the sheet has the engine's step count. No clip card yet.
-  const working = () => rtl.within(view.getByTestId('chat-message-list')).queryAllByTestId('thinking-indicator');
-  await rtl.waitFor(() => expect(working()).toHaveLength(1), { timeout: 15_000 });
+  // In flight on the phone: the chat shows the card an Extend has, with how long is left, and no bare dots. The sheet
+  // has the engine's step count.
+  const inChat = () => rtl.within(view.getByTestId('chat-message-list'));
+  await view.findByTestId('chat-message-list', {}, { timeout: 15_000 });
+  const card = rtl.within(await inChat().findByTestId('film-card', {}, { timeout: 15_000 }));
+  expect(card.getByText('Shot 1 of 1')).toBeTruthy();
+  // The fake engine's steps take no time at all; the minutes are in runningClipStory.test.ts.
+  expect(card.getByText(/^On this phone · (\d+ min left|Almost ready)$/)).toBeTruthy();
+  expect(inChat().queryByTestId('thinking-indicator')).toBeNull();
   await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
@@ -149,10 +155,27 @@ it('downloads every file of a video model, then makes a clip on the phone', asyn
   current.engine.release();
   await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
   await rtl.waitFor(() => expect(view.queryByTestId('video-progress')).toBeNull());
-  await rtl.waitFor(() => expect(working()).toHaveLength(0));
+  await rtl.waitFor(() => expect(inChat().queryByTestId('film-card')).toBeNull());
   expect(current.engine.generations).toHaveLength(1);
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);
   expect(current.engine.generations[0].prompt).toMatch(/^a hummingbird hovering over a red flower\. Realistic video footage/);
+}, 90_000);
+
+it('the card of a clip being made opens its page, and Stop there leads back to the chat', async () => {
+  const current = await launch();
+  const { view, rtl } = current;
+  await downloadVideoModel(current);
+  current.engine.hold();
+  await describeClipOnPhone(current, 'a paper boat on a pond');
+  const card = rtl.within(await view.findByTestId('film-card', {}, { timeout: 15_000 }));
+  rtl.fireEvent.press(card.getByRole('button'));
+  const page = rtl.within(await view.findByTestId('video-making', {}, { timeout: 10_000 }));
+  expect(page.getByTestId('making-time-left')).toHaveTextContent(/left$|^Almost ready$/);
+  rtl.fireEvent.press(page.getByTestId('making-stop'));
+  current.engine.release();
+  await rtl.waitFor(() => expect(view.queryByTestId('video-making')).toBeNull(), { timeout: 15_000 });
+  expect(view.queryByTestId('film-card')).toBeNull();
+  expect(view.queryByTestId('chat-clip-card')).toBeNull();
 }, 90_000);
 
 /** The phone's maker, as Android reports it: read before the app starts. */
