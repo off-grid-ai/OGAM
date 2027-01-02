@@ -139,6 +139,38 @@ it("a story is made in the model's own size turned to its shape, and a shot made
   expect(again.seed).not.toBe(first.seed);
 });
 
+it('Tonight promises no time before the charger is in, and then counts from when the film starts', async () => {
+  const { phone, story } = await ready();
+  const DeviceInfo = require('react-native-device-info');
+  jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'Date', 'performance', 'hrtime'] });
+  try {
+    await phone.films.startRender(story.id, 'tonight');
+    expect(storyOf(phone, story.id)).toMatchObject({ state: 'waiting' });
+    expect(storyOf(phone, story.id).readyBy).toBeUndefined(); // "ready by 10:20", said in the morning (iPhone, 2 Jan 2027)
+
+    phone.engine.hold();
+    DeviceInfo.getPowerState.mockResolvedValueOnce({ batteryState: 'charging' });
+    const before = Date.now();
+    jest.advanceTimersByTime(60_000);
+    await until(() => storyOf(phone, story.id).state === 'rendering', 10_000, 'the film to start');
+    expect(storyOf(phone, story.id).readyBy).toBeGreaterThan(before);
+    await phone.films.stopRender(story.id);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('a film made from a wide clip stays wide, whatever shape was chosen before, and that shape is the one advised', async () => {
+  const { phone, story } = await ready();
+  phone.studio().setFormat('portrait');
+  const clip = { id: 'wide', prompt: 'a paper boat', modelId: TURBO, width: 960, height: 544, frames: 17, fps: 8, durationSeconds: 2, videoPath: '/documents/wide.mp4', createdAt: new Date().toISOString() } as never;
+  phone.app().addGeneratedVideo(clip);
+  const film = await phone.films.createStory({ sentence: 'a paper boat on a pond', openingClips: [clip] });
+  expect(film.format).toBe('landscape');
+  expect(phone.films.suitedFormat(film)).toBe('landscape');
+  expect(phone.films.suitedFormat(story)).toBe('portrait');
+});
+
 describe.each([
   ["the chat's Stop", (current: PhoneVideo) => current.seam.cancel()],
   ["the film's own Stop", (current: PhoneVideo, storyId: string) => current.films.stopRender(storyId)],

@@ -1,7 +1,7 @@
 /**
  * Keep the same person in every shot of a film.
  *
- * SPEC (OGAM user's view): on a storyboard I tap "Keep this person in every shot?", name the person,
+ * SPEC (OGAM user's view): on a storyboard I tap "Keep one person the same in every shot?", name the person,
  * add their photos from my library and confirm the photos are of me or of people who agreed. Keep
  * is off until all three are done. Back on the storyboard the person is named; when the film is made
  * on my computer it carries their photos. I can stop keeping them. On my next film the person I
