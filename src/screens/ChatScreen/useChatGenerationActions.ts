@@ -5,7 +5,7 @@ import { modelReadiness } from '@offgrid/features';
 import { isStarterPrompt } from './starterPrompts';
 import { readinessAlert } from './readinessAlert';
 import { videoSeam } from '../../bootstrap/videoSeam';
-import { isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
+import { asksTheTime, isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
   MediaStyleIds,
