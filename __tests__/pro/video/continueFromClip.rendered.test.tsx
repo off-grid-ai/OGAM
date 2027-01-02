@@ -123,6 +123,45 @@ it('Extend keeps the clip\'s own shape, whatever shape was chosen last', async (
   app.stories.release();
 }, 90_000);
 
+it('Try again on a stopped Extend works after an app update took its start picture', async () => {
+  const app = await launchStudioApp(undefined, { phoneEngine: true });
+  const { view, rtl } = app;
+  await makeClipInChat(app, CLIP);
+  app.models.install(LIGHT);
+  app.stories.hold();
+  rtl.fireEvent.press(await view.findByTestId('video-continue'));
+  rtl.fireEvent.press(await view.findByTestId('start-picture-use', {}, { timeout: 10_000 }));
+  rtl.fireEvent.press(await view.findByTestId('extend-go', {}, { timeout: 15_000 }));
+  await rtl.waitFor(() => expect(app.stories.submissions).toHaveLength(1), { timeout: 15_000 });
+  const { useStudioStore } = require('../../../pro/video/studio/studioStore');
+  const RNFS = require('react-native-fs');
+  type Saved = { id: string; title: string; state: string; shots: Array<{ id: string; initImagePath: string }> };
+  const extended = () => (Object.values(useStudioStore.getState().stories) as Saved[]).find(story => story.title === `${CLIP} · 2`)!;
+  rtl.fireEvent.press(rtl.within(view.getAllByTestId('film-card').pop()!).getAllByRole('button')[0]);
+  const stopThenUpdateTheApp = async () => {
+    rtl.fireEvent.press(await view.findByTestId('making-stop', {}, { timeout: 10_000 }));
+    await view.findByTestId('making-retry', {}, { timeout: 10_000 });
+    // Caches moved or emptied: the saved address leads nowhere.
+    await RNFS.unlink(extended().shots[0].initImagePath);
+  };
+  await stopThenUpdateTheApp();
+  rtl.fireEvent.press(view.getByTestId('making-retry'));
+  await rtl.waitFor(() => expect(app.stories.submissions).toHaveLength(2), { timeout: 15_000 });
+  const again = app.stories.submissions[1] as { init_images: Record<string, string>; story: { shots: Array<{ start: string }> } };
+  expect(Object.values(again.init_images)).toHaveLength(1);
+  expect(again.story.shots[0].start).toBe('continue');
+
+  // One saved by an older version knows only the address: it says what happened, with no address on screen.
+  await stopThenUpdateTheApp();
+  rtl.act(() => useStudioStore.getState().patchShot(extended().id, extended().shots[0].id, { startsAfterClipId: undefined }));
+  rtl.fireEvent.press(view.getByTestId('making-retry'));
+  await rtl.waitFor(() => expect(extended().state).toBe('failed'), { timeout: 15_000 });
+  expect(view.getByTestId('making-stage')).toHaveTextContent('The picture this video starts from is gone. Start again from the clip or the photo.');
+  expect(view.getByTestId('making-retry')).toBeTruthy();
+  expect(app.stories.submissions).toHaveLength(2);
+  app.stories.release();
+}, 90_000);
+
 it('the first tap on Extend counts while the keyboard is up, in the chat and in Your videos', async () => {
   const app = await launchStudioApp(undefined, { phoneEngine: true });
   const { view, rtl } = app;
