@@ -67,6 +67,9 @@ describe('remote model fallback in chat', () => {
     // The header names the model too; the answer's own details are what this checks.
     expect(h.rtl.within(h.view!.getAllByTestId('generation-meta').at(-1)!).queryByText(/backup-model/)).not.toBeNull();
     expect(h.view!.queryByText(/Failed route partial/)).toBeNull();
+    // It stood in for one reply: the person's own choice is still chosen, and the server is not called offline.
+    await h.rtl.waitFor(() => expect(useRemoteServerStore.getState().activeRemoteTextModelId).toBe('first-model'));
+    expect(Object.values(useRemoteServerStore.getState().serverHealth).some((s: any) => s.isHealthy === false)).toBe(false);
   });
 
   it('uses a downloaded local model when no other remote model is available', async () => {
@@ -117,6 +120,6 @@ describe('remote model fallback in chat', () => {
     });
     expect(h.view!.getAllByTestId('generation-meta').at(-1)!).toHaveTextContent(/(^| · )Test Model( · |$)/);
     expect(h.view!.queryByText(/Failed route partial/)).toBeNull();
-    expect(useRemoteServerStore.getState().activeRemoteTextModelId).toBeNull();
+    await h.rtl.waitFor(() => expect(useRemoteServerStore.getState().activeRemoteTextModelId).toBe('first-model'));
   });
 });

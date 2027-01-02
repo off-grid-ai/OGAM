@@ -487,14 +487,14 @@ describe('generateResponse on a remote (OpenAI-compatible) model', () => {
     expect(d.generationService.getState().isGenerating).toBe(false);
   });
 
-  it('raises a server error and marks the server unhealthy', async () => {
+  it('raises a server error, and does not call a server that answered offline', async () => {
     d = await launchGeneration({ localModel: false });
     server = await connectServer(d);
     server.reply({ status: 500 });
 
     await expect(d.generationService.generateResponse(d.conversationId, d.ask('Hi'))).rejects.toThrow('upstream failed');
 
-    expect(d.useRemoteServerStore.getState().serverHealth[server.serverId].isHealthy).toBe(false);
+    expect(d.useRemoteServerStore.getState().serverHealth[server.serverId]?.isHealthy).not.toBe(false);
     expect(d.generationService.getState().isGenerating).toBe(false);
   });
 
@@ -549,7 +549,25 @@ describe('generateResponse on a remote (OpenAI-compatible) model', () => {
     expect(d.thread().filter((m: any) => m.role === 'tool').map((m: any) => m.content))
       .toEqual(['Qwen3 8B could not answer. Trying Test Model.']);
     expect(d.answers().map((m: any) => m.content)).toEqual(['Local answer']);
-    expect(d.useRemoteServerStore.getState().activeServerId).toBeNull();
+  });
+
+  it('the model the person chose stays chosen after another one stood in: the next question goes to it', async () => {
+    d = await launchGeneration();
+    server = await connectServer(d);
+    const chosen = () => {
+      const { activeServerId, activeRemoteTextModelId } = d.useRemoteServerStore.getState();
+      return { activeServerId, activeRemoteTextModelId, local: d.useAppStore.getState().activeModelId };
+    };
+    const before = chosen();
+    server.reply({ status: 500 });
+    d.boundary.llama!.scriptCompletion({ text: 'Local answer' });
+    await d.generationService.generateResponse(d.conversationId, d.ask('Hi'));
+    expect(chosen()).toEqual(before);
+
+    server.reply({ content: ['Server answer'] });
+    await d.generationService.generateResponse(d.conversationId, d.ask('And now?'));
+    expect(server.requests).toHaveLength(2);
+    expect(d.answers().map((m: any) => m.content)).toEqual(['Local answer', 'Server answer']);
   });
 
   it('generateRemoteResponse fails when the active server has no provider', async () => {

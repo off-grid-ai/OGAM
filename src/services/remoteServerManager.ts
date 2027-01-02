@@ -316,6 +316,17 @@ class RemoteServerManager {
     logger.log('[RemoteServerManager] Cleared active remote model');
   }
 
+  /** Back to the chat model the person chose on a server, after another one stood in for it. Asks the server nothing. */
+  keepRemoteTextModel(serverId: string, modelId: string): void {
+    const store = useRemoteServerStore.getState();
+    const server = store.getServerById(serverId);
+    if (!server) return;
+    store.updateServer(serverId, { mediaModels: { ...server.mediaModels, text: modelId } });
+    store.setActiveRemoteTextModelId(modelId);
+    store.setActiveServerId(serverId);
+    providerRegistry.setActiveProvider(serverId);
+  }
+
   clearActiveRemoteTextModel(): void {
     const store = useRemoteServerStore.getState();
     store.setActiveServerId(null);

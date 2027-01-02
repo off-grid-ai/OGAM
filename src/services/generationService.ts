@@ -359,6 +359,7 @@ class GenerationService {
     }
   }
 
+  /** Another model may stand in for one reply. The model the person chose stays their choice. */
   private async withModelFallback<T>(
     conversationId: string,
     messages: Message[],
@@ -366,6 +367,41 @@ class GenerationService {
     canRetry: () => boolean,
   ): Promise<T | void> {
     const routes = this.fallbackRoutes(messages);
+    const chosenLocalId = useAppStore.getState().activeModelId;
+    const stoodIn: FallbackRoute[] = [];
+    try {
+      return await this.tryRoutes({ routes, conversationId, run, canRetry, stoodIn });
+    } finally {
+      await this.backToChosen(routes[0], chosenLocalId, stoodIn);
+    }
+  }
+
+  private async backToChosen(chosen: FallbackRoute, chosenLocalId: string | null, stoodIn: readonly FallbackRoute[]): Promise<void> {
+    const last = stoodIn.at(-1);
+    if (!last) return;
+    const { activeServerId, activeRemoteTextModelId } = useRemoteServerStore.getState();
+    const now = activeServerId ? activeRemoteTextModelId : useAppStore.getState().activeModelId;
+    const nowOn = last.kind === 'remote' ? last.serverId : null;
+    // They picked another model while this reply was written: that pick stands.
+    if (now !== last.id || (activeServerId ?? null) !== nowOn) return;
+    useAppStore.getState().setActiveModelId(chosenLocalId);
+    if (chosen.kind === 'local') return;
+    remoteServerManager.keepRemoteTextModel(chosen.serverId, chosen.id);
+    // The server was asked to use another model: ask for theirs again. When it can't now, the next question asks.
+    if (stoodIn.some(route => route.kind === 'remote' && route.serverId === chosen.serverId))
+      await remoteServerManager.setActiveRemoteTextModel(chosen.serverId, chosen.id).catch(error =>
+        logger.warn('[GenerationService] The chosen model could not be asked for again:', error),
+      );
+  }
+
+  private async tryRoutes<T>({ routes, conversationId, run, canRetry, stoodIn }: {
+    routes: readonly FallbackRoute[];
+    conversationId: string;
+    run: (route: FallbackRoute, prepared: boolean) => Promise<T>;
+    canRetry: () => boolean;
+    /** Filled with each model that took the chosen one's place. */
+    stoodIn: FallbackRoute[];
+  }): Promise<T | void> {
     let failedName = routes[0].name;
     let lastError: unknown;
     let prepared = false;
@@ -379,11 +415,13 @@ class GenerationService {
         try {
           if (route.kind === 'remote') {
             await remoteServerManager.setActiveRemoteTextModel(route.serverId, route.id);
+            stoodIn.push(route);
           } else {
             await activeModelService.loadTextModel(route.id);
             // Loading a local fallback selects it. Clear the prior remote route
             // before an abort can return and leave both routes selected.
             remoteServerManager.clearActiveRemoteTextModel();
+            stoodIn.push(route);
             if (this.abortRequested) return;
             await prepareActiveConversation(conversationId);
             if (this.abortRequested) return;
