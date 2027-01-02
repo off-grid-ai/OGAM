@@ -119,7 +119,8 @@ class LiteRTService {
   private path: string | null = null;
   /** What the load asked for beyond text. The engine can come up without it. */
   private asked = { vision: false, audio: false };
-  /** The memory the app had before the load, and how much less iOS gave it after. */
+  /** The memory the app had before the load, with what an earlier model held back (this one reuses it), and how much
+   *  less iOS gave it after. */
   private measured: { beforeMB: number; tookMB: number } | null = null;
   private conversation: Conversation = { id: '', system: '', sampler: {}, tools: [], history: [] };
   private shortened: Shortened | null = null;
@@ -151,7 +152,7 @@ class LiteRTService {
     logger.log(TAG, `loadModel — path=${modelPath} backend=${backend} vision=${vision} audio=${audio} maxNumTokens=${maxNumTokens}`);
     this.forgetEverything();
     const chosen = chosenChips(modelPath, backend);
-    const before = isHeldBack(modelPath) ? await appFreeMB() : null;
+    const before = isHeldBack(modelPath) ? await modelResidencyManager.freeWithHeldBackMB() : null;
     let model: LoadedModel;
     try {
       model = await load({ type: 'chat', model: modelPath, ...chosen, load: { context: maxNumTokens, vision, audio } });

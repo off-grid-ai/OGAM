@@ -34,11 +34,12 @@ class ModelResidencyManager {
    * What an unloaded LiteRT model took and iOS still counts against the app, and the free memory at that moment.
    * Apple's allocator keeps freed memory: 1.2 GB after Qwen 3.5 0.8B, with 7 MB of it in use. iOS takes it back before
    * it says an app is over its limit (xnu task_footprint_exceeded), but reads it as used until then, so a clip was
-   * refused that then ran (iPhone 17 Pro Max, 2 Jan 2027). Any model that loads after it ends this.
+   * refused that then ran (iPhone 17 Pro Max, 2 Jan 2027). Any model that loads beside others ends this. A clip does not:
+   * what it leaves of this memory, the next clip can have.
    */
   private heldBack: { mb: number; freeMB: number } | null = null;
-  /** What iOS gave the app at the last reading for a clip. */
-  private appFreeMB: number | null = null;
+  /** The last reading for a clip: what iOS still gives the app, and the pages the whole phone can hand out. */
+  private iPhoneFree: { appMB: number | null; phoneMB: number } = { appMB: null, phoneMB: Infinity };
   /**
    * Current load policy (single owner). The View (settings screen) dispatches an
    * intent via setLoadPolicy; the manager - not a reactive store snapshot - is the
@@ -106,8 +107,7 @@ class ModelResidencyManager {
         logger.log(
           `[ModelResidency] memory warning → reclaiming idle ${r.type} (${key})`,
         );
-        await r
-          .unload()
+        await this.unload(r)
           .catch(err =>
             logger.log(
               `[ModelResidency] memory-warning unload ${key} failed:`,
@@ -170,24 +170,47 @@ class ModelResidencyManager {
     this.heldBack = mb > 0 ? { mb, freeMB } : null;
   }
 
-  /** The part of it still missing from the free memory: what came back since is in there already. */
-  private stillHeldBackMB(key: string): number {
-    if (!this.heldBack || this.appFreeMB === null || [...this.residents.keys()].some(other => other !== key)) return 0;
-    return Math.max(0, this.heldBack.mb - Math.max(0, this.appFreeMB - this.heldBack.freeMB));
+  /** What iOS gives the app now. What came back of the held back memory is in that, so it is not held back any more. */
+  private async readAppFreeMB(): Promise<number | null> {
+    const freeMB = (await hardwareService.getProcessMemory())?.availableMB || null;
+    if (freeMB && this.heldBack && freeMB > this.heldBack.freeMB)
+      this.heldBack = { mb: Math.max(0, this.heldBack.mb - (freeMB - this.heldBack.freeMB)), freeMB };
+    return freeMB;
   }
 
-  /** The same for a model that runs alone (an iPhone clip): once the rest is gone, it has the held back memory too. */
-  private holderAlone(key: string): ModelHolder {
+  /** What iOS gives the app and the held back memory: what a model that loads now can use. */
+  async freeWithHeldBackMB(): Promise<number | null> {
+    const freeMB = await this.readAppFreeMB();
+    return freeMB && freeMB + (this.heldBack?.mb ?? 0);
+  }
+
+  /** Every unload goes through here: what another model gives back is its own, not part of the held back memory. */
+  private async unload({ unload, sizeMB }: RegisteredResident): Promise<void> {
+    const before = this.heldBack && await this.readAppFreeMB();
+    await unload();
+    if (!before || !this.heldBack) return;
+    const after = (await hardwareService.getProcessMemory())?.availableMB ?? 0;
+    // Never more than its size: the rest can only be held back memory on its way back.
+    this.heldBack.freeMB += Math.min(Math.max(0, after - before), sizeMB);
+  }
+
+  /**
+   * The same for a model that runs alone (an iPhone clip): it has the held back memory too. That only raises the app's
+   * own limit, so the whole phone's free pages still count: short of those, iOS ends the app.
+   */
+  private holderAlone(): ModelHolder {
     const holder = this.holder();
     return {
       ...holder,
       freeMB: () => {
         const { system, kernel } = holder.freeMB();
-        return { system: system + this.stillHeldBackMB(key), kernel };
+        const { appMB, phoneMB } = this.iPhoneFree;
+        return { system: appMB && this.heldBack ? Math.min(appMB + this.heldBack.mb, phoneMB) : system, kernel };
       },
       refresh: async () => {
         await holder.refresh();
-        this.appFreeMB = (await hardwareService.getProcessMemory())?.availableMB ?? null;
+        const phone = await hardwareService.getSystemAvailableBytes();
+        this.iPhoneFree = { appMB: await this.readAppFreeMB(), phoneMB: phone === null ? Infinity : phone / (1024 * 1024) };
       },
     };
   }
@@ -245,7 +268,7 @@ class ModelResidencyManager {
   ): symbol {
     const registration = Symbol(spec.key);
     this.residents.set(spec.key, { ...spec, lastUsedAt: now, unload });
-    this.heldBack = null;
+    if (!spec.runsAlone) this.heldBack = null;
     this.residentRegistrations.set(spec.key, registration);
     return registration;
   }
@@ -260,7 +283,8 @@ class ModelResidencyManager {
   /** Unload one model. One whose native unload fails still holds its memory, so it stays counted. */
   private async letGo(key: string): Promise<boolean> {
     try {
-      await this.residents.get(key)?.unload();
+      const resident = this.residents.get(key);
+      if (resident) await this.unload(resident);
     } catch (err) {
       logger.log(`[ModelResidency] unload ${key} failed:`, err);
       return false;
@@ -276,7 +300,7 @@ class ModelResidencyManager {
    */
   async makeRoomFor(spec: ResidentSpec, opts?: { override?: boolean }): Promise<Room> {
     if (opts?.override) this.rememberSessionOverride(spec.modelId);
-    return makeRoom(spec, spec.runsAlone ? this.holderAlone(spec.key) : this.holder(), { force: !!opts?.override || this.hasSessionOverride(spec.modelId) });
+    return makeRoom(spec, spec.runsAlone ? this.holderAlone() : this.holder(), { force: !!opts?.override || this.hasSessionOverride(spec.modelId) });
   }
 
   /** Load a model unless it is in memory already or does not fit. `unload` is kept for when it has to go. */
@@ -322,7 +346,7 @@ class ModelResidencyManager {
       if (!r) return false;
       if (r.canEvict && !r.canEvict()) return false;
       try {
-        await r.unload();
+        await this.unload(r);
       } catch (err) {
         logger.log(`[ModelResidency] evict ${key} unload failed:`, err);
         return false;
@@ -363,7 +387,7 @@ class ModelResidencyManager {
         '[ModelResidency] reclaiming idle STT for generation turn (memory-tight)',
       );
       try {
-        await w.unload();
+        await this.unload(w);
         this.residents.delete('whisper');
       } catch (err) {
         // Native unload REJECTED — whisper still holds its RAM. Keep it counted resident so
@@ -380,7 +404,7 @@ class ModelResidencyManager {
     this.budgetOverrideMB = null;
     this.lastFreedAt = 0;
     this.heldBack = null;
-    this.appFreeMB = null;
+    this.iPhoneFree = { appMB: null, phoneMB: Infinity };
     this.opChain = Promise.resolve();
     this.sessionOverrides.clear();
   }
