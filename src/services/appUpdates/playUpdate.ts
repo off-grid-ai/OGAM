@@ -9,14 +9,14 @@ import { INSTALL_FAILED, useAppUpdateStore } from './store';
  * on Play. A release Play marks priority 4 or 5 takes the screen until it is installed.
  */
 
-const PLAY_STORE_INSTALLER = 'com.android.vending';
 const PLAY_STATUS_EVENT = 'PlayUpdateStatus';
 /** Play's update priority (0-5, set per release) from which the update takes the screen. */
 const IMMEDIATE_PRIORITY = 4;
 
 interface PlayUpdateInfo {
   packageName: string;
-  installer: string | null;
+  /** Google Play installed this app. Android decides it once, for engine updates too (PlayInstall.kt). */
+  fromPlay: boolean;
   availability: 'available' | 'inProgress' | 'none' | 'unknown';
   /** A flexible update finished downloading earlier and waits for its restart. */
   downloaded: boolean;
@@ -56,7 +56,7 @@ export async function checkPlayUpdate(): Promise<PlayUpdateOutcome> {
   if (!native) return 'off';
   try {
     const info = await native.getInfo();
-    if (info.installer !== PLAY_STORE_INSTALLER) return 'off';
+    if (!info.fromPlay) return 'off';
     if (info.downloaded) {
       markReady(info.versionCode);
       return 'ready';
