@@ -27,9 +27,10 @@ type MessageRendererProps = {
   showTryAgain?: boolean;
   /** That this question's picture or clip failed, and why; its ways on (free memory, run anyway) are in the media sheet. */
   mediaFailure?: string | null;
+  /** The way on from that failure: its own step, else the media sheet's options. */
+  mediaAction?: { label: string; onPress: () => void };
   /** Said when it was stopped, with nothing to look into. */
   stoppedNote?: string | null;
-  onMediaOptions?: () => void;
   showGenerationDetails: boolean;
   onCopy: (content: string) => void;
   onRetry: (message: Message) => void;
@@ -59,8 +60,8 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
     isBusy,
     showTryAgain,
     mediaFailure,
+    mediaAction,
     stoppedNote,
-    onMediaOptions,
     showGenerationDetails,
     onCopy,
     onRetry,
@@ -94,8 +95,8 @@ const MessageRendererInner: React.FC<MessageRendererProps> = props => {
           <Text style={[styles.why, { color: colors.textSecondary }]} testID="unanswered-stopped">{stoppedNote}</Text>
         ) : null}
         <View style={styles.retry}>
-          {mediaFailure && onMediaOptions ? (
-            <Button title="View options" variant="ghost" size="small" onPress={onMediaOptions} testID="unanswered-media-options" />
+          {mediaFailure && mediaAction ? (
+            <Button title={mediaAction.label} variant="ghost" size="small" onPress={mediaAction.onPress} testID="unanswered-media-options" />
           ) : null}
           <Button
             title="Try again"
@@ -263,6 +264,7 @@ export function messageRendererPropsEqual(
     prev.showTryAgain === next.showTryAgain &&
     !prev.onTrySmarter === !next.onTrySmarter &&
     prev.mediaFailure === next.mediaFailure &&
+    prev.mediaAction?.label === next.mediaAction?.label &&
     prev.stoppedNote === next.stoppedNote &&
     prev.showGenerationDetails === next.showGenerationDetails
   );

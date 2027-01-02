@@ -332,7 +332,7 @@ export const ChatScreen: React.FC = () => {
       onTrySmarter={item.id === trySmarterId ? onTrySmarter : undefined}
       mediaFailure={mediaOpen ? null : mediaFailure}
       stoppedNote={mediaOpen || mediaFailure ? null : stoppedMediaNote(unanswered)}
-      onMediaOptions={() => setMediaOpen(true)}
+      mediaAction={failed?.action ?? { label: 'View options', onPress: () => setMediaOpen(true) }}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
       onRetry={message => {

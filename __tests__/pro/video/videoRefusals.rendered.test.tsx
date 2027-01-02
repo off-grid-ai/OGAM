@@ -51,3 +51,28 @@ it('a description the video rules refuse says why, and nothing reaches the compu
   expect(app.jobs.submissions).toHaveLength(0);
   expect(view.queryByTestId('chat-clip-card')).toBeNull();
 }, 90_000);
+
+it('with no video model chosen the chat says so as the sheet does, and its button opens Models', async () => {
+  const app = await launchStudioApp(undefined, { imageModel: true });
+  const { view, rtl } = app;
+  rtl.fireEvent.press(await view.findByTestId('new-chat-button', {}, { timeout: 5000 }));
+  await view.findByTestId('chat-input');
+  // Image mode picks the picture model on the phone, so the chat has a model; then video mode.
+  for (const mode of ['quick-image-mode', 'quick-video-mode']) {
+    rtl.fireEvent.press(view.getByTestId('quick-settings-button'));
+    rtl.fireEvent.press(await view.findByTestId(mode));
+  }
+  rtl.fireEvent.changeText(view.getByTestId('chat-input'), 'a lighthouse in a storm');
+  const { useRemoteServerStore } = require('../../../src/stores/remoteServerStore');
+  await rtl.act(async () => useRemoteServerStore.getState().setActiveRemoteMediaServerId('video', null));
+  expect(useRemoteServerStore.getState().activeRemoteMediaServerIds.video ?? null).toBeNull();
+  rtl.fireEvent.press(view.getByTestId('send-button'));
+  await rtl.waitFor(() => expect(app.dialog()).toMatchObject({ message: 'Select a video model in Models.' }), { timeout: 10_000 });
+  await app.answer('Cancel');
+  const why = await view.findByTestId('unanswered-media-failure');
+  expect(why.props.children).toContain('Select a video model in Models.');
+  expect(view.queryByTestId('unanswered-stopped')).toBeNull();
+  rtl.fireEvent.press(view.getByTestId('unanswered-media-options'));
+  await view.findByTestId('models-screen', {}, { timeout: 10_000 });
+  expect(app.jobs.submissions).toHaveLength(0);
+}, 90_000);

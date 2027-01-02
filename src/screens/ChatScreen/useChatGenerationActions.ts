@@ -3,8 +3,8 @@ import { skillForMessage } from '../../services/selfSetup/skillStore';
 import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
 import { isStarterPrompt } from './starterPrompts';
-import { readinessAlert } from './readinessAlert';
-import { videoSeam } from '../../bootstrap/videoSeam';
+import { readinessAlert, toModels } from './readinessAlert';
+import { NO_VIDEO_MODEL, videoSeam } from '../../bootstrap/videoSeam';
 import { asksTheTime, isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
@@ -1136,6 +1136,18 @@ const videoFailureShown = () =>
     .getState()
     .failures.find(failure => failure.modelType === 'video');
 
+/** A clip refused before it started: the sheet says why, and the chat keeps saying it under the question. */
+function sayClipRefused(deps: Pick<GenerationDeps, 'setAlertState' | 'navigation'>, conversationId: string, error: unknown): void {
+  const title = 'Could not make the video';
+  const message = error instanceof Error ? error.message : String(error);
+  const action = (error as { code?: string } | null)?.code === NO_VIDEO_MODEL ? toModels('video', deps.navigation) : undefined;
+  reportModelFailure('video', error, { conversationId, title, message, action });
+  deps.setAlertState(showAlert(title, message, action && [
+    { text: 'Cancel', style: 'cancel' },
+    { text: action.label, style: 'primary', onPress: action.onPress },
+  ]));
+}
+
 async function dispatchResolvedTurn(
   deps: GenerationDeps,
   kind: TurnKind,
@@ -1184,12 +1196,7 @@ async function dispatchResolvedTurn(
       // video rules, a film already being made) is said here; it is never left unhandled.
       logger.warn('[ROUTE-SM] video turn did not run:', error);
       if (videoFailureShown() === shownBefore)
-        deps.setAlertState(
-          showAlert(
-            'Could not make the video',
-            error instanceof Error ? error.message : String(error),
-          ),
-        );
+        sayClipRefused(deps, opts.conversationId, error);
     } finally {
       generationService.drainQueue();
     }
