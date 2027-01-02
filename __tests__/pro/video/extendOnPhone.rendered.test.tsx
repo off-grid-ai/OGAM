@@ -46,8 +46,7 @@ it.each([
 it('says in plain words that the graphics chip stopped, saves nothing, and Try again makes the clip', async () => {
   const app = await clipOnPhone({ width: 960, height: 544 });
   const { view, rtl } = app;
-  const logger = require('../../../src/utils/logger').default;
-  const logged = jest.spyOn(logger, 'warn');
+  const logged = jest.spyOn(console, 'warn'); // where the app's log leaves it
   const PLAIN = 'The graphics chip stopped part way through, so the video was not made. Try again.';
   app.phone!.failNext(`The graphics chip stopped part way through, so the video was not made. (${APPLE})`);
   await extendClip(app);
