@@ -205,6 +205,9 @@ class ModelResidencyManager {
     const holder = this.holder();
     return {
       ...holder,
+      // What a model gives back, and holds back, is what its load took. Qwen 3.5 0.8B counted as 2.1 GB and took 3.2, so
+      // a second clip in its chat was refused with the model still loaded (iPhone 17 Pro Max, 2 Jan 2027).
+      held: () => holder.held().map(model => ({ ...model, sizeMB: Math.max(model.sizeMB, this.residents.get(model.key)?.tookMB ?? 0) })),
       freeMB: () => {
         const { system, kernel } = holder.freeMB();
         const { appMB, phoneMB } = this.iPhoneFree;

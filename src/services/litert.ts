@@ -194,6 +194,8 @@ class LiteRTService {
   }
 
   isModelLoaded(): boolean { return this.held() !== null; }
+  /** What the load took from the app (MB), where that is measured: on an iPhone. */
+  getTookMB(): number | undefined { return this.held() ? this.measured?.tookMB : undefined; }
   getLoadedModelPath(): string | null { return this.held() && this.path; }
   /** Whether the loaded model takes sound itself. */
   supportsAudio(): boolean { return this.held()?.audio ?? false; }

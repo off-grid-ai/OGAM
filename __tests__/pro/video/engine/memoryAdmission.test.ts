@@ -198,6 +198,23 @@ it('that clip waits until the LiteRT model is gone: its memory does not count be
   expect(phone.engine.generations).toHaveLength(1);
 });
 
+it.each([
+  ['is made, for the model gives back what its load took, not its estimated size', 4.95, undefined],
+  ['is refused when the whole phone is still short once it is gone', 4.07, 4.0],
+])('a clip beside a LiteRT model that took more than its size %s', async (_which, phoneGb, spare) => {
+  // iPhone 17 Pro Max, 2 Jan 2027: the load took 3.2 GB and was counted as 2.1, so a second clip in the chat was refused.
+  const { phone, clip } = await afterLiteRT({ before: 5.49, loaded: 2.29, gone: 4.3, phone: phoneGb });
+  const made = clip();
+  if (spare === undefined) await made;
+  else {
+    await expect(made).rejects.toThrow(/memory/i);
+    expect(spareIn(phone.failure()!.message)).toBeCloseTo(spare, 1);
+  }
+  expect(phone.engine.generations).toHaveLength(spare === undefined ? 1 : 0);
+  // It had to go before anyone could tell.
+  expect(require('react-native').NativeModules.OgaiLiteRt.unloadModel).toHaveBeenCalledTimes(1);
+}, 30_000);
+
 it('that clip is refused when the whole phone is short of free pages, whatever the app itself may still take', async () => {
   const { phone, clip } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 4.3, phone: 3.6 });
   await expect(clip()).rejects.toThrow(/memory/i);
