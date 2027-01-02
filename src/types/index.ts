@@ -492,6 +492,8 @@ export interface GeneratedVideo {
   modelId: string;
   createdAt: string;
   conversationId?: string;
+  /** A clip made with Extend: the colours of the first clip it goes back to, which the next one is matched to. */
+  chainColours?: { y: number; u: number; v: number; sat: number; spread?: number };
 }
 
 export interface GeneratedImage {

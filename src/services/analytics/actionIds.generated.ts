@@ -118,6 +118,7 @@ export const FIXED_ACTION_IDS: readonly string[] = [
   "check-new-models-button",
   "clear-queue-button",
   "clip-actions",
+  "clip-try-again",
   "clipboard-android-copy-hint",
   "clipboard-clear",
   "clipboard-empty",

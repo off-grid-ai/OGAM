@@ -33,6 +33,8 @@ export interface NativeVideoEngine {
   startedFrom: number[];
   /** Every frame the safety check read: the clip and where in it (0..1). */
   frameReads: Array<{ videoPath: string; fraction: number }>;
+  /** What the composer reads off a frame (colourStats): every frame looks alike until a test says otherwise. */
+  colourAt: (videoPath: string, fraction: number) => { y: number; u: number; v: number; sat: number; spread: number };
   /** Every film the composer joined. */
   films: Array<{ clips: Array<{ path: string; caption?: string }>; outputPath: string }>;
   hold: () => void;
@@ -141,6 +143,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   const engine: NativeVideoEngine = {
     generations: carryOver?.generations ?? [],
     startedFrom: carryOver?.startedFrom ?? [],
+    colourAt: () => ({ y: 128, u: 128, v: 128, sat: 20, spread: 50 }),
     films: carryOver?.films ?? [],
     frameReads: carryOver?.frameReads ?? [],
     hold: () => {
@@ -312,6 +315,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
       engine.frameReads.push({ videoPath, fraction });
       core.fs.seedFile(outputPath, 4096);
       return outputPath;
+    },
+    colourStats: async (videoPath: string, fraction: number) => {
+      if (!(await core.fs.exists(videoPath))) throw coded('FILM_FRAME', 'The operation could not be completed.');
+      return engine.colourAt(videoPath, fraction);
     },
     lastFrame: async (videoPath: string, outputPath: string) => {
       // AVAssetImageGenerator cannot read a clip that is not there (FilmModule.swift lastFrame).

@@ -235,7 +235,23 @@ it('Extend on the phone: Stop in the message box stops it, and its shot is not a
   rtl.fireEvent.press(view.getByTestId('stop-button'));
   await rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull(), { timeout: 10_000 });
   expect(rows()).toBe(before + 1);
+  // Stopped by the person is not a failure: no reason, no Try again on its card.
+  await rtl.waitFor(() => rtl.within(view.getByTestId('film-card')).getByText('Stopped'), { timeout: 10_000 });
+  expect(view.queryByTestId('clip-try-again')).toBeNull();
   engine.release();
+}, 90_000);
+
+it('a new clip the graphics chip stopped says so in plain words in the chat, and Try again makes it', async () => {
+  const current = await launch();
+  const { view, rtl } = current;
+  await downloadVideoModel(current);
+  current.engine.failNext('The graphics chip stopped part way through, so the video was not made. (00000005:kIOGPUCommandBufferCallbackErrorInnocentVictim)');
+  await describeClipOnPhone(current, 'a heron landing on a pond');
+  const why = await view.findByTestId('unanswered-media-failure', {}, { timeout: 15_000 });
+  expect(why).toHaveTextContent(/The graphics chip stopped part way through, so the video was not made\. Try again\./);
+  expect(view.queryByText(/kIOGPU/)).toBeNull();
+  rtl.fireEvent.press(view.getByTestId('unanswered-retry'));
+  await view.findByTestId('chat-clip-card', {}, { timeout: 15_000 });
 }, 90_000);
 
 it('stops a clip midway', async () => {

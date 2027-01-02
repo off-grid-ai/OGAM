@@ -25,7 +25,7 @@ type MessageRendererProps = {
   isBusy?: boolean;
   /** This question ends the chat with no answer (see utils/unansweredQuestion). */
   showTryAgain?: boolean;
-  /** Why this question's picture or clip failed; its ways on (free memory, run anyway) are in the media sheet. */
+  /** That this question's picture or clip failed, and why; its ways on (free memory, run anyway) are in the media sheet. */
   mediaFailure?: string | null;
   /** Said when it was stopped, with nothing to look into. */
   stoppedNote?: string | null;
