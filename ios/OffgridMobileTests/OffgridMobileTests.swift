@@ -1,3 +1,4 @@
+import AVFoundation
 import MultipeerConnectivity
 import XCTest
 import PDFKit
@@ -61,6 +62,37 @@ final class ExtendStartPictureTests: XCTestCase {
       XCTAssertGreaterThan(try drawnByTheEngine(frame), grey, "Apple converts a frame that keeps its video tag")
       XCTAssertEqual(try drawnByTheEngine(FilmModule.asStored(frame)), grey)
     }
+  }
+
+  /// An iPhone clip has 24 frames a second. Each Extend began one frame back from where the clip before it ended.
+  func testTheLastFrameIsTheLastAtEveryRate() async throws {
+    for rate in [Int32(8), 16, 24, 30, 60] {
+      let clip = try await clip(frames: 17, rate: rate)
+      defer { try? FileManager.default.removeItem(at: clip) }
+      let time = FilmModule.lastFrameTime(AVURLAsset(url: clip))
+      XCTAssertGreaterThanOrEqual(time.seconds, 16 / Double(rate), "\(rate) frames a second")
+      XCTAssertLessThan(time.seconds, 17 / Double(rate), "\(rate) frames a second")
+    }
+  }
+
+  private func clip(frames: Int, rate: Int32) async throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+    writer.add(input)
+    XCTAssertTrue(writer.startWriting())
+    writer.startSession(atSourceTime: .zero)
+    for index in 0..<frames {
+      var buffer: CVPixelBuffer?
+      CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
+      while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+      adaptor.append(try XCTUnwrap(buffer), withPresentationTime: CMTime(value: CMTimeValue(index), timescale: rate))
+    }
+    input.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames), timescale: rate))
+    await writer.finishWriting()
+    return url
   }
 
   private func videoFrame(grey: UInt8) -> CGImage? {
