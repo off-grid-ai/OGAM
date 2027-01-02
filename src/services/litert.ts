@@ -34,11 +34,10 @@ const COMPACT_AT = 0.65;
 const SUMMARY_RESERVE_TOKENS = 260;
 const CHARS_PER_TOKEN = 4;
 
-/** What iOS still gives this app, in MB, around the load and unload of a LiteRT model. Elsewhere nothing asks for it. */
-async function freeAroundLiteRT(path: string): Promise<number | null> {
-  if (Platform.OS !== 'ios' || !path.toLowerCase().endsWith('.litertlm')) return null;
-  return (await hardwareService.getProcessMemory())?.availableMB || null;
-}
+/** iOS still counts a LiteRT model's memory as used once it is gone. Nothing else is measured around its load and unload. */
+const isHeldBack = (path: string): boolean => Platform.OS === 'ios' && path.toLowerCase().endsWith('.litertlm');
+/** What iOS still gives this app, in MB. */
+const appFreeMB = async (): Promise<number | null> => (await hardwareService.getProcessMemory())?.availableMB || null;
 
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
@@ -120,7 +119,7 @@ class LiteRTService {
   private path: string | null = null;
   /** What the load asked for beyond text. The engine can come up without it. */
   private asked = { vision: false, audio: false };
-  /** The memory iOS gave the app before the load, and how much less after it. */
+  /** The memory the app had before the load, and how much less iOS gave it after. */
   private measured: { beforeMB: number; tookMB: number } | null = null;
   private conversation: Conversation = { id: '', system: '', sampler: {}, tools: [], history: [] };
   private shortened: Shortened | null = null;
@@ -152,7 +151,7 @@ class LiteRTService {
     logger.log(TAG, `loadModel — path=${modelPath} backend=${backend} vision=${vision} audio=${audio} maxNumTokens=${maxNumTokens}`);
     this.forgetEverything();
     const chosen = chosenChips(modelPath, backend);
-    const before = await freeAroundLiteRT(modelPath);
+    const before = isHeldBack(modelPath) ? await appFreeMB() : null;
     let model: LoadedModel;
     try {
       model = await load({ type: 'chat', model: modelPath, ...chosen, load: { context: maxNumTokens, vision, audio } });
@@ -162,7 +161,7 @@ class LiteRTService {
     }
     this.path = modelPath;
     this.asked = { vision, audio };
-    const after = await freeAroundLiteRT(modelPath);
+    const after = before && await appFreeMB();
     this.measured = before && after ? { beforeMB: before, tookMB: before - after } : null;
     const { ran_on, context } = model;
     logger.log(TAG, `loadModel — loaded ${JSON.stringify({ ran_on, context, vision: model.vision, audio: model.audio })}`);
@@ -175,9 +174,13 @@ class LiteRTService {
     const { measured } = this;
     this.forgetEverything();
     if (!mine) return;
+    const loaded = measured && await appFreeMB();
     await unload('chat');
-    const now = measured && await freeAroundLiteRT(mine.model);
-    if (measured && now) modelResidencyManager.noteHeldBack(now, Math.min(measured.tookMB, measured.beforeMB - now));
+    const now = loaded && await appFreeMB();
+    if (!measured || !loaded || !now) return;
+    // What the model took and did not give back. Anything the app itself took since the load is still in use.
+    const keptMB = measured.tookMB - Math.max(0, now - loaded);
+    modelResidencyManager.noteHeldBack(now, Math.min(keptMB, measured.beforeMB - now));
   }
 
   private forgetEverything(): void {

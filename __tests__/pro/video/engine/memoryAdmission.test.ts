@@ -129,11 +129,11 @@ it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, bef
 
 /**
  * An iPhone 17 Pro Max whose chat model is on LiteRT, and the memory iOS reports (GB) before its load, after it, and
- * once the model is gone.
+ * once the model is gone. `phone` is what the whole phone has free, when iOS says.
  */
-async function afterLiteRT(free: { before: number; loaded: number; gone: number; later?: number }, unloaded: Promise<void> = Promise.resolve()) {
+async function afterLiteRT(free: { before: number; loaded: number; gone: number; later?: number; phone?: number }, unloaded: Promise<void> = Promise.resolve()) {
   const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
-  const ram = (gb: number) => ({ platform: 'ios' as const, totalBytes: 12 * GB, availBytes: gb * GB });
+  const ram = (gb: number) => ({ platform: 'ios' as const, totalBytes: 12 * GB, availBytes: gb * GB, systemAvailBytes: free.phone && free.phone * GB });
   const phone = await bootPhoneVideo({ keptPack: TURBO, ram: ram(free.before) });
   const { CATALOG } = require('@offgrid/models');
   phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
@@ -155,8 +155,16 @@ async function afterLiteRT(free: { before: number; loaded: number; gone: number;
   });
   phone.boundary.litert.scriptTurn({ content: 'A lighthouse on a cliff at dusk, its light turning slowly, wide shot.' });
   // The chat model describes the idea, so it is loaded when the clip asks for memory.
-  return { phone, clip: () => phone.seam.generate({ prompt: 'a lighthouse at dusk', conversationId: phone.newChat() }) };
+  const chat = phone.newChat();
+  return {
+    phone,
+    setFree: (gb: number) => phone.boundary.setRam(ram(gb)),
+    clip: (input: { enhancePrompt?: boolean } = {}) => phone.seam.generate({ prompt: 'a lighthouse at dusk', conversationId: chat, ...input }),
+    chats: require('../../../../src/services/activeModelService').activeModelService as typeof import('../../../../src/services/activeModelService').activeModelService,
+    models: require('../../../../src/services/modelResidency').modelResidencyManager as typeof import('../../../../src/services/modelResidency').modelResidencyManager,
+  };
 }
+const spareIn = (message: string): number => Number(/can spare about ([\d.]+) GB/.exec(message)![1]);
 
 it('an iPhone clip after a LiteRT chat has the memory that model took, which iOS still counts as used', async () => {
   // 2 Jan 2027: "needs about 4.6 GB, can spare about 4.2", and Run anyway then made the clip.
@@ -188,4 +196,14 @@ it('that clip waits until the LiteRT model is gone: its memory does not count be
   gone();
   await made;
   expect(phone.engine.generations).toHaveLength(1);
+});
+
+it('what the app itself took since the chat model loaded is in use, not held back', async () => {
+  const { phone, clip, chats, setFree } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 3.5 });
+  await chats.loadTextModel('q');
+  setFree(3.3); // Pictures and documents took 0.8 GB.
+  await expect(clip()).rejects.toThrow(/memory/i);
+  expect(phone.engine.generations).toHaveLength(0);
+  // 3.5 free and 1.1 of the model's 1.3 held back, less the margin.
+  expect(spareIn(phone.failure()!.message)).toBeCloseTo(4.5, 1);
 });
