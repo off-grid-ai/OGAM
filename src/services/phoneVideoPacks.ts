@@ -112,6 +112,20 @@ export function phoneVideoFit(weight: string, ramGB: number): { steps: number; w
   return { steps: Math.min(videoModelDefaults(weight).steps, PHONE_STEPS_MAX), ...phoneVideoSize(weight, ramGB) };
 }
 
+/** The clip settings this app recommends for a model on this phone. */
+export const phoneVideoRecommended = (weight: string, ramGB: number) => ({ ...videoModelDefaults(weight), ...phoneVideoFit(weight, ramGB) });
+
+interface ClipWork { width: number; height: number; frames: number; steps: number }
+const clipWork = ({ width, height, frames, steps }: ClipWork): number => width * height * frames * steps;
+
+/** Whether a clip is more work here than the recommended one. */
+export const isMoreThanRecommended = (weight: string, ramGB: number, clip: ClipWork): boolean =>
+  clipWork(clip) > clipWork(phoneVideoRecommended(weight, ramGB));
+
+/** Whether the person should hear how long a clip takes before it starts: more than twice the recommended work. */
+export const isLongClipHere = (weight: string, ramGB: number, clip: ClipWork): boolean =>
+  clipWork(clip) > 2 * clipWork(phoneVideoRecommended(weight, ramGB));
+
 /** What a person sees on a clip this phone renders below its model's trained size. */
 export const SMALLER_ON_PHONE_NOTE = 'Smaller to fit this phone. For sharper video, pair a computer or use a 24 GB phone.';
 /** The same, in video settings, where the full size is one tap away. */

@@ -118,7 +118,10 @@ it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, bef
   for (const platform of ['ios', 'android'] as const) {
     const { phone, chat } = await phoneWith(platform, 12, 8);
     phone.app().updateSettings({ videoParams: { default: { width: 832, height: 480 } } });
-    await expect(phone.seam.generate({ prompt: 'a lighthouse at night', conversationId: chat })).rejects.toThrow(/needs about 1[01]\.\d GB/);
+    // Full size is over twice the work of this phone's own size, so its time is asked first; a yes still meets the memory check.
+    await expect(phone.seam.generate({ prompt: 'a lighthouse at night', conversationId: chat })).rejects.toThrow(/longer on this phone/);
+    phone.failure()!.onLoadAnyway!();
+    await until(() => /needs about 1[01]\.\d GB/.test(phone.failure()?.message ?? ''), 10_000, 'the memory refusal');
     expect(phone.engine.generations).toHaveLength(0);
     await closePhoneVideo();
   }
