@@ -268,3 +268,21 @@ it('a voice never counts for more than its size: the rest was held back memory c
   // 4.0 free, and 1.0 held back of which 0.5 came back with the voice's 0.3.
   expect(spareIn(phone.failure()!.message)).toBeCloseTo(4.4, 1);
 }, 30_000);
+
+it('every shot of a two-shot film is made when the first was', async () => {
+  const { phone, setFree } = await afterLiteRT({ before: 5.3, loaded: 4.1, gone: 4.2 });
+  const story = await phone.films.createStory({ sentence: 'a lighthouse at dusk', conversationId: phone.newChat() });
+  for (const extra of story.shots.slice(2)) phone.films.removeShot(story.id, extra.id);
+  const native = require('react-native').NativeModules.OgaiSdCpp;
+  const generate = native.generate;
+  native.generate = async (...args: unknown[]) => {
+    setFree(0.7); // The clip reuses the held back memory.
+    try { return await generate(...args); } finally { setFree(4.2); }
+  };
+  await phone.films.startRender(story.id, 'now');
+  const film = () => phone.studio().stories[story.id];
+  await until(() => film()?.state === 'done' || !!phone.failure(), 20_000, 'the film');
+  expect(phone.failure()).toBeUndefined();
+  expect(film()?.state).toBe('done');
+  expect(phone.engine.generations).toHaveLength(2);
+}, 40_000);

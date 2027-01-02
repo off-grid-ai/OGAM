@@ -184,9 +184,12 @@ class ModelResidencyManager {
     return freeMB && freeMB + (this.heldBack?.mb ?? 0);
   }
 
-  /** Every unload goes through here: what another model gives back is its own, not part of the held back memory. */
-  private async unload({ unload, sizeMB }: RegisteredResident): Promise<void> {
-    const before = this.heldBack && await this.readAppFreeMB();
+  /**
+   * Every unload goes through here: what a model that loaded before the memory was held back gives back is its own. A
+   * model that runs alone loaded after it and reused it, so what comes back then is the held back memory too.
+   */
+  private async unload({ unload, sizeMB, runsAlone }: RegisteredResident & Pick<ResidentSpec, 'runsAlone'>): Promise<void> {
+    const before = !runsAlone && this.heldBack && await this.readAppFreeMB();
     await unload();
     if (!before || !this.heldBack) return;
     const after = (await hardwareService.getProcessMemory())?.availableMB ?? 0;
