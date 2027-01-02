@@ -31,6 +31,7 @@ import {
   removeApiKeyImpl,
   createProviderForServerImpl,
   setActiveRemoteTextModelImpl,
+  keepRemoteTextModelImpl,
   initializeProvidersImpl,
 } from './remoteServerManagerUtils';
 import { remoteAuthorizationHeaders } from './remoteTransportPolicy';
@@ -62,10 +63,11 @@ export class ModelSwitchStopped extends Error {
 class RemoteServerManager {
   /** Desktop model switches still loading. Desktop takes as long as the model needs, so Stop is the way out. */
   private readonly modelSwitches = new Set<AbortController>();
+  /** The one of them that puts the person's chat model back. Their next pick is newer, so it ends this one. */
+  private switchBack: AbortController | null = null;
 
   /** Run one Desktop model switch that `stopModelSwitch` can stop, whatever Desktop does. */
-  private async switching<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    const controller = new AbortController();
+  private async switching<T>(work: (signal: AbortSignal) => Promise<T>, controller = new AbortController()): Promise<T> {
     this.modelSwitches.add(controller);
     try {
       return await work(controller.signal);
@@ -245,6 +247,7 @@ class RemoteServerManager {
     modelId: string,
   ): Promise<void> {
     featureUsed('remote_server');
+    this.switchBack?.abort();
     return this.switching(signal => setActiveRemoteTextModelImpl(serverId, modelId, signal));
   }
 
@@ -316,15 +319,21 @@ class RemoteServerManager {
     logger.log('[RemoteServerManager] Cleared active remote model');
   }
 
-  /** Back to the chat model the person chose on a server, after another one stood in for it. Asks the server nothing. */
-  keepRemoteTextModel(serverId: string, modelId: string): void {
-    const store = useRemoteServerStore.getState();
-    const server = store.getServerById(serverId);
-    if (!server) return;
-    store.updateServer(serverId, { mediaModels: { ...server.mediaModels, text: modelId } });
-    store.setActiveRemoteTextModelId(modelId);
-    store.setActiveServerId(serverId);
-    providerRegistry.setActiveProvider(serverId);
+  /**
+   * Back to the chat model the person chose on a server, after other ones stood in for it. Here it is theirs again at
+   * once. `switched`: that server was asked to use another model, so a computer is asked for theirs again, on its own
+   * time: loading takes as long as it takes, the reply is done, and a question that comes first names its model itself.
+   */
+  async keepRemoteTextModel(serverId: string, modelId: string, switched: boolean): Promise<void> {
+    await keepRemoteTextModelImpl(serverId, modelId);
+    const server = useRemoteServerStore.getState().getServerById(serverId);
+    if (!switched || server?.modelManagement !== 'offgrid-desktop-v1') return;
+    this.switchBack?.abort();
+    this.switchBack = new AbortController();
+    this.switching(async signal => {
+      const apiKey = (await this.getApiKey(serverId)) ?? undefined;
+      return activateOffGridDesktopModel({ ...server, apiKey }, 'text', modelId, signal);
+    }, this.switchBack).catch(error => logger.warn('[RemoteServerManager] The chosen model could not be asked for again:', error));
   }
 
   clearActiveRemoteTextModel(): void {

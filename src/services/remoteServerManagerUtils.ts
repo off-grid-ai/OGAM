@@ -3,7 +3,7 @@
  * Keychain helpers, capability detectors, provider creation, and long methods.
  */
 import * as Keychain from 'react-native-keychain';
-import type { RemoteServer } from '../types';
+import type { RemoteModel, RemoteServer } from '../types';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import {
   createOpenAIProvider,
@@ -123,6 +123,35 @@ async function learnChosenModelThinking(
   if (provider.getLoadedModelId() === modelId) provider.updateCapabilities({ supportsThinking });
 }
 
+/** What the chosen model can do, as its server said it. */
+function applyCapabilities(provider: OpenAICompatibleProvider, { capabilities }: RemoteModel): void {
+  provider.updateCapabilities({
+    supportsVision: capabilities.supportsVision,
+    supportsToolCalling: capabilities.supportsToolCalling,
+    supportsThinking: capabilities.supportsThinking === true,
+    thinkingLevelsOnly: capabilities.thinkingLevelsOnly,
+    acceptsThinkingKwarg: capabilities.acceptsThinkingKwarg,
+  });
+}
+
+/**
+ * Back to the chat model the person chose on a server, after another one stood in for it. All of it is on this phone,
+ * so the next question names their model. The server is asked nothing.
+ */
+export async function keepRemoteTextModelImpl(serverId: string, modelId: string): Promise<void> {
+  const store = useRemoteServerStore.getState();
+  const server = store.getServerById(serverId);
+  if (!server) return;
+  store.updateServer(serverId, { mediaModels: { ...server.mediaModels, text: modelId } });
+  store.setActiveRemoteTextModelId(modelId);
+  store.setActiveServerId(serverId);
+  const provider = providerRegistry.getProvider(serverId);
+  await provider?.loadModel(modelId);
+  const model = store.getModelById(serverId, modelId);
+  if (model && provider instanceof OpenAICompatibleProvider) applyCapabilities(provider, model);
+  providerRegistry.setActiveProvider(serverId);
+}
+
 export async function setActiveRemoteTextModelImpl(
   serverId: string,
   modelId: string,
@@ -204,13 +233,7 @@ export async function setActiveRemoteTextModelImpl(
       }
     }
     if (discoveredModel && provider instanceof OpenAICompatibleProvider) {
-      provider.updateCapabilities({
-        supportsVision: discoveredModel.capabilities.supportsVision,
-        supportsToolCalling: discoveredModel.capabilities.supportsToolCalling,
-        supportsThinking: discoveredModel.capabilities.supportsThinking === true,
-        thinkingLevelsOnly: discoveredModel.capabilities.thinkingLevelsOnly,
-        acceptsThinkingKwarg: discoveredModel.capabilities.acceptsThinkingKwarg,
-      });
+      applyCapabilities(provider, discoveredModel);
       logger.log(
         '[RemoteServerManager] Applied discovered capabilities for',
         modelId,
