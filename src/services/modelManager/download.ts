@@ -12,7 +12,7 @@ import {
   BackgroundDownloadContext,
 } from './types';
 import { savedFileFacts } from './savedFileFacts';
-import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
+import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel, type BuildModelOpts } from './storage';
 import { hasAllBytes } from '../halfDownload';
 import logger from '../../utils/logger';
 import { DownloadFailedError, downloadEventError, failureDetails, toUserMessage } from '../../utils/downloadErrors';
@@ -296,6 +296,12 @@ async function keepWholeWeights(opts: { modelId: string; file: ModelFile; localP
   return false;
 }
 
+/** The model a download brought, which says so when it has every byte its publisher listed. */
+async function buildArrivedModel(opts: BuildModelOpts): Promise<DownloadedModel> {
+  const model = await buildDownloadedModel(opts);
+  return opts.file.size > 0 && hasAllBytes(model.fileSize, opts.file.size) ? { ...model, downloadedWhole: true } : model;
+}
+
 async function checkMmProjExists(path: string | null, expectedSize?: number): Promise<boolean> {
   if (!path) return true;
   const exists = await RNFS.exists(path);
@@ -324,7 +330,7 @@ interface AlreadyDownloadedOpts {
 
 async function handleAlreadyDownloaded(opts: AlreadyDownloadedOpts): Promise<BackgroundDownloadInfo> {
   const { modelId, file, localPath, mmProjLocalPath, backgroundDownloadContext } = opts;
-  const model = await buildDownloadedModel({ modelId, file, resolvedLocalPath: localPath, mmProjPath: mmProjLocalPath || undefined });
+  const model = await buildArrivedModel({ modelId, file, resolvedLocalPath: localPath, mmProjPath: mmProjLocalPath || undefined });
   const totalBytes = file.size + (file.mmProjFile?.size || 0);
   const downloadId = makeAlreadyDownloadedId(modelId, file.name);
   const completedInfo: BackgroundDownloadInfo = {
@@ -769,7 +775,7 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
         finalMmProjPath,
       });
 
-      const model = await buildDownloadedModel({
+      const model = await buildArrivedModel({
         modelId: ctx.modelId, file: ctx.file, resolvedLocalPath: finalPath, mmProjPath: finalMmProjPath,
         // If the sidecar download failed, mmProjPath is undefined but we still know
         // the intended filename from the catalog. This sentinel triggers needsVisionRepair

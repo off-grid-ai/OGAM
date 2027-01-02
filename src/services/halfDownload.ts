@@ -14,9 +14,10 @@ const SMALLEST_BYTES_PER_WEIGHT = 1 / 8;
  * model's own name, and no engine opens it. It is not a model the person has, so nothing offers it; its download is
  * offered instead and fetches it whole. Qwen 3.5 9B, 65 MB of it here, was the Quality pick (iPhone, 2 Jan 2027).
  * It still shows in Downloads, where it can be deleted. Our own offgrid/ files are not judged, as in the download.
+ * A download that was checked against its publisher's own list is whole, also when our catalog knows another size.
  */
-export function isHalfDownload(model: Pick<DownloadedModel, 'id' | 'name' | 'fileName' | 'fileSize'>): boolean {
-  if (!model.fileSize || model.id.startsWith('offgrid/')) return false;
+export function isHalfDownload(model: Pick<DownloadedModel, 'id' | 'name' | 'fileName' | 'fileSize' | 'downloadedWhole'>): boolean {
+  if (!model.fileSize || model.downloadedWhole || model.id.startsWith('offgrid/')) return false;
   const catalog = withRemoteCatalog('models', CATALOG);
   // Two repos can publish one file name at different sizes: only the model's own repo says what a whole one has. A
   // file found on the phone after a reinstall has no repo, so the smallest published one is the least it can be.

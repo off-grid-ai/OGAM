@@ -121,6 +121,8 @@ interface DownloadedModelBase {
   credibility?: ModelCredibility;
   /** Absent for local imports (no upstream) and for records written before this field existed. */
   origin?: ModelOrigin;
+  /** Its download ended with every byte its publisher listed. Absent for imports, files found on the phone and older records. */
+  downloadedWhole?: boolean;
   /** False when the model card says the model does not reason; unknown until the card is read. */
   reasoning?: boolean;
 }
