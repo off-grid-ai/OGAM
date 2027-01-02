@@ -3,6 +3,7 @@ import type { ThemeColors, ThemeShadows } from '../../theme';
 import { TYPOGRAPHY, SPACING, RADIUS } from '../../constants';
 import { createImageStyles } from './stylesImage';
 import { headerSurface } from '../../components/ScreenHeader';
+import { chatBar } from '../../components/chatCardStyles';
 
 const createLayoutStyles = (colors: ThemeColors) => ({
   container: { flex: 1, backgroundColor: colors.background },
@@ -170,27 +171,9 @@ const createStateScreenStyles = (colors: ThemeColors) => ({
 });
 
 const createIndicatorStyles = (colors: ThemeColors) => ({
-  classifyingBar: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.background,
-  },
+  classifyingBar: chatBar(colors),
   classifyingText: { ...TYPOGRAPHY.meta, color: colors.textSecondary },
-  pendingSettingsBar: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surfaceLight,
-  },
+  pendingSettingsBar: chatBar(colors),
   pendingSettingsText: { ...TYPOGRAPHY.meta, color: colors.warning, flex: 1 },
 });
 

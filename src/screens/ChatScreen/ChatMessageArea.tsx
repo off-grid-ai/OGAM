@@ -538,11 +538,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           <CompactingNote />
         </Animated.View>
       )}
-      {/* Everything between the list and the composer is one stack, ordered by SHAPE, not by
-          when it was added: rounded cards first, then the flat full-bleed bars directly above
-          the composer. A flat bar carries a top border edge-to-edge, so putting one above a
-          rounded card draws a hard rule across the card's top corners and the card reads as
-          clipped. Cards on top, bars at the bottom, and each group keeps its own order. */}
+      {/* Everything between the list and the composer is one stack of rounded cards, as wide as the composer. */}
       {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
           the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
@@ -576,8 +572,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           </Animated.View>
         )}
       {/* Text model evicted to free RAM (e.g. voice-mode image/TTS load) but still
-          selected — reload it on demand, even a large model. This flat "tap to continue"
-          snackbar sits directly above the composer, BELOW the rounded cards. */}
+          selected — reload it on demand, even a large model. Directly above the composer. */}
       <ModelEvictedBar
         visible={shouldShowEvictedBar(chat)}
         onPress={chat.handleReloadTextModel}
