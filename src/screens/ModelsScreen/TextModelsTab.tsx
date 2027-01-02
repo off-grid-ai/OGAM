@@ -48,6 +48,7 @@ import { predictGgufCapabilities } from '../../services/ggufCapabilities';
 import { DevicePicksRow } from '../../components/models/DevicePicksRow';
 import { BoostPromoCard } from '../../components/BoostPromoCard';
 import { devicePicks, phoneFit } from '../../services/devicePicks';
+import { isHalfDownload } from '../../services/halfDownload';
 import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
@@ -550,7 +551,7 @@ export const TextModelsTab: React.FC<Props> = (props) => {
     // recognize it by filename, so the family row must use those same files.
     const isFamilyFile = (model: { id: string; fileName: string }) =>
       model.id.startsWith(`${item.id}/`) || item.files.some(file => file.name === model.fileName) || curatedLiteRTOf(item.name, liteRTEntries).some(entry => entry.fileName === model.fileName);
-    const isDownloaded = downloadedModels.some(isFamilyFile);
+    const isDownloaded = downloadedModels.some(model => isFamilyFile(model) && !isHalfDownload(model));
     // The model you talk to is marked "In use" on its row, the same way every other kind marks it.
     const isActive = downloadedModels.some(model => model.id === activeTextModelId && isFamilyFile(model));
     // Wide: each model is its own tile in a grid; a phone keeps the one grouped list.

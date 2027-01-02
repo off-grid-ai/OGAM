@@ -1,10 +1,13 @@
 /**
  * When the chat offers a smarter model, and what its taps do. Four moments, one card: a photo is about to go to a
  * small model, the person tapped "Try this with a smarter model", they have had an answer from either starter, the
- * quick one or the everyday one (asked once), or the smarter model has arrived.
+ * quick one or the everyday one (asked once, in one chat), or the smarter model has arrived. It waits while the
+ * keyboard is open: the answer comes first.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard } from 'react-native';
 import type { SmarterReason } from '../../components/SmarterModelCard';
+import { useKeyboardVisible } from '../../hooks/useKeyboardVisible';
 import { useSmarterModel, type SmarterModel } from '../../hooks/useSmarterModel';
 import { stepUp as reportStepUp } from '../../services/analytics/analytics';
 import { answeredByWeaker } from '../../services/devicePicks';
@@ -39,6 +42,9 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
   const downloadedModels = useAppStore(s => s.downloadedModels);
   const answer = useAppStore(s => s.smarterModelAnswer);
   const setAnswer = useAppStore(s => s.setSmarterModelAnswer);
+  const offerChatId = useAppStore(s => s.smarterOfferChatId);
+  const setOfferChatId = useAppStore(s => s.setSmarterOfferChatId);
+  const typing = useKeyboardVisible();
   const readyClosedFor = useAppStore(s => s.smarterReadyClosedFor);
   const closeReady = useAppStore(s => s.closeSmarterReady);
   const leftModelId = useAppStore(s => s.leftChatModelId);
@@ -76,7 +82,9 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
   // They had it and changed to this one: only their own tap on "Try this with a smarter model" brings it back.
   const justLeft = smarter?.step.kind === 'ready' && smarter.step.modelId === leftModelId;
   const offers = (): boolean => {
-    if (!smarter || !answered || justLeft) return false;
+    if (!smarter || !answered || justLeft || typing) return false;
+    // What they asked for is told in any chat; an offer is made in one.
+    if (answer !== 'yes' && offerChatId && offerChatId !== chat.activeConversationId) return false;
     if (smarter.step.kind === 'ready') {
       // Someone on an everyday model with a smarter one beside it chose that, unless they took the offer here.
       const chosen = smarter.current.level !== 'quick' && answer !== 'yes';
@@ -87,8 +95,10 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
   };
   let reason: SmarterReason | null = null;
   if (smarter && photo && !photoClosed && !justLeft && smarter.current.level === 'quick') reason = 'photo';
-  else if (smarter && asked) reason = 'asked';
+  else if (smarter && asked && !typing) reason = 'asked';
   else if (offers()) reason = 'offer';
+  const offeredIn = reason === 'offer' && !offerChatId ? chat.activeConversationId : null;
+  useEffect(() => { if (offeredIn) setOfferChatId(offeredIn); }, [offeredIn, setOfferChatId]);
 
   const onClose = () => {
     if (reason === 'photo') { setPhotoClosed(true); return; }
@@ -108,7 +118,7 @@ export function useStepUp(chat: StepUpChat, askAgain: (message: Message) => unkn
       reportStepUp('asked', 'switch', smarter.current.level);
       switchTo(message);
     }
-    else setAsked(message);
+    else { Keyboard.dismiss(); setAsked(message); }
   };
   const onTrySmarter = useCallback((message: Message) => trySmarterRef.current(message), []);
   const stepUp: StepUp | null = smarter && {

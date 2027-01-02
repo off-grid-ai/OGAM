@@ -7,6 +7,8 @@ import { registerBundledCatalog, withRemoteCatalog } from '../stores/modelCatalo
 import { engineLlamaBuild, engineLoadsCatalogModel } from './llamaEngineSupport';
 import type { DownloadedModel, ModelFile, ModelInfo } from '../types';
 import { isClassifierModel } from './classifierModel';
+import { isHalfDownload } from './halfDownload';
+import { needsVisionRepair } from './visionRepair';
 import { isSuspiciousRecoveredTextModel } from '../utils/modelSelectorFilters';
 
 /** The repo a pick downloads from: the one its download and its record on the phone are kept under. */
@@ -197,7 +199,7 @@ export function smallerChatModel(
 ): SmallerChatModel | null {
   const onPhone = downloaded
     .filter(model => model.id !== refused.id && model.fileSize > 0 && model.fileSize < refused.fileSize
-      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model))
+      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model) && !isHalfDownload(model))
     .sort((a, b) => b.fileSize - a.fileSize)[0];
   if (onPhone) return { kind: 'use', model: onPhone };
   const starter = starterPick(ramGB, opts.catalog);
@@ -233,8 +235,10 @@ export function answeredByWeaker(
   return before !== undefined && now !== undefined && before < now;
 }
 
-const readsPhotos = (model: DownloadedModel): boolean =>
-  ('liteRTVision' in model && !!model.liteRTVision) || ('mmProjPath' in model && !!model.mmProjPath) || ('isVisionModel' in model && !!model.isVisionModel);
+/** Without its vision file it reads none, and the step up that fetches it is the better offer. */
+const readsPhotos = (model: DownloadedModel): boolean => !needsVisionRepair(model) && (
+  ('liteRTVision' in model && !!model.liteRTVision) || ('mmProjPath' in model && !!model.mmProjPath) || ('isVisionModel' in model && !!model.isVisionModel)
+);
 
 /**
  * The smarter chat model to offer in place of `current`, always one that reads photos, so one step up serves both a
@@ -254,7 +258,7 @@ export function smarterChatModel(
   const catalog = opts.catalog ?? phoneCatalog();
   const onPhone = downloaded
     .filter(model => model.id !== current.id && readsPhotos(model)
-      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model)
+      && !isClassifierModel(model.id, opts.classifierModelId) && !isSuspiciousRecoveredTextModel(model) && !isHalfDownload(model)
       && isLoadableOnDevice(model.fileSize / 1e9, ramGB, textModelBudget(ramGB)))
     .map(model => ({ model, ...downloadedModelStory(model) }))
     .filter(item => (item.smarts ?? 0) > smarts)

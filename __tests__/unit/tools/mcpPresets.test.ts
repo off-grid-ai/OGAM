@@ -9,6 +9,7 @@
  * Lives in the private pro/ submodule, loaded via a computed path so the suite
  * skips in open-core CI where pro/ is absent.
  */
+import { onlyWithoutPro } from '../../pro/helpers/requirePro';
 
 type PresetModule = typeof import('../../../pro/ui/mcpPresets');
 
@@ -16,8 +17,8 @@ function loadPresets(): PresetModule | null {
   const proPath = ['..', '..', '..', 'pro', 'ui', 'mcpPresets'].join('/');
   try {
     return require(proPath) as PresetModule;
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('mcpPresets', cause);
   }
 }
 

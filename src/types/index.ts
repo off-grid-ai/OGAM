@@ -121,6 +121,8 @@ interface DownloadedModelBase {
   credibility?: ModelCredibility;
   /** Absent for local imports (no upstream) and for records written before this field existed. */
   origin?: ModelOrigin;
+  /** Its download ended with every byte its publisher listed. Absent for imports, files found on the phone and older records. */
+  downloadedWhole?: boolean;
   /** False when the model card says the model does not reason; unknown until the card is read. */
   reasoning?: boolean;
 }
@@ -492,6 +494,8 @@ export interface GeneratedVideo {
   modelId: string;
   createdAt: string;
   conversationId?: string;
+  /** A clip made with Extend: the colours of the first clip it goes back to, which the next one is matched to. */
+  chainColours?: { y: number; u: number; v: number; sat: number; spread?: number };
 }
 
 export interface GeneratedImage {

@@ -129,6 +129,11 @@ describe('Tool Handlers', () => {
       expect(result.content).toMatch(/^Current date and time: \w+, \w+ \d+, \d{4} at \d{2}:\d{2}:\d{2} [AP]M .+$/);
     });
 
+    it('takes a city for a time zone, as models name it', async () => {
+      const result = await runTool('get_current_datetime', { timezone: 'Mumbai' });
+      expect(result.content).toMatch(/^Current date and time in Mumbai: .+ India Standard Time$/);
+    });
+
     it('handles invalid timezone gracefully (returns fallback)', async () => {
       const result = await runTool('get_current_datetime', {
         timezone: 'Invalid/Fake_Zone',

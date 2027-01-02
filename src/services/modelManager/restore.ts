@@ -25,8 +25,12 @@ type RestorableDownloadInfo = BackgroundDownloadInfo & {
   quantization?: string;
 };
 
-function isRestorable(download: BackgroundDownloadInfo): boolean {
-  return download.status === 'running' || download.status === 'pending' || download.status === 'paused' || download.status === 'completed';
+/** The downloader is at work on it, or will be without a tap: it holds a slot and says when it ends. */
+const isInFlight = (status?: string): boolean =>
+  status === 'running' || status === 'pending' || status === 'retrying' || status === 'waiting_for_network';
+
+function isRestorable(download: { status?: string }): boolean {
+  return isInFlight(download.status) || download.status === 'paused' || download.status === 'completed';
 }
 
 async function resolveMmProjState(
@@ -294,8 +298,6 @@ export async function restoreInProgressDownloads(
   // while the app was killed) must NOT be adopted — it never fires DownloadComplete
   // again, so its slot would leak forever and eventually starve the queue.
   const adoptableIds: string[] = [];
-  const isInFlight = (s?: string) =>
-    s === 'running' || s === 'pending' || s === 'retrying' || s === 'waiting_for_network';
 
   for (const download of activeDownloads) {
     if (!isRestorable(download)) continue;

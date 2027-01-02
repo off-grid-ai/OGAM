@@ -12,7 +12,7 @@ import { GB, installNativeBoundary, requireRTL, type NativeBoundary } from '../.
 jest.setTimeout(120_000);
 
 type Info = {
-  packageName: string; installer: string | null; availability: string; downloaded: boolean;
+  packageName: string; fromPlay: boolean; availability: string; downloaded: boolean;
   versionCode: number; priority: number; flexibleAllowed: boolean; immediateAllowed: boolean;
 };
 
@@ -29,7 +29,7 @@ interface World {
 function world(over: Partial<Info> & { native?: boolean; infoFails?: boolean; startFails?: boolean; startRefused?: boolean; completeFails?: boolean } = {}): World {
   const boundary = installNativeBoundary({ ram: { platform: 'android', totalBytes: 8 * GB, availBytes: 6 * GB } });
   const info: Info = {
-    packageName: 'ai.offgridmobile', installer: 'com.android.vending', availability: 'available', downloaded: false,
+    packageName: 'ai.offgridmobile', fromPlay: true, availability: 'available', downloaded: false,
     versionCode: 1796400000, priority: 0, flexibleAllowed: true, immediateAllowed: true, ...over,
   };
   const started: string[] = [];
@@ -136,13 +136,8 @@ it.each([
   expect(w.started).toEqual([]);
 });
 
-it.each([
-  ['the website and GitHub build', { installer: 'com.google.android.packageinstaller' }],
-  ['the website APK under the other package', { packageName: 'co.getoffgridai', installer: 'com.google.android.packageinstaller' }],
-  ['an install another store made', { installer: 'com.sec.android.app.samsungapps' }],
-  ['an install with no recorded installer', { installer: null }],
-])('%s is not a Play install, so Play is not asked', async (_case, over) => {
-  const w = world(over);
+it('an install Play did not make: Play is not asked', async () => {
+  const w = world({ fromPlay: false });
   expect(await w.play.checkPlayUpdate()).toBe('off');
   expect(w.started).toEqual([]);
 });

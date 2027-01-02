@@ -27,4 +27,15 @@ describe('the step up from the small starter', () => {
   it('on a phone with room for small models only, uses the better small one already here', () => {
     expect(smarterChatModel(starter, [starter, small], 4)).toMatchObject({ kind: 'use', model: { id: small.id } });
   });
+
+  it('a half download is not here: the good one is offered whole', () => {
+    const half = { ...good, fileSize: 65e6 };
+    expect(smarterChatModel(starter, [starter, half], 12)).toMatchObject({ kind: 'download' });
+    expect(smarterChatModel(starter, [starter, small, { ...small, fileSize: 65e6, id: 'recovered_x' }], 4)).toMatchObject({ kind: 'use', model: { id: small.id } });
+  });
+
+  it('without its vision file the good one reads no photos: the download that brings it is offered', () => {
+    const noEyes = { ...good, mmProjPath: undefined, mmProjFileName: 'mmproj.gguf', isVisionModel: true } as DownloadedModel;
+    expect(smarterChatModel(starter, [starter, noEyes], 12)).toMatchObject({ kind: 'download', pick: { model: { id: expect.stringMatching(/Qwen3\.5-4B/) } } });
+  });
 });

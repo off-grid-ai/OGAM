@@ -3,9 +3,9 @@ import { skillForMessage } from '../../services/selfSetup/skillStore';
 import { connectorOfferFor, offerConnectorFromMessage } from '../../services/selfSetup/selfSetupExtension';
 import { modelReadiness } from '@offgrid/features';
 import { isStarterPrompt } from './starterPrompts';
-import { readinessAlert } from './readinessAlert';
-import { videoSeam } from '../../bootstrap/videoSeam';
-import { isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
+import { readinessAlert, toModels } from './readinessAlert';
+import { NO_VIDEO_MODEL, videoSeam } from '../../bootstrap/videoSeam';
+import { asksTheTime, isImageRequest, mediaStyle, needsTheWeb } from '@offgrid/models';
 import { adoptDraftStyles, chatStyleId } from '../../stores/mediaStyleStore';
 import type {
   MediaStyleIds,
@@ -36,6 +36,7 @@ import {
   localModelAcceptsImages,
   stopAllTextEngines,
   activeContextTokens,
+  isSmallLocalModelLoaded,
   isTinyLocalModelLoaded,
   summarizeWithActiveEngine,
 } from '../../services/engines';
@@ -807,7 +808,7 @@ function resolveToolsAndPrompt(
   deps: GenerationDeps,
   conversation: any,
   messageText: string,
-): { enabledTools: string[]; rawPrompt: string; localToolSupport: boolean } {
+): { enabledTools: string[]; rawPrompt: string; localToolSupport: boolean; canUseTools: boolean } {
   const project = conversation?.projectId
     ? useProjectStore.getState().getProject(conversation.projectId)
     : null;
@@ -823,7 +824,8 @@ function resolveToolsAndPrompt(
     : localToolSupport;
 
   // SINGLE source of truth for the turn's tools: ONLY what the user toggled (settings.enabledTools).
-  // No auto-injection — a project no longer silently adds search_knowledge_base. This keeps the tools
+  // No auto-injection — a project no longer silently adds search_knowledge_base. (toolsForQuestion has the one
+  // exception: a question for the time brings the clock.) This keeps the tools
   // SENT identical to the tools the quick-settings count SHOWS (both read settings.enabledTools), so
   // the two can never drift ("0 tools" in the popover but "Tools sent in request (1)" — device 2026-07-14).
   // The user enables KB search explicitly when they want it.
@@ -842,14 +844,20 @@ function resolveToolsAndPrompt(
     activeLocale().code,
     useLocaleStore.getState().replyInLanguage,
   );
-  const rawPrompt = aboutMedia ? `${prompt}\n\n${mediaPromptLine(enabledTools)}` : prompt;
-  return { enabledTools, rawPrompt, localToolSupport };
+  const withMedia = aboutMedia ? `${prompt}\n\n${mediaPromptLine(enabledTools)}` : prompt;
+  const rawPrompt = !canUseTools && asked.some(asksTheTime) ? `${withMedia}\n\n${NO_CLOCK}` : withMedia;
+  return { enabledTools, rawPrompt, localToolSupport, canUseTools };
 }
+/** For a model that cannot call the clock tool, once the chat asks for the time. It made one up otherwise. */
+const NO_CLOCK = 'You have no clock or calendar. Asked for the time or the date, say that you do not know it.';
+const CLOCK_TOOL = 'get_current_datetime';
 const WEB_TOOLS = ['web_search', 'read_url'];
 /**
  * A tiny local model searches for everything it is asked, even the capital of France, so it gets the web
  * tools only once the chat has asked something that needs them. From then on they stay: a follow-up ("and
  * tomorrow?") needs them too, and a tool list that comes and goes makes the model read the chat again.
+ * So does a small one: with the web tools along, LFM3 VL 2B refused to write a story 19 times in 40, and
+ * without them never (2 Jan 2027).
  *
  * The app's own suggestions never need the web, on any model on this phone: "Plan a relaxed weekend" came
  * back as a list of websites after 48 s, and as a real plan in 17 s without (new-user walk, 31 Dec 2026).
@@ -861,11 +869,26 @@ function webToolsWhenNeeded(tools: string[], messages: readonly Pick<Message, 'r
     logger.log('[ChatGen] only the app\'s own suggestions so far: web tools left out');
     return tools.filter(tool => !WEB_TOOLS.includes(tool));
   }
-  if (!isTinyLocalModelLoaded()) return tools;
+  if (!isSmallLocalModelLoaded()) return tools;
   const needed = asked.some(message => needsTheWeb(message.content) || !!skillForMessage(message.content));
   if (needed) return tools;
-  logger.log('[ChatGen] tiny model and nothing here needs the web: web tools left out');
+  logger.log('[ChatGen] small model and nothing here needs the web: web tools left out');
   return tools.filter(tool => !WEB_TOOLS.includes(tool));
+}
+/**
+ * The tools this turn's question gets, of those the person turned on. The clock is the one that comes by itself: once
+ * the chat asks for the time or the date it goes along, switched off or not, and stays for the follow-ups. Without
+ * it Gemma 4 E4B made up the time 4 times in 5 (iPhone, 2 Jan 2027). Sent every time, it put the time in answers
+ * nobody asked it in, so the switch stays off.
+ */
+function toolsForQuestion(
+  tools: string[],
+  messages: readonly Pick<Message, 'role' | 'content'>[],
+  model: { isRemote: boolean; canUseTools: boolean },
+): string[] {
+  const needed = webToolsWhenNeeded(tools, messages, model.isRemote);
+  if (!model.canUseTools || needed.includes(CLOCK_TOOL)) return needed;
+  return messages.some(message => message.role === 'user' && asksTheTime(message.content)) ? [...needed, CLOCK_TOOL] : needed;
 }
 /** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
 function withSkill(prompt: string, messageText: string): string {
@@ -914,7 +937,7 @@ export async function startGenerationFn(
   const conversation = useChatStore
     .getState()
     .conversations.find(c => c.id === targetConversationId);
-  const { enabledTools, rawPrompt, localToolSupport } = resolveToolsAndPrompt(
+  const { enabledTools, rawPrompt, localToolSupport, canUseTools } = resolveToolsAndPrompt(
     deps,
     conversation,
     messageText,
@@ -928,10 +951,10 @@ export async function startGenerationFn(
 
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = webToolsWhenNeeded(
+  const activeTools = toolsForQuestion(
     toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId)),
     [...shownMessages(conversation?.messages ?? []), { role: 'user', content: messageText }],
-    isRemote,
+    { isRemote, canUseTools },
   );
   // Text hint only when the LOCAL engine lacks native tool-calling (llama without Jinja); LiteRT
   // and remote pass tools natively, so injecting a hint would double-inject. localToolSupport is
@@ -1113,6 +1136,18 @@ const videoFailureShown = () =>
     .getState()
     .failures.find(failure => failure.modelType === 'video');
 
+/** A clip refused before it started: the sheet says why, and the chat keeps saying it under the question. */
+function sayClipRefused(deps: Pick<GenerationDeps, 'setAlertState' | 'navigation'>, conversationId: string, error: unknown): void {
+  const title = 'Could not make the video';
+  const message = error instanceof Error ? error.message : String(error);
+  const action = (error as { code?: string } | null)?.code === NO_VIDEO_MODEL ? toModels('video', deps.navigation) : undefined;
+  reportModelFailure('video', error, { conversationId, title, message, action });
+  deps.setAlertState(showAlert(title, message, action && [
+    { text: 'Cancel', style: 'cancel' },
+    { text: action.label, style: 'primary', onPress: action.onPress },
+  ]));
+}
+
 async function dispatchResolvedTurn(
   deps: GenerationDeps,
   kind: TurnKind,
@@ -1161,12 +1196,7 @@ async function dispatchResolvedTurn(
       // video rules, a film already being made) is said here; it is never left unhandled.
       logger.warn('[ROUTE-SM] video turn did not run:', error);
       if (videoFailureShown() === shownBefore)
-        deps.setAlertState(
-          showAlert(
-            'Could not make the video',
-            error instanceof Error ? error.message : String(error),
-          ),
-        );
+        sayClipRefused(deps, opts.conversationId, error);
     } finally {
       generationService.drainQueue();
     }
@@ -1681,17 +1711,17 @@ export async function regenerateResponseFn(
   const messagesUpToUser = messages
     .slice(0, messages.findIndex((m: Message) => m.id === userMessage.id) + 1)
     .map(m => (m.id === userMessage.id ? { ...m, content: messageText } : m));
-  const { enabledTools, rawPrompt, localToolSupport } = resolveToolsAndPrompt(
+  const { enabledTools, rawPrompt, localToolSupport, canUseTools } = resolveToolsAndPrompt(
     deps,
     conversation,
     messageText,
   );
   const isRemote = !!useRemoteServerStore.getState().activeRemoteTextModelId;
   // Knowledge search only when this chat or its project holds something to search.
-  const activeTools = webToolsWhenNeeded(
+  const activeTools = toolsForQuestion(
     toolsForTurn(enabledTools, await hasSearchableKnowledge(targetConversationId)),
     messagesUpToUser,
-    isRemote,
+    { isRemote, canUseTools },
   );
   const useTextHint = !isRemote && !localToolSupport && activeTools.length > 0;
   // MCP/extension hints come solely from augmentSystemPromptForTools in the tool loop

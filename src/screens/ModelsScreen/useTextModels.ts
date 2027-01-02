@@ -27,6 +27,7 @@ import { catalogDownloadBytes, getModelType } from './utils';
 import logger from '../../utils/logger';
 import { getUserFacingDownloadMessage } from '../../utils/downloadErrors';
 import { catalogModelFiles } from '../../services/modelCatalogFiles';
+import { isHalfDownload } from '../../services/halfDownload';
 
 const PARAM_COUNT_REGEX = /\b(\d+[.]\d+|\d+)\s?[Bb]\b/;
 
@@ -380,7 +381,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   // sibling quant WAS registered under the expected id (the Q4_K_M) — loading the wrong
   // quant. A file name is unique within the models dir, so it's the stable key.
   const matchesFile = (m: DownloadedModel, modelId: string, fileName: string) =>
-    m.fileName === fileName || m.id === `${modelId}/${fileName}`;
+    (m.fileName === fileName || m.id === `${modelId}/${fileName}`) && !isHalfDownload(m);
 
   const isModelDownloaded = (modelId: string, fileName: string) =>
     downloadedModels.some(m => matchesFile(m, modelId, fileName));

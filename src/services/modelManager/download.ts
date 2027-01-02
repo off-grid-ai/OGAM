@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import RNFS from 'react-native-fs';
 import { statFile } from '../../utils/fileStat';
-import { ModelFile, BackgroundDownloadInfo } from '../../types';
+import { type DownloadedModel, ModelFile, BackgroundDownloadInfo } from '../../types';
 import { huggingFaceService } from '../huggingface';
 import { backgroundDownloadService } from '../backgroundDownloadService';
 import {
@@ -12,7 +12,8 @@ import {
   BackgroundDownloadContext,
 } from './types';
 import { savedFileFacts } from './savedFileFacts';
-import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel } from './storage';
+import { buildDownloadedModel, loadDownloadedModels, persistDownloadedModel, type BuildModelOpts } from './storage';
+import { hasAllBytes } from '../halfDownload';
 import logger from '../../utils/logger';
 import { DownloadFailedError, downloadEventError, failureDetails, toUserMessage } from '../../utils/downloadErrors';
 import { useDownloadStore } from '../../stores/downloadStore';
@@ -235,15 +236,14 @@ export async function performBackgroundDownload(opts: PerformBackgroundDownloadO
 
 /**
  * Whether the weights at `path` have all the bytes the download was for. A copy cut short (a full disk,
- * the app closed) leaves a shorter file under the model's own name, and the engine refuses it. The same
- * 0.1% the native downloader allows; an unknown size, and the offgrid/ files it exempts, pass.
+ * the app closed) leaves a shorter file under the model's own name, and the engine refuses it. An unknown size, and the offgrid/ files it exempts, pass.
  */
 async function weightsAreWhole(path: string, modelId: string, file: ModelFile): Promise<boolean> {
   if (!(await RNFS.exists(path))) return false;
   const expected = file.parts?.[0]?.size ?? file.size;
   if (!expected || modelId.startsWith('offgrid/')) return true;
   const actual = (await statFile(path))?.size;
-  return actual === undefined || actual >= expected * 0.999;
+  return actual === undefined || hasAllBytes(actual, expected);
 }
 
 /**
@@ -296,6 +296,12 @@ async function keepWholeWeights(opts: { modelId: string; file: ModelFile; localP
   return false;
 }
 
+/** The model a download brought, which says so when it has every byte its publisher listed. */
+async function buildArrivedModel(opts: BuildModelOpts): Promise<DownloadedModel> {
+  const model = await buildDownloadedModel(opts);
+  return opts.file.size > 0 && hasAllBytes(model.fileSize, opts.file.size) ? { ...model, downloadedWhole: true } : model;
+}
+
 async function checkMmProjExists(path: string | null, expectedSize?: number): Promise<boolean> {
   if (!path) return true;
   const exists = await RNFS.exists(path);
@@ -324,7 +330,7 @@ interface AlreadyDownloadedOpts {
 
 async function handleAlreadyDownloaded(opts: AlreadyDownloadedOpts): Promise<BackgroundDownloadInfo> {
   const { modelId, file, localPath, mmProjLocalPath, backgroundDownloadContext } = opts;
-  const model = await buildDownloadedModel({ modelId, file, resolvedLocalPath: localPath, mmProjPath: mmProjLocalPath || undefined });
+  const model = await buildArrivedModel({ modelId, file, resolvedLocalPath: localPath, mmProjPath: mmProjLocalPath || undefined });
   const totalBytes = file.size + (file.mmProjFile?.size || 0);
   const downloadId = makeAlreadyDownloadedId(modelId, file.name);
   const completedInfo: BackgroundDownloadInfo = {
@@ -769,7 +775,7 @@ export function watchBackgroundDownload(opts: WatchDownloadOpts): void {
         finalMmProjPath,
       });
 
-      const model = await buildDownloadedModel({
+      const model = await buildArrivedModel({
         modelId: ctx.modelId, file: ctx.file, resolvedLocalPath: finalPath, mmProjPath: finalMmProjPath,
         // If the sidecar download failed, mmProjPath is undefined but we still know
         // the intended filename from the catalog. This sentinel triggers needsVisionRepair

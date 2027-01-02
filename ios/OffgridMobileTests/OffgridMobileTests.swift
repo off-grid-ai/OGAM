@@ -1,3 +1,4 @@
+import AVFoundation
 import MultipeerConnectivity
 import XCTest
 import PDFKit
@@ -5,6 +6,9 @@ import Darwin
 
 @testable import OffgridMobile
 @testable import ogai_react_native
+#if canImport(OffgridFilm)
+@testable import OffgridFilm
+#endif
 
 // MARK: - Test Constants
 
@@ -48,6 +52,70 @@ final class SystemMemoryPagesTests: XCTestCase {
     XCTAssertEqual(SystemMemoryPages().available, 0)
   }
 }
+
+#if canImport(OffgridFilm)
+final class ExtendStartPictureTests: XCTestCase {
+  /// The video engine draws a clip's last frame into plain RGB. Each Extend began lighter than the clip before it ended.
+  func testTheEngineGetsTheColoursTheClipIsStoredWith() throws {
+    guard #available(iOS 18.0, *) else { throw XCTSkip("The video colour tag needs iOS 18") }
+    for grey in [UInt8(40), 107, 147, 200] {
+      let frame = try XCTUnwrap(videoFrame(grey: grey))
+      XCTAssertGreaterThan(try drawnByTheEngine(frame), grey, "Apple converts a frame that keeps its video tag")
+      XCTAssertEqual(try drawnByTheEngine(FilmModule.asStored(frame)), grey)
+    }
+  }
+
+  /// An iPhone clip has 24 frames a second. Each Extend began one frame back from where the clip before it ended.
+  func testTheLastFrameIsTheLastAtEveryRate() async throws {
+    for rate in [Int32(8), 16, 24, 30, 60] {
+      let clip = try await clip(frames: 17, rate: rate)
+      defer { try? FileManager.default.removeItem(at: clip) }
+      let time = FilmModule.lastFrameTime(AVURLAsset(url: clip))
+      XCTAssertGreaterThanOrEqual(time.seconds, 16 / Double(rate), "\(rate) frames a second")
+      XCTAssertLessThan(time.seconds, 17 / Double(rate), "\(rate) frames a second")
+    }
+  }
+
+  private func clip(frames: Int, rate: Int32) async throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+    writer.add(input)
+    XCTAssertTrue(writer.startWriting())
+    writer.startSession(atSourceTime: .zero)
+    for index in 0..<frames {
+      var buffer: CVPixelBuffer?
+      CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
+      while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+      adaptor.append(try XCTUnwrap(buffer), withPresentationTime: CMTime(value: CMTimeValue(index), timescale: rate))
+    }
+    input.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames), timescale: rate))
+    await writer.finishWriting()
+    return url
+  }
+
+  @available(iOS 18.0, *)
+  private func videoFrame(grey: UInt8) -> CGImage? {
+    let pixels = Data((0..<64).flatMap { _ in [grey, grey, grey, 255] })
+    guard let space = CGColorSpace(name: CGColorSpace.coreMedia709), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+    return CGImage(width: 8, height: 8, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 32, space: space,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
+                   decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+  }
+
+  private func drawnByTheEngine(_ frame: CGImage) throws -> UInt8 {
+    var pixels = [UInt8](repeating: 0, count: 256)
+    try pixels.withUnsafeMutableBytes { buffer in
+      let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      context.draw(frame, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+    }
+    return pixels[4 * 36]
+  }
+}
+#endif
 
 final class HeardSpeechTests: XCTestCase {
   func testKeepsWhatWasSaidBeforeEachPause() {

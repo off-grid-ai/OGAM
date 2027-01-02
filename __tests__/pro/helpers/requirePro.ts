@@ -24,18 +24,22 @@ export function proIsPresent(): boolean {
   return fs.existsSync(path.join(path.resolve(__dirname, '../../../pro'), 'package.json'));
 }
 
+/** Why a Pro module did not load: null when pro/ is not here (skip the suite), and a loud failure when it is. */
+export function onlyWithoutPro(specifier: string, cause: unknown): null {
+  if (!proIsPresent()) {
+    console.warn(`pro/ is absent - skipping the suite that needs ${specifier}`);
+    return null;
+  }
+  throw new Error(
+    `pro/ is present but ${specifier} could not be loaded, so this suite would have passed ` +
+      `without asserting anything: ${cause instanceof Error ? cause.message : String(cause)}`,
+  );
+}
+
 export function requirePro<T>(specifier: string): T | undefined {
   try {
     return require(specifier) as T;
   } catch (cause) {
-    const submodule = path.resolve(__dirname, '../../../pro');
-    if (!fs.existsSync(path.join(submodule, 'package.json'))) {
-      console.warn(`pro/ is absent - skipping the suite that needs ${specifier}`);
-      return undefined;
-    }
-    throw new Error(
-      `pro/ is present but ${specifier} could not be loaded, so this suite would have passed ` +
-        `without asserting anything: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
+    return onlyWithoutPro(specifier, cause) ?? undefined;
   }
 }

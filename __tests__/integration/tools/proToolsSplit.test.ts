@@ -30,6 +30,7 @@ import {
   getRegisteredScreens,
   _clearScreensForTesting,
 } from '../../../src/navigation/screenRegistry';
+import { onlyWithoutPro } from '../../pro/helpers/requirePro';
 
 jest.mock('react-native-calendar-events', () => ({
   __esModule: true,
@@ -43,8 +44,8 @@ function loadEmailCalendarExtension(): ToolExtension | null {
   const proPath = ['..', '..', '..', 'pro', 'tools', 'EmailCalendarExtension'].join('/');
   try {
     return require(proPath).EmailCalendarExtension as ToolExtension;
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('EmailCalendarExtension', cause);
   }
 }
 

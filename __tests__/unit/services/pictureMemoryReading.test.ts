@@ -1,5 +1,6 @@
 /**
- * Picture loads read the kernel's MemAvailable; every other load keeps the reading it had.
+ * Picture loads read the kernel's MemAvailable, and so do LiteRT chat models and Android clips, which ask for it
+ * (video/engine/memoryAdmission.test.ts). Every other load keeps the reading it had.
  *
  * The phone's memory is faked at the native module with the numbers Test Lab phones gave on 29 Dec 2026
  * (no chat model in memory). hardwareService and the residency manager run for real.
@@ -18,7 +19,6 @@ const PICTURE: ResidentSpec = { key: 'image', type: 'image', sizeMB: 2373, dirty
 const OTHERS: [string, ResidentSpec][] = [
   ['a chat model that prefers a copy', { key: 'text', type: 'text', sizeMB: 1800, prefersCopy: true }],
   ['a chat model of the other engine held in dirty memory', { key: 'text', type: 'text', sizeMB: 1800, dirtyMemory: true }],
-  ['an Android video clip', { key: 'video', type: 'video', sizeMB: 2000, dirtyMemory: true, unloadsOthers: true, canEvict: () => false }],
   ['a voice', { key: 'tts', type: 'tts', sizeMB: 300 }],
   ['speech recognition', { key: 'whisper', type: 'whisper', sizeMB: 300 }],
 ];

@@ -1,6 +1,5 @@
 package ai.offgridmobile.playupdate
 
-import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -52,20 +51,16 @@ class PlayUpdateModule(reactContext: ReactApplicationContext) : ReactContextBase
         super.invalidate()
     }
 
-    /** Who installed the app, and what Play says about a newer release. */
+    /** Whether Play installed the app, and what Play says about a newer release. */
     @ReactMethod
     fun getInfo(promise: Promise) {
         val context = reactApplicationContext
-        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-        } else {
-            @Suppress("DEPRECATION") context.packageManager.getInstallerPackageName(context.packageName)
-        }
+        val fromPlay = PlayInstall.isFromPlay(context)
         manager.appUpdateInfo
             .addOnSuccessListener { info ->
                 promise.resolve(Arguments.createMap().apply {
                     putString("packageName", context.packageName)
-                    putString("installer", installer)
+                    putBoolean("fromPlay", fromPlay)
                     putString(
                         "availability",
                         when (info.updateAvailability()) {

@@ -53,6 +53,15 @@ describe('model settings sync contract', () => {
     }
   });
 
+  it('a clip\'s length, size and steps stay on the device they were set on; its seed and words still travel', () => {
+    const videoParams = { 'Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf': { frames: 121 } };
+    const sent = modelSettingMutations({}, { videoParams, videoSeed: 7, videoNegative: 'text', describeVideoPrompts: true });
+    expect(sent.map(({ entityId }) => entityId).sort()).toEqual(['describeVideoPrompts', 'videoNegative', 'videoSeed']);
+    // A computer, or a phone on an older version, still sends it.
+    expect(mobileModelSettingPatch('videoParams', { value_json: JSON.stringify(videoParams) })).toBeNull();
+    expect(mobileModelSettingPatch('videoSeed', { value_json: '7' })).toEqual({ videoSeed: 7 });
+  });
+
   it('ignores unsupported keys and malformed or unsafe peer values', () => {
     expect(
       mobileModelSettingPatch('performanceMode', {

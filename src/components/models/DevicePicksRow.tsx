@@ -7,6 +7,7 @@ import { CATALOG, determineCredibility, HELPER_WORDS, modelStory } from '@offgri
 import { devicePicks, pickRepo, type DevicePick } from '../../services/devicePicks';
 import { useBestVersions } from '../../services/modelVersions';
 import { useWithRemoteCatalog } from '../../stores/modelCatalogStore';
+import { isHalfDownload } from '../../services/halfDownload';
 import { startModelDownload } from '../../services/startModelDownload';
 import { activeModelService } from '../../services/activeModelService';
 import { PicksRow, type PickItem, type PickState } from './PicksRow';
@@ -30,7 +31,7 @@ export const DevicePicksRow: React.FC<Props> = ({ ramGB, onChat, onOpen, onDownl
 
   // The model may be here in another size or for another engine: that copy answers, so it is never downloaded twice.
   const copyOf = (pick: DevicePick) => {
-    const copies = downloadedModels.filter(m => m.fileName === pick.file.name || chatModelName(m) === pick.model.name);
+    const copies = downloadedModels.filter(m => (m.fileName === pick.file.name || chatModelName(m) === pick.model.name) && !isHalfDownload(m));
     return copies.find(m => m.id === activeModelId) ?? copies.find(m => m.fileName === pick.file.name) ?? copies[0];
   };
 

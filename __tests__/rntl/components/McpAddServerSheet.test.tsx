@@ -14,6 +14,7 @@
 
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
+import { onlyWithoutPro } from '../../pro/helpers/requirePro';
 
 jest.mock('react-native-vector-icons/Feather', () => {
   const { Text } = require('react-native');
@@ -35,8 +36,8 @@ function load(): { sheet: SheetModule; store: StoreModule } | null {
       sheet: require(['..', '..', '..', 'pro', 'ui', 'McpAddServerSheet'].join('/')),
       store: require(['..', '..', '..', 'pro', 'mcp', 'mcpStore'].join('/')),
     };
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('McpAddServerSheet', cause);
   }
 }
 

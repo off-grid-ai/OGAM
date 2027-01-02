@@ -239,6 +239,20 @@ describe('phone memory', () => {
     expect(await searchMemory('x', model)).toEqual([]);
   });
 
+  it('a question that has nothing to do with anyone finds nobody, by meaning or by words', async () => {
+    const store = useMemoryStore.getState();
+    store.put(MEMORY_PERSON_ENTITY, 'p', { name: 'Priya', type: 'Person', summary: 'Design lead in this team, what is it' });
+    store.put(MEMORY_TODO_ENTITY, 't', { text: 'Book the flight', status: 'open' });
+    const question = 'What time is it in Tokyo?';
+    expect(await searchMemory(question, embedder())).toEqual([]);
+    expect(await searchMemory(question, null)).toEqual([]);
+    const asked = await createMemoryToolExtension(() => embedder()).execute({ id: 'c', name: SEARCH_MEMORY_TOOL, arguments: { query: question } });
+    expect(asked.content).toBe('Nothing in memory matches that.');
+    // A name is found however far its meaning is.
+    const far: MemoryEmbedder = { isLoaded: () => true, load: async () => undefined, embed: async () => [0, 0] };
+    expect((await searchMemory('Who is Priya?', far)).map(h => h.record.id)).toEqual(['p']);
+  });
+
   it('search falls back to plain words with no model or a failing one', async () => {
     useMemoryStore.getState().put(MEMORY_TODO_ENTITY, 't', { text: 'Book the flight', status: 'open' });
     expect((await searchMemory('flight times', null)).map(h => h.record.id)).toEqual(['t']);

@@ -15,10 +15,11 @@ jest.mock('react-native-bootsplash', () => ({ hide: jest.fn(async () => {}) }), 
 const BUILD = 12032;
 const VERSION = '0.13.0-b12032.1';
 
-function nativeEngineStore(pack: string | null) {
+function nativeEngineStore(pack: string | null, allowed: boolean) {
   const state: { lastCheck?: number } = {};
   return {
     getStatus: jest.fn(async () => ({
+      allowed,
       bootPackId: pack, trial: false, llamaBuild: pack ? BUILD : null, engineVersion: pack, bundledVersion: VERSION,
       source: pack ? 'pack' : 'bundled', error: null, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: JSON.stringify(state),
     })),
@@ -28,11 +29,11 @@ function nativeEngineStore(pack: string | null) {
 
 async function openEngineUpdates(
   platform: 'android' | 'ios',
-  { pack = null, reportsBuild = true, saved = {} }: { pack?: string | null; reportsBuild?: boolean; saved?: Record<string, unknown> } = {},
+  { pack = null, fromPlay = false, reportsBuild = true, saved = {} }: { pack?: string | null; fromPlay?: boolean; reportsBuild?: boolean; saved?: Record<string, unknown> } = {},
 ) {
   const boundary = installNativeBoundary({ llama: true, ram: { platform, totalBytes: 8 * GB, availBytes: 6 * GB } });
   if (reportsBuild) (boundary.llama!.module as Record<string, unknown>).BuildInfo = { number: String(BUILD), commit: 'abc1234' };
-  const store = nativeEngineStore(pack);
+  const store = nativeEngineStore(pack, !fromPlay);
   if (platform === 'android') NativeModules.OgaiEnginePack = store;
   const fetched: string[] = [];
   // The manifest host is down: every check the app makes fails without installing anything.
@@ -104,6 +105,16 @@ it('iOS: the engine updates with the app, with no switch and no Check now', asyn
   rtl.fireEvent.press(view.getByLabelText('Back'));
   await rtl.waitFor(() => expect(view.queryByTestId('engine-running')).toBeNull());
   expect(view.getByTestId('open-engine-updates')).toBeTruthy();
+});
+
+it('Android from Google Play: the screen says the engine updates with the app, with no switch and no Check now', async () => {
+  const { view, fetched } = await openEngineUpdates('android', { fromPlay: true });
+  expect(view.getByTestId('engine-running').props.children).toBe(`llama.cpp b${BUILD} · v${VERSION}`);
+  expect(view.getByTestId('engine-source').props.children).toMatch(/Built into this version/);
+  expect(view.getByTestId('engine-updates-with-app').props.children).toMatch(/Google Play/);
+  expect(view.queryByTestId('engine-updates-switch')).toBeNull();
+  expect(view.queryByTestId('engine-check-now')).toBeNull();
+  expect(fetched).toEqual([]);
 });
 
 it('Android, updates already off: the engine update in use stays, and nothing has been checked', async () => {

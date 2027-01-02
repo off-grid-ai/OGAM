@@ -355,6 +355,9 @@ export interface AppState extends ProAccessSlice, UiSlice {
   /** Whether the person wants a smarter model than their quick starter. Asked once; null until they answer. */
   smarterModelAnswer: 'yes' | 'no' | null;
   setSmarterModelAnswer: (answer: 'yes' | 'no') => void;
+  /** The one chat a smarter model was offered in: later chats don't ask again. Each reply's own row still can. */
+  smarterOfferChatId: string | null;
+  setSmarterOfferChatId: (conversationId: string) => void;
   /** The smarter model whose "is ready" card was closed: they keep the small one on purpose. */
   smarterReadyClosedFor: string | null;
   closeSmarterReady: (modelId: string) => void;
@@ -776,6 +779,8 @@ export const useAppStore = create<AppState>()(
       toolCountHintDismissed: false,
       smarterModelAnswer: null,
       setSmarterModelAnswer: answer => set({ smarterModelAnswer: answer }),
+      smarterOfferChatId: null,
+      setSmarterOfferChatId: conversationId => set({ smarterOfferChatId: conversationId }),
       smarterReadyClosedFor: null,
       closeSmarterReady: modelId => set({ smarterReadyClosedFor: modelId }),
       leftChatModelId: null,
@@ -819,6 +824,7 @@ function persistedAppState(state: AppState) {
     touchAnimations: state.touchAnimations,
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     smarterModelAnswer: state.smarterModelAnswer,
+    smarterOfferChatId: state.smarterOfferChatId,
     smarterReadyClosedFor: state.smarterReadyClosedFor,
     leftChatModelId: state.leftChatModelId,
     hasCompletedOnboarding: state.hasCompletedOnboarding,

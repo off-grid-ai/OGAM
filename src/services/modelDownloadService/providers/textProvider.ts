@@ -266,6 +266,9 @@ export const textProvider: DownloadProvider = {
         await backgroundDownloadService.retryDownload(entry.mmProjDownloadId).catch(() => {});
         modelManager.resetMmProjForRetry(entry.downloadId);
       }
+      // One that had failed before the app was opened is not followed: without this its end is heard by nobody, and
+      // the whole file waits for the next start (emulator, 2 Jan 2027). One that is followed stays as it is.
+      await modelManager.restoreInProgressDownloads();
       reattach(entry.downloadId, chooseOnArrival);
     } else {
       // iOS re-issues from scratch (foreground URLSession can't resume) — it rebuilds the download

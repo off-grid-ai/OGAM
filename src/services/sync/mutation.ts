@@ -77,7 +77,7 @@ const MODEL_SETTING_DESCRIPTORS: Readonly<
   Record<string, ModelSettingDescriptor>
 > = {
   ...Object.fromEntries(
-    VIDEO_SETTING_KEYS.map(key => [
+    VIDEO_SETTING_KEYS.filter(key => key !== 'videoParams').map(key => [
       key,
       {
         localKey: key,
@@ -149,6 +149,8 @@ const MODEL_SETTING_DESCRIPTORS: Readonly<
  * - `inferenceBackend` / `liteRTBackend`: NPU on a Snapdragon phone is meaningless on an iPhone,
  *   and pushing one device's accelerator to another selects a backend it cannot run.
  * - `imageThreads` / `imageUseOpenCL`: same reason, for the image engine.
+ * - `videoParams`: a clip's length, size and steps are what one device can make in good time. 121 frames, a minute's
+ *   work on a computer, landed on a OnePlus Nord 5 as a clip of 2 hours (2 Jan 2027).
  * - `speculativeDecoding` / `speculativeMode`: whether drafting helps depends on the model FILE present on each device, and
  *   the engine gate already decides that per load.
  *

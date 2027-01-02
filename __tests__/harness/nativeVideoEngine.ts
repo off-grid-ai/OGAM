@@ -22,7 +22,7 @@
  *
  * The same module draws sd.cpp images (SdCppModule.mm loadImageModel / generateImage): one
  * engine, so while an image is drawn a clip is refused (VIDEO_BUSY) and while a clip runs an image is
- * refused (IMAGE_BUSY). `holdImages()` parks the images being drawn until `releaseImages()`.
+ * refused (IMAGE_BUSY). An iPhone stops an image too when the app leaves the screen (IMAGE_BACKGROUND_INTERRUPTED). `holdImages()` parks the images being drawn until `releaseImages()`.
  */
 import type { NativeBoundary } from './nativeBoundary';
 
@@ -33,6 +33,8 @@ export interface NativeVideoEngine {
   startedFrom: number[];
   /** Every frame the safety check read: the clip and where in it (0..1). */
   frameReads: Array<{ videoPath: string; fraction: number }>;
+  /** What the composer reads off a frame (colourStats): every frame looks alike until a test says otherwise. */
+  colourAt: (videoPath: string, fraction: number) => { y: number; u: number; v: number; sat: number; spread: number };
   /** Every film the composer joined. */
   films: Array<{ clips: Array<{ path: string; caption?: string }>; outputPath: string }>;
   hold: () => void;
@@ -57,7 +59,7 @@ interface EngineCore {
   parked: (() => void) | null;
   failure: string | null;
   previews: boolean;
-  running: { reject: (error: Error) => void; output: string } | null;
+  running: { reject: (error: Error) => void; output: string; picture?: boolean } | null;
   status: Record<string, unknown> | null;
   /** The JS context that asked for the running job is still there to hear how it ends. */
   jsAttached: boolean;
@@ -123,7 +125,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   // running when the app leaves the screen is stopped before iOS removes Metal access.
   const osAppState = boundary.emitAppStateChange;
   boundary.emitAppStateChange = state => {
-    if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
+    if (state === 'background' && core.running?.picture && RN.Platform.OS === 'ios') {
+      core.parkedImages.splice(0);
+      core.running.reject(coded('IMAGE_BACKGROUND_INTERRUPTED', 'The picture stopped when the app went into the background.'));
+    } else if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
       const reason = 'Video generation stopped when the app went into the background. Keep Off Grid AI open and try again.';
       core.events.emit('OgaiVideoProgress', { interruption: reason });
       const { running, parked } = core;
@@ -141,6 +146,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   const engine: NativeVideoEngine = {
     generations: carryOver?.generations ?? [],
     startedFrom: carryOver?.startedFrom ?? [],
+    colourAt: () => ({ y: 128, u: 128, v: 128, sat: 20, spread: 50 }),
     films: carryOver?.films ?? [],
     frameReads: carryOver?.frameReads ?? [],
     hold: () => {
@@ -208,6 +214,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
             reject(error);
           },
           output,
+          picture: true,
         };
         const draw = () => {
           if (core.running?.output !== output) return;
@@ -312,6 +319,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
       engine.frameReads.push({ videoPath, fraction });
       core.fs.seedFile(outputPath, 4096);
       return outputPath;
+    },
+    colourStats: async (videoPath: string, fraction: number) => {
+      if (!(await core.fs.exists(videoPath))) throw coded('FILM_FRAME', 'The operation could not be completed.');
+      return engine.colourAt(videoPath, fraction);
     },
     lastFrame: async (videoPath: string, outputPath: string) => {
       // AVAssetImageGenerator cannot read a clip that is not there (FilmModule.swift lastFrame).

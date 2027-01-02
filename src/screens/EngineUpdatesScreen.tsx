@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppSwitch } from '../components/AppSwitch';
-import { View, Text } from 'react-native';
+import { Platform, View, Text } from 'react-native';
 import { ScrollView } from '../components/ScrollView';
 import { AliveScreen } from '../components/AliveScreen';
 import { WideAside } from './GuideScreen/WideAside';
@@ -126,8 +126,9 @@ export const EngineUpdatesScreen: React.FC = () => {
           {info && !overTheAir ? (
             // A footnote, not another box (hand test 60).
             <Text style={styles.infoText} testID="engine-updates-with-app">
-                On iPhone, engines update with Off Grid AI. Update the app from the App Store to get the newest engine
-                and support for new models.
+                {Platform.OS === 'ios'
+                  ? 'On iPhone, engines update with Off Grid AI. Update the app from the App Store to get the newest engine and support for new models.'
+                  : 'You got Off Grid AI from Google Play, so engines update with the app. Update it in the Play Store to get the newest engine and support for new models.'}
             </Text>
           ) : null}
         </ScrollView>

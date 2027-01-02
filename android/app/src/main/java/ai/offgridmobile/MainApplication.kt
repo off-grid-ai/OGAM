@@ -23,6 +23,7 @@ import ai.offgridmobile.sync.BlobChannelPackage
 import ai.offgridmobile.screenshot.SyncScreenshotPackage
 import ai.offgridmobile.sync.MeshResidencyPackage
 import ai.offgrid.ogai.packs.EnginePacks
+import ai.offgridmobile.playupdate.PlayInstall
 import com.hotupdater.HotUpdater
 
 class MainApplication : Application(), ReactApplication {
@@ -96,7 +97,8 @@ class MainApplication : Application(), ReactApplication {
     // The process where OGAI-E only tries a chip runs the engine by itself.
     if (ai.offgrid.ogai.probe.ProbeService.isProbeProcess(this)) return
     // Before React Native: llama.rn reads the engine-pack folder when it first loads its libraries.
-    EnginePacks.apply(this)
+    // A Google Play install always runs the engine Play delivered.
+    EnginePacks.apply(this, allowed = !PlayInstall.isFromPlay(this))
     // The brand faces as font families, so fontFamily "Geist" + fontWeight picks the right file, as on iOS.
     ReactFontManager.getInstance().addCustomFont(this, "Geist", R.font.geist)
     ReactFontManager.getInstance().addCustomFont(this, "Geist Mono", R.font.geist_mono)

@@ -49,8 +49,9 @@ function nativeStore() {
   let status = { bootPackId: null as string | null, trial: false, llamaBuild: null as number | null, engineVersion: null as string | null, source: null as string | null, error: null as string | null };
   const installed: Array<{ zip: string; entry: Record<string, unknown> }> = [];
   let relaunches = 0;
+  let allowed = true;
   const module = {
-    getStatus: jest.fn(async () => ({ ...status, bundledVersion: BUNDLED_VERSION, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: JSON.stringify(state) })),
+    getStatus: jest.fn(async () => ({ allowed, ...status, bundledVersion: BUNDLED_VERSION, reactNative: '0.83.1', bridge: 'bridge-1', abis: ['arm64-v8a'], state: JSON.stringify(state) })),
     install: jest.fn(async (zip: string, entryJson: string) => {
       const entry = JSON.parse(entryJson);
       const id = `${entry.engineVersion}-${String(entry.sha256).slice(0, 12)}`;
@@ -72,6 +73,11 @@ function nativeStore() {
   return {
     module, state, installed,
     relaunches: () => relaunches,
+    /** Google Play installed the app: the boot step picks no pack, whatever is here (EnginePacksTest). */
+    launchFromPlay() {
+      allowed = false;
+      status = { bootPackId: null, trial: false, llamaBuild: null, engineVersion: null, source: 'bundled', error: null };
+    },
     /** A new process: the boot step loads the trial or active pack (or it fails to load). */
     launch(loads = true, error: string | null = loads ? null : 'dlopen failed: cannot locate symbol') {
       const id = state.trial?.id ?? state.active ?? null;
@@ -314,6 +320,20 @@ describe('Engine updates setting', () => {
     expect(w.store.installed).toEqual([]);
     expect(w.store.state.active).toBe('0.13.0-b12000-aaaaaaaaaaaa');
     expect(await service().engineUpdateInfo()).toMatchObject({ path: 'over-the-air', source: 'pack', version: '0.13.0-b12000' });
+  });
+
+  it('a Google Play install: the built-in engine runs, nothing is checked or downloaded, whatever the setting says', async () => {
+    const w = await world();
+    w.store.state.packs['0.13.0-b12000-aaaaaaaaaaaa'] = { llamaBuild: 12000, engineVersion: '0.13.0-b12000' };
+    w.store.state.active = '0.13.0-b12000-aaaaaaaaaaaa';
+    w.store.launchFromPlay();
+    await w.start(10 * DAY);
+    expect(await service().checkEngineUpdateNow(now(11 * DAY))).toBe('unsupported');
+    expect(w.fetched).toEqual([]);
+    expect(w.store.installed).toEqual([]);
+    expect(w.store.module.noteCheck).not.toHaveBeenCalled();
+    expect(w.engineLoads(LFM3)).toBe(false); // the built-in engine's own build decides
+    expect(await service().engineUpdateInfo()).toMatchObject({ path: 'with-app', source: 'bundled', version: BUNDLED_VERSION });
   });
 
   it('off: a pack already on trial is still tested and settled', async () => {

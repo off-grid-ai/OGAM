@@ -29,6 +29,8 @@ import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService,
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
 import {
+  asksTheTimeHere,
+  timeZonesAskedAbout,
   callsWithinToolBudget,
   estimateTextTokens,
   finalResponseFromToolResults,
@@ -1042,6 +1044,35 @@ function withLastResultNote(messages: Message[], note: string): Message[] {
   return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${note}` }];
 }
 
+const CLOCK_TOOL = 'get_current_datetime';
+/**
+ * Asked what time it is here, the app reads the clock before the model starts, as the call the model would make. Left
+ * to call it, a small model further down a chat did not: LFM3 VL 2B 0 right in 10, and with an older time in the chat
+ * it said that one again. Read first, all were right (2 Jan 2027). The same for the time in another place the app knows:
+ * asked about Tokyo, LFM3 VL 2B searched the person's memory and named someone who had nothing to do with it.
+ */
+async function readClockFirst(
+  ctx: ToolLoopContext,
+  { offeredNames, loopMessages, state, turn }: { offeredNames: ReadonlySet<string>; loopMessages: Message[]; state: ToolLoopState; turn: TurnCalls },
+): Promise<void> {
+  if (ctx.isAborted() || !offeredNames.has(CLOCK_TOOL)) return;
+  const question = getLastUserQuery(ctx.messages);
+  const places = asksTheTimeHere(question) ? [{}] : timeZonesAskedAbout(question).map(timezone => ({ timezone }));
+  if (!places.length) return;
+  const calls = places.map((place, index): ToolCall => ({ id: `clock-${Date.now()}-${index}`, name: CLOCK_TOOL, arguments: place }));
+  const asking: Message = {
+    id: `tool-assist-${calls[0].id}`, role: 'assistant', content: '', timestamp: Date.now(),
+    toolCalls: calls.map(call => ({ id: call.id, name: call.name, arguments: JSON.stringify(call.arguments) })),
+  };
+  loopMessages.push(asking);
+  useChatStore.getState().addMessage(ctx.conversationId, asking);
+  const read = await executeToolCalls(ctx, {
+    toolCalls: calls, loopMessages, tools: state.tools, successfulResults: state.successfulToolResults, guard: turn.guard,
+  });
+  turn.made += read.executed;
+  useChatStore.getState().setIsThinking(true);
+}
+
 /** Run one final model pass with completed results and no available tool execution path. */
 async function emitToolLimitFinalAnswer(
   ctx: ToolLoopContext,
@@ -1299,6 +1330,7 @@ export async function runToolLoop(
     successfulToolResults: [],
     tools: effectiveSchemas,
   };
+  await readClockFirst(ctx, { offeredNames, loopMessages, state, turn });
   for (let iteration = 0; iteration < maxToolSteps; iteration++) {
     if (ctx.isAborted()) {
       break;

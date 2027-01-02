@@ -95,10 +95,12 @@ export const ChatScreen: React.FC = () => {
   // Under the question it happened to: a text question asked after a failed picture is not that failure's.
   const unanswered = (chat.displayMessages as Message[]).find(message => message.id === unansweredId);
   const unansweredAt = unanswered?.timestamp ?? 0;
-  const mediaFailure = useModelFailureStore(
+  const failed = useModelFailureStore(
     s => s.failures.find(f => isMediaFailure(f) && f.severity === 'error'
-      && f.conversationId === chat.activeConversationId && (f.reportedAt ?? 0) >= unansweredAt)?.title ?? null,
+      && f.conversationId === chat.activeConversationId && (f.reportedAt ?? 0) >= unansweredAt) ?? null,
   );
+  // What happened, then why: the same words as its card in the media sheet.
+  const mediaFailure = failed && `${failed.title}\n${failed.message}`;
   const [assistantSelected, setAssistantSelected] = useState(false);
   // Historical message rows are memoized. Their Retry callback must read the latest composer
   // selection even when the row itself has not re-rendered since Assistant was tapped.
@@ -330,7 +332,7 @@ export const ChatScreen: React.FC = () => {
       onTrySmarter={item.id === trySmarterId ? onTrySmarter : undefined}
       mediaFailure={mediaOpen ? null : mediaFailure}
       stoppedNote={mediaOpen || mediaFailure ? null : stoppedMediaNote(unanswered)}
-      onMediaOptions={() => setMediaOpen(true)}
+      mediaAction={failed?.action ?? { label: 'View options', onPress: () => setMediaOpen(true) }}
       showGenerationDetails={chat.settings.showGenerationDetails}
       onCopy={chat.handleCopyMessage}
       onRetry={message => {

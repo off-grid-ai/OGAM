@@ -8,6 +8,7 @@ import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
 import { runToolLoop } from './generationToolLoop';
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
+import { isNetworkFailure } from '../utils/networkFailure';
 import {
   FLUSH_INTERVAL_MS,
   buildGenerationMetaImpl,
@@ -109,9 +110,10 @@ export async function generateRemoteResponseImpl(
   } catch (error) {
     if (generationSignal.aborted) return;
     logger.error('[GenerationService] Remote generation error:', error);
-    // Mark server as offline so the Remote Servers screen reflects the failure
+    // Offline only when nothing came back. A server that answered with an error is on: calling it offline sent
+    // people to wake a computer that was awake.
     const failedServerId = useRemoteServerStore.getState().activeServerId;
-    if (failedServerId)
+    if (failedServerId && isNetworkFailure(error))
       useRemoteServerStore.getState().updateServerHealth(failedServerId, false);
     if (req.preservePartialOnError !== false) keepShownPartialOnError(svc, conversationId);
     throw error;

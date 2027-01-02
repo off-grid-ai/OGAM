@@ -9,6 +9,9 @@ export interface VideoJob {
   error?: string | null;
 }
 
+/** The code of a clip refused because no video model is chosen: the way on is Models. */
+export const NO_VIDEO_MODEL = 'no_video_model';
+
 const nothingToHear = () => undefined;
 
 /**

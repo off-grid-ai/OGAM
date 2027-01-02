@@ -209,6 +209,16 @@ const ignoreScrollToIndexFailure = () => undefined;
 const CHAT_LIST_KEEP_POSITION = { minIndexForVisible: 0 } as const;
 
 
+/**
+ * The smarter model's card. Its warning about a photo sits above the message box, beside that photo. Every other offer
+ * sits in the chat under the reply, and scrolls with it, so it never pushes an answer off the screen.
+ */
+const StepUpCard: React.FC<{ place: 'photo' | 'reply'; stepUp: StepUp | null | undefined; onUseComputer: () => void }> = ({ place, stepUp, onUseComputer }) => {
+  if (!stepUp?.reason || (stepUp.reason === 'photo') !== (place === 'photo')) return null;
+  const { smarter, reason, onSwitch, onClose } = stepUp;
+  return <SmarterModelCard smarter={smarter} reason={reason} onSwitch={onSwitch} onClose={onClose} onUseComputer={onUseComputer} />;
+};
+
 export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
   assistantSelected,
   onAssistantSelectedChange,
@@ -429,7 +439,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
           renderItem={({ item, index }) => mediaRow(item, index, renderItem({ item, index }))}
           keyExtractor={rowKey}
           extraData={interfaceMode}
-          ListFooterComponent={SetupAskCards}
+          ListFooterComponent={<><SetupAskCards /><StepUpCard place="reply" stepUp={stepUp} onUseComputer={desktopApp.onPress} /></>}
           contentContainerStyle={styles.messageList}
           onScroll={handleScroll}
           onContentSizeChange={(_w, h) => {
@@ -536,15 +546,7 @@ export const ChatMessageArea: React.FC<ChatMessageAreaProps> = ({
       {/* Every model failure but a picture's or a clip's: those, and everything about one being made, are in
           the media sheet the header opens, so nothing about them stacks up here. */}
       <ModelFailureCard conversationId={chat.activeConversationId} />
-      {stepUp?.reason && (
-        <SmarterModelCard
-          smarter={stepUp.smarter}
-          reason={stepUp.reason}
-          onSwitch={stepUp.onSwitch}
-          onClose={stepUp.onClose}
-          onUseComputer={desktopApp.onPress}
-        />
-      )}
+      <StepUpCard place="photo" stepUp={stepUp} onUseComputer={desktopApp.onPress} />
       {/* Reload through the SAME seam the reload banner uses — one owner of "reload the text model". */}
       <MtpAdviceCard onEnable={chat.handleReloadTextModel} />
       <RequiredThinkingAdviceCard

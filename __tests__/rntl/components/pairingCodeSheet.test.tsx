@@ -15,6 +15,7 @@
 
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
+import { onlyWithoutPro } from '../../pro/helpers/requirePro';
 
 jest.mock('react-native-vector-icons/Feather', () => {
   const { Text } = require('react-native');
@@ -31,8 +32,8 @@ type SheetModule = typeof import('../../../pro/ui/SyncScreen/PairingCodeSheet');
 function load(): SheetModule | null {
   try {
     return require(['..', '..', '..', 'pro', 'ui', 'SyncScreen', 'PairingCodeSheet'].join('/'));
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('PairingCodeSheet', cause);
   }
 }
 
