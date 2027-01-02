@@ -4,7 +4,7 @@ import { llmService } from './llm';
 import { contextCompactionService } from './contextCompaction';
 import { learnRemoteContextLimit } from './contextWindow';
 import type { StreamToken } from './llm';
-import { liteRTService } from './litert';
+import { liteRTSampler, liteRTService } from './litert';
 import { useChatStore, useRemoteServerStore, useAppStore } from '../stores';
 import { Message } from '../types';
 import { getToolsAsOpenAISchema, executeToolCall } from './tools';
@@ -693,17 +693,12 @@ async function callLiteRTForLoop(
   const imageUris = modelInputImageUris(lastUser?.attachments);
   const audioUris = modelInputAudioUris(lastUser?.attachments);
   const liteRTSettings = useAppStore.getState().settings;
-  const samplerConfig = {
-    temperature: liteRTSettings.liteRTTemperature,
-    topK: 40,
-    topP: liteRTSettings.liteRTTopP,
-  };
   // An audio- or image-only turn carries no text — generate from the media alone.
   if (!text && !imageUris?.length && !audioUris?.length) {
     return { fullResponse: '', toolCalls: [] };
   }
   await liteRTService.prepareConversation(conversationId, systemPrompt, {
-    samplerConfig,
+    samplerConfig: liteRTSampler(liteRTSettings),
     thinking: liteRTSettings.thinkingEnabled,
     tools,
     history,

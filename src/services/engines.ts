@@ -1,7 +1,7 @@
 import { useAppStore, useRemoteServerStore } from '../stores';
 import { configuredContextTokens } from './contextWindow';
 import { llmService } from './llm';
-import { liteRTService, SIDE_CONVERSATION_ID } from './litert';
+import { liteRTSampler, liteRTService, SIDE_CONVERSATION_ID } from './litert';
 import { providerRegistry } from './providers';
 import { isLiteRTModel, runsInLiteRTService, type DownloadedModel, type Message } from '../types';
 import { predictGgufCapabilities, type PredictedGgufCapabilities } from './ggufCapabilities';
@@ -457,7 +457,7 @@ async function standaloneRaw(
     // Its own conversation: the chat's stays prefilled for its next turn.
     return liteRTService.runSide(async () => {
       await liteRTService.prepareConversation(SIDE_CONVERSATION_ID, systemPrompt, {
-        samplerConfig: { temperature: settings.liteRTTemperature, topP: settings.liteRTTopP },
+        samplerConfig: liteRTSampler(settings),
         history: [],
       });
       return trackStandalone(
