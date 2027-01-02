@@ -97,7 +97,7 @@ android {
         applicationId project.findProperty("offgridApplicationId") ?: "ai.offgridmobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1798851222
+        versionCode 1798883751
         versionName "0.0.137"
     }
     signingConfigs {
