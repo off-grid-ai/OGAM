@@ -350,7 +350,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     <View style={styles.detailIntro}>
       <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} downloads={selectedModel.downloads} likes={selectedModel.likes} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
         smarter={best && standing === 'smarter-one-runs' ? { name: best.name, goodAnswers: givesGoodAnswers(best.id), onOpen: () => onOpenModel(best) } : undefined} />
-      {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
+      {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
           <Text style={styles.deviceBannerText}>{npuDriverIssue
