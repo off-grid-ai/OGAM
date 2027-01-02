@@ -58,7 +58,7 @@ Pro is an optional, additive tier. It gives the assistant a voice that talks bac
 - **Draft, then approve** - connect Calendar, email, and MCP servers like Linear, Notion, and GitHub. It drafts the reply or files the ticket and waits. Nothing sends without your tap.
 - **Personal Mesh sync** - your phone and your computer (Mac, Windows or Linux) share chats, files, and settings over your own network. There is no relay. See the [Personal Mesh guide](docs/PERSONAL_MESH.md).
 
-**[→ Get Pro access](https://getoffgridai.co/pro/#buy)** - $119 once and it is yours forever (the price climbs as more people join, never down), or $7.99/month.
+**[→ Get Pro access](https://getoffgridai.co/pro/#buy)** - $39.99 once and it is yours forever, or $7.99/month. One key covers up to 5 devices.
 
 Pair it with **[Off Grid AI Desktop](#desktop)** on Mac, Windows or Linux. One Pro license covers both.
 
