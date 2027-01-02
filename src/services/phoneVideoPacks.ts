@@ -116,7 +116,8 @@ export function phoneVideoFit(weight: string, ramGB: number): { steps: number; w
 export const phoneVideoRecommended = (weight: string, ramGB: number) => ({ ...videoModelDefaults(weight), ...phoneVideoFit(weight, ramGB) });
 
 interface ClipWork { width: number; height: number; frames: number; steps: number }
-const clipWork = ({ width, height, frames, steps }: ClipWork): number => width * height * frames * steps;
+/** How much drawing a clip is, to compare one with another. */
+export const clipWork = ({ width, height, frames, steps }: ClipWork): number => width * height * frames * steps;
 
 /** Whether a clip is more work here than the recommended one. */
 export const isMoreThanRecommended = (weight: string, ramGB: number, clip: ClipWork): boolean =>
