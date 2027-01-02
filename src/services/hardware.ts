@@ -223,8 +223,8 @@ class HardwareService {
   /**
    * Free memory for a picture model. Android's usual figure (getAvailableMemoryGB) is up to 0.6 GB too high on
    * a fresh start and 0.7 to 1.9 GB too low after an NPU picture (Test Lab, 29 Dec 2026), so pictures read the
-   * kernel's own, and so do LiteRT chat models (residents.ts). The other chat engine, video and voice keep the
-   * usual figure until their loads are measured against this one.
+   * kernel's own, and so do LiteRT chat models (residents.ts) and video clips. The other chat engine and voice
+   * keep the usual figure until their loads are measured against this one.
    */
   getPictureMemoryGB(): number {
     return this.kernelAvailableBytes === null ? this.getAvailableMemoryGB() : this.kernelAvailableBytes / (1024 * 1024 * 1024);

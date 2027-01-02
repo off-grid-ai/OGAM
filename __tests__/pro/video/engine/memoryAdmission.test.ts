@@ -86,6 +86,33 @@ it('the memory the card says the phone can spare counts the chat model that woul
   expect(spare).toBeGreaterThanOrEqual(3.1);
 });
 
+/** A 12 GB OnePlus Nord 5 with Turbo on it, a fresh app and no chat model loaded. */
+async function nord5(free: { androidSays: number; kernelSays: number }) {
+  const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+  const phone = await bootPhoneVideo({
+    keptPack: TURBO,
+    ram: { platform: 'android', totalBytes: 11.3 * GB, availBytes: free.androidSays * GB, kernelAvailBytes: free.kernelSays * GB },
+  });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
+  phone.app().setActiveVideoModelId(TURBO);
+  return { phone, clip: () => phone.seam.generate({ prompt: 'a paper boat on a pond', conversationId: phone.newChat() }) };
+}
+
+it('an Android clip is judged on the memory the kernel has free, as its engine is: a fresh 12 GB phone makes it', async () => {
+  // 2 Jan 2027: 5.8 GB free, Android said 5.1, and every clip was refused. Run anyway then started each one.
+  const { phone, clip } = await nord5({ androidSays: 5.1, kernelSays: 5.8 });
+  await clip();
+  expect(phone.failure()).toBeUndefined();
+  expect(phone.engine.generations).toHaveLength(1);
+});
+
+it('an Android clip is refused when the kernel has too little free, whatever Android says', async () => {
+  const { phone, clip } = await nord5({ androidSays: 6.5, kernelSays: 4.8 });
+  await expect(clip()).rejects.toThrow(/needs about 5\.0 GB of memory\. This phone can spare about 4\.3 GB/);
+  expect(phone.engine.generations).toHaveLength(0);
+});
+
 it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, before turning it into pictures ends the app', async () => {
   // That step alone holds about 11 GB at 832x480. Counted as 3 GB, the clip started and the phone closed the app.
   for (const platform of ['ios', 'android'] as const) {

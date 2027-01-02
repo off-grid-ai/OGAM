@@ -1364,6 +1364,8 @@ export interface RamProfile {
   availBytes: number;
   /** iOS only: pages the whole phone can still hand out (free + inactive + purgeable). Unset: not reported. */
   systemAvailBytes?: number;
+  /** Android only: the kernel's MemAvailable, which pictures, clips and LiteRT models read. Unset: not reported. */
+  kernelAvailBytes?: number;
 }
 
 export const GB = 1024 * 1024 * 1024;
@@ -1459,7 +1461,8 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   // context FREES memory (footprint drops, available rises), so the post-unload reclaim barrier
   // (memoryBudget.awaitMemoryReclaim) observes the drop and resolves — instead of timing out on a
   // frozen snapshot. A released llama context frees roughly a heavy model's worth (~3GB).
-  const memState: { availBytes: number; footprintBytes: number; systemAvailBytes?: number } = {
+  const memState: { availBytes: number; footprintBytes: number; systemAvailBytes?: number; kernelAvailBytes?: number } = {
+    kernelAvailBytes: ram.kernelAvailBytes,
     systemAvailBytes: ram.systemAvailBytes,
     availBytes: ram.availBytes,
     footprintBytes: ram.totalBytes - ram.availBytes,
@@ -1469,6 +1472,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     memState.footprintBytes -= freed;
     memState.availBytes += freed;
     if (memState.systemAvailBytes !== undefined) memState.systemAvailBytes += freed;
+    if (memState.kernelAvailBytes !== undefined) memState.kernelAvailBytes += freed;
   };
 
   const litert = makeLiteRTFake(handle);
@@ -1574,6 +1578,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
     getMemoryInfo: jest.fn(async () => ({
       processAvailableBytes: memState.availBytes,
       ...(memState.systemAvailBytes === undefined ? {} : { systemAvailableBytes: memState.systemAvailBytes }),
+      ...(memState.kernelAvailBytes === undefined ? {} : { kernelAvailableBytes: memState.kernelAvailBytes }),
       footprintBytes: memState.footprintBytes,
     })),
   };
@@ -1644,6 +1649,7 @@ export function installNativeBoundary(opts: InstallOpts = {}): NativeBoundary {
   const setRam = (profile: RamProfile) => {
     memState.availBytes = profile.availBytes;
     memState.systemAvailBytes = profile.systemAvailBytes;
+    memState.kernelAvailBytes = profile.kernelAvailBytes;
     memState.footprintBytes = profile.totalBytes - profile.availBytes;
     (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(
       profile.totalBytes,
