@@ -9,6 +9,7 @@
  * Callers unmock '@react-navigation/native' so the studio screens open on the real navigator.
  */
 import { launchApp, passOnboarding, restoreBuildFlavor, type AnalyticsApp } from './analyticsApp';
+import type { NativeVideoEngine } from './nativeVideoEngine';
 import type { NativeBoundary } from './nativeBoundary';
 import {
   DESKTOP_VIDEO_ENDPOINT,
@@ -23,6 +24,8 @@ export interface StudioApp extends AnalyticsApp {
   jobs: DesktopVideoJobs;
   models: DesktopModelPulls;
   stories: DesktopStoryJobs;
+  /** The phone's own video engine and film composer, when launched with `phoneEngine`. */
+  phone?: NativeVideoEngine;
   /** The app's alert sheet on screen now, or null. Throws if the app raised a system alert instead. */
   dialog: () => OsDialog | null;
   /** Tap a button on the alert sheet on screen, as a person would. */
@@ -91,6 +94,7 @@ export async function launchStudioApp(
     phoneRamGb?: number;
   } = {},
 ): Promise<StudioApp> {
+  let phone: NativeVideoEngine | undefined;
   const app = await launchApp({
     release: false,
     // Too little memory for clips of its own: this phone films on its computer.
@@ -99,14 +103,14 @@ export async function launchStudioApp(
     beforeApp: boundary => {
       if (options.phoneRamGb) boundary.setRam({ platform: 'android', totalBytes: options.phoneRamGb * 1024 ** 3, availBytes: 8 * 1024 ** 3 });
       if (options.imageModel) placeImageModel(boundary);
-      if (options.phoneEngine) require('./nativeVideoEngine').installNativeVideoEngine(boundary);
+      if (options.phoneEngine) phone = require('./nativeVideoEngine').installNativeVideoEngine(boundary);
     },
   });
   const { view, rtl, boundary } = app;
   const jobs = serveDesktopVideoJobs(boundary.fs!);
   const models = serveDesktopModelPulls(computer);
   const stories = serveDesktopStoryJobs(boundary.fs!);
-  current = { ...app, jobs, models, stories, ...osDialog(app) };
+  current = { ...app, jobs, models, stories, phone, ...osDialog(app) };
   await passOnboarding(app, false);
   await require('./proHarness').installPro();
   // What pairing leaves behind; the person picks the computer's video model on Home.
