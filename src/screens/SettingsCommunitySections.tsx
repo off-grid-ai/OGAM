@@ -66,7 +66,7 @@ export const SettingsCommunitySections: React.FC<
   const storeName = rateTitle(useRatingStoreId());
   const rows: CommunityRow[] = [
     { key: 'x', icon: <Icon name="at-sign" size={16} color={colors.textSecondary} />, title: 'Follow @alichherawalla on X', desc: 'New features first, promo discounts, the roadmap', onPress: () => Linking.openURL(FOLLOW_X_URL), testID: 'follow-on-x' },
-    { key: 'slack', icon: <IconMC name="slack" size={16} color={colors.textSecondary} />, title: 'Join the Slack community', desc: 'Get help fast and try things early', onPress: () => Linking.openURL(SLACK_INVITE_URL), testID: 'join-slack' },
+    { key: 'slack', icon: <IconMC name="slack" size={16} color={colors.textSecondary} />, title: 'Join our community', desc: 'Get help fast and try things early', onPress: () => Linking.openURL(SLACK_INVITE_URL), testID: 'join-slack' },
     { key: 'github', icon: <Icon name="star" size={16} color={colors.textSecondary} />, title: 'Star on GitHub', desc: 'Support the open-source project', onPress: () => { githubStarTapped('settings'); Linking.openURL(GITHUB_URL); } },
     { key: 'feedback', icon: <Icon name="message-square" size={16} color={colors.textSecondary} />, title: 'Send feedback', desc: 'Report a bug or share an idea, in Slack or by email', onPress: onSendFeedback, testID: 'settings-send-feedback' },
     { key: 'rate', icon: <Icon name="thumbs-up" size={16} color={colors.textSecondary} />, title: storeName, desc: 'A rating helps other people find Off Grid AI', onPress: () => rateOnStore() },

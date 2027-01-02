@@ -1,7 +1,6 @@
 /**
- * Home's feature grid: a card for something that lives on the Mac opens the Off Grid AI Desktop page,
- * tagged so the visit is counted as coming from this card (utm_medium home-showcase). A phone Pro
- * card, for someone without Pro, opens that feature's page in the info guide, which has Get Pro.
+ * Home's feature grid: every card opens its feature's page in the info guide, whether it is free, Pro or
+ * on the computer, and that page's button goes on from there. The private cloud card opens its offer page.
  *
  * The real App on Home. The OS's link opener (Linking.openURL) is the device boundary: the test
  * records the URL the app hands it.
@@ -21,7 +20,7 @@ afterEach(async () => {
   restoreBuildFlavor();
 });
 
-it('a Mac card opens the Desktop page with the showcase\'s utm; a phone Pro card explains itself in the guide', async () => {
+it('every kind of card opens its page in the guide, whose button goes on from there', async () => {
   // A store build without a licence: Pro is off (a dev build unlocks Pro, so the Pro card would open video).
   app = await launchApp({ release: true, returningUser: true });
   // Our site answers, so the sheets open.
@@ -32,13 +31,26 @@ it('a Mac card opens the Desktop page with the showcase\'s utm; a phone Pro card
   const opened: string[] = [];
   Linking.openURL = async (url: string) => { opened.push(url); };
 
+  const back = async () => {
+    rtl.fireEvent.press(view.getByLabelText('Back'));
+    await rtl.waitFor(() => expect(view.queryByTestId('guide-topic-screen')).toBeNull());
+  };
+
   // Home shows six cards; See all opens the rest in place, as a person would.
   rtl.fireEvent.press(await view.findByTestId('feature-showcase-see-all'));
+  // Something on the computer: its page first, then the computer app's page from the button.
   rtl.fireEvent.press(await view.findByTestId('feature-showcase-mac-models'));
+  await view.findByTestId('guide-topic-screen');
+  expect(opened).toHaveLength(0);
+  rtl.fireEvent.press(view.getByTestId('guide-topic-action'));
   await rtl.waitFor(() => expect(opened).toHaveLength(1));
-  expect(opened[0]).toBe(
-    'https://getoffgridai.co/desktop?utm_source=off-grid-mobile-app&utm_medium=home-showcase&utm_campaign=in-app',
-  );
+  expect(opened[0]).toMatch(/^https:\/\/getoffgridai\.co\/desktop\?/);
+  await back();
+
+  // A free feature on this phone.
+  rtl.fireEvent.press(view.getByTestId('feature-showcase-documents'));
+  expect(await view.findByText('Open Projects')).toBeTruthy();
+  await back();
 
   // The private cloud card opens its offer page, tagged as coming from Home.
   rtl.fireEvent.press(view.getByTestId('feature-showcase-boost'));

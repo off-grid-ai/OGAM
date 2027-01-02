@@ -1,11 +1,8 @@
 import { videoModelDisplayName } from '../../utils/modelHelpers';
-import { useOpenScribe } from '../../hooks/useOpenScribe';
 import { useAppStore } from '../../stores/appStore';
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { View, Text, Image, Linking } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import { msg, t } from '@offgrid/i18n';
-import { OFF_GRID_DESKTOP_URL } from '../../constants';
-import { withUtm } from '../../utils/utm';
 import Animated from 'react-native-reanimated';
 import { TouchableOpacity } from '../../components/Touchable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,8 +32,6 @@ import { LoadingOverlay } from './components/LoadingOverlay';
 import { DesktopPromoCard } from './components/DesktopPromoCard';
 import { HomePicks } from './components/HomePicks';
 import { FeatureShowcase, showcaseFeatures } from './components/FeatureShowcase';
-import { useIsProActive } from '../../hooks/useIsProActive';
-import { useOpenProTools } from '../../hooks/useOpenProTools';
 import { ConsumerIndexCard } from '../../components/models/ConsumerIndexCard';
 import { ModelsSummaryRow } from '../../components/models/ModelsSummaryRow';
 import {
@@ -157,8 +152,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const memoryRows = featureSwitches.day
     ? [SEARCH_ROW, DAY_ROW]
     : [SEARCH_ROW, ...DAY_OFF_ROWS];
-  const isProActive = useIsProActive();
-  const openProTools = useOpenProTools();
 
   const {
     pickerType,
@@ -246,7 +239,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   // The offer is one of Home's cards: counted shown with Home, like the Models card with Models.
   // Counted from a small child that reads focus, so a tab switch does not re-render all of Home.
   // The top of Home: everything it does, free and Pro, what this person has not tried first.
-  const openScribe = useOpenScribe();
   // Whether this phone can make videos, once its memory is known: until then (or if it can't be read) the
   // card keeps its default words rather than guess from a fallback size.
   // "See all" on the grid lives here: the phone and wide layouts each mount their own grid.
@@ -273,24 +265,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       phoneMakesVideo,
     },
     {
-      // A picture or a clip: the chat opens in that mode (it picks the model), as the guide does. A plain
-      // New chat did nothing once the models were ejected, and opened a text chat when it worked.
-      image: () => (downloadedImageModels.length > 0 ? navigation.navigate('Chat', { mode: 'image' }) : presentModelSheet('image')),
-      video: () => ((modelCounts.video ?? 0) > 0 ? navigation.navigate('Chat', { mode: 'video' }) : presentModelSheet('video')),
-      voice: () => presentModelSheet('voice'),
-      speech: () => presentModelSheet('speech'),
-      documents: () => navigation.navigate('Main', { screen: 'ProjectsTab' }),
-      sync: openSync,
-      tools: openProTools,
-      notes: () => navigation.navigate('Notes' as never),
-      improve: openScribe,
-      vault: () => navigation.navigate('Vault' as never),
-      pro: () => getPro('home-showcase'),
       explain: topicId => navigation.navigate('GuideTopic', { id: topicId }),
-      desktop: () => { Linking.openURL(withUtm(OFF_GRID_DESKTOP_URL, 'home-showcase')).catch(() => {}); },
       boost: openBoost,
     },
-    isProActive,
     featureSwitches,
   );
 

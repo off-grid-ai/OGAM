@@ -2,7 +2,7 @@
  * Report a problem sends a debug log with no chat content (docs/ANALYTICS.md, Report a problem).
  *
  * SPEC (OGAM user's view): after chatting, Settings → Report a problem shows the debug log, and
- * "Send to us", then "Join our Slack", hands it to the share sheet. Neither the log the person sees nor what is shared
+ * "Send to us", then "Join our community", hands it to the share sheet. Neither the log the person sees nor what is shared
  * holds their prompt or the model's reply. It works with analytics off.
  *
  * The real App runs as a store build: the debug log is on in every build, so this is the log a

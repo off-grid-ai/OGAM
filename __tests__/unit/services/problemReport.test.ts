@@ -223,7 +223,7 @@ describe('Report a problem', () => {
 
     let sent!: Promise<void>;
     act(() => { sent = app.sendProblemReport(); });
-    expect(view.getByText('Join our Slack')).toBeTruthy();
+    expect(view.getByText('Join our community')).toBeTruthy();
     expect(view.getByText('Email us')).toBeTruthy();
     fireEvent(view.UNSAFE_getByType(rn.Modal), 'requestClose');
     await act(async () => { await sent; });

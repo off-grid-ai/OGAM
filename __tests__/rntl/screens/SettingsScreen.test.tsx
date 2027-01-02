@@ -193,11 +193,12 @@ describe('SettingsScreen', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       buttons?.find(b => b.text === 'Open Slack')?.onPress?.();
     });
-    const { getByText, findByText } = renderSettings();
+    const { getByText, findByText, findByTestId } = renderSettings();
 
     fireEvent.press(getByText('Community'));
     fireEvent.press(await findByText('Send feedback'));
-    fireEvent.press(await findByText('Join our Slack'));
+    // The sheet's own row: the Community section behind it has one with the same words.
+    fireEvent.press(await findByTestId('choice-slack'));
 
     await waitFor(() => {
       expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);
