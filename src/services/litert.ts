@@ -1,8 +1,5 @@
 import { forgetChat, hasLiteRt, liteRtNpuSocOf, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
-import { Platform } from 'react-native';
 import logger from '../utils/logger';
-import { hardwareService } from './hardware';
-import { modelResidencyManager } from './modelResidency';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
 import { parseToolCall } from './llmToolGeneration';
 import { loadPhoneFacts } from './ogaiEngine';
@@ -33,11 +30,6 @@ const COMPACT_AT = 0.65;
 /** Context a summary keeps free of transcript: the instruction and the summary it writes. */
 const SUMMARY_RESERVE_TOKENS = 260;
 const CHARS_PER_TOKEN = 4;
-
-/** iOS still counts a LiteRT model's memory as used once it is gone. Nothing else is measured around its load and unload. */
-const isHeldBack = (path: string): boolean => Platform.OS === 'ios' && path.toLowerCase().endsWith('.litertlm');
-/** What iOS still gives this app, in MB. */
-const appFreeMB = async (): Promise<number | null> => (await hardwareService.getProcessMemory())?.availableMB || null;
 
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
@@ -119,9 +111,6 @@ class LiteRTService {
   private path: string | null = null;
   /** What the load asked for beyond text. The engine can come up without it. */
   private asked = { vision: false, audio: false };
-  /** The memory the app had before the load, with what an earlier model held back (this one reuses it), and how much
-   *  less iOS gave it after. */
-  private measured: { beforeMB: number; tookMB: number } | null = null;
   private conversation: Conversation = { id: '', system: '', sampler: {}, tools: [], history: [] };
   private shortened: Shortened | null = null;
   private stop: AbortController | null = null;
@@ -152,7 +141,6 @@ class LiteRTService {
     logger.log(TAG, `loadModel — path=${modelPath} backend=${backend} vision=${vision} audio=${audio} maxNumTokens=${maxNumTokens}`);
     this.forgetEverything();
     const chosen = chosenChips(modelPath, backend);
-    const before = isHeldBack(modelPath) ? await modelResidencyManager.freeWithHeldBackMB() : null;
     let model: LoadedModel;
     try {
       model = await load({ type: 'chat', model: modelPath, ...chosen, load: { context: maxNumTokens, vision, audio } });
@@ -162,8 +150,6 @@ class LiteRTService {
     }
     this.path = modelPath;
     this.asked = { vision, audio };
-    const after = before && await appFreeMB();
-    this.measured = before && after ? { beforeMB: before, tookMB: before - after } : null;
     const { ran_on, context } = model;
     logger.log(TAG, `loadModel — loaded ${JSON.stringify({ ran_on, context, vision: model.vision, audio: model.audio })}`);
   }
@@ -172,21 +158,12 @@ class LiteRTService {
     this.stop?.abort();
     // The slot may hold a llama.cpp model by now: that one is not ours to free.
     const mine = this.held();
-    const { measured } = this;
     this.forgetEverything();
-    if (!mine) return;
-    const loaded = measured && await appFreeMB();
-    await unload('chat');
-    const now = loaded && await appFreeMB();
-    if (!measured || !loaded || !now) return;
-    // What the model took and did not give back. Anything the app itself took since the load is still in use.
-    const keptMB = measured.tookMB - Math.max(0, now - loaded);
-    modelResidencyManager.noteHeldBack(now, Math.min(keptMB, measured.beforeMB - now));
+    if (mine) await unload('chat');
   }
 
   private forgetEverything(): void {
     this.path = null;
-    this.measured = null;
     this.asked = { vision: false, audio: false };
     this.shortened = null;
     this.used = 0;
@@ -194,8 +171,6 @@ class LiteRTService {
   }
 
   isModelLoaded(): boolean { return this.held() !== null; }
-  /** What the load took from the app (MB), where that is measured: on an iPhone. */
-  getTookMB(): number | undefined { return this.held() ? this.measured?.tookMB : undefined; }
   getLoadedModelPath(): string | null { return this.held() && this.path; }
   /** Whether the loaded model takes sound itself. */
   supportsAudio(): boolean { return this.held()?.audio ?? false; }

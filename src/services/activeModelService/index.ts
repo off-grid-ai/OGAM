@@ -280,7 +280,7 @@ class ActiveModelService {
         useAppStore.getState().setTextModelEvicted(false); // loaded → clear any prior eviction
         modelResidencyManager.register(
           // Loaded as a copy (not in low-memory mode), the weights are dirty memory from now on.
-          { ...textSpec, dirtyMemory: textSpec.dirtyMemory || (textSpec.prefersCopy && !llmService.isLowMemoryMode()), tookMB: liteRTService.getTookMB() },
+          { ...textSpec, dirtyMemory: textSpec.dirtyMemory || (textSpec.prefersCopy && !llmService.isLowMemoryMode()) },
           () => this.doUnloadTextModelLocked(true), // eviction keeps the selection
         );
       },

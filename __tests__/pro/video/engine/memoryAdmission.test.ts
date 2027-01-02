@@ -250,40 +250,14 @@ it.each([
   ['the app holds more memory after the first', 3.6, 4.6],
   ['iOS took the held back memory back during the first, and something else used it', 5.4, 4.1],
 ])('a second clip is refused when %s', async (_why, afterFirst, spare) => {
-  const { phone, clip, models, setFree } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 4.3 });
+  const { phone, clip, setFree } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 4.3 });
   await clip();
   setFree(afterFirst);
-  await models.freeWithHeldBackMB();
+  await require('@ogai/react-native').chatRefusal({ path: '/docs/models/none.gguf', context: 4096 }, 0); // It reads the memory.
   if (afterFirst > 4.3) setFree(4.2);
   await expect(clip({ enhancePrompt: false })).rejects.toThrow(/memory/i);
   expect(phone.engine.generations).toHaveLength(1);
   expect(spareIn(phone.failure()!.message)).toBeCloseTo(spare, 1);
-}, 30_000);
-
-it.each([
-  ['for the clip, after the chat model', false],
-  ['for the clip, when the chat model was ejected before', true],
-])('a voice that goes %s gives back its own memory, not the chat model\'s', async (_when, ejected) => {
-  const { phone, clip, chats, models, setFree } = await afterLiteRT({ before: 5.0, loaded: 3.8, gone: 3.1 });
-  await chats.loadTextModel('q');
-  setFree(3.0);
-  models.register({ key: 'tts', type: 'tts', sizeMB: 820 }, async () => setFree(3.9));
-  if (ejected) await chats.unloadTextModel(true);
-  await clip({ enhancePrompt: false });
-  expect(models.isResident('tts')).toBe(false);
-  expect(phone.failure()).toBeUndefined();
-  expect(phone.engine.generations).toHaveLength(1);
-});
-
-it('a voice never counts for more than its size: the rest was held back memory coming back', async () => {
-  const { phone, clip, chats, models, setFree } = await afterLiteRT({ before: 4.5, loaded: 3.3, gone: 3.2 });
-  await chats.loadTextModel('q');
-  setFree(3.0);
-  models.register({ key: 'tts', type: 'tts', sizeMB: 307 }, async () => setFree(4.0));
-  await expect(clip({ enhancePrompt: false })).rejects.toThrow(/memory/i);
-  expect(phone.engine.generations).toHaveLength(0);
-  // 4.0 free, and 1.0 held back of which 0.5 came back with the voice's 0.3.
-  expect(spareIn(phone.failure()!.message)).toBeCloseTo(4.4, 1);
 }, 30_000);
 
 it('every shot of a two-shot film is made when the first was', async () => {

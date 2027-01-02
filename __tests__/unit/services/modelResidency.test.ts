@@ -953,34 +953,6 @@ describe('a phone video clip runs alone (iPhone 17 Pro Max, 27 Dec 2026)', () =>
     expect(unloaded).toBe(false);
   });
 
-  // 4.2 GB free with 1.1 GB held back. A 4.6 GB clip reuses that, so 0.7 GB is free while it is in memory.
-  const held = { key: 'video', type: 'video' as const, sizeMB: 4.6 * 1024, dirtyMemory: true, runsAlone: true };
-  async function afterAClip(freeGb: number, leaves: 'by itself' | 'unloaded') {
-    await headroomMB(4.2 * 1024);
-    manager.noteHeldBack(4.2 * 1024, 1.1 * 1024);
-    expect((await manager.makeRoomFor(held)).fits).toBe(true);
-    const registration = manager.register(held, () => headroomMB(freeGb * 1024));
-    await headroomMB(0.7 * 1024);
-    if (leaves === 'unloaded') expect(await manager.evictByKey('video')).toBe(true);
-    else {
-      await headroomMB(freeGb * 1024);
-      manager.unregister('video', registration);
-    }
-  }
-
-  it.each(['by itself', 'unloaded'] as const)('memory that came back with a clip that left %s is not held back too: the next has 5.3 GB, not 6.4', async leaves => {
-    await afterAClip(5.3, leaves);
-    const { fits, budgetMB } = await manager.makeRoomFor({ ...held, sizeMB: 6.0 * 1024 });
-    expect(fits).toBe(false);
-    expect(budgetMB / 1024).toBeGreaterThan(5.1);
-    expect(budgetMB / 1024).toBeLessThanOrEqual(5.3);
-  }, 30_000);
-
-  it.each(['by itself', 'unloaded'] as const)('a clip that left %s and gave none of it back leaves it for the next', async leaves => {
-    await afterAClip(4.2, leaves);
-    expect((await manager.makeRoomFor(held)).fits).toBe(true);
-  }, 30_000);
-
   it('is refused with nothing else loaded below its peak and margin (5000 MB)', async () => {
     await headroomMB(5000);
     expect((await manager.makeRoomFor(clip)).fits).toBe(false);
