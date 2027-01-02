@@ -216,6 +216,68 @@ describe('moving on from the quick starter', () => {
     await h.rtl.waitFor(() => expect(h.boundary.download!.active()).toHaveLength(0));
   });
 
+  describe('on a phone whose NPU runs only the models checked there, with chat on the NPU', () => {
+    const npuPhone: Setup = { modelName: 'LFM3 VL 2B', modelFileName: 'LFM3-VL-2B-Q4_K_M.gguf', modelFileSizeBytes: 1.6 * GB, socModel: 'SM8635' };
+    const chatOnNpu = (h: Harness) => h.rtl.act(async () => { h.useAppStore.getState().updateSettings({ inferenceBackend: 'htp' }); });
+
+    it('passes over the model that would run on the CPU there, and says why', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await chatOnNpu(h);
+      await ask(h, 'hello', 'Hi there.');
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/run slowly on this phone/));
+      expect(line(view)).not.toMatch(/Qwen 3\.5 4B/);
+      expect(view.getByTestId('smarter-computer')).toBeTruthy();
+      // What it does offer runs on LiteRT, which has its own NPU.
+      expect((await takeOffer(h)).map(row => row.fileName)).toEqual([expect.stringMatching(/\.litertlm$/)]);
+    });
+
+    it('does not offer a switch to one already on the phone', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await ask(h, 'hello', 'Hi there.');
+      await takeOffer(h);
+      await finishDownloads(h);
+      await h.rtl.waitFor(() => expect(view.getByTestId('smarter-switch')).toBeTruthy(), { timeout: 8000 });
+      await chatOnNpu(h);
+      await h.rtl.waitFor(() => expect(view.queryByTestId('smarter-switch')).toBeNull());
+    });
+
+    it('offers it again once chat runs on the CPU anyway', async () => {
+      const { h, view } = await starterChat(npuPhone);
+      await h.rtl.act(async () => { h.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu' }); });
+      await ask(h, 'hello', 'Hi there.');
+      await h.rtl.waitFor(() => expect(line(view)).toMatch(/Qwen 3\.5 4B/));
+    });
+  });
+
+  it('does not push someone back to the model they just left, and still gets it when they ask', async () => {
+    const { h, view } = await starterChat();
+    const { activeModelService } = require('../../../src/services/activeModelService');
+    const starter = h.useAppStore.getState().activeModelId!;
+    await ask(h, 'hello', 'Hi there.');
+    await takeOffer(h);
+    await finishDownloads(h);
+    h.rtl.fireEvent.press(await h.rtl.waitFor(() => view.getByTestId('smarter-switch'), { timeout: 8000 }));
+    await h.rtl.waitFor(() => expect(h.useAppStore.getState().activeModelId).toMatch(/Qwen3\.5-4B/));
+    await h.rtl.act(async () => { activeModelService.selectTextModel(starter); });
+    await ask(h, 'and again', 'Hi again.');
+    await h.rtl.waitFor(() => expect(view.queryByTestId('try-smarter')).not.toBeNull());
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+    await h.attachImageViaUI();
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+  });
+
+  it('a model in use on the GPU is never traded for one that would run on the CPU', async () => {
+    const { h } = await starterChat();
+    h.useAppStore.getState().updateSettings({ inferenceBackend: 'cpu', liteRTBackend: 'gpu' });
+    const { smarterModelOffer } = require('../../../src/services/smarterModelOffer');
+    const inUse = h.useAppStore.getState().downloadedModels[0];
+    const bigger = { ...inUse, id: 'Qwen/4B/Qwen3.5-4B-Q4_K_M.gguf', name: 'Qwen 3.5 4B', fileName: 'Qwen3.5-4B-Q4_K_M.gguf', filePath: '/models/Qwen3.5-4B-Q4_K_M.gguf', fileSize: 2.7 * GB };
+    expect((await smarterModelOffer(inUse, [inUse, bigger])).choice).toMatchObject({ kind: 'use', model: { id: bigger.id } });
+    const onGpu = await smarterModelOffer({ ...inUse, engine: 'litert' }, [inUse, bigger]);
+    expect(onGpu.choice?.kind).not.toBe('use');
+    expect(onGpu.tooSlow).toBe(true);
+  });
+
   it('says nothing about a model it does not know', async () => {
     const { h, view } = await starterChat({ modelName: 'My own', modelFileName: 'my-own.gguf' });
     await ask(h, 'hello', 'Hi there.');

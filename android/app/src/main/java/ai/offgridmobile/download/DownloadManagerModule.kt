@@ -300,7 +300,9 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
                 val movedPath = withContext(Dispatchers.IO) { moveCompletedDownloadInternal(download, targetPath) }
                 SafePromise(promise, NAME).resolve(movedPath)
             } catch (e: Exception) {
-                SafePromise(promise, NAME).reject("MOVE_ERROR", "Failed to move completed download: ${e.message}", e)
+                val full = DownloadReason.fromThrowable(DiskWriteException(e as? IOException ?: IOException(e))) == DownloadReason.DISK_FULL
+                SafePromise(promise, NAME).reject(
+                    if (full) DownloadReason.DISK_FULL else "MOVE_ERROR", "Failed to move completed download: ${e.message}", e)
             }
         }
     }
@@ -561,6 +563,8 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
             target: File,
             copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) },
         ) {
+            // Known before it starts: a copy that cannot fit would fill the phone to the last byte first.
+            if ((target.parentFile ?: target).usableSpace < source.length()) throw IOException("No space left on device to save ${target.name}")
             val partial = File(target.path + ".part")
             try {
                 copy(source, partial)
@@ -573,11 +577,11 @@ class DownloadManagerModule(reactContext: ReactApplicationContext) :
 
         /**
          * The directory new downloads land in. Blocking disk IO: call it off the main thread.
-         * External storage can be unavailable, and then the app's internal files directory is used
-         * instead of a path relative to the process working directory.
+         * It is on the same storage as the models folder, so saving a finished model is a rename. From
+         * external storage it was a copy, which needed the model's size free a second time: on a fuller
+         * phone the download finished and could not be saved.
          */
         internal fun downloadsDir(context: Context): File =
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: File(context.filesDir, Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+            File(context.filesDir, Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
     }
 }

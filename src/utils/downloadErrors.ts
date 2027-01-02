@@ -22,6 +22,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   client_error:         'A client error occurred. Please retry.',
   save_failed:          'The download finished but could not be saved. Please retry.',
   finalize_failed:      'The download finished but could not be saved. Tap Retry to save it.',
+  files_missing:        'The downloaded file is no longer complete on this phone. Tap Retry to download it again.',
   unknown_error:        'The download stopped before it finished. Try again.',
 };
 

@@ -231,6 +231,7 @@ export const useChatScreen = () => {
     : downloadedImageModels.find(m => m.id === activeImageModelId);
   const imageModelLoaded = !!activeImageModel;
   const isGeneratingImage = imageGenState.isGenerating;
+  const isPictureHere = isGeneratingImage && imageGenState.conversationId === activeConversationId;
   const isStreamingForThisConversation = isStreamingActiveConversation(
     streamingForConversationId,
     activeConversationId,
@@ -341,7 +342,9 @@ export const useChatScreen = () => {
     generatingConversationId === activeConversationId;
   // Replies generating on paired devices. Empty unless Pro's chat-stream service is running.
   const remotePreviews = useRemoteChatStreamPreviews(activeConversationId);
-  const makingMedia = useMakingMedia(activeConversationId);
+  const media = useMakingMedia(activeConversationId);
+  /** The open chat is busy: a reply, a picture or a clip is being made in it. The composer then shows Stop. */
+  const isBusyHere = isGeneratingForThisConversation || isStreaming || isThinking || media.making;
   const documentStatus = useDocumentTurnStatusStore(s =>
     activeConversationId ? s.byConversation[activeConversationId] : undefined,
   );
@@ -363,13 +366,13 @@ export const useChatScreen = () => {
       loadingModelName: loadingModel?.name,
       isGeneratingForThisConversation,
       documentStatus,
-      makingMedia,
+      makingMedia: media.loader,
       remotePreviews,
       localDeviceId,
     }),
     [activeConversation?.messages, liveMessages, pendingVersionParent, isThinking, hasStreamingText,
       isStreamingForThisConversation, isModelLoading, loadingModel?.name,
-      isGeneratingForThisConversation, documentStatus, makingMedia, remotePreviews, localDeviceId],
+      isGeneratingForThisConversation, documentStatus, media.loader, remotePreviews, localDeviceId],
   );
 
   const animateLastN = useChatPresentationLifecycle(
@@ -449,6 +452,7 @@ export const useChatScreen = () => {
     activeImageModel,
     imageModelLoaded,
     isGeneratingImage,
+    isPictureHere,
     imageGenerationProgress: imageGenState.progress,
     imageGenerationStatus: imageGenState.status,
     imagePreviewPath: imageGenState.previewPath,
@@ -456,6 +460,7 @@ export const useChatScreen = () => {
     isThinking,
     isCompacting,
     isGeneratingForThisConversation,
+    isBusyHere,
     textModelEvicted,
     displayMessages,
     downloadedModels,

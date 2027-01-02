@@ -12,6 +12,8 @@ import { fileExceedsBudget, textModelBudget } from '../../services/memoryBudget'
 import { useDownloadStore } from '../../stores/downloadStore';
 import { huggingFaceService, modelManager, hardwareService, activeModelService } from '../../services';
 import { startModelDownload } from '../../services/startModelDownload';
+import { modelDownloadService } from '../../services/modelDownloadService';
+import { uniformDownloadId } from '../../services/modelDownloadService/uniformId';
 import { curatedLiteRTEntries } from '../../services/curatedLiteRTRegistry';
 import { curatedLiteRTOf } from '../../services/modelVersions';
 import { hfUploadNeedsNewerEngine } from '../../services/llamaEngineSupport';
@@ -179,7 +181,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
   const repairingVisionIds = useDownloadStore(s => s.repairingVisionIds);
   const setRepairingVision = useDownloadStore(s => s.setRepairingVision);
 
-  const { downloadedModels, setDownloadedModels, removeDownloadedModel, activeModelId } = useAppStore();
+  const { downloadedModels, setDownloadedModels } = useAppStore();
 
   const loadDownloadedModels = async () => {
     const models = await modelManager.getDownloadedModels();
@@ -365,9 +367,7 @@ export function useTextModels(setAlertState: (s: AlertState) => void) {
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {
           setAlertState(hideAlert());
-          if (activeModelId === model.id) await activeModelService.unloadTextModel().catch(() => {});
-          await modelManager.deleteModel(model.id);
-          removeDownloadedModel(model.id);
+          await modelDownloadService.remove(uniformDownloadId('text', model.id));
         } },
       ],
     ));

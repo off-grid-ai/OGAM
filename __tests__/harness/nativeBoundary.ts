@@ -284,6 +284,7 @@ function makeLiteRTFake(handle: FakeEmitterHandle): LiteRTFake {
       settle = null;
     }),
     unloadModel: jest.fn().mockResolvedValue(undefined),
+    forgetModelFiles: jest.fn().mockResolvedValue(undefined),
     // Not a Google Tensor phone unless a test says otherwise (e.g. a Pixel 10: supported, generation 5).
     getNpuSupport: jest.fn().mockResolvedValue({ supported: false, tensorGeneration: null, reason: 'not_tensor' }),
     getMemoryInfo: jest.fn().mockResolvedValue({

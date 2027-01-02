@@ -278,7 +278,7 @@ export function useDownloadManager(): UseDownloadManagerResult {
   const executeDeleteModel = async (model: DownloadedModel) => {
     setAlertState(hideAlert());
     try {
-      // Single owner: provider.remove unloads (n/a for text) + deletes + drops it
+      // Single owner: provider.remove unloads it + deletes + drops it
       // from the store, and logs [DL-SM].
       await modelDownloadService.remove(uniformDownloadId('text', model.id));
     } catch (error) {

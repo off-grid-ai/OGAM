@@ -117,6 +117,8 @@ export const HOOKS = {
   videoJob: 'video.job',
   /** (listener: () => void) => () => void — hear each change of it. */
   videoJobSubscribe: 'video.jobSubscribe',
+  /** () => string | null — the chat a film is being made for now. Its shots are not clips of that chat. */
+  videoFilmChat: 'video.filmChat',
   /** () => boolean — a video is running or requested for after the current reply. */
   videoHasPending: 'video.hasPending',
   /** () => Promise<void> — stop the running video and drop requested ones. */

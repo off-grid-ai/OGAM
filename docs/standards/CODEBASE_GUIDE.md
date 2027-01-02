@@ -1754,7 +1754,7 @@ Auto-selection: If QNN model downloaded and device supports QNN → use QNN. Oth
 
 **Image generation:** Continues via `imageGenerationService`. Progress events accumulate. When user returns to chat, they see current progress or completed image.
 
-**Background downloads (Android):** Android DownloadManager continues independently. On next app open, `syncBackgroundDownloads()` queries system for status.
+**Background downloads (Android):** Android DownloadManager continues independently. On next app open, `reattachTextDownloads()` follows what is still running and saves what finished.
 
 ---
 

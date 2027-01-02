@@ -2,7 +2,6 @@ package ai.offgridmobile.download
 
 import android.app.Application
 import android.content.Context
-import android.content.ContextWrapper
 import android.os.Environment
 import androidx.lifecycle.LiveData
 import androidx.test.core.app.ApplicationProvider
@@ -329,7 +328,7 @@ class DownloadManagerModuleTest {
     @Test
     fun buildForegroundInfoUsesDataSyncServiceType() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
-        val info = WorkerDownload.buildForegroundInfo(ctx, "gemma-4-Q8_0.gguf")
+        val info = WorkerDownload.buildForegroundInfo(ctx, "gemma-4-Q8_0.gguf", "dl-1")
         // On SDK 33 the FGS type MUST be dataSync, or startForeground throws on Android 14+.
         assertEquals(
             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
@@ -347,6 +346,9 @@ class DownloadManagerModuleTest {
         val second = WorkerDownload.buildForegroundInfo(ctx, "b.safetensors", "dl-2")
         assertNotEquals(first.notificationId, second.notificationId)
         assertEquals(first.notificationId, WorkerDownload.notificationIdFor("dl-1"))
+        // Each has its own group, so Android adds no header of its own over them, which stayed behind empty.
+        assertNotNull(first.notification.group)
+        assertNotEquals(first.notification.group, second.notification.group)
     }
 
     @Test
@@ -370,15 +372,11 @@ class DownloadManagerModuleTest {
     }
 
     @Test
-    fun downloadsDirFallsBackToInternalStorageWhenExternalStorageIsUnavailable() {
+    fun downloadsLandOnTheModelsStorageSoSavingOneNeedsNoSecondCopy() {
         val app = ApplicationProvider.getApplicationContext<Context>()
-        val noExternal = object : ContextWrapper(app) {
-            override fun getExternalFilesDir(type: String?): File? = null
-        }
 
-        val dir = DownloadManagerModule.downloadsDir(noExternal)
+        val dir = DownloadManagerModule.downloadsDir(app)
 
-        assertTrue("downloads must stay inside the app sandbox", dir.isAbsolute)
         assertEquals(File(app.filesDir, Environment.DIRECTORY_DOWNLOADS), dir)
         assertTrue(dir.isDirectory)
     }
@@ -411,6 +409,21 @@ class DownloadManagerModuleTest {
 
         assertEquals("whole model", target.readText())
         assertEquals(setOf("download.tmp", "model.gguf"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun aCopyThatCannotFitIsRefusedBeforeItFillsThePhone() {
+        val dir = kotlin.io.path.createTempDirectory("models").toFile()
+        val source = File(dir, "download.tmp").apply { writeText("whole model") }
+        val full = object : File(dir, "full") { override fun getUsableSpace() = 3L }
+        val target = object : File(dir, "full/model.gguf") { override fun getParentFile() = full }
+        var copied = false
+
+        val failure = runCatching { DownloadManagerModule.copyIntoPlace(source, target) { _, _ -> copied = true } }
+
+        assertTrue(DiskWriteException(failure.exceptionOrNull() as java.io.IOException).isOutOfSpace())
+        assertFalse(copied)
+        assertEquals("whole model", source.readText())
     }
 
     @Test

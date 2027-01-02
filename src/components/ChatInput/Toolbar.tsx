@@ -4,7 +4,7 @@ import { TouchableOpacity } from '../Touchable';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Icon from 'react-native-vector-icons/Feather';
 import type { ChatQueueHold } from '@offgrid/sync';
-import { useThemedStyles } from '../../theme';
+import { useTheme, useThemedStyles } from '../../theme';
 import { createStyles } from './styles';
 
 /** The messages waiting behind the running reply in this chat, and why they wait, if held. */
@@ -46,6 +46,7 @@ const HOLD_LABEL: Record<NonNullable<ChatQueueHold>, string> = {
  * is sent on its own) or be removed. What is left goes together when the reply ends.
  */
 export const QueueRow: React.FC<QueueRowProps> = ({ queue, actions }) => {
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const items = queue?.items ?? [];
   if (items.length === 0) return null;
@@ -113,7 +114,7 @@ export const QueueRow: React.FC<QueueRowProps> = ({ queue, actions }) => {
           onPress={actions?.onClear}
           hitSlop={HIT_SLOP}
         >
-          <Icon name="x" size={14} />
+          <Icon name="x" size={14} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
       {items.map((item, index) => (
@@ -137,7 +138,7 @@ export const QueueRow: React.FC<QueueRowProps> = ({ queue, actions }) => {
             onPress={() => actions?.onSendNow(item.id)}
             hitSlop={HIT_SLOP}
           >
-            <Icon name="corner-down-left" size={14} />
+            <Icon name="corner-down-left" size={14} color={colors.textSecondary} />
           </TouchableOpacity>}
           <TouchableOpacity
             testID={`queued-remove-${index}`}
@@ -147,7 +148,7 @@ export const QueueRow: React.FC<QueueRowProps> = ({ queue, actions }) => {
             onPress={() => actions?.onRemove(item.id)}
             hitSlop={HIT_SLOP}
           >
-            <Icon name="trash-2" size={14} />
+            <Icon name="trash-2" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         </Animated.View>
       ))}

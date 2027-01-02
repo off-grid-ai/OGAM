@@ -3,10 +3,7 @@
  * to keep each file within the max-lines limit.
  */
 import RNFS from 'react-native-fs';
-import { DownloadedModel, ModelFile, PersistedDownloadInfo } from '../../types';
-import { backgroundDownloadService } from '../backgroundDownloadService';
-import { savedFileFacts } from './savedFileFacts';
-import { buildDownloadedModel, persistDownloadedModel } from './storage';
+import { DownloadedModel } from '../../types';
 import { useDownloadStore } from '../../stores/downloadStore';
 import { sizeToBytes } from '../../utils/fileSize';
 import { mtpHeadForPrimaryFile } from '@offgrid/models';
@@ -128,103 +125,4 @@ export async function getOrphanedImageDirs(
   }
 
   return orphaned;
-}
-
-export interface SyncDownloadsOpts {
-  persistedDownloads: Record<string, PersistedDownloadInfo>;
-  modelsDir: string;
-  clearDownloadCallback: (downloadId: string) => void;
-}
-
-/** Resolve the final mmproj path for a completed sync download. */
-async function resolveMmProjPath(metadata: PersistedDownloadInfo): Promise<string | undefined> {
-  const mmProjLocalPath = metadata.mmProjLocalPath ?? null;
-  if (metadata.mmProjDownloadId && mmProjLocalPath) {
-    try {
-      await backgroundDownloadService.moveCompletedDownload(metadata.mmProjDownloadId, mmProjLocalPath);
-      return mmProjLocalPath;
-    } catch {
-      return (await RNFS.exists(mmProjLocalPath)) ? mmProjLocalPath : undefined;
-    }
-  }
-  if (mmProjLocalPath && await RNFS.exists(mmProjLocalPath)) return mmProjLocalPath;
-  return undefined;
-}
-
-/** Check whether a parallel mmproj download is still in progress. */
-function isMmProjStillRunning(
-  metadata: PersistedDownloadInfo,
-  activeDownloads: Array<{ downloadId: string; status: string }>,
-): boolean {
-  if (!metadata.mmProjDownloadId) return false;
-  const mmProjDl = activeDownloads.find(d => d.downloadId === metadata.mmProjDownloadId);
-  return !!mmProjDl && mmProjDl.status !== 'completed' && mmProjDl.status !== 'failed';
-}
-
-async function processCompletedDownload(
-  downloadId: string, metadata: PersistedDownloadInfo, modelsDir: string,
-): Promise<DownloadedModel> {
-  const localPath = `${modelsDir}/${metadata.fileName}`;
-  await backgroundDownloadService.moveCompletedDownload(downloadId, localPath);
-  const finalMmProjPath = await resolveMmProjPath(metadata);
-
-  const mainFileSize = metadata.mainFileSize ?? metadata.totalBytes;
-  const mmProjFileSize = metadata.mmProjFileSize ?? 0;
-  const fileInfo: ModelFile = {
-    name: metadata.fileName, size: mainFileSize,
-    quantization: metadata.quantization, downloadUrl: '',
-    mmProjFile: metadata.mmProjFileName
-      ? { name: metadata.mmProjFileName, size: mmProjFileSize, downloadUrl: '' }
-      : undefined,
-    ...savedFileFacts(metadata),
-  };
-
-  const model = await buildDownloadedModel({
-    modelId: metadata.modelId,
-    file: fileInfo,
-    resolvedLocalPath: localPath,
-    mmProjPath: finalMmProjPath,
-    // Persist the sentinel even when the sidecar file is absent (failed/not-yet-moved).
-    // This ensures needsVisionRepair() can show "Repair Vision" from the Download Manager
-    // without relying on catalog data that the DM screen doesn't have.
-    expectedMmProjFileName: !finalMmProjPath ? metadata.mmProjFileName : undefined,
-  });
-  await persistDownloadedModel(model, modelsDir);
-  return model;
-}
-
-function handleFailedDownload(
-  metadata: PersistedDownloadInfo, clearDownloadCallback: (downloadId: string) => void, downloadId: string,
-): void {
-  if (metadata.mmProjDownloadId) {
-    backgroundDownloadService.cancelDownload(metadata.mmProjDownloadId).catch(() => {});
-  }
-  clearDownloadCallback(downloadId);
-}
-
-export async function syncCompletedBackgroundDownloads(opts: SyncDownloadsOpts): Promise<DownloadedModel[]> {
-  const { persistedDownloads, modelsDir, clearDownloadCallback } = opts;
-  const completedModels: DownloadedModel[] = [];
-  const activeDownloads = await backgroundDownloadService.getActiveDownloads();
-
-  for (const download of activeDownloads) {
-    const metadata = persistedDownloads[download.downloadId];
-    if (!metadata) continue;
-    // image: (image models) and whisper- (STT models) belong to their own
-    // managers; recovering them here mis-registered them as text models.
-    if (metadata.modelId.startsWith('image:') || metadata.modelId.startsWith('whisper-')) continue;
-
-    if (download.status === 'completed') {
-      if (isMmProjStillRunning(metadata, activeDownloads)) continue;
-      try {
-        const model = await processCompletedDownload(download.downloadId, metadata, modelsDir);
-        completedModels.push(model);
-        clearDownloadCallback(download.downloadId);
-      } catch { /* Skip failed syncs */ }
-    } else if (download.status === 'failed') {
-      handleFailedDownload(metadata, clearDownloadCallback, download.downloadId);
-    }
-  }
-
-  return completedModels;
 }

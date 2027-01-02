@@ -1045,14 +1045,14 @@ describe('HardwareService', () => {
     it.each(['SM8550', 'SM8635'])('offers the NPU on %s (Hexagon v73) for LFM3 Q4_K_M, which passed the .11 W8A8 gate', async (soc) => {
       onV73(soc);
       expect(await fresh.getAccelerationCapability('LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toEqual({ hasNpu: true, hasGpu: true });
-      expect(await fresh.textNpuAnswersWrong('LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toBe(false);
+      expect(await fresh.textNpuRefusal('LiquidAI/LFM3-VL-2B-GGUF/LFM3-VL-2B-Q4_K_M.gguf')).toBeUndefined();
     });
 
     it.each(['SM8550', 'SM8635'])('offers no NPU on %s (Hexagon v73) for a model not checked there, and says why', async (soc) => {
       onV73(soc);
       const can = await fresh.getAccelerationCapability('Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf');
       expect(can).toEqual({ hasNpu: false, hasGpu: true, npuReason: expect.stringMatching(/has not been checked yet, so it runs on the GPU or CPU/) });
-      expect(await fresh.textNpuAnswersWrong('Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf')).toBe(true);
+      expect(await fresh.textNpuRefusal('Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf')).toBe(can.npuReason);
     });
 
     it('offers no NPU on v73 when no model is chosen', async () => {

@@ -72,12 +72,24 @@ it('Size reaches chat replies', () => {
   expect(fontSize(view.getByText('hello'))).toBeCloseTo(normal * 1.3);
 });
 
-it('Animations off stops the busy dots', () => {
-  const moving = () => render(<LoadingDots testID="busy" />).UNSAFE_root
-    .findAll(node => 'animationName' in (StyleSheet.flatten(node.props.style) ?? {})).length > 0;
-  expect(moving()).toBe(true);
+it('Animations off: the busy dots stay in place and dim in turn, so work still shows', () => {
+  const dots = () => render(<LoadingDots testID="busy" />).UNSAFE_root
+    .findAll(node => typeof node.type === 'string')
+    .map(node => StyleSheet.flatten(node.props.style) ?? {})
+    .filter(style => 'animationName' in style) as { animationName: object; animationDelay?: number }[];
+  const changes = (style: { animationName: object }) => JSON.stringify(style.animationName);
+
+  expect(dots()).toHaveLength(3);
+  dots().forEach(dot => expect(changes(dot)).toContain('translateY'));
+
   act(() => { useAppStore.getState().setAnimations(false); });
-  expect(moving()).toBe(false);
+  const still = dots();
+  expect(still).toHaveLength(3);
+  still.forEach(dot => {
+    expect(changes(dot)).toContain('opacity');
+    expect(changes(dot)).not.toContain('transform');
+  });
+  expect(new Set(still.map(dot => dot.animationDelay)).size).toBe(3);
 });
 
 it('turning Animations on keeps every row on the screen', async () => {

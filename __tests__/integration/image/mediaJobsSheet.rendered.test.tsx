@@ -137,3 +137,56 @@ it('the same failure coming back after a retry turns the icon into a warning aga
   await h.rtl.act(async () => { fail!(new Error('The engine stopped')); });
   await h.rtl.waitFor(() => expect(view.getByTestId('media-jobs-icon').props.accessibilityLabel).toBe(warning));
 });
+
+it('the message box shows Stop while the picture is made, and a tap on it stops the picture', async () => {
+  const h = await drawing();
+  const view = h.view!;
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).not.toBeNull());
+
+  // The guard against a double tap on Send ignores a Stop in the first moment.
+  await h.rtl.act(async () => { await h.settle(1200); });
+  await h.rtl.act(async () => { h.rtl.fireEvent.press(view.getByTestId('stop-button')); });
+  await h.rtl.waitFor(() => {
+    expect(view.queryByTestId('stop-button')).toBeNull();
+    expect(view.queryByTestId('media-jobs-icon')).toBeNull();
+  }, { timeout: 5000 });
+  expect(view.queryByTestId('generated-image')).toBeNull();
+});
+
+it('a picture being made in another chat does not put Stop in this one', async () => {
+  const h = await drawing();
+  const view = h.view!;
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).not.toBeNull());
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  const drawingIn = useChatStore.getState().activeConversationId;
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation('m')); });
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(drawingIn); });
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).not.toBeNull());
+  await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
+});
+
+it('a finished answer in one chat does not look as if it is being written while another chat makes a picture', async () => {
+  const h = await setupChatScreen({ navigation: 'real', engine: 'litert', platform: 'ios' });
+  h.render();
+  const view = h.view!;
+  const { useChatStore } = require('../../../src/stores/chatStore');
+  await h.send('Name a planet', { content: 'Mars.' } as never);
+  await h.rtl.waitFor(() => expect(view.queryByTestId('stop-button')).toBeNull());
+  const answered = useChatStore.getState().activeConversationId;
+  // The question and its answer each have a menu; an answer still being written has none.
+  const menu = () => h.rtl.within(view.getByTestId('chat-message-list')).queryAllByLabelText('Message actions').length;
+  await h.rtl.waitFor(() => expect(menu()).toBe(2));
+
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation('m')); });
+  await h.placeImageModel();
+  await h.cycleImageMode();
+  await h.rtl.waitFor(() => expect(view.queryByTestId('image-mode-force-badge')).not.toBeNull());
+  h.boundary.diffusion.holdNextGeneration();
+  await h.tapSend('a red bicycle');
+  await h.rtl.waitFor(() => expect(h.boundary.diffusion.generationHeld()).toBe(true));
+
+  await h.rtl.act(async () => { useChatStore.getState().setActiveConversation(answered); });
+  await h.rtl.waitFor(() => expect(menu()).toBe(2));
+  await h.rtl.act(async () => { h.boundary.diffusion.releaseGeneration(); });
+});

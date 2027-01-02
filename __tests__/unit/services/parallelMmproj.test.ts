@@ -15,7 +15,7 @@ import { installModelManagerDevice, type ModelManagerDevice } from '../../harnes
 import { mmProjLocalName } from '../../../src/services/modelManager/download';
 import { mmProjBelongsToModel, pickMmProjForDownload } from '../../../src/services/mmproj';
 import { createModelFile, createModelFileWithMmProj } from '../../utils/factories';
-import type { DownloadedModel, ModelFile, PersistedDownloadInfo } from '../../../src/types';
+import type { DownloadedModel, ModelFile } from '../../../src/types';
 import type { BackgroundDownloadContext } from '../../../src/services/modelManager/types';
 
 type DownloadModule = typeof import('../../../src/services/modelManager/download');
@@ -449,67 +449,6 @@ describe('Parallel mmproj download', () => {
       await device.settle();
 
       expect(done).toEqual([expect.objectContaining({ id: 'test/model/vision.gguf' })]);
-    });
-  });
-
-  // ========================================================================
-  // syncCompletedBackgroundDownloads — mmproj handling
-  // ========================================================================
-
-  describe('syncCompletedBackgroundDownloads', () => {
-    const persisted = (extra: Partial<PersistedDownloadInfo> = {}): Record<string, PersistedDownloadInfo> => ({
-      main: {
-        modelId: 'test/model', fileName: 'vision.gguf', quantization: 'Q4_K_M', author: 'test',
-        totalBytes: 4_500_000_000, mmProjDownloadId: 'side', ...extra,
-      },
-    });
-
-    it('moves a model and its projector that both finished while the app was closed', async () => {
-      device.seedFinishedNativeRow({ downloadId: 'main', fileName: 'vision.gguf', modelId: 'test/model', sizeBytes: 4_000_000_000 });
-      device.seedFinishedNativeRow({ downloadId: 'side', fileName: 'mmproj.gguf', modelId: 'test/model', sizeBytes: 500_000_000 });
-      const cleared: string[] = [];
-
-      const models = await dl.syncCompletedBackgroundDownloads({
-        persistedDownloads: persisted({
-          mmProjFileName: 'vision-mmproj.gguf',
-          mmProjLocalPath: `${modelsDir()}/vision-mmproj.gguf`,
-        }),
-        modelsDir: modelsDir(),
-        clearDownloadCallback: id => cleared.push(id),
-      });
-
-      expect(await onDisk('vision.gguf')).toBe(true);
-      expect(await onDisk('vision-mmproj.gguf')).toBe(true);
-      expect(models).toEqual([expect.objectContaining({ id: 'test/model/vision.gguf', mmProjPath: `${modelsDir()}/vision-mmproj.gguf` })]);
-      expect(cleared).toEqual(['main']);
-    });
-
-    it('waits while the projector is still running', async () => {
-      device.seedFinishedNativeRow({ downloadId: 'main', fileName: 'vision.gguf', modelId: 'test/model', sizeBytes: 4_000_000_000 });
-      device.boundary.download!.seedActive({ downloadId: 'side', fileName: 'mmproj.gguf', modelId: 'test/model', status: 'running', bytesDownloaded: 200_000_000, totalBytes: 500_000_000 });
-      const cleared: string[] = [];
-
-      const models = await dl.syncCompletedBackgroundDownloads({
-        persistedDownloads: persisted(), modelsDir: modelsDir(), clearDownloadCallback: id => cleared.push(id),
-      });
-
-      expect(models).toEqual([]);
-      expect(cleared).toEqual([]);
-      expect(await onDisk('vision.gguf')).toBe(false);
-    });
-
-    it('cancels the projector when the main failed while the app was closed', async () => {
-      device.seedFinishedNativeRow({ downloadId: 'main', fileName: 'vision.gguf', modelId: 'test/model', sizeBytes: 4_000_000_000, status: 'failed' });
-      device.boundary.download!.seedActive({ downloadId: 'side', fileName: 'mmproj.gguf', modelId: 'test/model', status: 'running', totalBytes: 500_000_000 });
-      const cleared: string[] = [];
-
-      await dl.syncCompletedBackgroundDownloads({
-        persistedDownloads: persisted(), modelsDir: modelsDir(), clearDownloadCallback: id => cleared.push(id),
-      });
-      await device.settle();
-
-      expect(device.nativeRows().map(row => row.downloadId)).toEqual(['main']);
-      expect(cleared).toEqual(['main']);
     });
   });
 

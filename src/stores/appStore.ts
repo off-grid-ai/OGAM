@@ -358,6 +358,9 @@ export interface AppState extends ProAccessSlice, UiSlice {
   /** The smarter model whose "is ready" card was closed: they keep the small one on purpose. */
   smarterReadyClosedFor: string | null;
   closeSmarterReady: (modelId: string) => void;
+  /** The chat model they last changed away from: never one to offer. */
+  leftChatModelId: string | null;
+  setLeftChatModelId: (modelId: string) => void;
   /** This person's saved 50 picture steps is the old default, and 28 has not been recommended yet (PictureStepsCard). */
   pictureStepsNoteDue: boolean;
   setPictureStepsNoteShown: () => void;
@@ -775,6 +778,8 @@ export const useAppStore = create<AppState>()(
       setSmarterModelAnswer: answer => set({ smarterModelAnswer: answer }),
       smarterReadyClosedFor: null,
       closeSmarterReady: modelId => set({ smarterReadyClosedFor: modelId }),
+      leftChatModelId: null,
+      setLeftChatModelId: modelId => set({ leftChatModelId: modelId }),
       pictureStepsNoteDue: false,
       setPictureStepsNoteShown: () => set({ pictureStepsNoteDue: false }),
       screenOffHintDone: false,
@@ -815,6 +820,7 @@ function persistedAppState(state: AppState) {
     boostPromoClosedVersion: state.boostPromoClosedVersion,
     smarterModelAnswer: state.smarterModelAnswer,
     smarterReadyClosedFor: state.smarterReadyClosedFor,
+    leftChatModelId: state.leftChatModelId,
     hasCompletedOnboarding: state.hasCompletedOnboarding,
     modelSetupLeft: state.modelSetupLeft,
     onboardingPicks: state.onboardingPicks,

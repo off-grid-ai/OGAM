@@ -79,7 +79,9 @@ export const ScrollView = forwardRef<NativeScrollView, AppScrollViewProps>(
     if (lifted && keyboardAware && !props.horizontal) return <LiftedScrollView ref={ref} {...props} />;
     // A horizontal row (chips, cards) never holds the field the keyboard covers.
     return props.horizontal || !keyboardAware ? (
-      <NativeScrollView ref={ref} {...props} />
+      // A tap acts at once here too. A sheet opened from a card in the row counts as inside it for touches, so
+      // the first tap on the sheet's button only closed the keyboard (iPhone, Extend).
+      <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} />
     ) : (
       <KeyboardAwareScrollView
         ref={ref as React.Ref<never>}

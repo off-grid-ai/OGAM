@@ -1,7 +1,7 @@
 // ActiveModelService — THE ONLY PLACE models should be loaded/unloaded from.
 import { llmService } from '../llm';
 import { liteRTService } from '../litert';
-import { getActiveEngineService } from '../engines';
+import { engineServiceOf, getActiveEngineService } from '../engines';
 import { localDreamGeneratorService as onnxImageGeneratorService } from '../localDreamGenerator';
 import { hardwareService } from '../hardware';
 import { modelResidencyManager } from '../modelResidency';
@@ -303,7 +303,10 @@ class ActiveModelService {
    * load-success (loaders), and cleared on load-failure/unload — so it can never drift from reality.
    */
   selectTextModel(modelId: string): void {
-    if (useAppStore.getState().activeModelId !== modelId) modelSelected('text', modelId);
+    const store = useAppStore.getState();
+    if (store.activeModelId !== modelId) modelSelected('text', modelId);
+    // The last pick rather than the active one: someone who unloads a model and picks another left it too.
+    if (store.lastTextModelId && store.lastTextModelId !== modelId) store.setLeftChatModelId(store.lastTextModelId);
     this.markSelected(modelId);
   }
   /** Record the selection without reporting it: a cancelled switch going back is not a pick. */
@@ -329,15 +332,16 @@ class ActiveModelService {
       await this.textLoadPromise;
     }
     const storeActiveModelId = useAppStore.getState().activeModelId;
-    // Unload the ACTIVE engine (was llama-only → a LiteRT eviction never freed native memory).
-    const isNativeLoaded = getActiveEngineService()?.isModelLoaded() ?? false;
+    // Unload the engine of the model in memory: the one picked can be another, not loaded yet.
+    const engine = engineServiceOf(this.loadedTextModelId) ?? getActiveEngineService();
+    const isNativeLoaded = engine?.isModelLoaded() ?? false;
     if (!storeActiveModelId && !this.loadedTextModelId && !isNativeLoaded) {
       return;
     }
     this.loadingState.text = true;
     this.notifyListeners();
     try {
-      if (isNativeLoaded) await getActiveEngineService()?.unloadModel();
+      if (isNativeLoaded) await engine?.unloadModel();
       this.setLoadedText(null);
       // Eviction (keepSelection) keeps the selection & flags "tap to continue"; user unload clears both.
       if (keepSelection) { if (isNativeLoaded) useAppStore.getState().setTextModelEvicted(true); }

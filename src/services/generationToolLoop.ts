@@ -1018,9 +1018,9 @@ function emitFinalResponse(
   }
 }
 
-/** The conversation as asked, with what the tools found added to the question and none of the calls. */
+/** The conversation as asked, with none of the calls. What the tools found, and how to use it, goes with the app's
+ *  other instructions: put after the question, a small model wrote those words into its answer (2027-01-02). */
 function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[] {
-  const last = ctx.messages.map(message => message.role).lastIndexOf('user');
   const found = results.join('\n\n').slice(0, toolResultCharBudget({
     contextLength: activeContextTokens(),
     promptChars: toolPromptChars(ctx.messages),
@@ -1029,9 +1029,10 @@ function questionWithResults(ctx: ToolLoopContext, results: string[]): Message[]
   const note = found
     ? `Answer in plain words. Use these notes if they help, and what you know:\n\n${found}`
     : 'Answer in plain words from what you know.';
-  return ctx.messages.map((message, index) =>
-    index === last ? { ...message, content: `${message.content}\n\n${note}` } : message,
-  );
+  const [first, ...rest] = ctx.messages;
+  return first?.role === 'system'
+    ? [{ ...first, content: `${first.content}\n\n${note}` }, ...rest]
+    : [{ id: `tool-notes-${Date.now()}`, role: 'system', content: note, timestamp: Date.now() }, ...ctx.messages];
 }
 
 /** The conversation with a note at the end of its last message, the newest tool result: everything before it

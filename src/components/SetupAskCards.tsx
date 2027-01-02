@@ -6,14 +6,16 @@ import type { ThemeColors } from '../theme';
 import { FONTS, TYPOGRAPHY, SPACING, RADIUS } from '../constants';
 import { chatCardStyles } from './chatCardStyles';
 import { Button } from './Button';
+import { useChatStore } from '../stores/chatStore';
 import { answerSetupAsk, useSetupAsks } from '../services/selfSetup/setupAsks';
 
 /**
  * The assistant asks before it changes Off Grid AI: what changes, how to undo it, and two buttons.
- * Shown at the end of the open chat while the reply waits for the answer.
+ * Shown at the end of the chat whose reply asked, until it is answered.
  */
 export const SetupAskCards: React.FC = () => {
-  const asks = useSetupAsks(state => state.asks);
+  const openChat = useChatStore(state => state.activeConversationId);
+  const asks = useSetupAsks(state => state.asks).filter(ask => !ask.conversationId || ask.conversationId === openChat);
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   if (!asks.length) return null;

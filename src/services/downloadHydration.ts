@@ -75,15 +75,22 @@ function isImageRow(r: NativeDownloadRow): boolean {
  */
 export const VIDEO_FILE_KEY_PREFIX = 'video-file:';
 
+/**
+ * A model whose transfer finished but which the app has not saved yet: a picture model to unpack, or a chat model to
+ * move into the models folder. Saving it removes the native row, so one that is still here has not been saved. A file
+ * that only belongs to a model (a split model's later part) has no model key and no row of its own.
+ */
+function isWaitingToBeSaved(r: NativeDownloadRow): boolean {
+  return r.status === 'completed' && (isImageRow(r) || (!!r.modelKey && (r.modelType ?? 'text') === 'text'));
+}
+
 function getParentRows(rows: NativeDownloadRow[], mmProjIds: Set<string>): NativeDownloadRow[] {
   return rows.filter(r =>
     !r.modelKey?.startsWith(VIDEO_FILE_KEY_PREFIX) &&
     !mmProjIds.has(r.downloadId) &&
     !isMmProjFileName(r.fileName) &&
     r.status !== 'cancelled' &&
-    // Keep COMPLETED image rows — native finished but JS finalization (unzip+register)
-    // may not have run. Text COMPLETED rows are safe to drop (already in AsyncStorage).
-    !(r.status === 'completed' && !isImageRow(r)),
+    (r.status !== 'completed' || isWaitingToBeSaved(r)),
   );
 }
 
@@ -124,10 +131,8 @@ function toDownloadEntry(
   const combinedTotal = row.combinedTotalBytes || row.totalBytes || 0;
   const downloadedBytes = (row.bytesDownloaded ?? 0) + mmProjBytes;
 
-  // COMPLETED image rows need JS-side finalization — surface as 'processing'
-  // so the UI shows them and restoreProcessingImageDownloads can re-finalize.
-  const imageCompleted = isImageRow(row) && row.status === 'completed';
-  const status = imageCompleted ? 'processing' : mapNativeStatus(row.status);
+  // Shown as 'processing' while it is saved, so a save that fails has a row to say so on.
+  const status = isWaitingToBeSaved(row) ? 'processing' : mapNativeStatus(row.status);
 
   return {
     modelKey,

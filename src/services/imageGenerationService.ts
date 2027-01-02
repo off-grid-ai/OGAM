@@ -1,5 +1,6 @@
 import { localDreamGeneratorService as onnxImageGeneratorService } from './localDreamGenerator';
 import { activeModelService } from './activeModelService';
+import { FREEING_MEMORY, freeMemoryForRetry } from './freeMemory';
 import { useAppStore } from '../stores';
 import { GeneratedImage } from '../types';
 import logger from '../utils/logger';
@@ -49,9 +50,6 @@ export type {
   ImageGenPhase,
   ImageGenerationState,
 } from './imageGenerationTypes';
-
-/** The least time "Freeing memory..." stays up: long enough to read, and for the OS to take the memory back. */
-const FREE_MEMORY_MIN_MS = 800;
 
 interface GenerateImageOptions {
   /** "Run anyway": load past the memory budget. */
@@ -572,11 +570,8 @@ class ImageGenerationService {
     });
 
     if (opts?.freeMemoryFirst) {
-      this.updateFor(job, { phase: 'loading', status: 'Freeing memory...' });
-      await Promise.all([
-        activeModelService.ejectAll().catch(() => {}),
-        new Promise<void>(resolve => setTimeout(resolve, FREE_MEMORY_MIN_MS)),
-      ]);
+      this.updateFor(job, { phase: 'loading', status: FREEING_MEMORY });
+      await freeMemoryForRetry();
       if (!this.isLive(job)) return this.resetFor(job);
     }
 

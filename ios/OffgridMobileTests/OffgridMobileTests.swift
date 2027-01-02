@@ -23,6 +23,32 @@ private func makeTempDirectory() -> URL {
   return url
 }
 
+final class SystemMemoryPagesTests: XCTestCase {
+  /// A chat model wrote a prompt and went: its file, 70,000 pages (1.1 GB), moved from free to active.
+  func testAFileThatWasJustReadStaysAvailable() {
+    let before = SystemMemoryPages(free: 190_000, active: 150_000, inactive: 190_000, speculative: 10_000, purgeable: 5_000, external: 200_000, internal: 150_000)
+    var after = before
+    after.free -= 70_000
+    after.active += 70_000
+    after.external += 70_000
+    XCTAssertEqual(before.withoutActiveFiles - after.withoutActiveFiles, 70_000)
+    XCTAssertEqual(before.available, after.available)
+  }
+
+  func testEveryPageCountsOnce() {
+    // All 300 file pages: 100 active, 150 inactive, 50 speculative, which free holds too.
+    let pages = SystemMemoryPages(free: 250, active: 400, inactive: 150, speculative: 50, purgeable: 0, external: 300, internal: 300)
+    XCTAssertEqual(pages.available, 200 + 300)
+    XCTAssertLessThanOrEqual(pages.available, pages.free + pages.active + pages.inactive)
+  }
+
+  func testNeverCountsLessThanBeforeAndNeverTrapsOnOddCounts() {
+    XCTAssertEqual(SystemMemoryPages(free: 10, inactive: 90, purgeable: 5, external: 1).available, 105)
+    XCTAssertEqual(SystemMemoryPages(free: 1, speculative: 3, external: 4).available, 4)
+    XCTAssertEqual(SystemMemoryPages().available, 0)
+  }
+}
+
 final class HeardSpeechTests: XCTestCase {
   func testKeepsWhatWasSaidBeforeEachPause() {
     var heard = HeardSpeech()

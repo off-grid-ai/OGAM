@@ -320,6 +320,7 @@ export const ChatScreen: React.FC = () => {
       imageModelLoaded={chat.imageModelLoaded}
       isStreaming={chat.isStreaming}
       isGeneratingImage={chat.isGeneratingImage}
+      isPictureHere={chat.isPictureHere}
       isBusy={
         chat.isThinking ||
         chat.isCompacting ||

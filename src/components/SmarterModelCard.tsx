@@ -29,7 +29,7 @@ interface Action { title: string; onPress: () => void; testID: string }
 
 /** What each step says. A bigger download says how big; whether now is a good time is the person's call. */
 function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; title: string; line: string } {
-  const { current, step } = smarter;
+  const { current, step, tooSlow } = smarter;
   const photo = reason === 'photo';
   const small = current.level === 'quick'
     ? t('{0} is a very small model, so it often gets things wrong.', current.name)
@@ -47,7 +47,9 @@ function wording(smarter: SmarterModel, reason: SmarterReason): { icon: string; 
       : { icon: 'download', title: t('Downloading {0}', step.name), line: t('{0}% done. You can keep chatting.', step.percent) };
   }
   if (step.kind === 'elsewhere' || !step.goodAnswers) {
-    const room = t('Smarter models need more memory than this phone has. You can run one on your computer and chat with it from here.');
+    const room = tooSlow
+      ? t('Smarter models run slowly on this phone. You can run one on your computer and chat with it from here.')
+      : t('Smarter models need more memory than this phone has. You can run one on your computer and chat with it from here.');
     return { icon, title, line: step.kind === 'get' ? `${wrong} ${room} ${t('Or get {0}, a small step up.', step.name)}` : `${wrong} ${room}` };
   }
   return { icon, title, line: `${wrong} ${t('{0} does much better. It’s a big download, {1}.', step.name, formatBytes(step.sizeBytes).replace(' ', '\u00a0'))}` };
