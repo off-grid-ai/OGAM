@@ -160,6 +160,36 @@ it('Tonight promises no time before the charger is in, and then counts from when
   }
 });
 
+it("moves its ready-by time with the pace of the shot being made, and counts the other shots at that pace", async () => {
+  const { phone, story } = await ready();
+  // A cool phone made the last film quickly, so this one is promised soon.
+  const shots = story.shots;
+  phone.studio().recordSpeed('phone', 1_000);
+  let clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    phone.engine.hold();
+    await phone.films.startRender(story.id, 'now');
+    await until(() => phone.service.getState().progress?.step === 1, 10_000, 'the first step');
+    const total = phone.service.getState().progress!.total;
+    const promised = storyOf(phone, story.id).readyBy!;
+
+    // The warm phone takes 100 s a step: 200 s for two.
+    clock += 200_000;
+    phone.boundary.litertEvents.emit('OgaiVideoProgress', { stage: 'generating', step: 2, total });
+    const left = storyOf(phone, story.id).readyBy! - clock;
+    const shotMs = 100_000 * (total + 1);
+    const others = shots.slice(1).reduce((sum, item) => sum + (shotMs * item.seconds) / shots[0].seconds, 0);
+    expect(clock + left).toBeGreaterThan(promised);
+    expect(left).toBeGreaterThanOrEqual(100_000 * (total - 1) + others);
+    // And no more than the joining on top of it.
+    expect(left).toBeLessThan(100_000 * (total - 1) + others + 2 * 60_000);
+  } finally {
+    now.mockRestore();
+    await phone.films.stopRender(story.id);
+  }
+});
+
 it('a film made from a wide clip stays wide, whatever shape was chosen before, and that shape is the one advised', async () => {
   const { phone, story } = await ready();
   phone.studio().setFormat('portrait');
