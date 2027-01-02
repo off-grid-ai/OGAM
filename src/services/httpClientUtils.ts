@@ -5,6 +5,7 @@
 import { isTailscaleIPv4 } from '../utils/network';
 import {
   REMOTE_FETCH_REDIRECT_POLICY,
+  isPrivateDnsHostname,
   remoteAuthorizationHeaders,
 } from './remoteTransportPolicy';
 
@@ -116,8 +117,8 @@ export function isPrivateNetworkEndpoint(endpoint: string): boolean {
       return true;
     }
 
-    // .local (mDNS/Bonjour)
-    return hostname.endsWith('.local');
+    // Private-use DNS suffixes (.local, .home.arpa, .internal, .netbird.selfhosted)
+    return isPrivateDnsHostname(hostname);
   } catch {
     // Invalid URL - be conservative
     return false;
