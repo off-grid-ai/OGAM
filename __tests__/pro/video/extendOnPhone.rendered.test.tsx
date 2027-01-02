@@ -12,38 +12,11 @@
  */
 jest.unmock('@react-navigation/native');
 
-import { closeStudioApp, launchStudioApp, makeClipInChat, type StudioApp } from '../../harness/videoStudioApp';
+import { clipOnPhone, closeStudioApp, extendClip, type StudioApp } from '../../harness/videoStudioApp';
 
 afterEach(() => closeStudioApp(), 90_000);
 
-const CLIP = 'a red fox trotting through fresh snow';
-const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
 const APPLE = 'Discarded (victim of GPU error/recovery) (00000005:kIOGPUCommandBufferCallbackErrorInnocentVictim)';
-
-/** A clip in a chat, of this size, and the phone's own model that starts from a picture. */
-async function clipOnPhone(size: { width: number; height: number }): Promise<StudioApp> {
-  const app = await launchStudioApp(undefined, { phoneEngine: true });
-  await makeClipInChat(app, CLIP);
-  const { CATALOG, videoPackForPhone } = require('@offgrid/models');
-  const { useAppStore } = require('../../../src/stores');
-  const { videoModelDirectory } = require('../../../src/services/videoModelFiles');
-  // What a finished download leaves on the phone: every file of the pack, and its record.
-  const turbo = videoPackForPhone(CATALOG.find((model: { id: string }) => model.id === TURBO));
-  for (const file of turbo.files) app.boundary.fs!.seedFile(`${videoModelDirectory(TURBO)}/${file.name}`, file.sizeBytes);
-  app.rtl.act(() => {
-    const { downloadedVideoModels, generatedVideos } = useAppStore.getState();
-    useAppStore.setState({
-      downloadedVideoModels: [...downloadedVideoModels, turbo],
-      generatedVideos: generatedVideos.map((video: object) => ({ ...video, ...size })),
-    });
-  });
-  return app;
-}
-
-async function extend({ view, rtl }: StudioApp): Promise<void> {
-  rtl.fireEvent.press(await view.findByTestId('video-continue'));
-  rtl.fireEvent.press(await view.findByTestId('extend-go', {}, { timeout: 10_000 }));
-}
 
 it.each([
   ['a wide clip of this phone', { width: 960, height: 544 }, { width: 960, height: 544 }],
@@ -56,7 +29,7 @@ it.each([
   const app = await clipOnPhone(source);
   const { videoModelDefaults } = require('@offgrid/models');
   const { useAppStore } = require('../../../src/stores');
-  await extend(app);
+  await extendClip(app);
   const { useStudioStore } = require('../../../pro/video/studio/studioStore');
   const states = () => (Object.values(useStudioStore.getState().stories) as Array<{ state: string; error?: string }>).map(story => story.error ?? story.state);
   await app.rtl.waitFor(() => expect(states()).toContain('done'), { timeout: 30_000 });
@@ -77,7 +50,7 @@ it('says in plain words that the graphics chip stopped, saves nothing, and Try a
   const logged = jest.spyOn(logger, 'warn');
   const PLAIN = 'The graphics chip stopped part way through, so the video was not made. Try again.';
   app.phone!.failNext(`The graphics chip stopped part way through, so the video was not made. (${APPLE})`);
-  await extend(app);
+  await extendClip(app);
   // Its card in the chat says why, with Try again; so does the video's page, one tap in.
   const card = await rtl.waitFor(() => rtl.within(view.getByTestId('film-card')).getByText(PLAIN), { timeout: 20_000 });
   rtl.within(view.getByTestId('film-card')).getByTestId('clip-try-again');
@@ -99,7 +72,7 @@ it('Try again on the card in the chat makes the clip', async () => {
   const app = await clipOnPhone({ width: 960, height: 544 });
   const { view, rtl } = app;
   app.phone!.failNext('The video engine ran out of memory.');
-  await extend(app);
+  await extendClip(app);
   const card = () => rtl.within(view.getByTestId('film-card'));
   await rtl.waitFor(() => card().getByText(/ran out of memory/), { timeout: 20_000 });
   rtl.fireEvent.press(card().getByTestId('clip-try-again'));
@@ -118,7 +91,7 @@ describe('colours over several Extends', () => {
   it('matches every Extend to the first clip, not to the clip before', async () => {
     const app = await clipOnPhone({ width: 960, height: 544 });
     app.phone!.colourAt = (_path, fraction) => (fraction === 0 ? FIRST : { ...FIRST, sat: 25, u: 118, v: 136.75 });
-    await extend(app);
+    await extendClip(app);
     await app.rtl.waitFor(() => expect(films()).toHaveLength(1), { timeout: 30_000 });
     // 0.8 of the strength: a grey stays as it is, a colour goes a fifth of the way to grey.
     expect(paint(colourOf(app, 0), [100, 100, 100])).toEqual([100, 100, 100]);
@@ -136,7 +109,7 @@ describe('colours over several Extends', () => {
   it('leaves a scene that turned to night as it was made', async () => {
     const app = await clipOnPhone({ width: 960, height: 544 });
     app.phone!.colourAt = (_path, fraction) => (fraction === 0 ? FIRST : { y: 30, u: 140, v: 122, sat: 12, spread: 20 });
-    await extend(app);
+    await extendClip(app);
     await app.rtl.waitFor(() => expect(films()).toHaveLength(1), { timeout: 30_000 });
     for (const colour of [[30, 30, 30], [90, 20, 60]]) expect(paint(colourOf(app, 0), colour)).toEqual(colour);
   }, 90_000);

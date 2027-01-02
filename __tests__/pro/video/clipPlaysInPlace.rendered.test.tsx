@@ -74,6 +74,12 @@ it('plays in the card with pause, time, scrubber and mute; full screen opens at 
   expect(textOf(view.getByTestId('time-viewer'))).toMatch(/ \/ 0:01$/);
   expect(view.getByTestId('scrubber-viewer').props.maximumValue).toBeCloseTo(0.7);
   expect(textOf(view.getByTestId('time-viewer'))).toMatch(/^0:01 \/ /);
+  // At the end it rests on its last frame (the player stays, paused), never on black, and Replay plays it again.
+  rtl.fireEvent(view.getByTestId('clip-viewer'), 'onEnd');
+  expect(view.getByTestId('clip-viewer').props.paused).toBe(true);
+  expect(view.getByTestId('play-viewer').props.accessibilityLabel).toBe('Replay');
+  rtl.fireEvent.press(view.getByTestId('play-viewer'));
+  expect(view.getByTestId('clip-viewer').props.paused).toBe(false);
   // The chat sits under full screen, hidden from the reader, still mounted.
   await rtl.waitFor(() =>
     expect(view.getByTestId(`clip-${CARD}`, { includeHiddenElements: true }).props.paused).toBe(true),
