@@ -328,6 +328,24 @@ describe('ChatInput', () => {
   // ============================================================================
   // Disabled State
   // ============================================================================
+  describe('dictation that ended without words', () => {
+    // iOS keeps its place in the field with U+FFFC, which nothing draws.
+    it('leaves a box with nothing to send', () => {
+      const onSend = jest.fn();
+      const { getByTestId, queryByTestId } = render(<ChatInput {...defaultProps} onSend={onSend} />);
+      fireEvent.changeText(getByTestId('chat-input'), '\uFFFC');
+      expect(queryByTestId('send-button')).toBeNull();
+    });
+
+    it('sends the words typed around it, and only those', () => {
+      const onSend = jest.fn();
+      const { getByTestId } = render(<ChatInput {...defaultProps} onSend={onSend} />);
+      fireEvent.changeText(getByTestId('chat-input'), '\uFFFCHello \uFFFCthere');
+      fireEvent.press(getByTestId('send-button'));
+      expect(onSend.mock.calls.map(call => call[0])).toEqual(['Hello there']);
+    });
+  });
+
   describe('disabled state', () => {
     it('disables input when disabled prop is true', () => {
       const { getByTestId } = render(
