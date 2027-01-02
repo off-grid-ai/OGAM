@@ -80,6 +80,43 @@ it('Try again on the card in the chat makes the clip', async () => {
   expect(view.queryByTestId('clip-try-again')).toBeNull();
 }, 90_000);
 
+describe('an Extend refused for want of memory', () => {
+  // A OnePlus showed a small square with its words cut off and only Try again (2 Jan 2027).
+  const GB = 1024 ** 3;
+  async function refused(mine?: object) {
+    const app = await clipOnPhone({ width: 960, height: 544 });
+    const { useAppStore } = require('../../../src/stores');
+    const weight = useAppStore.getState().downloadedVideoModels.flatMap((model: { files: Array<{ role: string; name: string }> }) => model.files)
+      .filter((file: { role: string; name: string }) => file.role === 'primary' && /turbo/i.test(file.name))[0].name;
+    if (mine) app.rtl.act(() => useAppStore.getState().updateSettings({ videoParams: { [weight]: mine } }));
+    app.boundary.setRam({ platform: 'android', totalBytes: 12 * GB, availBytes: 2 * GB });
+    await extendClip(app);
+    const card = () => app.rtl.within(app.view.getByTestId('film-card'));
+    const words = await app.rtl.waitFor(() => card().getByText(/needs about [\d.]+ GB/), { timeout: 20_000 });
+    expect(app.phone!.generations).toHaveLength(0);
+    return { app, card, words, weight, settings: () => useAppStore.getState().settings.videoParams };
+  }
+
+  it('says all of it, and Run anyway makes the clip', async () => {
+    const { app, card, words } = await refused();
+    expect(words.props.numberOfLines).toBeUndefined();
+    card().getByTestId('clip-try-again');
+    expect(card().queryByTestId('clip-recommended')).toBeNull(); // these are the recommended settings
+    app.rtl.fireEvent.press(card().getByTestId('clip-run-anyway'));
+    await app.rtl.waitFor(() => expect(app.phone!.films).toHaveLength(1), { timeout: 20_000 });
+    expect(app.phone!.generations).toHaveLength(1);
+  }, 90_000);
+
+  it('asked for with larger settings of their own, offers the recommended ones and makes it with those', async () => {
+    const { app, card, weight, settings } = await refused({ frames: 49 });
+    app.boundary.setRam({ platform: 'android', totalBytes: 12 * GB, availBytes: 8 * GB });
+    app.rtl.fireEvent.press(card().getByTestId('clip-recommended'));
+    await app.rtl.waitFor(() => expect(app.phone!.films).toHaveLength(1), { timeout: 20_000 });
+    expect(app.phone!.generations[0].frames).toBeLessThan(49);
+    expect(settings()).not.toHaveProperty([weight]);
+  }, 90_000);
+});
+
 describe('colours over several Extends', () => {
   const FIRST = { y: 150, u: 120, v: 135, sat: 20, spread: 50 };
   const films = () => require('../../../src/stores').useAppStore.getState().generatedVideos.filter((video: { modelId: string }) => video.modelId === 'video-studio-film');
