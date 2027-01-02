@@ -29,6 +29,7 @@ import { activeContextTokens, activeLiteRTContextTokens, getActiveEngineService,
 import type { GenerationOptions, CompletionResult } from './providers/types';
 import logger from '../utils/logger';
 import {
+  asksTheTimeHere,
   callsWithinToolBudget,
   estimateTextTokens,
   finalResponseFromToolResults,
@@ -1042,6 +1043,31 @@ function withLastResultNote(messages: Message[], note: string): Message[] {
   return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${note}` }];
 }
 
+const CLOCK_TOOL = 'get_current_datetime';
+/**
+ * Asked what time it is here, the app reads the clock before the model starts, as the call the model would make. Left
+ * to call it, a small model further down a chat did not: LFM3 VL 2B 0 right in 10, and with an older time in the chat
+ * it said that one again. Read first, all were right (2 Jan 2027).
+ */
+async function readClockFirst(
+  ctx: ToolLoopContext,
+  { offeredNames, loopMessages, state, turn }: { offeredNames: ReadonlySet<string>; loopMessages: Message[]; state: ToolLoopState; turn: TurnCalls },
+): Promise<void> {
+  if (ctx.isAborted() || !offeredNames.has(CLOCK_TOOL) || !asksTheTimeHere(getLastUserQuery(ctx.messages))) return;
+  const call: ToolCall = { id: `clock-${Date.now()}`, name: CLOCK_TOOL, arguments: {} };
+  const asking: Message = {
+    id: `tool-assist-${call.id}`, role: 'assistant', content: '', timestamp: Date.now(),
+    toolCalls: [{ id: call.id, name: call.name, arguments: '{}' }],
+  };
+  loopMessages.push(asking);
+  useChatStore.getState().addMessage(ctx.conversationId, asking);
+  const read = await executeToolCalls(ctx, {
+    toolCalls: [call], loopMessages, tools: state.tools, successfulResults: state.successfulToolResults, guard: turn.guard,
+  });
+  turn.made += read.executed;
+  useChatStore.getState().setIsThinking(true);
+}
+
 /** Run one final model pass with completed results and no available tool execution path. */
 async function emitToolLimitFinalAnswer(
   ctx: ToolLoopContext,
@@ -1299,6 +1325,7 @@ export async function runToolLoop(
     successfulToolResults: [],
     tools: effectiveSchemas,
   };
+  await readClockFirst(ctx, { offeredNames, loopMessages, state, turn });
   for (let iteration = 0; iteration < maxToolSteps; iteration++) {
     if (ctx.isAborted()) {
       break;
