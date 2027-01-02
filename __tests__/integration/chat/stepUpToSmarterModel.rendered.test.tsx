@@ -93,6 +93,40 @@ describe('moving on from the quick starter', () => {
     expect(view.getAllByTestId('try-smarter')).toHaveLength(1);
   });
 
+  it('sits in the chat under the answer, so it never covers it', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    await h.rtl.waitFor(() => view.getByTestId('smarter-model'));
+    expect(h.rtl.within(view.getByTestId('chat-message-list')).queryByTestId('smarter-model')).not.toBeNull();
+  });
+
+  it('waits while the keyboard is open, and comes once it closes', async () => {
+    const { h, view } = await starterChat();
+    const keyboard = (up: boolean) => h.rtl.act(() => {
+      require('react-native').DeviceEventEmitter.emit(up ? 'keyboardDidShow' : 'keyboardDidHide', { endCoordinates: { height: up ? 300 : 0, screenX: 0, screenY: 0, width: 390 } });
+    });
+    keyboard(true);
+    await ask(h, 'hello', 'Hi there.');
+    // The offer is known by now: the answer already carries the way there.
+    await h.rtl.waitFor(() => expect(view.getAllByTestId('try-smarter')).toHaveLength(1));
+    expect(view.queryByTestId('smarter-model')).toBeNull();
+    keyboard(false);
+    await h.rtl.waitFor(() => expect(view.getByTestId('smarter-model')).toBeTruthy());
+  });
+
+  it('is offered in one chat: the next chat answers without it, and keeps the way there', async () => {
+    const { h, view } = await starterChat();
+    await ask(h, 'hello', 'Hi there.');
+    await h.rtl.waitFor(() => view.getByTestId('smarter-model'));
+    await h.newChatViaHome();
+    await ask(h, 'hello again', 'Hi once more.');
+    await h.rtl.waitFor(() => expect(h.view!.getAllByTestId('try-smarter')).toHaveLength(1));
+    expect(h.view!.queryByTestId('smarter-model')).toBeNull();
+    // Asked for, it comes.
+    h.rtl.fireEvent.press(h.view!.getByTestId('try-smarter'));
+    await h.rtl.waitFor(() => expect(h.view!.getByTestId('smarter-get')).toBeTruthy());
+  });
+
   it('tells them when it is ready, and one tap switches the chat to it', async () => {
     const { h, view } = await starterChat();
     await ask(h, 'hello', 'Hi there.');
