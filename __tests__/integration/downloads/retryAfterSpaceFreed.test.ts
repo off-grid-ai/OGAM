@@ -199,3 +199,61 @@ describe.each(['android', 'ios'] as const)('a transcription download refused for
     expect(await whisperService.isModelDownloaded('tiny.en')).toBe(true);
   });
 });
+
+/**
+ * The phone filled up part way, and the app was closed and opened before the Retry (Android emulator, 2 Jan 2027,
+ * 2 of 2): the files arrived whole, the row stayed at 72 %, and no model came until the app was opened once more.
+ */
+describe('a download the phone had no room for, retried after the app was closed and opened', () => {
+  const row = (over: object) => device.boundary.download!.seedActive({
+    downloadId: '7', fileName: 'model.gguf', modelId: MODEL_ID, modelKey: KEY, modelType: 'text', quantization: 'Q4_K_M',
+    status: 'failed', reason: 'Not enough storage. Free up space and retry.', reasonCode: 'disk_full',
+    bytesDownloaded: 300 * MB, totalBytes: SIZE, ...over,
+  } as never);
+  /** What App.tsx runs for chat models at launch. */
+  const launch = async () => {
+    await require('../../../src/services/downloadHydration').hydrateDownloadStore();
+    await require('../../../src/services/modelDownloadService/providers/textProvider').reattachTextDownloads();
+    await device.settle();
+  };
+
+  it('becomes a model, and its row goes', async () => {
+    const app = await phone('android');
+    row({});
+    await launch();
+    expect(app.row()).toEqual(expect.objectContaining({ status: 'failed', errorCode: 'disk_full' }));
+
+    await app.retry();
+    await device.finishDownload('7', SIZE);
+
+    expect(app.registered()).toContain(KEY);
+    expect(app.row()).toBeUndefined();
+  });
+
+  it('a model that sees pictures waits for its picture file too', async () => {
+    const app = await phone('android');
+    const projector = 'model-mmproj.gguf';
+    row({ mmProjDownloadId: '8', combinedTotalBytes: SIZE + 100 * MB, metadataJson: JSON.stringify({
+      mmProjFileName: projector, mmProjFileSize: 100 * MB, mmProjDownloadUrl: `https://huggingface.co/${MODEL_ID}/resolve/main/mmproj-F16.gguf`,
+    }) });
+    row({ downloadId: '8', fileName: projector, modelKey: undefined, totalBytes: 100 * MB, bytesDownloaded: 0 });
+    await launch();
+
+    await app.retry();
+    await device.finishDownload('7', SIZE);
+    expect(app.registered()).not.toContain(KEY);
+    await device.finishDownload('8', 100 * MB);
+
+    expect(app.registered()).toContain(KEY);
+    const { useAppStore } = require('../../../src/stores');
+    expect(useAppStore.getState().downloadedModels[0].mmProjPath).toContain(projector);
+  });
+
+  it('opened with no network, a download that waits for it becomes a model when it ends', async () => {
+    const app = await phone('android');
+    row({ status: 'waiting_for_network', reason: undefined, reasonCode: undefined });
+    await launch();
+    await device.finishDownload('7', SIZE);
+    expect(app.registered()).toContain(KEY);
+  });
+});
