@@ -92,6 +92,8 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(models.getByText('Qwen 3.5 0.8B')).toBeTruthy();
     // The old RAM banner is gone.
     expect(models.queryByText(/RAM — models up to/)).toBeNull();
+    // The page opens on the picks: the Consumer AI Index sits on Home only.
+    expect(models.queryByTestId('consumer-index')).toBeNull();
 
     // BEFORE: nothing downloading, the Fast pick offers a download and no "Chat now".
     expect(boundary.download!.active()).toHaveLength(0);

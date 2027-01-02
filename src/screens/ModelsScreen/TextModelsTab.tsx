@@ -53,7 +53,6 @@ import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
 import { ModelQuickFilters, type QuickFilter } from '../../components/models/ModelQuickFilters';
-import { ConsumerIndexCard } from '../../components/models/ConsumerIndexCard';
 import { ModelStoryCard } from '../../components/models/ModelStoryCard';
 
 function hasNonSortFilters(fs: FilterState): boolean {
@@ -710,7 +709,6 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
-              <ConsumerIndexCard />
               {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} onDownloadFailed={sayDownloadFailed} />}
               <BoostPromoCard surface="models" />
               {picksShown && moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}

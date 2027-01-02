@@ -37,6 +37,7 @@ import { HomePicks } from './components/HomePicks';
 import { FeatureShowcase, showcaseFeatures } from './components/FeatureShowcase';
 import { useIsProActive } from '../../hooks/useIsProActive';
 import { useOpenProTools } from '../../hooks/useOpenProTools';
+import { ConsumerIndexCard } from '../../components/models/ConsumerIndexCard';
 import { ModelsSummaryRow } from '../../components/models/ModelsSummaryRow';
 import {
   ModelsManagerSheet,
@@ -643,7 +644,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           </View>
           </View>
           {wide ? null : showcaseGrid}
-
+          <ConsumerIndexCard />
 
           {/* Model Stats row removed — the per-type counts now live in the Models
               card above, and the chat count sits next to "See all". */}
