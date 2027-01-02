@@ -343,6 +343,10 @@ export interface AppState extends ProAccessSlice, UiSlice {
   measuringBackend: { backend: InferenceBackend; build: string } | null;
   /** The chips the app closed on while measuring, with the app build it happened in. That build does not measure them again. */
   closedAppBackends: Partial<Record<InferenceBackend, string>>;
+  /** LiteRT models whose graphics-chip load ran out of time, with the app build it happened in. That build loads them on
+   *  the processor; the next one tries the graphics chip again. */
+  slowGpuLoads: Record<string, string>;
+  setSlowGpuLoad: (modelId: string, build: string) => void;
   /** The person tapped a choice under Text model hardware: the app never changes it by itself. */
   textHardwarePicked: boolean;
   setTextHardwarePicked: () => void;
@@ -537,6 +541,7 @@ export const useAppStore = create<AppState>()(
           activeModelId:
             state.activeModelId === modelId ? null : state.activeModelId,
           measuredChips: Object.fromEntries(Object.entries(state.measuredChips).filter(([id]) => id !== modelId)),
+          slowGpuLoads: Object.fromEntries(Object.entries(state.slowGpuLoads).filter(([id]) => id !== modelId)),
         })),
       activeModelId: null,
       setActiveModelId: modelId => set({ activeModelId: modelId }),
@@ -765,6 +770,8 @@ export const useAppStore = create<AppState>()(
       measuredChips: {},
       measuringBackend: null,
       closedAppBackends: {},
+      slowGpuLoads: {},
+      setSlowGpuLoad: (modelId, build) => set(state => ({ slowGpuLoads: { ...state.slowGpuLoads, [modelId]: build } })),
       textHardwarePicked: false,
       setTextHardwarePicked: () => set({ textHardwarePicked: true }),
       setMeasuringBackend: measuring => set({ measuringBackend: measuring }),
@@ -855,6 +862,7 @@ function persistedAppState(state: AppState) {
     measuredChips: state.measuredChips,
     measuringBackend: state.measuringBackend,
     closedAppBackends: state.closedAppBackends,
+    slowGpuLoads: state.slowGpuLoads,
     textHardwarePicked: state.textHardwarePicked,
     hasRegisteredPro: state.hasRegisteredPro,
     // Persist eviction so a relaunch cannot grant Pro while the roster is offline.

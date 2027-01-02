@@ -4,6 +4,7 @@
  */
 
 import { Platform, ToastAndroid } from 'react-native';
+import { OgaiError } from '@ogai/react-native';
 import { useAppStore } from '../../stores';
 import { DownloadedModel, LlamaDownloadedModel, ONNXImageModel, INFERENCE_BACKENDS, isLiteRTModel } from '../../types';
 import { llmService } from '../llm';
@@ -24,6 +25,7 @@ import {
   pickMmProjForModel,
 } from '../mmproj';
 import { sizeToBytes } from '../../utils/fileSize';
+import { appBuildLabel } from '../../utils/appVersion';
 
 async function scanDirForMmProj(modelFilePath: string): Promise<RNFS.ReadDirResItemT | undefined> {
   const modelDir = modelFilePath.substring(0, modelFilePath.lastIndexOf('/'));
@@ -109,13 +111,14 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
     throw new Error('doLoadLiteRTModel called with non-LiteRT model');
   }
   const liteRTModel = ctx.model;
+  let preferredBackend = ctx.store.settings.liteRTBackend;
   try {
     if (ctx.loadedTextModelId && ctx.loadedTextModelId !== ctx.modelId) {
       await unloadAllTextEngines(); // cross-engine switch → no co-residence (engine set owned by engines.ts)
       ctx.onError();
     }
 
-    const preferredBackend = ctx.store.settings.liteRTBackend;
+    preferredBackend = useAppStore.getState().slowGpuLoads[ctx.modelId] === appBuildLabel() ? 'cpu' : ctx.store.settings.liteRTBackend;
 
     // A curated build's own limit wins over a larger setting: native would clamp silently (the
     // Tensor TPU build's KV cache is fixed at 4096) while JS kept the larger budget for compaction.
@@ -161,6 +164,9 @@ async function doLoadLiteRTModel(ctx: TextLoadContext): Promise<void> {
     ctx.onLoaded(ctx.modelId);
     recordSelection(ctx)(ctx.modelId);
   } catch (error) {
+    // A file made for the processor can take minutes on the graphics chip, every time. The next try runs where it can finish.
+    if (preferredBackend === 'gpu' && error instanceof OgaiError && error.code === 'load_timed_out')
+      useAppStore.getState().setSlowGpuLoad(ctx.modelId, appBuildLabel());
     ctx.onError();
     recordSelection(ctx)(null); // load FAILED → no active model, consistently (never a stale selection)
     throw error;
