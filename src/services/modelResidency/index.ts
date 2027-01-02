@@ -97,8 +97,7 @@ class ModelResidencyManager {
         logger.log(
           `[ModelResidency] memory warning → reclaiming idle ${r.type} (${key})`,
         );
-        await r
-          .unload()
+        await r.unload()
           .catch(err =>
             logger.log(
               `[ModelResidency] memory-warning unload ${key} failed:`,
@@ -223,7 +222,8 @@ class ModelResidencyManager {
   /** Unload one model. One whose native unload fails still holds its memory, so it stays counted. */
   private async letGo(key: string): Promise<boolean> {
     try {
-      await this.residents.get(key)?.unload();
+      const resident = this.residents.get(key);
+      await resident?.unload();
     } catch (err) {
       logger.log(`[ModelResidency] unload ${key} failed:`, err);
       return false;

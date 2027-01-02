@@ -73,7 +73,7 @@ PODS:
   - OffgridFilm (0.1.0):
     - React-Core
   - OffgridFonts (1.0.0)
-  - ogai-react-native (0.6.0):
+  - ogai-react-native (0.6.1):
     - React-Core
   - op-sqlite (15.2.5):
     - boost
@@ -4110,7 +4110,7 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   OffgridFilm: d93b098e7b123a8f4b3d10145a3736cf38ff1481
   OffgridFonts: 87795a98c22febe3522026106a8a097117982113
-  ogai-react-native: f56281800173121b650863a8cbebf9a07baf0d13
+  ogai-react-native: 9cab74c6d78f68ac19b686b47c68a35a6e450e4e
   op-sqlite: ab292d8057b994f220b8c61f2683f5ff9286958e
   opencv-rne: 2305807573b6e29c8c87e3416ab096d09047a7a0
   RCT-Folly: 846fda9475e61ec7bcbf8a3fe81edfcaeb090669

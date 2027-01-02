@@ -120,10 +120,20 @@ describe('Gemma on a Pixel with an NPU', () => {
     expect(utils.queryByText(/^Tensor NPU|· Tensor NPU/)).toBeNull();
   }, 30000);
 
+  it('says nothing of a Pixel on another phone, whose chip has no NPU for LiteRT', async () => {
+    // OnePlus CPH2707 on beta 9 (2 Jan 2027): "GPU acceleration is not yet supported on Pixel 10."
+    const { rtl, utils, boundary } = await openE2B(pixel('CPH2707', { supported: false, soc: 'SM8635', tensorGeneration: null, reason: 'not_tensor' }));
+    await rtl.waitFor(() => expect(boundary.litert.module.getNpuSupport).toHaveBeenCalled());
+    await rtl.waitFor(() => expect(utils.getByTestId('engine-option-litert').props.accessibilityState.selected).toBe(true));
+    expect(utils.queryByText(/Pixel 10/)).toBeNull();
+    expect(utils.queryByText(/run on the CPU|run on CPU/)).toBeNull();
+  }, 30000);
+
   it('leads with the NPU build when the driver is new enough, and keeps the other', async () => {
     const { rtl, utils, boundary } = await openE2B(pixel('Pixel 10 Pro', { supported: true, reason: null, driver: '0.18.0' }));
     await rtl.waitFor(() => expect(rtl.within(utils.getByTestId('file-card-0')).getByText(/Tensor NPU/)).toBeTruthy());
     expect(utils.queryByText(/driver is too old/)).toBeNull();
+    expect(utils.getByText(/^Pixel 10 can't run LiteRT models on its GPU/)).toBeTruthy();
     expect(utils.getByTestId('all-files-toggle')).toBeTruthy();
     await rtl.act(async () => { rtl.fireEvent.press(utils.getByTestId('file-card-0-download')); });
     await rtl.waitFor(() => expect(boundary.download!.module.startDownload).toHaveBeenCalledWith(

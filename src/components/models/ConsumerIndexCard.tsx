@@ -8,7 +8,7 @@ import { cardSurface } from '../../theme/surface';
 import { SPACING, TYPOGRAPHY } from '../../constants';
 import { AnimatedPressable } from '../AnimatedPressable';
 
-/** The Consumer AI Index, one tap away on top of the chat models. It opens in the phone's browser. */
+/** The Consumer AI Index, one tap away at the bottom of Home. It opens in the phone's browser. */
 export const ConsumerIndexCard: React.FC = () => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);

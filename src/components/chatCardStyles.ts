@@ -15,3 +15,13 @@ export const chatCardStyles = (colors: ThemeColors) => ({
   // Two buttons share the row evenly; one fills it.
   action: { flexGrow: 1, flexBasis: '40%' as const },
 });
+
+/** The same card for one line above the chat box: what the model is doing, or one thing to tap. */
+export const chatBar = (colors: ThemeColors) => ({
+  ...chatCardStyles(colors).card,
+  flexDirection: 'row' as const,
+  alignItems: 'center' as const,
+  gap: SPACING.sm,
+  minHeight: 44,
+  paddingVertical: SPACING.sm,
+});

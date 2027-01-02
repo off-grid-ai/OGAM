@@ -18,7 +18,7 @@ export function chooseSupportChannel(): Promise<SupportChannel | null> {
     title: t('Talk to us'),
     note: t('Chat with the team, or write to us.'),
     choices: [
-      { id: 'slack', label: t('Join our Slack'), icon: 'slack' },
+      { id: 'slack', label: t('Join our community'), icon: 'slack' },
       { id: 'email', label: t('Email us'), icon: 'mail' },
     ],
   });

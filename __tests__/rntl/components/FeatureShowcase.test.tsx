@@ -16,35 +16,20 @@ import {
   type FeatureUse,
   type ShowcaseFeature,
 } from '../../../src/screens/HomeScreen/components/FeatureShowcase';
+import { mobileGuideTopics } from '../../../src/screens/GuideScreen/guideTopics';
 
-const opener = () => () => undefined;
-const openers = (): FeatureOpeners => ({
-  image: opener(),
-  video: opener(),
-  voice: opener(),
-  speech: opener(),
-  documents: opener(),
-  sync: opener(),
-  tools: opener(),
-  notes: opener(),
-  improve: opener(),
-  vault: opener(),
-  pro: opener(),
-  desktop: opener(),
-  boost: opener(),
-  explain: () => undefined,
-});
+const openers = (): FeatureOpeners => ({ boost: () => undefined, explain: () => undefined });
 const fresh: FeatureUse = { imagesMade: 0, videosMade: 0, hasVoice: false, hasSpeech: false, showBoost: false };
 const keys = (features: ShowcaseFeature[]) => features.map(f => f.key);
 const MAC_KEYS = ['mac-clipboard', 'mac-dictation', 'mac-meetings', 'mac-models', 'mac-recall'];
-/** Pro features on this phone: without Pro their cards open their page in the info guide. */
+/** Pro features on this phone. */
 const PHONE_PRO_KEYS = ['improve', 'notes', 'sync', 'tools', 'vault', 'video', 'voice'];
 const FREE_PHONE_KEYS = ['documents', 'image', 'speech'];
 const sorted = (list: string[]) => [...list].sort();
 
 describe('showcaseFeatures', () => {
   it('lists all twelve, free phone features first, when nothing has been tried', () => {
-    const features = showcaseFeatures(fresh, openers(), true);
+    const features = showcaseFeatures(fresh, openers());
     expect(sorted(keys(features))).toEqual(sorted([...FREE_PHONE_KEYS, ...PHONE_PRO_KEYS, ...MAC_KEYS]));
     expect(sorted(features.filter(f => f.mac).map(f => f.key))).toEqual(MAC_KEYS);
     expect(sorted(features.filter(f => f.pro && !f.mac).map(f => f.key))).toEqual(PHONE_PRO_KEYS);
@@ -58,30 +43,28 @@ describe('showcaseFeatures', () => {
 
   it('offers the private cloud with the free phone features while the promo is open, and opens its page', () => {
     const opened: string[] = [];
-    const features = showcaseFeatures({ ...fresh, showBoost: true }, { ...openers(), boost: () => opened.push('boost') }, false);
+    const features = showcaseFeatures({ ...fresh, showBoost: true }, { ...openers(), boost: () => opened.push('boost') });
     const boost = features.find(f => f.key === 'boost')!;
     expect(keys(features).indexOf('boost')).toBe(FREE_PHONE_KEYS.length);
     expect(boost.pro || boost.mac).toBeFalsy();
     boost.onPress();
     expect(opened).toEqual(['boost']);
-    expect(keys(showcaseFeatures(fresh, openers(), false))).not.toContain('boost');
+    expect(keys(showcaseFeatures(fresh, openers()))).not.toContain('boost');
   });
 
   it('says videos are made on your computer only on a phone known to be too small for them', () => {
     const line = (phoneMakesVideo?: boolean) =>
-      showcaseFeatures({ ...fresh, phoneMakesVideo }, openers(), true).find(f => f.key === 'video')!.line;
+      showcaseFeatures({ ...fresh, phoneMakesVideo }, openers()).find(f => f.key === 'video')!.line;
     expect(line(false)).toBe('Short videos, made on your computer.');
     expect(line(true)).toBe('Short videos, made on this phone.');
     expect(line(undefined)).toBe('Short videos, made on this phone.');
   });
 
   it('puts what you have tried last, keeping the order within each group', () => {
-    const order = keys(showcaseFeatures(fresh, openers(), true));
+    const order = keys(showcaseFeatures(fresh, openers()));
     const features = showcaseFeatures(
       { imagesMade: 2, videosMade: 1, hasVoice: true, hasSpeech: true, showBoost: false },
-      openers(),
-      true,
-    );
+      openers());
     const tried = ['image', 'video', 'voice', 'speech'];
     const free = (key: string) => FREE_PHONE_KEYS.includes(key);
     const inOrder = (test: (key: string) => boolean) => order.filter(test);
@@ -94,38 +77,26 @@ describe('showcaseFeatures', () => {
     ]);
   });
 
-  it('with Pro: a phone card opens its own feature, a Mac card opens the Desktop page', () => {
-    const open = openers();
-    const features = showcaseFeatures(fresh, open, true);
-    for (const feature of features) {
-      const expected = feature.mac ? open.desktop : open[feature.key as keyof FeatureOpeners];
-      expect(feature.onPress).toBe(expected);
-    }
-    expect(features.filter(f => f.onPress === open.pro)).toHaveLength(0);
-  });
-
-  it('without Pro: phone Pro cards explain themselves in the info guide; Mac cards still open the Desktop page', () => {
+  it('opens the info guide on a page the guide has, from every card', () => {
     const explained: string[] = [];
-    const open = { ...openers(), explain: (topic: string) => explained.push(topic) };
-    const features = showcaseFeatures(fresh, open, false);
-    for (const key of PHONE_PRO_KEYS) features.find(f => f.key === key)!.onPress();
-    expect(sorted(explained)).toEqual(sorted(PHONE_PRO_KEYS.map(key => `phone-${key}`)));
-    expect(features.filter(f => f.onPress === open.pro)).toHaveLength(0);
-    expect(sorted(features.filter(f => f.onPress === open.desktop).map(f => f.key))).toEqual(MAC_KEYS);
-    for (const key of ['image', 'speech', 'documents'] as const) {
-      expect(features.find(f => f.key === key)!.onPress).toBe(open[key]);
-    }
+    for (const feature of showcaseFeatures(fresh, { ...openers(), explain: topic => explained.push(topic) })) feature.onPress();
+    expect(sorted(explained)).toEqual(sorted([
+      ...['images', 'speech', 'documents', 'video', 'voice', 'tools', 'notes', 'improve', 'vault', 'sync'].map(id => `phone-${id}`),
+      'computer', 'computer', 'phone-search', 'phone-meetings', 'phone-clipboard',
+    ]));
+    const pages = mobileGuideTopics().map(topic => topic.id);
+    for (const topic of explained) expect(pages).toContain(topic);
   });
 
   it('returns cards without the internal tried flag', () => {
-    for (const feature of showcaseFeatures(fresh, openers(), false)) {
+    for (const feature of showcaseFeatures(fresh, openers())) {
       expect(feature).not.toHaveProperty('tried');
     }
   });
 });
 
 describe('FeatureShowcase', () => {
-  const all = () => showcaseFeatures(fresh, openers(), true);
+  const all = () => showcaseFeatures(fresh, openers());
   const cardKeys = (view: ReturnType<typeof render>) =>
     view.queryAllByTestId(/^feature-showcase-(?!see-all$)[a-z-]+$/).map(n => n.props.testID.replace('feature-showcase-', '')).filter(k => !k.endsWith('-pro'));
 
@@ -164,10 +135,10 @@ describe('FeatureShowcase', () => {
 
   it('runs the card\'s opener when you press it', () => {
     const opened: string[] = [];
-    const features = showcaseFeatures(fresh, { ...openers(), documents: () => opened.push('documents') }, true);
+    const features = showcaseFeatures(fresh, { ...openers(), explain: topic => opened.push(topic) });
     const view = render(<FeatureShowcase features={features} />);
     fireEvent.press(view.getByTestId('feature-showcase-documents'));
-    expect(opened).toEqual(['documents']);
+    expect(opened).toEqual(['phone-documents']);
   });
 
   it('shows six first; See all opens the rest in place and Show fewer folds them back', () => {

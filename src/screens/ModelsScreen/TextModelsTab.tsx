@@ -53,7 +53,6 @@ import { hardwareService } from '../../services/hardware';
 import { EngineSwitch } from '../../components/EngineSwitch';
 import { EngineTag } from '../../components/EngineTag';
 import { ModelQuickFilters, type QuickFilter } from '../../components/models/ModelQuickFilters';
-import { ConsumerIndexCard } from '../../components/models/ConsumerIndexCard';
 import { ModelStoryCard } from '../../components/models/ModelStoryCard';
 
 function hasNonSortFilters(fs: FilterState): boolean {
@@ -350,7 +349,7 @@ const ModelDetailView: React.FC<DetailProps> = ({
     <View style={styles.detailIntro}>
       <ModelStoryCard story={story} readsPhotos={readsPhotos} paramsBillion={selectedModel.paramCount} downloads={selectedModel.downloads} likes={selectedModel.likes} bestHere={standing === 'best-here'} goodAnswers={givesGoodAnswers(selectedModel.id)}
         smarter={best && standing === 'smarter-one-runs' ? { name: best.name, goodAnswers: givesGoodAnswers(best.id), onOpen: () => onOpenModel(best) } : undefined} />
-      {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue !== null || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
+      {ownLiteRT.length > 0 && engine === 'litert' && Platform.OS === 'android' && (npuDriverIssue || DeviceInfo.getModel().toLowerCase().includes('pixel 10')) && (
         <Card style={styles.deviceBanner}>
           <Icon name="info" size={14} color={colors.trending} />
           <Text style={styles.deviceBannerText}>{npuDriverIssue
@@ -710,7 +709,6 @@ export const TextModelsTab: React.FC<Props> = (props) => {
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={hasSearched ? null : (
             <>
-              <ConsumerIndexCard />
               {picksShown && <DevicePicksRow ramGB={ramGB} onChat={() => navigation.navigate('Chat', {})} onOpen={openPick} onDownloadFailed={sayDownloadFailed} />}
               <BoostPromoCard surface="models" />
               {picksShown && moreModels.length > 0 && <Text style={styles.recommendedTitle}>More models</Text>}

@@ -155,8 +155,9 @@ it('Try again on a stopped Extend works after an app update took its start pictu
   await stopThenUpdateTheApp();
   rtl.act(() => useStudioStore.getState().patchShot(extended().id, extended().shots[0].id, { startsAfterClipId: undefined }));
   rtl.fireEvent.press(view.getByTestId('making-retry'));
-  await rtl.waitFor(() => expect(extended().state).toBe('failed'), { timeout: 15_000 });
-  expect(view.getByTestId('making-stage')).toHaveTextContent('The picture this video starts from is gone. Start again from the clip or the photo.');
+  // Waits on the page, not on the store: a wait that ends on the store alone can leave the page undrawn on a slow machine.
+  await rtl.waitFor(() => expect(view.getByTestId('making-stage')).toHaveTextContent('The picture this video starts from is gone. Start again from the clip or the photo.'), { timeout: 15_000 });
+  expect(extended().state).toBe('failed');
   expect(view.getByTestId('making-retry')).toBeTruthy();
   expect(app.stories.submissions).toHaveLength(2);
   app.stories.release();

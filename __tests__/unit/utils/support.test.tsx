@@ -6,7 +6,7 @@ import { contactSupport, openSupportSlack, SUPPORT_EMAIL } from '../../../src/ut
 import { SLACK_INVITE_URL } from '../../../src/utils/sharePrompt';
 
 /** Ask, then answer the "Talk to us" sheet the way a person does: tap a row, or tap outside it. */
-async function contactAnd(tap: 'Join our Slack' | 'Email us' | 'outside', message: Parameters<typeof contactSupport>[0]) {
+async function contactAnd(tap: 'Join our community' | 'Email us' | 'outside', message: Parameters<typeof contactSupport>[0]) {
   const view = render(<ChoiceSheetHost />);
   let sent!: Promise<void>;
   act(() => { sent = contactSupport(message); });
@@ -34,7 +34,7 @@ describe('support', () => {
     const copy = jest.spyOn(Clipboard, 'setString').mockImplementation(() => undefined);
     openSlackFromNote();
 
-    await contactAnd('Join our Slack', { subject: 'S', intro: 'Hi', details: 'Off Grid AI v1.2.3' });
+    await contactAnd('Join our community', { subject: 'S', intro: 'Hi', details: 'Off Grid AI v1.2.3' });
 
     expect(copy).toHaveBeenCalledWith('Off Grid AI v1.2.3');
     expect(openURL).toHaveBeenCalledWith(SLACK_INVITE_URL);

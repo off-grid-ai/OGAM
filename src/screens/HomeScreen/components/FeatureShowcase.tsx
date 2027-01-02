@@ -24,9 +24,9 @@ export interface ShowcaseFeature {
   title: string;
   /** The first step, in one line. */
   line: string;
-  /** Part of Pro: the card says so, and opens Pro for someone without it. */
+  /** Part of Pro: the card says so. */
   pro?: boolean;
-  /** Lives in Off Grid AI Desktop: the card says so, and opens the Mac app's page. */
+  /** Lives in Off Grid AI Desktop: the card says so. */
   mac?: boolean;
   onPress: () => void;
 }
@@ -44,27 +44,17 @@ export interface FeatureUse {
 }
 
 export interface FeatureOpeners {
-  image: () => void;
-  video: () => void;
-  voice: () => void;
-  speech: () => void;
-  documents: () => void;
-  sync: () => void;
-  tools: () => void;
-  notes: () => void;
-  /** Where Improve can be tried on this phone (Notes' Improve this paragraph). */
-  improve: () => void;
-  vault: () => void;
-  pro: () => void;
-  desktop: () => void;
   /** The private cloud offer page. */
   boost: () => void;
-  /** The info guide's page on one topic: what it does, and Get Pro from there. */
+  /** The info guide's page on one topic: what it does, and the button that opens it, gets Pro or gets the computer app. */
   explain: (topicId: string) => void;
 }
 
-/** The info guide's page for each phone Pro card: without Pro, a card explains before it sells. */
-const SHOWCASE_GUIDE_TOPIC: Record<string, string> = {
+/** The info guide's page for each card. Boost has none: its card opens the offer page. */
+const SHOWCASE_GUIDE_TOPIC = {
+  image: 'phone-images',
+  speech: 'phone-speech',
+  documents: 'phone-documents',
   video: 'phone-video',
   voice: 'phone-voice',
   tools: 'phone-tools',
@@ -72,7 +62,12 @@ const SHOWCASE_GUIDE_TOPIC: Record<string, string> = {
   improve: 'phone-improve',
   vault: 'phone-vault',
   sync: 'phone-sync',
-};
+  'mac-models': 'computer',
+  'mac-dictation': 'computer',
+  'mac-recall': 'phone-search',
+  'mac-meetings': 'phone-meetings',
+  'mac-clipboard': 'phone-clipboard',
+} as const;
 
 /** Cards of a feature that can be turned off in Settings: off, the card is gone. */
 const SWITCHED_BY: Record<string, keyof FeatureSwitches> = {
@@ -91,19 +86,18 @@ const SWITCHED_BY: Record<string, keyof FeatureSwitches> = {
 };
 
 /**
- * Everything Off Grid AI does, free and Pro side by side, in the words of what you get. Home is the
- * one place Pro is offered (brand Mobile profile), so a Pro card opens Pro for someone without it.
- * What you have not tried comes first.
+ * Everything Off Grid AI does, free and Pro side by side, in the words of what you get. Every card
+ * opens its page in the info guide, with or without Pro (Mac, 2027-01-02). What you have not tried comes first.
  */
 export function showcaseFeatures(
   use: FeatureUse,
   open: FeatureOpeners,
-  isPro: boolean,
   switches: FeatureSwitches = DEFAULT_FEATURE_SWITCHES,
 ): ShowcaseFeature[] {
   // What you get, in plain words, across the phone, Pro and the Mac app. What this phone does free
   // comes first, so the row reads as discovery before any Pro or Mac card (hand test 82). Copy in
   // Mac's voice: the outcome first, nothing to unlock (Mac, 2026-11-06).
+  const explain = (key: keyof typeof SHOWCASE_GUIDE_TOPIC) => () => open.explain(SHOWCASE_GUIDE_TOPIC[key]);
   const all: Array<ShowcaseFeature & { tried: boolean }> = [
     {
       key: 'image',
@@ -111,7 +105,7 @@ export function showcaseFeatures(
       tried: use.imagesMade > 0,
       title: 'Describe a picture and watch it appear.',
       line: 'Made on this phone, with no internet.',
-      onPress: open.image,
+      onPress: explain('image'),
     },
     {
       key: 'speech',
@@ -119,7 +113,7 @@ export function showcaseFeatures(
       tried: use.hasSpeech,
       title: 'Talk instead of typing.',
       line: 'Your words turn to text right here.',
-      onPress: open.speech,
+      onPress: explain('speech'),
     },
     {
       key: 'documents',
@@ -127,7 +121,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Ask your own files.',
       line: 'Add a PDF to a project, then ask it.',
-      onPress: open.documents,
+      onPress: explain('documents'),
     },
     ...(use.showBoost
       ? [
@@ -148,7 +142,7 @@ export function showcaseFeatures(
       tried: use.videosMade > 0,
       title: 'Turn a line into a clip.',
       line: use.phoneMakesVideo === false ? 'Short videos, made on your computer.' : 'Short videos, made on this phone.',
-      onPress: open.video,
+      onPress: explain('video'),
     },
     {
       key: 'mac-models',
@@ -157,7 +151,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Smarter answers from your computer.',
       line: 'Your phone uses its bigger models.',
-      onPress: open.desktop,
+      onPress: explain('mac-models'),
     },
     {
       key: 'voice',
@@ -166,7 +160,7 @@ export function showcaseFeatures(
       tried: use.hasVoice,
       title: 'Hear every answer.',
       line: 'Replies read aloud in a voice you pick.',
-      onPress: open.voice,
+      onPress: explain('voice'),
     },
     {
       key: 'mac-dictation',
@@ -176,7 +170,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Talk, and it types where you are.',
       line: 'Hold one shortcut in any app on your computer.',
-      onPress: open.desktop,
+      onPress: explain('mac-dictation'),
     },
     {
       key: 'tools',
@@ -185,7 +179,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Have it draft your emails.',
       line: 'It writes them. You check and send.',
-      onPress: open.tools,
+      onPress: explain('tools'),
     },
     {
       key: 'notes',
@@ -194,7 +188,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Notes that stay on your phone.',
       line: 'Folders, headings with /, and help rewriting.',
-      onPress: open.notes,
+      onPress: explain('notes'),
     },
     {
       key: 'improve',
@@ -203,7 +197,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Clearer writing in any app.',
       line: 'Share your text to Off Grid AI. It comes back better.',
-      onPress: open.improve,
+      onPress: explain('improve'),
     },
     {
       key: 'vault',
@@ -212,7 +206,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Your passwords, locked on this phone.',
       line: 'Open with your face or fingerprint.',
-      onPress: open.vault,
+      onPress: explain('vault'),
     },
     {
       key: 'mac-recall',
@@ -222,7 +216,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Find anything that was on your screen.',
       line: 'Search what your computer saw, meetings too.',
-      onPress: open.desktop,
+      onPress: explain('mac-recall'),
     },
     {
       key: 'sync',
@@ -231,7 +225,7 @@ export function showcaseFeatures(
       tried: false,
       title: FEATURE_NAMES.sync,
       line: 'Start on your computer, finish here.',
-      onPress: open.sync,
+      onPress: explain('sync'),
     },
     {
       key: 'mac-meetings',
@@ -241,7 +235,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Meetings, written up for you.',
       line: 'With Off Grid AI on your computer: recorded and written up there.',
-      onPress: open.desktop,
+      onPress: explain('mac-meetings'),
     },
     {
       key: 'mac-clipboard',
@@ -251,7 +245,7 @@ export function showcaseFeatures(
       tried: false,
       title: 'Everything you copy, saved.',
       line: 'Paste any of it back on your computer.',
-      onPress: open.desktop,
+      onPress: explain('mac-clipboard'),
     },
   ];
   // Free phone features lead, then Pro and Mac; inside each group, what has not been tried yet first.
@@ -265,20 +259,7 @@ export function showcaseFeatures(
     ...shown.filter(f => !isFree(f) && !f.tried),
     ...shown.filter(f => !isFree(f) && f.tried),
   ];
-  return ordered.map(({ tried: _tried, ...feature }) => {
-    // A Mac feature opens the Mac app's page. Without Pro, a phone Pro feature opens its page in the
-    // info guide, which says what it does and offers Pro from there (Mac, 2026-11-18).
-    const topic = SHOWCASE_GUIDE_TOPIC[feature.key];
-    const explain = !feature.mac && feature.pro && !isPro;
-    return {
-      ...feature,
-      onPress: explain
-        ? topic
-          ? () => open.explain(topic)
-          : open.pro
-        : feature.onPress,
-    };
-  });
+  return ordered.map(({ tried: _tried, ...feature }) => feature);
 }
 
 /** How many cards Home shows before "See all" (Hick: six choices, the rest one tap away). */
