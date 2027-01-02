@@ -75,6 +75,19 @@ describe('the clock', () => {
     expect(tools()).not.toContain(CLOCK);
   }, 60_000);
 
+  it('another place has its own clock, read before the model starts: one place, then two', async () => {
+    const h = await openChat();
+    h.render();
+    await h.send('What time is it in Tokyo?', { text: 'It is late.' });
+    await h.rtl.waitFor(() => expect(h.view!.queryByText('It is late.')).not.toBeNull(), { timeout: 8000 });
+    const read = () => requests(h).at(-1)!.messages!.filter(m => m.role === 'tool').map(words);
+    expect(askedFor(h, 'What time is it in Tokyo?')).toEqual([]); // the model never saw it without the time
+    expect(read()).toEqual([expect.stringMatching(/^Current date and time in Asia\/Tokyo: .*Japan Standard Time$/)]);
+    await h.send('What time is it in London and Mumbai?', { text: 'Early and noon.' });
+    await h.rtl.waitFor(() => expect(h.view!.queryByText('Early and noon.')).not.toBeNull(), { timeout: 8000 });
+    expect(read().slice(-2)).toEqual([expect.stringContaining('in Europe/London: '), expect.stringMatching(/in Asia\/Kolkata: .*India Standard Time/)]);
+  }, 60_000);
+
   it('a model that cannot call it is told it has no clock, and only in a chat that asks', async () => {
     const h = await openChat({ deferInitialLoad: true });
     const { initLlama } = h.boundary.llama!.module;
@@ -107,10 +120,10 @@ describe('the clock', () => {
     h.render();
     h.rtl.act(() => appStore().useAppStore.getState().updateSettings({ enabledTools: [...tools(), CLOCK] }));
     h.boundary.llama!.scriptCompletions([{ text: '', toolCalls: [{ id: 'call-1', type: 'function', function: { name: CLOCK, arguments: '{"timezone":"Asia/Tokyo"}' } }] as never }, { text: 'It is late.' }]);
-    await h.tapSend('What time is it in Tokyo?');
+    // A place with several times is the model's to ask for: no clock is read to it first.
+    await h.tapSend('What time is it in the US?');
     await h.rtl.waitFor(() => expect(h.view!.queryByText('It is late.')).not.toBeNull(), { timeout: 8000 });
-    // Another place is the model's to ask for: the local time is not read to it first.
-    const [first] = askedFor(h, 'What time is it in Tokyo?');
+    const [first] = askedFor(h, 'What time is it in the US?');
     expect(offered(first)).toContain(CLOCK);
     expect(words(first.messages![0])).toMatch(/Make good use of the tools[^]*current date is/);
     expect(words(requests(h).at(-1)!.messages!.at(-1))).toContain('Japan');

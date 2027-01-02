@@ -11,6 +11,7 @@ import {
   DEFAULT_WEB_SEARCH_SETTINGS,
   formatWebSearchResults,
   searchWeb,
+  timeZoneOf,
   webSearchNeeds,
 } from '@offgrid/models';
 import { useAppStore } from '../../stores/appStore';
@@ -217,8 +218,10 @@ function handleCalculator(expression: string): string {
   return `${expression} = ${result}`;
 }
 
-function handleGetDatetime(timezone?: string): string {
+function handleGetDatetime(place?: string): string {
   const now = new Date();
+  // A model names the city as often as its time zone.
+  const timezone = place && (timeZoneOf(place) ?? place);
   const options: Intl.DateTimeFormatOptions = {
     weekday: 'long',
     year: 'numeric',
@@ -233,7 +236,8 @@ function handleGetDatetime(timezone?: string): string {
   try {
     const formatted = new Intl.DateTimeFormat('en-US', options).format(now);
     // The local time and nothing else: beside the same moment in UTC, a small model read out the UTC one.
-    return `Current date and time: ${formatted}`;
+    const where = timezone ? ` in ${place}` : '';
+    return `Current date and time${where}: ${formatted}`;
   } catch {
     // Invalid timezone fallback
     const formatted = now.toString();
