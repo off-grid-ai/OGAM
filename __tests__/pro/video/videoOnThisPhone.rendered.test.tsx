@@ -768,9 +768,14 @@ it('a phone judged too small can still ask for the full size in settings, and th
   rtl.fireEvent.press(await view.findByTestId('quick-video-mode'));
   rtl.fireEvent.changeText(view.getByTestId('chat-input'), 'a lighthouse at night');
   rtl.fireEvent.press(view.getByTestId('send-button'));
-  // The full size may not fit, so the phone says what it needs first, and Run anyway makes it.
+  // The full size takes long here and may not fit. Each is asked on its own: a yes to the time is no yes to the memory.
   await openMediaSheet(view, rtl);
-  rtl.fireEvent.press(await view.findByTestId('model-failure-load-anyway-video', {}, { timeout: 15_000 }));
+  await view.findByText(/takes long/, {}, { timeout: 15_000 });
+  rtl.fireEvent.press(view.getByTestId('model-failure-load-anyway-video'));
+  await openMediaSheet(view, rtl);
+  await view.findByText(/Not enough memory/, {}, { timeout: 15_000 });
+  expect(current.engine.generations).toHaveLength(0);
+  rtl.fireEvent.press(view.getByTestId('model-failure-load-anyway-video'));
   await openMediaSheet(view, rtl);
   await view.findByText(/Making frames · 1 of \d+/, {}, { timeout: 15_000 });
   expect([current.engine.generations[0].width, current.engine.generations[0].height]).toEqual([832, 480]);

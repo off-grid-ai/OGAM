@@ -56,7 +56,9 @@ it('sits under the picture that failed, not under a question asked after it', as
     nativeReject('SERVER_CRASHED', 'The image server stopped while drawing.'),
   );
   await h.tapSend('a fox in the snow');
-  expect(await h.view!.findByText("Image model: Couldn't make the image")).toBeTruthy();
+  // The note under the question says what happened, then why.
+  const note = /Couldn't make the image\sThe image server stopped while drawing\./;
+  expect(await h.view!.findByText(note)).toBeTruthy();
 
   // A later question that got no answer (stopped before its first word).
   const { useChatStore } = require('../../../src/stores/chatStore');
@@ -66,7 +68,7 @@ it('sits under the picture that failed, not under a question asked after it', as
     useChatStore.getState().addMessage(chat, { role: 'user', content: '[test] what do foxes eat?' });
   });
   await h.rtl.waitFor(() => expect(h.view!.queryByText('[test] what do foxes eat?')).not.toBeNull());
-  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
+  expect(h.view!.queryByText(note)).toBeNull();
 
   // Trying that picture again, and failing again, is still the first question's failure.
   const { useModelFailureStore } = require('../../../src/stores/modelFailureStore');
@@ -78,5 +80,5 @@ it('sits under the picture that failed, not under a question asked after it', as
   const again = useModelFailureStore.getState().failures[0];
   expect(again).not.toBe(first);
   expect(again.title).toBe("Image model: Couldn't make the image");
-  expect(h.view!.queryByText("Image model: Couldn't make the image")).toBeNull();
+  expect(h.view!.queryByText(note)).toBeNull();
 });
