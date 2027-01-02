@@ -126,3 +126,66 @@ it('a full-size Wan 2.1 clip is refused on a 12 GB phone, iPhone or Android, bef
     await closePhoneVideo();
   }
 });
+
+/**
+ * An iPhone 17 Pro Max whose chat model is on LiteRT, and the memory iOS reports (GB) before its load, after it, and
+ * once the model is gone.
+ */
+async function afterLiteRT(free: { before: number; loaded: number; gone: number; later?: number }, unloaded: Promise<void> = Promise.resolve()) {
+  const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
+  const ram = (gb: number) => ({ platform: 'ios' as const, totalBytes: 12 * GB, availBytes: gb * GB });
+  const phone = await bootPhoneVideo({ keptPack: TURBO, ram: ram(free.before) });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
+  phone.app().setActiveVideoModelId(TURBO);
+  const model = createDownloadedModel({ id: 'q', engine: 'litert', filePath: '/docs/models/Qwen3.5-0.8B-VL_int8.litertlm', fileName: 'Qwen3.5-0.8B-VL_int8.litertlm', fileSize: 1.3 * GB });
+  phone.boundary.fs!.seedFile(model.filePath, model.fileSize);
+  phone.app().addDownloadedModel(model);
+  phone.app().setActiveModelId('q');
+  const native = require('react-native').NativeModules.OgaiLiteRt;
+  const load = native.loadModel.getMockImplementation();
+  native.loadModel.mockImplementation((...args: unknown[]) => {
+    phone.boundary.setRam(ram(free.loaded));
+    return load(...args);
+  });
+  native.unloadModel.mockImplementation(async () => {
+    await unloaded;
+    phone.boundary.setRam(ram(free.gone));
+    if (free.later) setTimeout(() => phone.boundary.setRam(ram(free.later!)), 300);
+  });
+  phone.boundary.litert.scriptTurn({ content: 'A lighthouse on a cliff at dusk, its light turning slowly, wide shot.' });
+  // The chat model describes the idea, so it is loaded when the clip asks for memory.
+  return { phone, clip: () => phone.seam.generate({ prompt: 'a lighthouse at dusk', conversationId: phone.newChat() }) };
+}
+
+it('an iPhone clip after a LiteRT chat has the memory that model took, which iOS still counts as used', async () => {
+  // 2 Jan 2027: "needs about 4.6 GB, can spare about 4.2", and Run anyway then made the clip.
+  const { phone, clip } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 4.3 });
+  await clip();
+  expect(phone.failure()).toBeUndefined();
+  expect(phone.engine.generations).toHaveLength(1);
+});
+
+it.each([
+  ['there was too little before the model loaded', { before: 4.5, loaded: 3.3, gone: 3.5 }, 4.4],
+  ['the model took less than is missing', { before: 5.4, loaded: 5.2, gone: 4.1 }, 4.2],
+  ['part came back by itself, which counts once', { before: 4.5, loaded: 3.3, gone: 3.5, later: 4.2 }, 4.4],
+])('that clip is still refused when %s', async (_why, free, spare) => {
+  const { phone, clip } = await afterLiteRT(free);
+  await expect(clip()).rejects.toThrow(/memory/i);
+  expect(phone.engine.generations).toHaveLength(0);
+  expect(Number(/can spare about ([\d.]+) GB/.exec(phone.failure()!.message)![1])).toBeCloseTo(spare, 1);
+}, 30_000);
+
+it('that clip waits until the LiteRT model is gone: its memory does not count before that', async () => {
+  let gone = () => {};
+  const { phone, clip } = await afterLiteRT({ before: 5.4, loaded: 4.1, gone: 4.3 }, new Promise<void>(resolve => { gone = resolve; }));
+  const made = clip();
+  const { unloadModel } = require('react-native').NativeModules.OgaiLiteRt;
+  await until(() => unloadModel.mock.calls.length > 0, 10_000, 'the unload asked for');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  expect(phone.engine.generations).toHaveLength(0);
+  gone();
+  await made;
+  expect(phone.engine.generations).toHaveLength(1);
+});

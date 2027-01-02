@@ -1,5 +1,8 @@
 import { forgetChat, hasLiteRt, liteRtNpuSocOf, load, loadedModel, OgaiError, run, unload, type ChatMessage, type ChatResult, type EngineRanOn, type LoadedModel } from '@ogai/react-native';
+import { Platform } from 'react-native';
 import logger from '../utils/logger';
+import { hardwareService } from './hardware';
+import { modelResidencyManager } from './modelResidency';
 import { compactedTurns, summarizeSession, type Turn } from './liteRTCompaction';
 import { parseToolCall } from './llmToolGeneration';
 import { loadPhoneFacts } from './ogaiEngine';
@@ -30,6 +33,12 @@ const COMPACT_AT = 0.65;
 /** Context a summary keeps free of transcript: the instruction and the summary it writes. */
 const SUMMARY_RESERVE_TOKENS = 260;
 const CHARS_PER_TOKEN = 4;
+
+/** What iOS still gives this app, in MB, around the load and unload of a LiteRT model. Elsewhere nothing asks for it. */
+async function freeAroundLiteRT(path: string): Promise<number | null> {
+  if (Platform.OS !== 'ios' || !path.toLowerCase().endsWith('.litertlm')) return null;
+  return (await hardwareService.getProcessMemory())?.availableMB || null;
+}
 
 interface GenerateRawHandlers {
   onToken?: (token: string) => void;
@@ -111,6 +120,8 @@ class LiteRTService {
   private path: string | null = null;
   /** What the load asked for beyond text. The engine can come up without it. */
   private asked = { vision: false, audio: false };
+  /** The memory iOS gave the app before the load, and how much less after it. */
+  private measured: { beforeMB: number; tookMB: number } | null = null;
   private conversation: Conversation = { id: '', system: '', sampler: {}, tools: [], history: [] };
   private shortened: Shortened | null = null;
   private stop: AbortController | null = null;
@@ -141,6 +152,7 @@ class LiteRTService {
     logger.log(TAG, `loadModel — path=${modelPath} backend=${backend} vision=${vision} audio=${audio} maxNumTokens=${maxNumTokens}`);
     this.forgetEverything();
     const chosen = chosenChips(modelPath, backend);
+    const before = await freeAroundLiteRT(modelPath);
     let model: LoadedModel;
     try {
       model = await load({ type: 'chat', model: modelPath, ...chosen, load: { context: maxNumTokens, vision, audio } });
@@ -150,6 +162,8 @@ class LiteRTService {
     }
     this.path = modelPath;
     this.asked = { vision, audio };
+    const after = await freeAroundLiteRT(modelPath);
+    this.measured = before && after ? { beforeMB: before, tookMB: before - after } : null;
     const { ran_on, context } = model;
     logger.log(TAG, `loadModel — loaded ${JSON.stringify({ ran_on, context, vision: model.vision, audio: model.audio })}`);
   }
@@ -158,12 +172,17 @@ class LiteRTService {
     this.stop?.abort();
     // The slot may hold a llama.cpp model by now: that one is not ours to free.
     const mine = this.held();
+    const { measured } = this;
     this.forgetEverything();
-    if (mine) await unload('chat');
+    if (!mine) return;
+    await unload('chat');
+    const now = measured && await freeAroundLiteRT(mine.model);
+    if (measured && now) modelResidencyManager.noteHeldBack(now, Math.min(measured.tookMB, measured.beforeMB - now));
   }
 
   private forgetEverything(): void {
     this.path = null;
+    this.measured = null;
     this.asked = { vision: false, audio: false };
     this.shortened = null;
     this.used = 0;

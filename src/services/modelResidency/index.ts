@@ -31,6 +31,15 @@ class ModelResidencyManager {
   /** When a model last let go of its memory: the system may still be handing it back. */
   private lastFreedAt = 0;
   /**
+   * What an unloaded LiteRT model took and iOS still counts against the app, and the free memory at that moment.
+   * Apple's allocator keeps freed memory: 1.2 GB after Qwen 3.5 0.8B, with 7 MB of it in use. iOS takes it back before
+   * it says an app is over its limit (xnu task_footprint_exceeded), but reads it as used until then, so a clip was
+   * refused that then ran (iPhone 17 Pro Max, 2 Jan 2027). Any model that loads after it ends this.
+   */
+  private heldBack: { mb: number; freeMB: number } | null = null;
+  /** What iOS gave the app at the last reading for a clip. */
+  private appFreeMB: number | null = null;
+  /**
    * Current load policy (single owner). The View (settings screen) dispatches an
    * intent via setLoadPolicy; the manager - not a reactive store snapshot - is the
    * authoritative source the memory math reads, so no imperative decision is made
@@ -156,6 +165,33 @@ class ModelResidencyManager {
     return this.loadPolicy;
   }
 
+  /** An unloaded LiteRT model's memory that iOS has not handed back (MB, measured around its load and unload). */
+  noteHeldBack(freeMB: number, mb: number): void {
+    this.heldBack = mb > 0 ? { mb, freeMB } : null;
+  }
+
+  /** The part of it still missing from the free memory: what came back since is in there already. */
+  private stillHeldBackMB(key: string): number {
+    if (!this.heldBack || this.appFreeMB === null || [...this.residents.keys()].some(other => other !== key)) return 0;
+    return Math.max(0, this.heldBack.mb - Math.max(0, this.appFreeMB - this.heldBack.freeMB));
+  }
+
+  /** The same for a model that runs alone (an iPhone clip): once the rest is gone, it has the held back memory too. */
+  private holderAlone(key: string): ModelHolder {
+    const holder = this.holder();
+    return {
+      ...holder,
+      freeMB: () => {
+        const { system, kernel } = holder.freeMB();
+        return { system: system + this.stillHeldBackMB(key), kernel };
+      },
+      refresh: async () => {
+        await holder.refresh();
+        this.appFreeMB = (await hardwareService.getProcessMemory())?.availableMB ?? null;
+      },
+    };
+  }
+
   /** What OGAI-E asks of the app while it makes room. */
   private holder(): ModelHolder {
     return {
@@ -209,6 +245,7 @@ class ModelResidencyManager {
   ): symbol {
     const registration = Symbol(spec.key);
     this.residents.set(spec.key, { ...spec, lastUsedAt: now, unload });
+    this.heldBack = null;
     this.residentRegistrations.set(spec.key, registration);
     return registration;
   }
@@ -239,7 +276,7 @@ class ModelResidencyManager {
    */
   async makeRoomFor(spec: ResidentSpec, opts?: { override?: boolean }): Promise<Room> {
     if (opts?.override) this.rememberSessionOverride(spec.modelId);
-    return makeRoom(spec, this.holder(), { force: !!opts?.override || this.hasSessionOverride(spec.modelId) });
+    return makeRoom(spec, spec.runsAlone ? this.holderAlone(spec.key) : this.holder(), { force: !!opts?.override || this.hasSessionOverride(spec.modelId) });
   }
 
   /** Load a model unless it is in memory already or does not fit. `unload` is kept for when it has to go. */
@@ -262,6 +299,7 @@ class ModelResidencyManager {
     }
 
     await handlers.load();
+    this.heldBack = null;
     this.residents.set(spec.key, {
       ...spec,
       lastUsedAt: now,
@@ -341,6 +379,8 @@ class ModelResidencyManager {
     this.residentRegistrations.clear();
     this.budgetOverrideMB = null;
     this.lastFreedAt = 0;
+    this.heldBack = null;
+    this.appFreeMB = null;
     this.opChain = Promise.resolve();
     this.sessionOverrides.clear();
   }
