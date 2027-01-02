@@ -1,7 +1,7 @@
 // GenerationService helpers (extracted to keep generationService.ts small). Each receives
 // the GenerationService instance as `svc: any` and mutates its internal state.
 import { llmService } from './llm';
-import { liteRTService } from './litert';
+import { liteRTSampler, liteRTService } from './litert';
 import { getActiveEngineService, prepareActiveConversation } from './engines';
 import { useAppStore, useChatStore, useRemoteServerStore } from '../stores';
 import { isLiteRTModel, type Message, type GenerationMeta } from '../types';
@@ -392,10 +392,7 @@ async function runLiteRTResponseImpl(
   try {
     const { settings } = useAppStore.getState();
     await liteRTService.prepareConversation(conversationId, systemPrompt, {
-      samplerConfig: {
-        temperature: settings.liteRTTemperature,
-        topP: settings.liteRTTopP,
-      },
+      samplerConfig: liteRTSampler(settings),
       thinking: settings.thinkingEnabled,
       history,
     });

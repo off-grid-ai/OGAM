@@ -143,6 +143,19 @@ export function useTextGenerationSettings() {
       updateSettings({ maxToolCalls: normalizeMaxToolCalls(value) }),
   } satisfies NumericSettingModel;
 
+  /** One setting, whatever engine the chosen model runs on. */
+  const repeatPenaltySetting = {
+    key: 'repeatPenalty',
+    label: 'Repeat penalty',
+    description: 'Higher stops it repeating itself.',
+    value: repeatPenalty,
+    min: 1,
+    max: 2,
+    step: 0.05,
+    decimals: 2,
+    onChange: (value: number) => updateSettings({ repeatPenalty: value }),
+  } satisfies NumericSettingModel;
+
   const llama = {
     temperature: {
       key: 'temperature',
@@ -207,17 +220,7 @@ export function useTextGenerationSettings() {
       decimals: 2,
       onChange: (value: number) => updateSettings({ topP: value }),
     },
-    repeatPenalty: {
-      key: 'repeatPenalty',
-      label: 'Repeat penalty',
-      description: 'Higher stops it repeating itself.',
-      value: repeatPenalty,
-      min: 1,
-      max: 2,
-      step: 0.05,
-      decimals: 2,
-      onChange: (value: number) => updateSettings({ repeatPenalty: value }),
-    },
+    repeatPenalty: repeatPenaltySetting,
   } satisfies Record<string, NumericSettingModel>;
 
   const liteRT = {
@@ -259,6 +262,7 @@ export function useTextGenerationSettings() {
       decimals: 2,
       onChange: (value: number) => updateSettings({ liteRTTopP: value }),
     },
+    repeatPenalty: repeatPenaltySetting,
   } satisfies Record<string, NumericSettingModel>;
 
   return { isLiteRT, llama, liteRT, toolCalls };

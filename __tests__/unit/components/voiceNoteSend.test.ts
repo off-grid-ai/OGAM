@@ -16,6 +16,7 @@ describe('shouldAutoSendVoiceNote', () => {
   it('auto-sends when composer is empty and there are no other attachments', () => {
     expect(shouldAutoSendVoiceNote({ composerText: '', pendingAttachments: [] })).toBe(true);
     expect(shouldAutoSendVoiceNote({ composerText: '   ', pendingAttachments: [] })).toBe(true);
+    expect(shouldAutoSendVoiceNote({ composerText: '\uFFFC', pendingAttachments: [] })).toBe(true);
   });
 
   it('does NOT auto-send when there is typed composer text', () => {

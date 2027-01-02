@@ -153,8 +153,29 @@ it('Tonight promises no time before the charger is in, and then counts from when
     const before = Date.now();
     jest.advanceTimersByTime(60_000);
     await until(() => storyOf(phone, story.id).state === 'rendering', 10_000, 'the film to start');
-    expect(storyOf(phone, story.id).readyBy).toBeGreaterThan(before);
+    await until(() => (storyOf(phone, story.id).readyBy ?? 0) > before, 10_000, 'its ready-by time');
     await phone.films.stopRender(story.id);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('films that wait for the charger when the video model is deleted each say what is missing', async () => {
+  const { phone, chat, story } = await ready();
+  const other = await phone.films.createStory({ sentence: 'a paper boat on a pond', conversationId: chat });
+  const DeviceInfo = require('react-native-device-info');
+  jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'Date', 'performance', 'hrtime'] });
+  try {
+    for (const { id } of [story, other]) await phone.films.startRender(id, 'tonight');
+    await require('../../../../pro/video/videoProvider').videoProvider.remove(phone.app().activeVideoModelId);
+    expect(phone.app().downloadedVideoModels).toEqual([]);
+
+    DeviceInfo.getPowerState.mockResolvedValueOnce({ batteryState: 'charging' });
+    jest.advanceTimersByTime(60_000);
+    for (const { id } of [story, other]) {
+      await until(() => storyOf(phone, id).state === 'failed', 5_000, 'the film to say what is missing');
+      expect(storyOf(phone, id).error).toBe('Select a video model in Models.');
+    }
   } finally {
     jest.useRealTimers();
   }

@@ -13,6 +13,7 @@ import { LiveWords } from './LiveWords';
 import { ComposerIconsRow } from './ComposerIconsRow';
 import { triggerHaptic } from '../../utils/haptics';
 import logger from '../../utils/logger';
+import { typedText } from '../../utils/typedText';
 import { CustomAlert, showAlert, hideAlert, AlertState, initialAlertState } from '../CustomAlert';
 import { createStyles } from './styles';
 import { SPACING } from '../../constants';
@@ -340,8 +341,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     appendTranscript: heard => {
       const text = callHook<string>(HOOKS.dictationFormat, heard, 'plain') ?? heard;
       setMessage(prev => {
-        const prefix = prev.trim() ? `${prev.trim()} ` : '';
-        return prefix + text;
+        const before = typedText(prev);
+        return before ? `${before} ${text}` : text;
       });
     },
   });
@@ -366,7 +367,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     onAudioAttachment: voiceHandlers.onAudioAttachment,
     onAutoSend: voiceHandlers.onAutoSend,
   });
-  const canSend = (message.trim().length > 0 || attachments.length > 0) && !disabled;
+  const words = typedText(message);
+  const canSend = (words !== '' || attachments.length > 0) && !disabled;
   // While recording the mic stays, whatever is typed: it is the only way to stop.
   const sendShown = canSend && !isRecording;
   // The mic takes Stop's or Send's place; a late tap meant for either must not start recording.
@@ -387,7 +389,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     isTranscribing;
   // In an empty box the live words take the text's place. The field stays mounted behind them, so an
   // open keyboard stays open and the mic stays under the finger holding it.
-  const liveWordsOnly = isRecording && message.length === 0;
+  const liveWordsOnly = isRecording && words === '';
 
   const thinkingEnabled = useAppStore(state => state.settings.thinkingEnabled);
   const updateAppSettings = useAppStore(state => state.updateSettings);
@@ -399,16 +401,16 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   /** `sendNow` (long-press while a reply runs): the reply stops and this message goes at once. */
   const handleSend = (sendNow = false) => {
-    logger.log(`[COMPOSER-SM] handleSend canSend=${canSend} disabled=${disabled} hasText=${message.trim().length > 0} attachments=${attachments.length} imageMode=${imageMode} sendNow=${sendNow}`);
+    logger.log(`[COMPOSER-SM] handleSend canSend=${canSend} disabled=${disabled} hasText=${words !== ''} attachments=${attachments.length} imageMode=${imageMode} sendNow=${sendNow}`);
     if (!canSend) return;
     triggerHaptic('impactMedium');
     const outgoingAttachments = attachments.length > 0 ? attachments : undefined;
     if (sendNow) {
-      onSend(message.trim(), outgoingAttachments, imageMode, assistantEnabled || undefined, true);
+      onSend(words, outgoingAttachments, imageMode, assistantEnabled || undefined, true);
     } else if (assistantEnabled) {
-      onSend(message.trim(), outgoingAttachments, imageMode, true);
+      onSend(words, outgoingAttachments, imageMode, true);
     } else {
-      onSend(message.trim(), outgoingAttachments, imageMode);
+      onSend(words, outgoingAttachments, imageMode);
     }
     if (assistantTransitionTimer.current) {
       clearTimeout(assistantTransitionTimer.current);
@@ -812,7 +814,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       nextMessage &&
       conversationId &&
       nextMessage.messageId === lastMessageId &&
-      !message &&
+      words === '' &&
       !isGenerating &&
       !showVoiceStatus &&
       imageMode === 'auto' &&

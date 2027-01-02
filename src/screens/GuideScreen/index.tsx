@@ -62,6 +62,7 @@ import {
 } from './guideTopics';
 import { GuidePicture } from './GuidePicture';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { typedText } from '../../utils/typedText';
 
 /** The flows this phone has: an iPhone is not offered Android's steps. */
 const PLATFORM = Platform.OS === 'android' ? 'android' : 'ios';
@@ -174,7 +175,7 @@ const AskPane: React.FC<{
   /** Ask a question; a retry resends the last one, already on screen, without a second copy. A
    * pick from a "Which one?" list asks with that flow's id, so its steps come back exactly. */
   const ask = async (question: string, retry = false, flowId?: string) => {
-    const text = question.trim();
+    const text = typedText(question);
     if (!text || waiting) return;
     const history: GuideTurn[] = retry
       ? turns
@@ -234,7 +235,7 @@ const AskPane: React.FC<{
     if (pending) ask(pending.question).catch(() => undefined);
   }, [pending?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canSend = draft.trim().length > 0 && !waiting;
+  const canSend = typedText(draft) !== '' && !waiting;
 
   return (
     <View style={styles.pane}>

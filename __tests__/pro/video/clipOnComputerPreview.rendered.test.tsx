@@ -21,6 +21,9 @@ it('shows the computer\'s live preview while the clip is made, then the clip', a
   app.jobs.showPreviews();
   app.jobs.hold();
   const making = makeClipInChat(app, 'a lighthouse beam sweeping the sea');
+  // Its card is in the chat from the start, as for an Extend.
+  const card = rtl.within(await view.findByTestId('film-card', {}, { timeout: 15_000 }));
+  expect(card.getByText(/^On your (computer|Mac) · \d+ (min|h) left$/)).toBeTruthy();
   await openMediaSheet(view, rtl);
   await view.findByLabelText('Live preview of the clip', {}, { timeout: 15_000 });
   expect(view.getByTestId('video-progress')).toBeTruthy();
@@ -29,6 +32,7 @@ it('shows the computer\'s live preview while the clip is made, then the clip', a
   await making;
   await rtl.waitFor(() => expect(view.queryByLabelText('Live preview of the clip')).toBeNull());
   expect(view.getByTestId('chat-clip-card')).toBeTruthy();
+  expect(view.queryByTestId('film-card')).toBeNull();
 }, 60_000);
 
 it('Cancel in the media sheet stops the clip, and the chat keeps no card for it', async () => {

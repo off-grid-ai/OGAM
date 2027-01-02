@@ -2,6 +2,7 @@ import { callHook, hasHook, HOOKS } from './hookRegistry';
 
 /** What core shows of a clip being made. Pro's status draws the rest. */
 export interface VideoJob {
+  id?: string | null;
   phase: string;
   conversationId?: string | null;
   progress?: { step: number; total: number } | null;

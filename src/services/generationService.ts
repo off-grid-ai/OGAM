@@ -386,12 +386,11 @@ class GenerationService {
     if (now !== last.id || (activeServerId ?? null) !== nowOn) return;
     useAppStore.getState().setActiveModelId(chosenLocalId);
     if (chosen.kind === 'local') return;
-    remoteServerManager.keepRemoteTextModel(chosen.serverId, chosen.id);
-    // The server was asked to use another model: ask for theirs again. When it can't now, the next question asks.
-    if (stoodIn.some(route => route.kind === 'remote' && route.serverId === chosen.serverId))
-      await remoteServerManager.setActiveRemoteTextModel(chosen.serverId, chosen.id).catch(error =>
-        logger.warn('[GenerationService] The chosen model could not be asked for again:', error),
-      );
+    await remoteServerManager.keepRemoteTextModel(
+      chosen.serverId,
+      chosen.id,
+      stoodIn.some(route => route.kind === 'remote' && route.serverId === chosen.serverId),
+    );
   }
 
   private async tryRoutes<T>({ routes, conversationId, run, canRetry, stoodIn }: {

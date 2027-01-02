@@ -14,7 +14,14 @@ import type { ToolCall } from './tools/types';
 const TAG = '[LiteRTService]';
 
 type LiteRTBackend = 'cpu' | 'gpu' | 'npu';
-type Sampler = { temperature?: number; topK?: number; topP?: number };
+type Sampler = { temperature?: number; topK?: number; topP?: number; repeatPenalty?: number };
+/** How a reply is written with the person's settings, for the chat, its tools and the calls beside it. */
+export const liteRTSampler = (settings: { liteRTTemperature?: number; liteRTTopP?: number; repeatPenalty?: number }): Sampler => ({
+  temperature: settings.liteRTTemperature,
+  topK: 40,
+  topP: settings.liteRTTopP,
+  repeatPenalty: settings.repeatPenalty,
+});
 type ConversationOptions = { thinking?: boolean; samplerConfig?: Sampler; tools?: any[]; history?: Turn[] };
 type Media = { imageUris?: string[]; audioUris?: string[] };
 
@@ -242,13 +249,13 @@ class LiteRTService {
       ...history,
       { role: 'user', content: parts.length ? [{ type: 'text', text }, ...parts] : text },
     ];
-    const { temperature, topK, topP } = sampler;
+    const { temperature, topK, topP, repeatPenalty } = sampler;
     const asked = run(
       {
         type: 'chat',
         model: this.path ?? '',
         input: { messages, ...(tools.length ? { tools } : {}) },
-        params: { ...(thinking ? { thinking } : {}), ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}) },
+        params: { ...(thinking ? { thinking } : {}), ...(temperature !== undefined ? { temperature } : {}), ...(topK !== undefined ? { top_k: topK } : {}), ...(topP !== undefined ? { top_p: topP } : {}), ...(repeatPenalty !== undefined ? { repeat_penalty: repeatPenalty } : {}) },
         ...(id ? { session: id } : {}),
       },
       {

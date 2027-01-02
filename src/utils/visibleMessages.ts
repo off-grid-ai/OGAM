@@ -63,19 +63,41 @@ export function conversationPreviewLine(
   return plainMath(chatListPreviewLine(last?.role, last?.content));
 }
 
+/** LaTeX that only styles what it holds: its content is the text. */
+const MATH_STYLE = /\\(?:math(?:bf|rm|it|sf|tt|bb|cal)|text(?:bf|it|rm|sf|tt)?|boldsymbol|bm|boxed|operatorname)\s*\{([^{}]*)\}/g;
+const MATH_SYMBOLS: Record<string, string> = {
+  times: '×', div: '÷', cdot: '·', pm: '±', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠',
+  approx: '≈', to: '→', rightarrow: '→', Rightarrow: '⇒', infty: '∞', pi: 'π', ldots: '…', dots: '…', cdots: '…',
+};
+// After a letter, a colon or a backslash it is not maths: a path such as C:\times.
+const MATH_SYMBOL = new RegExp(String.raw`(?<![A-Za-z:\\])\\(${Object.keys(MATH_SYMBOLS).join('|')})(?![A-Za-z])`, 'g');
+
+/** The LaTeX commands a chat model writes, as the text they stand for. What is around them stays as it is. */
+export function plainMathCommands(text: string): string {
+  let before: string;
+  let after = text;
+  // From the inside out: \mathbf{\frac{1}{2}}.
+  do {
+    before = after;
+    after = before
+      .replace(MATH_STYLE, '$1')
+      .replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2')
+      .replace(/\\sqrt\{([^{}]*)\}/g, (_whole, inner: string) => (/^\w*$/.test(inner) ? `√${inner}` : `√(${inner})`));
+  } while (after !== before);
+  return after.replace(MATH_SYMBOL, (_whole, name: string) => MATH_SYMBOLS[name]);
+}
+
 /**
- * A one-line preview reads maths as text: "$37 \times 43$" becomes "37 × 43" (hand test 19 saw the
- * raw LaTeX in a project's chat list). Only the common inline forms; the chat itself still renders it.
+ * Maths as text: "$37 \times 43$" becomes "37 × 43" (hand test 19 saw the raw LaTeX in a project's
+ * chat list). Used by the chat lists' previews and by the answer itself (MarkdownText).
  */
 export function plainMath(text: string): string {
   // Only text that holds LaTeX: a price like "$5" keeps its dollar sign.
   if (!/\\[a-zA-Z()[\]]/.test(text)) return text;
-  return text
-    .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2')
-    .replace(/\\times/g, '×')
-    .replace(/\\div/g, '÷')
-    .replace(/\\cdot/g, '·')
-    .replace(/\\(left|right)/g, '')
+  return plainMathCommands(text)
+    .replace(/\\(left|right)(?![A-Za-z])/g, '')
+    .replace(/\\(?:[,;:! ]|q?quad(?![A-Za-z]))/g, ' ')
+    .replace(/\{,\}/g, ',')
     .replace(/\\[()[\]]/g, '')
     .replace(/\$+/g, '')
     .replace(/\s{2,}/g, ' ')

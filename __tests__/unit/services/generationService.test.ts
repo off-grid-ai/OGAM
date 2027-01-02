@@ -570,6 +570,51 @@ describe('generateResponse on a remote (OpenAI-compatible) model', () => {
     expect(d.answers().map((m: any) => m.content)).toEqual(['Local answer', 'Server answer']);
   });
 
+  it('a reply another computer model wrote is done at once, while the computer still loads the chosen one again', async () => {
+    d = await launchGeneration({ localModel: false });
+    server = await connectServer(d);
+    const chosen = server.modelId;
+    const store = d.useRemoteServerStore.getState();
+    const [model] = store.discoveredModels[server.serverId];
+    store.setDiscoveredModels(server.serverId, [model, { ...model, id: 'gemma-4', name: 'Gemma 4' }]);
+    store.updateServer(server.serverId, { modelManagement: 'offgrid-desktop-v1' });
+    // The computer: two installed chat models. Loading the chosen one again takes longer than this test.
+    const asked: string[] = [];
+    const realFetch = global.fetch;
+    const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
+    let active = chosen;
+    global.fetch = (async (url: string, init?: { body?: string }) => {
+      if (url.endsWith('/v1/models/activate')) {
+        const { id } = JSON.parse(init!.body!);
+        asked.push(id);
+        if (id === chosen) return new Promise(() => {});
+        active = id;
+        return json({ success: true });
+      }
+      if (url.endsWith('/catalog')) return json({ kinds: ['text'], models: [chosen, 'gemma-4'].map(id => ({ id, name: id, kind: 'text' })) });
+      if (url.endsWith('/installed')) return json({ installed: [chosen, 'gemma-4'] });
+      if (url.endsWith('/active')) return json({ text: active });
+      return json({ data: [] });
+    }) as unknown as typeof fetch;
+    try {
+      server.reply({ status: 500 }, { content: ['From Gemma'] });
+      let done = false;
+      d.generationService.generateResponse(d.conversationId, d.ask('Hi')).then(() => { done = true; }, () => {});
+      await until(() => asked.includes(chosen), 'the computer to be asked for the chosen model');
+      await until(() => done, 'the turn to end');
+      expect(d.answers().map((m: any) => m.content)).toEqual(['From Gemma']);
+      expect(d.useRemoteServerStore.getState().activeRemoteTextModelId).toBe(chosen);
+
+      // The next question does not wait for it either, and names the chosen model.
+      server.reply({ content: ['From Qwen'] });
+      await d.generationService.generateResponse(d.conversationId, d.ask('And now?'));
+      expect(server.requests.map(request => request.model)).toEqual([chosen, 'gemma-4', chosen]);
+      expect(asked).toEqual(['gemma-4', chosen]);
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+
   it('generateRemoteResponse fails when the active server has no provider', async () => {
     d = await launchGeneration();
     server = await connectServer(d, { select: false, register: false });

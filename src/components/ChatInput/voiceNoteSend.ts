@@ -1,5 +1,6 @@
 import { ImageModeState, MediaAttachment } from '../../types';
 import { generateId } from '../../utils/generateId';
+import { typedText } from '../../utils/typedText';
 
 /**
  * Decides how a freshly recorded voice note is handled in Chat mode.
@@ -15,7 +16,7 @@ export function shouldAutoSendVoiceNote(opts: {
   composerText: string;
   pendingAttachments: MediaAttachment[];
 }): boolean {
-  const hasText = opts.composerText.trim().length > 0;
+  const hasText = typedText(opts.composerText) !== '';
   const hasOtherAttachments = opts.pendingAttachments.length > 0;
   return !hasText && !hasOtherAttachments;
 }

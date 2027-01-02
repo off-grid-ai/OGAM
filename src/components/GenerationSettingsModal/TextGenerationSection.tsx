@@ -30,7 +30,7 @@ export const TextGenerationSection: React.FC = () => {
     ? [liteRT.temperature, liteRT.maxTokens]
     : [llama.temperature, llama.contextLength, llama.maxTokens];
   const advancedSettings = isLiteRT
-    ? [liteRT.topP, toolCalls]
+    ? [liteRT.topP, liteRT.repeatPenalty, toolCalls]
     : [llama.topP, llama.repeatPenalty, toolCalls];
 
   return (

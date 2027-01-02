@@ -51,6 +51,7 @@ export const TextGenerationSection: React.FC = () => {
         isLiteRT ? (
           <>
             <SliderSetting testID="litert-top-p" {...liteRT.topP} />
+            <SliderSetting testID="repeat-penalty" {...liteRT.repeatPenalty} />
             <SliderSetting testID="max-tool-calls" {...toolCalls} />
           </>
         ) : (

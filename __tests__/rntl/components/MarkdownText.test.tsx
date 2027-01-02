@@ -197,7 +197,38 @@ describe('plainMathSpans (maths in an answer reads as text, hand test 22)', () =
     expect(plainMathSpans('Working: $$37 \\times 43 = ?$$')).toBe('Working: 37 × 43 = ?');
     expect(plainMathSpans('So $30 \\times 43 = 1290$ and')).toBe('So 30 × 43 = 1290 and');
   });
-  it('leaves prices alone', () => {
-    expect(plainMathSpans('It costs $5 or $10 a month')).toBe('It costs $5 or $10 a month');
+  it.each([
+    'It costs $5 or $10 a month',
+    'It went from $5 to $10 = double',
+    'Pay $5-$10, or US$5 = A$7',
+    '$5 + $3 makes $8',
+  ])('leaves prices alone: %s', written => {
+    expect(plainMathSpans(written)).toBe(written);
+  });
+
+  // What the iPhone showed raw on 2 Jan 2027: the working between dollar signs, the answer in bold maths.
+  it.each([
+    ['$1,389 + 1,419 = 2,808$', '1,389 + 1,419 = 2,808'],
+    ['So:\n$1,389 \\times 1,419$\nDone', 'So:\n1,389 × 1,419\nDone'],
+    ['$$2 + 2 = 4$$', '2 + 2 = 4'],
+    ['The answer is $\\mathbf{1,972,971}$.', 'The answer is 1,972,971.'],
+    ['The answer is \\mathbf{1,972,971}.', 'The answer is 1,972,971.'],
+    ['1,389 \\times 1,419 = \\mathbf{1,972,971}', '1,389 × 1,419 = 1,972,971'],
+    ['$\\boxed{\\text{Total} = \\frac{1}{2}}$', 'Total = 1/2'],
+    ['where $x$ is the price', 'where x is the price'],
+  ])('shows %s as plain text', (written, shown) => {
+    expect(plainMathSpans(written)).toBe(shown);
+  });
+
+  it.each(['Run `echo $A=$B \\mathbf{x}` now', '```tex\n$\\mathbf{x}$\n```', '```tex\n$\\mathbf{x}$', 'Open C:\\times\\text'])(
+    'keeps code and paths as written: %s',
+    written => {
+      expect(plainMathSpans(written)).toBe(written);
+    },
+  );
+
+  it('the answer on screen has no dollar signs or commands', () => {
+    const view = render(<MarkdownText>{'$1,389 \\times 1,419 = \\mathbf{1,972,971}$'}</MarkdownText>);
+    expect(view.getByText('1,389 × 1,419 = 1,972,971')).toBeTruthy();
   });
 });

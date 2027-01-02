@@ -18,6 +18,7 @@ import { AnimatedEntry } from '../AnimatedEntry';
 import { Accordion } from '../Accordion';
 import { ThinkingIndicator } from '../ThinkingIndicator';
 import { triggerHaptic } from '../../utils/haptics';
+import { typedText } from '../../utils/typedText';
 import { createStyles } from './styles';
 import { MessageAttachments } from './components/MessageAttachments';
 import { useSlot, SLOTS } from '../../bootstrap/slotRegistry';
@@ -577,7 +578,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   };
 
   const handleSaveEdit = (text: string) => {
-    const trimmed = text.trim();
+    const trimmed = typedText(text);
     if (trimmed !== (isUser ? message.content : displayContent) && onEdit) {
       messageAction('edit');
       onEdit(message, trimmed);

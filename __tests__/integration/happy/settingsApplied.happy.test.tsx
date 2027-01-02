@@ -22,10 +22,22 @@ describe('happy — text sampler settings reach the engine (heavy entry point)',
     await h.send('hello', { content: 'Hi.' });
     await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi\./)).not.toBeNull(); });
 
-    // resetConversation(systemPrompt, temperature, topK, topP, toolsJson, historyJson)
+    // resetConversation(systemPrompt, temperature, topK, topP, toolsJson, historyJson, repeatPenalty)
     const calls = h.boundary.litert.calls.resetConversation;
     expect(calls.length).toBeGreaterThan(0);
     const last = calls[calls.length - 1];
     expect(last[1]).toBe(0.33); // temperature — the value the user dragged reaches the engine
+    expect(last[6]).toBe(1.1); // repeat penalty: the setting it starts with, so a small model does not go round in circles
+  });
+
+  it('applies the dragged repeat penalty to the native resetConversation', async () => {
+    const h = await setupChatScreen({ navigation: 'real', engine: 'litert' });
+    h.setTextSettingViaUI('repeatPenalty', 1.3);
+    h.render();
+
+    await h.send('hello', { content: 'Hi.' });
+    await h.rtl.waitFor(() => { expect(h.view!.queryByText(/Hi\./)).not.toBeNull(); });
+
+    expect(h.boundary.litert.calls.resetConversation.at(-1)![6]).toBe(1.3);
   });
 });
