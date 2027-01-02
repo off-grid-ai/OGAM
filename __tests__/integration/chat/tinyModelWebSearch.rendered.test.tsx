@@ -1,6 +1,7 @@
 /**
  * A tiny local model is offered web search only when the chat needs it. Offered it always, Llama 3.2 1B
  * searched four times for "What is the capital of France?" and took 39 s (Galaxy S21 FE, 2026-12-27).
+ * A small one (2B) refused to write a story with the web tools along, and wrote it without (OnePlus Nord 5, 2 Jan 2027).
  *
  * Real ChatScreen, send path, tool loop and stores. Faked at the device line: the llama.rn / LiteRT engine.
  */
@@ -39,6 +40,13 @@ describe('web search on a tiny local model', () => {
     expect(await toolsSentWith(h, engine, 'What is the capital of France?', 'Paris.')).not.toContain('web_search');
     expect(await toolsSentWith(h, engine, "What's the weather in Paris?", 'Sunny.')).toEqual(expect.arrayContaining(['web_search', 'read_url']));
     expect(await toolsSentWith(h, engine, 'How do I dress for it?', 'Lightly.')).toContain('web_search');
+  }, 60000);
+
+  it.each(['LFM3-VL-2B-Q4_K_M.gguf', 'Qwen3.5-2B-Q4_K_M.gguf'])('on %s, a story goes without it, and the news brings it', async file => {
+    const h = await start('llama', file);
+
+    expect(await toolsSentWith(h, 'llama', 'Write a long story about a fox.', 'Once upon a time.')).not.toContain('web_search');
+    expect(await toolsSentWith(h, 'llama', 'What is the latest news about foxes?', 'A fox was seen.')).toEqual(expect.arrayContaining(['web_search', 'read_url']));
   }, 60000);
 
   it('a larger model keeps it for every question', async () => {

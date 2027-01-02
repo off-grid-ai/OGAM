@@ -145,14 +145,21 @@ export function invalidateActiveConversation(): void {
 }
 
 const TINY_MODEL_MAX_BILLION_PARAMS = 1.5;
+/** The 2B class: LFM3 VL 2B, Qwen 3.5 2B. A "2B" model can count a little over two. */
+const SMALL_MODEL_MAX_BILLION_PARAMS = 2.5;
 
 /** The loaded local model has about 1.5B parameters or fewer. False when its size is not known. */
-export function isTinyLocalModelLoaded(): boolean {
+export const isTinyLocalModelLoaded = (): boolean => localModelHasAtMost(TINY_MODEL_MAX_BILLION_PARAMS);
+
+/** About 2B parameters or fewer, the tiny ones included. False when its size is not known. */
+export const isSmallLocalModelLoaded = (): boolean => localModelHasAtMost(SMALL_MODEL_MAX_BILLION_PARAMS);
+
+function localModelHasAtMost(billions: number): boolean {
   const path = liteRTService.isModelLoaded() ? liteRTService.getLoadedModelPath() : llmService.getLoadedModelPath();
   // The engine's own count first: a file name need not carry one (MiniCPM-V-4_6-Q4_K_M, OGAM #366).
   const counted = liteRTService.isModelLoaded() ? null : llmService.getLoadedParamsBillions();
   const params = counted ?? parseParamCount(path?.split('/').pop() ?? '');
-  return params !== null && params <= TINY_MODEL_MAX_BILLION_PARAMS;
+  return params !== null && params <= billions;
 }
 
 /**

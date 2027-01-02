@@ -36,6 +36,7 @@ import {
   localModelAcceptsImages,
   stopAllTextEngines,
   activeContextTokens,
+  isSmallLocalModelLoaded,
   isTinyLocalModelLoaded,
   summarizeWithActiveEngine,
 } from '../../services/engines';
@@ -850,6 +851,8 @@ const WEB_TOOLS = ['web_search', 'read_url'];
  * A tiny local model searches for everything it is asked, even the capital of France, so it gets the web
  * tools only once the chat has asked something that needs them. From then on they stay: a follow-up ("and
  * tomorrow?") needs them too, and a tool list that comes and goes makes the model read the chat again.
+ * So does a small one: with the web tools along, LFM3 VL 2B refused to write a story 19 times in 40, and
+ * without them never (2 Jan 2027).
  *
  * The app's own suggestions never need the web, on any model on this phone: "Plan a relaxed weekend" came
  * back as a list of websites after 48 s, and as a real plan in 17 s without (new-user walk, 31 Dec 2026).
@@ -861,10 +864,10 @@ function webToolsWhenNeeded(tools: string[], messages: readonly Pick<Message, 'r
     logger.log('[ChatGen] only the app\'s own suggestions so far: web tools left out');
     return tools.filter(tool => !WEB_TOOLS.includes(tool));
   }
-  if (!isTinyLocalModelLoaded()) return tools;
+  if (!isSmallLocalModelLoaded()) return tools;
   const needed = asked.some(message => needsTheWeb(message.content) || !!skillForMessage(message.content));
   if (needed) return tools;
-  logger.log('[ChatGen] tiny model and nothing here needs the web: web tools left out');
+  logger.log('[ChatGen] small model and nothing here needs the web: web tools left out');
   return tools.filter(tool => !WEB_TOOLS.includes(tool));
 }
 /** A message that starts with /name runs that skill: its instructions join this turn's prompt. */
