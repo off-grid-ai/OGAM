@@ -57,6 +57,7 @@ final class SystemMemoryPagesTests: XCTestCase {
 final class ExtendStartPictureTests: XCTestCase {
   /// The video engine draws a clip's last frame into plain RGB. Each Extend began lighter than the clip before it ended.
   func testTheEngineGetsTheColoursTheClipIsStoredWith() throws {
+    guard #available(iOS 18.0, *) else { throw XCTSkip("The video colour tag needs iOS 18") }
     for grey in [UInt8(40), 107, 147, 200] {
       let frame = try XCTUnwrap(videoFrame(grey: grey))
       XCTAssertGreaterThan(try drawnByTheEngine(frame), grey, "Apple converts a frame that keeps its video tag")
@@ -95,6 +96,7 @@ final class ExtendStartPictureTests: XCTestCase {
     return url
   }
 
+  @available(iOS 18.0, *)
   private func videoFrame(grey: UInt8) -> CGImage? {
     let pixels = Data((0..<64).flatMap { _ in [grey, grey, grey, 255] })
     guard let space = CGColorSpace(name: CGColorSpace.coreMedia709), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
