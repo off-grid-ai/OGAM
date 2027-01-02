@@ -12,6 +12,7 @@ import type { ToolCall } from '../../../../src/services/tools/types';
 import type { ToolExtension } from '../../../../src/services/tools/extensions';
 
 import { useAppStore } from '../../../../src/stores/appStore';
+import { onlyWithoutPro } from '../../../pro/helpers/requirePro';
 
 /** The person's tool switches, written through the app store's own settings action. */
 const enableTools = (enabledTools: string[]) => useAppStore.getState().updateSettings({ enabledTools });
@@ -52,8 +53,8 @@ function loadProExtension(): LoadedProExtension | null {
       extension: module.EmailCalendarExtension,
       setEntitlementActive: module.setEmailCalendarEntitlementActive,
     };
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('EmailCalendarExtension', cause);
   }
 }
 

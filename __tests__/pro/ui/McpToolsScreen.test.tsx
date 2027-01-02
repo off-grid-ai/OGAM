@@ -14,6 +14,7 @@ import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 import { withNavigatorRoutes } from '../../harness/realNavigation';
 import type { McpTool } from '@offgrid/pro/mcp/types';
+import { onlyWithoutPro } from '../helpers/requirePro';
 
 jest.mock('react-native-vector-icons/Feather', () => {
   const { Text } = require('react-native');
@@ -34,8 +35,8 @@ function load(): { screen: ScreenModule; store: StoreModule } | null {
       screen: require(['..', '..', '..', 'pro', 'ui', 'McpToolsScreen'].join('/')),
       store: require(['..', '..', '..', 'pro', 'mcp', 'mcpStore'].join('/')),
     };
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('McpToolsScreen', cause);
   }
 }
 

@@ -12,6 +12,7 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 import { withNavigatorRoutes } from '../../harness/realNavigation';
+import { onlyWithoutPro } from '../helpers/requirePro';
 
 // Render icons as queryable text (native font module doesn't run in jest).
 jest.mock('react-native-vector-icons/Feather', () => {
@@ -31,8 +32,8 @@ function load(): { section: SectionModule; store: StoreModule } | null {
       section: require(['..', '..', '..', 'pro', 'ui', 'McpSettingsSection'].join('/')),
       store: require(['..', '..', '..', 'pro', 'mcp', 'mcpStore'].join('/')),
     };
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('ProToolsSettingsSection', cause);
   }
 }
 

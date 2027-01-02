@@ -17,6 +17,7 @@
 import React from 'react';
 import { render, fireEvent, screen } from '@testing-library/react-native';
 import { withNavigatorRoutes } from '../../harness/realNavigation';
+import { onlyWithoutPro } from '../helpers/requirePro';
 
 jest.mock('react-native-vector-icons/Feather', () => {
   const { Text } = require('react-native');
@@ -40,8 +41,8 @@ type ScreenModule = typeof import('@offgrid/pro/ui/McpGuideScreen');
 function load(): ScreenModule | null {
   try {
     return require(['@offgrid', 'pro', 'ui', 'McpGuideScreen'].join('/'));
-  } catch {
-    return null;
+  } catch (cause) {
+    return onlyWithoutPro('McpGuideScreen', cause);
   }
 }
 
