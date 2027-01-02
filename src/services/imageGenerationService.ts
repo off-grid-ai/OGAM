@@ -4,6 +4,7 @@ import { FREEING_MEMORY, freeMemoryForRetry } from './freeMemory';
 import { useAppStore } from '../stores';
 import { GeneratedImage } from '../types';
 import logger from '../utils/logger';
+import { appSettled } from '../utils/appSettled';
 import { generateId } from '../utils/generateId';
 import { useRemoteServerStore } from '../stores/remoteServerStore';
 import { runRemoteImageGeneration } from './remoteImageGeneration';
@@ -426,6 +427,8 @@ class ImageGenerationService {
       const errorMsg = error?.message || 'Image generation failed';
       if (errorMsg.includes('cancelled') || error?.code === 'stopped' || !this.isLive(job)) {
         this.resetFor(job);
+      } else if (error?.code === 'interrupted') {
+        return this.drawAgainOnReturn(job, opts);
       } else {
         logger.error('[ImageGenerationService] Generation error:', error);
 
@@ -444,6 +447,14 @@ class ImageGenerationService {
       }
       return null;
     }
+  }
+
+  /** An iPhone stops a picture when the app leaves the screen. It is no failure: it is drawn when the person is back. */
+  private async drawAgainOnReturn(job: ImageJob, opts: RunGenerationOptions): Promise<GeneratedImage | null> {
+    this.updateState({ progress: null, previewPath: null, status: 'Paused while the app was in the background' });
+    await appSettled();
+    if (!this.isLive(job)) return this.resetFor(job);
+    return this._runGenerationAndSave(job, opts);
   }
 
   /**

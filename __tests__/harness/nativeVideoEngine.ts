@@ -22,7 +22,7 @@
  *
  * The same module draws sd.cpp images (SdCppModule.mm loadImageModel / generateImage): one
  * engine, so while an image is drawn a clip is refused (VIDEO_BUSY) and while a clip runs an image is
- * refused (IMAGE_BUSY). `holdImages()` parks the images being drawn until `releaseImages()`.
+ * refused (IMAGE_BUSY). An iPhone stops an image too when the app leaves the screen (IMAGE_BACKGROUND_INTERRUPTED). `holdImages()` parks the images being drawn until `releaseImages()`.
  */
 import type { NativeBoundary } from './nativeBoundary';
 
@@ -59,7 +59,7 @@ interface EngineCore {
   parked: (() => void) | null;
   failure: string | null;
   previews: boolean;
-  running: { reject: (error: Error) => void; output: string } | null;
+  running: { reject: (error: Error) => void; output: string; picture?: boolean } | null;
   status: Record<string, unknown> | null;
   /** The JS context that asked for the running job is still there to hear how it ends. */
   jsAttached: boolean;
@@ -125,7 +125,10 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
   // running when the app leaves the screen is stopped before iOS removes Metal access.
   const osAppState = boundary.emitAppStateChange;
   boundary.emitAppStateChange = state => {
-    if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
+    if (state === 'background' && core.running?.picture && RN.Platform.OS === 'ios') {
+      core.parkedImages.splice(0);
+      core.running.reject(coded('IMAGE_BACKGROUND_INTERRUPTED', 'The picture stopped when the app went into the background.'));
+    } else if (state === 'background' && core.running && RN.Platform.OS === 'ios') {
       const reason = 'Video generation stopped when the app went into the background. Keep Off Grid AI open and try again.';
       core.events.emit('OgaiVideoProgress', { interruption: reason });
       const { running, parked } = core;
@@ -211,6 +214,7 @@ export function installNativeVideoEngine(boundary: NativeBoundary, carryOver?: N
             reject(error);
           },
           output,
+          picture: true,
         };
         const draw = () => {
           if (core.running?.output !== output) return;

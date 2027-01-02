@@ -17,6 +17,7 @@ import { bootPhoneVideo, closePhoneVideo, until, type PhoneVideo } from '../../.
 afterEach(() => closePhoneVideo());
 
 const IMAGE_ID = 'phone-sd-pack';
+const TURBO = 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF';
 
 /** An iPhone with Wan 2.1 downloaded and picked; with `stills`, an sd.cpp image pack picked too. */
 async function ready(stills = false) {
@@ -92,6 +93,50 @@ it('Make it real while the stills are drawn waits for them, then makes the film'
   expect(phone.engine.images).toHaveLength(done.shots.length);
   expect(phone.engine.generations).toHaveLength(done.shots.length);
   expect(phone.engine.films).toHaveLength(1);
+});
+
+it('a still cut off because the app left the screen is drawn again on return, with no red card', async () => {
+  const { phone, story } = await ready(true);
+  phone.engine.holdImages();
+  const stills = phone.films.makeDraftStills(story.id);
+  await until(() => phone.engine.images.length === 1, 10_000, 'a still being drawn');
+  phone.boundary.emitAppStateChange('background');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(phone.engine.images).toHaveLength(1); // nothing is asked of the chip while the app is away
+  phone.engine.releaseImages();
+  phone.boundary.emitAppStateChange('active');
+  await stills;
+  const shots = storyOf(phone, story.id).shots;
+  expect(shots.every(item => !!item.stillPath)).toBe(true);
+  expect(phone.engine.images).toHaveLength(shots.length + 1);
+  expect(phone.engine.images[1]).toMatchObject({ prompt: phone.engine.images[0].prompt, seed: phone.engine.images[0].seed });
+  expect(require('../../../../src/stores/modelFailureStore').useModelFailureStore.getState().failures).toEqual([]);
+});
+
+it("a story is made in the model's own size turned to its shape, and a shot made again is a new one", async () => {
+  const phone = await bootPhoneVideo({ keptPack: TURBO, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 9 * GB } });
+  const { CATALOG } = require('@offgrid/models');
+  phone.app().addDownloadedVideoModel(CATALOG.find((entry: { id: string }) => entry.id === TURBO));
+  phone.app().setActiveVideoModelId(TURBO);
+  await require('../../../../src/services/hardware').hardwareService.getDeviceInfo();
+  const story = await phone.films.createStory({ sentence: 'a paper boat on a pond', conversationId: phone.newChat() });
+  await phone.films.startRender(story.id, 'now');
+  await until(() => ['done', 'failed'].includes(storyOf(phone, story.id)?.state), 20_000, 'the film');
+  const made = storyOf(phone, story.id);
+  expect(made.error).toBeUndefined();
+  // Wan 2.2 makes smeared colours at the 288x512 stories had (iPhone, 2 Jan 2027).
+  for (const sent of phone.engine.generations) expect(sent).toMatchObject({ width: 544, height: 960, fps: 8 });
+  expect(phone.video(made.filmId!)).toMatchObject({ width: 544, height: 960 });
+  const [first, ...others] = phone.engine.generations;
+  for (const sent of others) expect(sent.seed).toBe(first.seed); // the shots of a story share a look
+
+  const before = phone.engine.generations.length;
+  await phone.films.redoShot(story.id, made.shots[0].id);
+  await until(() => storyOf(phone, story.id)?.state === 'done' && !!storyOf(phone, story.id).filmId, 20_000, 'the film again');
+  expect(phone.engine.generations).toHaveLength(before + 1);
+  const again = phone.engine.generations[before];
+  expect(again.prompt).toBe(first.prompt);
+  expect(again.seed).not.toBe(first.seed);
 });
 
 describe.each([
