@@ -130,7 +130,8 @@ describe('one-tap download', () => {
   it('a model with a published MTP head downloads the head with the weights, on one progress bar', async () => {
     const boundary = installNativeBoundary({ download: true, fs: true });
     const WEIGHTS = 'gemma-4-E4B-it-Q4_K_M.gguf';
-    const WEIGHTS_BYTES = 64 * MB;
+    // As big as an E4B is: less than a bit for each weight would be a half download, not a model.
+    const WEIGHTS_BYTES = 2000 * MB;
     const HEAD = 'mtp-gemma-4-E4B-it-Q8_0.gguf';
     const HEAD_BYTES = 98653248;
     const restore = serveRepo('test/Head-Test-GGUF', [{ rfilename: WEIGHTS, size: WEIGHTS_BYTES }]);
@@ -150,8 +151,8 @@ describe('one-tap download', () => {
       expect(headRow.url).toMatch(/^https:\/\/huggingface\.co\/.+\/mtp-gemma-4-E4B-it-Q8_0\.gguf$/);
 
       await finish(boundary, HEAD, `/docs/models/${HEAD}`, HEAD_BYTES);
-      // The bar counts the head against the whole job: 94 MB of head + 64 MB of weights.
-      await waitFor(() => expect(shownBytes(models)).toBe('94 MB / 158 MB'));
+      // The bar counts the head against the whole job: 94 MB of head + 2000 MB of weights.
+      await waitFor(() => expect(shownBytes(models)).toBe('94 MB / 2.0 GB'));
       expect(models.queryByTestId('file-card-0-delete')).toBeNull();
 
       await finish(boundary, WEIGHTS, `/docs/models/${WEIGHTS}`, WEIGHTS_BYTES);

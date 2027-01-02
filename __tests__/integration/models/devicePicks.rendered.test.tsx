@@ -211,6 +211,34 @@ describe('Fast, Balanced and Best on the Models screen', () => {
     expect(boundary.download!.active()).toHaveLength(0);
   });
 
+  it('a half download is not a model you have: its pick offers the whole download, and so does its page', async () => {
+    const boundary = installNativeBoundary({ download: true, fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
+    restoreFetch = installHuggingFace();
+    const React = require('react');
+    const { render, fireEvent, waitFor, within } = requireRTL();
+    await clearStorage();
+    const { devicePicks } = require('../../../src/services/devicePicks');
+    const { saveModelsList } = require('../../../src/services/modelManager/storage');
+    const { createDownloadedModel } = require('../../utils/factories');
+    const best = devicePicks(12).find((pick: { slot: string }) => pick.slot === 'best');
+    const half = createDownloadedModel({
+      id: `${best.model.id}/${best.file.name}`, name: best.model.name, author: 'unsloth',
+      fileName: best.file.name, filePath: `/docs/models/${best.file.name}`, fileSize: 65 * MB, engine: 'llama',
+    });
+    boundary.fs!.seedFile(half.filePath, half.fileSize);
+    await saveModelsList([half]);
+    const { ModelsScreen } = require('../../../src/screens/ModelsScreen');
+
+    const models = render(React.createElement(ModelsScreen));
+    await waitFor(() => expect(require('../../../src/stores').useAppStore.getState().downloadedModels).toHaveLength(1));
+    const tile = within(await waitFor(() => models.getByTestId('pick-best')));
+    expect(tile.queryByText('65 MB')).toBeNull();
+    expect(models.queryByTestId('pick-best-select')).toBeNull();
+    fireEvent.press(models.getByTestId('pick-best-download'));
+    // The whole file comes down again, not the 65 MB taken for done.
+    await waitFor(() => expect(boundary.download!.active().map(row => row.fileName)).toContain(best.file.name));
+  });
+
   it('Image: two variants of one model are one pick, named in plain words', async () => {
     installNativeBoundary({ fs: true, ram: { platform: 'ios', totalBytes: 12 * GB, availBytes: 8 * GB } });
     const repo = 'apple/coreml-stable-diffusion-2-1-base-palettized';
