@@ -80,6 +80,24 @@ it('Try again on the card in the chat makes the clip', async () => {
   expect(view.queryByTestId('clip-try-again')).toBeNull();
 }, 90_000);
 
+it('every Extend, and a story made from one, is told what the clip shows, not its cut-off name', async () => {
+  const app = await clipOnPhone({ width: 960, height: 544 });
+  const { useAppStore } = require('../../../src/stores');
+  const { nextClip } = require('../../../pro/video/ui/studio/ClipChips');
+  const { clipText } = require('../../../pro/video/studio/clipText');
+  const { createStory } = require('../../../pro/video/studio/filmRenderer');
+  const films = () => useAppStore.getState().generatedVideos.filter((video: { modelId: string }) => video.modelId === 'video-studio-film');
+  await extendClip(app);
+  await app.rtl.waitFor(() => expect(films()).toHaveLength(1), { timeout: 30_000 });
+  await app.rtl.act(async () => { await nextClip(films()[0], 'continue', films()[0].conversationId, 'The fox stops.'); });
+  await app.rtl.waitFor(() => expect(films()).toHaveLength(2), { timeout: 30_000 });
+  const second = films().find((film: { prompt: string }) => / · 3$/.test(film.prompt));
+  expect(app.phone!.generations.at(-1)!.prompt).toContain('a red fox trotting through fresh snow The fox stops.');
+  expect(clipText(second)).toBe('a red fox trotting through fresh snow The fox stops.');
+  const story = await createStory({ sentence: clipText(second), openingClips: [second], shots: [] });
+  expect(story.shots[0].prompt).toBe('a red fox trotting through fresh snow The fox stops.');
+}, 120_000);
+
 describe('an Extend refused for want of memory', () => {
   // A OnePlus showed a small square with its words cut off and only Try again (2 Jan 2027).
   const GB = 1024 ** 3;
