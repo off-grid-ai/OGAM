@@ -3,7 +3,7 @@ import { Clipboard, Linking, StyleSheet, Text, View, type StyleProp, type TextSt
 import Icon from 'react-native-vector-icons/Feather';
 import Markdown, { MarkdownIt } from '@ronradtke/react-native-markdown-display';
 import { preprocessChatMarkdown, safeChatExternalUrl } from '@offgrid/sync';
-import { plainMath } from '../utils/visibleMessages';
+import { plainMath, plainMathCommands } from '../utils/visibleMessages';
 import { useTheme } from '../theme';
 import { scaleTextStyles, useTextSize } from '../theme/textSize';
 import { Pressable } from './Touchable';
@@ -22,17 +22,33 @@ export function preprocessMarkdown(text: string): string {
   return dropDanglingBold(plainMathSpans(preprocessChatMarkdown(text)));
 }
 
+/** Code is shown as written: fenced blocks (an open one too, while it streams) and `inline`. */
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]+`)/;
+/** $…$ as maths is written: nothing but the maths touches the signs, and no digit follows. "$5 or $10" is two prices. */
+const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*[^$\s\\])\$(?![\d$])/g;
+const looksLikeMath = (inner: string) => /\\[a-zA-Z]|[=+^<>×÷]/.test(inner) || /^[A-Za-z]$/.test(inner);
+
 /**
- * Maths a small model writes as LaTeX ("$$37 \\times 43$$") reads as text ("37 × 43"): only spans
- * between $ signs that hold a LaTeX command are touched, so a price like "$5" stays as it is.
+ * Maths a model writes as LaTeX ("$$37 \\times 43$$", "\\mathbf{1,591}") reads as text ("37 × 43", "1,591"), with
+ * or without its dollar signs. A price like "$5" stays as it is, and so does code.
  */
 function plainMathSpans(text: string): string {
-  const spanHasLatex = (inner: string) => /\\[a-zA-Z]/.test(inner);
   return text
-    .replace(/\$\$([^$]+)\$\$/g, (whole, inner: string) => (spanHasLatex(inner) ? plainMath(inner) : whole))
-    .replace(/\$([^$\n]+)\$/g, (whole, inner: string) => (spanHasLatex(inner) ? plainMath(inner) : whole))
-    .replace(/\\\((.+?)\\\)/g, (_whole, inner: string) => plainMath(inner))
-    .replace(/\\\[([\s\S]+?)\\\]/g, (_whole, inner: string) => plainMath(inner));
+    .split(CODE)
+    .map((part, index) => (index % 2 ? part : plainMathProse(part)))
+    .join('');
+}
+
+function plainMathProse(text: string): string {
+  return plainMathCommands(
+    text
+      // Two dollar signs, or a line between two, hold nothing but maths.
+      .replace(/\$\$([^$]+)\$\$/g, (_whole, inner: string) => plainMath(inner.trim()))
+      .replace(/^([ \t]*)\$(?!\s)([^$\n]*[^$\s])\$[ \t]*$/gm, (_whole, indent: string, inner: string) => indent + plainMath(inner))
+      .replace(INLINE_MATH, (whole, inner: string) => (looksLikeMath(inner) ? plainMath(inner) : whole))
+      .replace(/\\\((.+?)\\\)/g, (_whole, inner: string) => plainMath(inner))
+      .replace(/\\\[([\s\S]+?)\\\]/g, (_whole, inner: string) => plainMath(inner)),
+  );
 }
 
 /**
