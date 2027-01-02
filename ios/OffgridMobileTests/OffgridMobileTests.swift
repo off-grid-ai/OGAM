@@ -5,6 +5,9 @@ import Darwin
 
 @testable import OffgridMobile
 @testable import ogai_react_native
+#if canImport(OffgridFilm)
+@testable import OffgridFilm
+#endif
 
 // MARK: - Test Constants
 
@@ -48,6 +51,37 @@ final class SystemMemoryPagesTests: XCTestCase {
     XCTAssertEqual(SystemMemoryPages().available, 0)
   }
 }
+
+#if canImport(OffgridFilm)
+final class ExtendStartPictureTests: XCTestCase {
+  /// The video engine draws a clip's last frame into plain RGB. Each Extend began lighter than the clip before it ended.
+  func testTheEngineGetsTheColoursTheClipIsStoredWith() throws {
+    for grey in [UInt8(40), 107, 147, 200] {
+      let frame = try XCTUnwrap(videoFrame(grey: grey))
+      XCTAssertGreaterThan(try drawnByTheEngine(frame), grey, "Apple converts a frame that keeps its video tag")
+      XCTAssertEqual(try drawnByTheEngine(FilmModule.asStored(frame)), grey)
+    }
+  }
+
+  private func videoFrame(grey: UInt8) -> CGImage? {
+    let pixels = Data((0..<64).flatMap { _ in [grey, grey, grey, 255] })
+    guard let space = CGColorSpace(name: CGColorSpace.coreMedia709), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+    return CGImage(width: 8, height: 8, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 32, space: space,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
+                   decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+  }
+
+  private func drawnByTheEngine(_ frame: CGImage) throws -> UInt8 {
+    var pixels = [UInt8](repeating: 0, count: 256)
+    try pixels.withUnsafeMutableBytes { buffer in
+      let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      context.draw(frame, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+    }
+    return pixels[4 * 36]
+  }
+}
+#endif
 
 final class HeardSpeechTests: XCTestCase {
   func testKeepsWhatWasSaidBeforeEachPause() {
