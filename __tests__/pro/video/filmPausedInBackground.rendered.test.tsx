@@ -3,7 +3,7 @@
  *
  * SPEC (OGAM user's view): on my iPhone I extend a clip, or make a story, and switch to another app while it is
  * being made. iOS stops the clip. When I come back the card shows it is being made, never "Stopped", and the video
- * ends up on the card; a story goes on to its next shot. If I stop it while I am away it stays stopped. If iOS
+ * ends up on the card; a story goes on to its next shot. A chat reply being written when I come back is finished first. If I stop it while I am away it stays stopped. If iOS
  * closed the app meanwhile, opening it again carries on with the same clip: it is made once.
  *
  * The real App runs. Device boundaries only: the phone's video engine and film composer, the llama.rn engine, the
@@ -109,6 +109,41 @@ it('stopped while the person is away, it stays stopped', async () => {
   expect(app.phone!.films).toHaveLength(0);
   expect(stories()[0].state).toBe('draft');
 }, 120_000);
+
+describe('a chat reply is being written when the person is back', () => {
+  async function backDuringReply(): Promise<StudioApp> {
+    const app = await iPhoneWithClip();
+    app.phone!.hold();
+    await extendClip(app);
+    await inFlight(app, 1);
+    await leave(app);
+    const { generationSession } = require('../../../src/services/generationSession');
+    generationSession.begin('another-chat');
+    await app.rtl.act(async () => app.boundary.emitAppStateChange('active'));
+    await app.rtl.act(async () => new Promise(resolve => setTimeout(resolve, 500)));
+    // The reply has the phone to itself, and the card still shows a video being made.
+    expect(app.phone!.generations).toHaveLength(1);
+    expect(stories()[0]).toMatchObject({ state: 'rendering' });
+    return app;
+  }
+
+  it('the clip goes on by itself when the reply is done', async () => {
+    const app = await backDuringReply();
+    await app.rtl.act(async () => require('../../../src/services/generationSession').generationSession.end('done'));
+    await app.rtl.waitFor(() => expect(stories()[0].state).toBe('done'), { timeout: 30_000 });
+    expect(app.phone!.generations.map(made => made.resume)).toEqual([undefined, true]);
+    expect(app.view.queryByText(/Clip paused|Stopped/)).toBeNull();
+  }, 120_000);
+
+  it('Stop ends the reply and the paused clip', async () => {
+    const app = await backDuringReply();
+    const { handleStopFn } = require('../../../src/screens/ChatScreen/useChatGenerationActions');
+    await app.rtl.act(async () => { await handleStopFn({ isGeneratingImage: false }); });
+    await app.rtl.act(async () => new Promise(resolve => setTimeout(resolve, 1000)));
+    expect(app.phone!.generations).toHaveLength(1);
+    expect(stories()[0].state).toBe('draft');
+  }, 120_000);
+});
 
 it('closed by iOS while the person is away, it goes on at the next launch and is made once', async () => {
   const first = await iPhoneWithClip();
